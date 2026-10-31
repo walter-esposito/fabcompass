@@ -4,7 +4,7 @@
   "brand": "Makera",
   "model": "Z1 Pro (modulo laser)",
   "process": "laser",
-  "bed": {},
+  "bed": {"x": 200, "y": 200, "z": 0},
   "home_origin": "min",
   "gcode_dialect": "makera_laser",
   "postprocessor": "makera_laser",
@@ -16,5 +16,5 @@
   },
   "connection": {"type": "usb", "port": null, "baud": 115200},
   "file_extension": ".nc",
-  "notes": "fase 2b: implementare M321..M325 (Makera Wiki Speeds & Feeds); per ora fallback Grbl-laser con nota nel G-code. Bed: 200x200 mm per il modulo laser - stesso chassis Z1 Pro (area 200x200x100 mm, FAQ ufficiale makera.com 2026-10; verificare su macchina). TODO: potenza modulo laser (Wiki: Carvera 2.5 W / Carvera Air 5 W - modulo Z1 Pro da confermare) e kerf (da taglio reale)."
+  "notes": "Dialetto Makera laser (M321..M325) IMPLEMENTATO (2026-10-31, fase 2b): MakeraLaserPost in engine/app/services/laser/laser_post.py, selezionato da make_post (engine/app/services/laser/pipeline.py) su postprocessor 'makera_laser'; fallback Grbl-laser rimosso. Fonte semantica: firmware MakeraInc/MakeraZ1Firmware src/modules/tools/laser/Laser.cpp + Makera Wiki supported-codes e speeds-and-feeds, verificato 2026-10-31. Apertura (non bloccante): laser_module_maximum_s_value default firmware 1.0; l'ipotesi 'S = 0-100%' e' sostenuta da wiki Speeds & Feeds espresso in %, M325 S = % 0-100 e LightBurn che emette %: laser.power_unit/default_power resta il punto di taratura sul legno. Bed: 200x200 mm, piano laser z=0 (stesso chassis Z1 Pro, area 200x200x100 mm, FAQ ufficiale makera.com 2026-10; verificare su macchina). TODO: potenza modulo laser (Wiki: Carvera 2.5 W / Carvera Air 5 W - modulo Z1 Pro da confermare) e kerf (da taglio reale)."
 }

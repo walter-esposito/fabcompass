@@ -134,7 +134,12 @@ https://genmitsu.s3.dualstack.us-east-1.amazonaws.com/GM-3018REX/Genmitsu_3018_R
 - Post-processor: **MakeraPost** (dialetto Smoothieware) selezionato automaticamente per il
   profilo `makera_z1pro` (`postprocessor: "makera_smoothieware"`); GrblPost resta per le altre.
 - I valori di feed/RPM sono riflessi nei profili utensile (`engine/profiles/tools/default.json`).
-- Modulo laser: fase 2 (service `laser`, code M321..M325).
+- Modulo laser: **RISOLTO 2026-10-31 (fase 2b)**: service `laser`, dialetto
+  Makera M321..M325 implementato nel post-processor `MakeraLaserPost`
+  (engine/app/services/laser/laser_post.py; selezione in `make_post` su
+  postprocessor "makera_laser"); fallback Grbl-laser rimosso. Fonte:
+  firmware MakeraInc/MakeraZ1Firmware src/modules/tools/laser/Laser.cpp +
+  Makera Wiki supported-codes / speeds-and-feeds (verificato 2026-10-31).
 
 **Da confermare**
 - [x] **Bed / area di lavoro X/Y/Z** → risolto: **200x200x100** (vedi sopra).

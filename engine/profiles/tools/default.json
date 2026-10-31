@@ -50,7 +50,7 @@
     "flute_count": 1,
     "length": 0,
     "max_rpm": 0,
-    "feeds": {"engrave": 1000, "profile": 150},
-    "notes": "diameter = kerf mm (placeholder) - confermare da ricerca; fase 2b: M321..M325 (Makera Wiki Speeds & Feeds)"
+    "feeds": {"engrave": 1000, "profile": 200},
+    "notes": "diameter = kerf mm (placeholder, da taglio reale). Dialetto Makera laser (M321..M325) implementato nel post-processor MakeraLaserPost (2026-10-31, fase 2b; fonte: firmware MakeraZ1Firmware src/modules/tools/laser/Laser.cpp + Makera Wiki supported-codes). Feeds plausibili (engrave 1000 / profile 200 mm/min) dalla tabella Makera Wiki Speeds & Feeds: da taglio reale."
   }
 ]

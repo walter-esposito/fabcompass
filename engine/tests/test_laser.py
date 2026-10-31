@@ -115,9 +115,10 @@ def test_laser_generate_profile_kerf_offset(tmp_path):
     assert max(x for (x, y, z) in pts) > 20.0    # ~20.05: sposta verso l'esterno
 
 
-def test_makera_laser_fallback_note(tmp_path):
-    """Fallback Makera laser (fase 2b): M321..M325 non implementati ->
-    output provvisorio Grbl-laser con nota nell'header."""
+def test_makera_laser_dialect(tmp_path):
+    """Dialetto Makera laser (fase 2b, implementato 2026-10-31): sequenza
+    G21/G90/G17 -> M321 -> M3 S<potenza> -> G0 -> G1... -> M5 -> M322 -> M30
+    (mai M2), S % 0-100 clamped, niente nota di fallback Grbl-laser."""
     machine = MachineProfile(
         id="makera_z1pro_laser", name="Makera Z1 Pro - modulo laser", brand="Makera",
         model="Z1 Pro (modulo laser)", process="laser",
@@ -131,9 +132,24 @@ def test_makera_laser_fallback_note(tmp_path):
     res = laser_pipeline.generate(dxf_path, machine, [op], {tool.id: tool})
 
     gc = res["gcode"]
+    assert "M321" in gc                     # ENTRA in laser mode
+    assert "M322" in gc                     # USCITA da laser mode
+    assert "M30" in gc                      # fine programma (Smoothieware)
+    assert "M2" not in gc                   # mai M2 (convenzione Makera)
+    # Ordine del job: entry laser mode -> on a potenza op -> off -> exit -> end.
+    assert (gc.index("M321") < gc.index("M3 S50") < gc.index("M5")
+            < gc.index("M322") < gc.index("M30"))
     assert "M3 S50" in gc                    # potenza 50% (op.power)
-    assert "; NOTE: dialetto Makera laser (M321..M325) non ancora implementato" in gc
-    assert "M2" in gc                        # output provvisorio Grbl-laser
+    # Fallback Grbl-laser rimosso: la nota di fase 2b non deve piu' esserci.
+    assert "; NOTE: dialetto Makera laser" not in gc
+    # S e' usato solo come potenza %: ogni valore emesso <= 100 (clamp 0-100).
+    for line in gc.splitlines():
+        line = line.strip()
+        if line.startswith(";"):
+            continue
+        for tok in line.split():
+            if tok.startswith("S"):
+                assert float(tok[1:]) <= 100.0, f"S non valida: {line}"
 
 
 def test_genmitsu_grbl_dialect(tmp_path):

@@ -1,15 +1,16 @@
 # Fase 2 — Laser (Mecpow X5 Pro + modulo Makera)
 
-Aggiornato: 2026-10-29. Flotta target: **Mecpow X5 Pro** (laser, in consegna),
+Aggiornato: 2026-10-31. Flotta target: **Mecpow X5 Pro** (laser, in consegna),
 **Genmitsu 3018-REX-CNC** (CNC desktop Grbl) e **modulo laser Makera**
-(fallback M321..M325).
+(dialetto M321..M325, implementato 2026-10-31).
 
 ## Obiettivo fase 2
 Portare il laser nel flusso unificato OrcaForge: import 2D (DXF/SVG) →
 operazioni laser (`engrave_2d`, `profile`) → G-code dialetto **Grbl laser**
-(LightBurn-compatible) → preview 3D + pannello G-code nella pagina Laser.
+(LightBurn) o **Makera laser** (M321..M325, Smoothieware) → preview 3D + pannello G-code nella pagina Laser.
 La Mecpow X5 Pro è la macchina laser di riferimento (dialetto Grbl laser);
-il modulo Makera entra come fallback (dialetto M321..M325, fase 2b).
+il modulo Makera usa il dialetto Makera (M321..M325, implementato 2026-10-31; era il
+fallback Grbl-laser, ora rimosso).
 
 ## Contratto API laser (engine :8000)
 Endpoint speculari al CNC, prefisso `/api/laser`:
@@ -42,6 +43,32 @@ client-side per `process`.
   - fine programma: `M5` + **`M2`** (deduplicato se l'ultima op è già
     chiusa con laser off);
   - **senza G94** (il feed è sempre in mm/min).
+- **`laser_post.py` - `MakeraLaserPost`** (dialetto Makera, firmware
+  Smoothieware, code M321..M325; implementato 2026-10-31, fase 2b -
+  rimosso il fallback Grbl-laser). Fonte semantica (verificata
+  2026-10-31): firmware `MakeraInc/MakeraZ1Firmware`
+  `src/modules/tools/laser/Laser.cpp` + Makera Wiki (supported-codes,
+  speeds-and-feeds). Code Makera laser:
+  | Code | Significato |
+  |---|---|
+  | `M321` | ENTRA in laser mode (drop utensile corrente + offset `G92.5 Z0` working surface); subcode `.2` = solo cambio modo |
+  | `M322` | USCITA da laser mode (ripristino offset `G92.1`); subcode `.2` = no G92.1 |
+  | `M323` | test mode ON (potenza fissa di test, usata per refocus) |
+  | `M324` | test mode OFF |
+  | `M325 S<0-100>` | override MODALE della scala di potenza laser (persiste; non resettato da M3/M5) |
+  In laser mode: `M3 S<x>` = laser ON a potenza S (0-100%), `M5` =
+  laser OFF, `G0` = beam OFF (nessun punto bruciato sui rapid),
+  `G1`/`G2`/`G3` = beam ON. Convenzioni G-code: header
+  `G21`/`G90`/`G17` + `M321`; per ogni op `M3 S<potenza % 0-100>`
+  (clamped) -> `G0` -> `G1`... -> `M5`; tail `M322` + `M30` (MAI
+  `M2`); dwell `G4 P<secondi>` (Smoothieware: secondi, non ms). La
+  lista `Move` della pipeline (M3 S% + G0 + G1 + M5) e' gia'
+  compatibile col firmware: cambia solo header/tail/dwell/end-code.
+  Apertura (non bloccante): `laser_module_maximum_s_value` default
+  firmware 1.0; l'ipotesi "S = 0-100%" e' sostenuta da wiki Speeds
+  & Feeds espresso in %, `M325 S` = % 0-100 e LightBurn che emette
+  %; `laser.power_unit`/`default_power` del profilo resta il punto
+  di taratura sul legno.
 - **`pipeline.py`** — pipeline per operazioni:
   - `engrave_2d`: incisione sul contorno **tale e quale** (raggio laser
     trascurabile, nessun offset);
@@ -56,12 +83,15 @@ client-side per `process`.
 - Profili: `profiles/machines/mecpow_x5pro.json` (extra "laser": max_power_w
   10, wavelength_nm 550, power_unit "percent", default_power 60 —
   PLACEHOLDER da confermare), `genmitsu_3018_rex.json` (CNC, dialetto Grbl),
-  `makera_z1pro_laser.json` (fallback Makera). Tool laser in
+  `makera_z1pro_laser.json` (dialetto Makera M321..M325, bed 200x200 piano laser). Tool laser in
   `profiles/tools/default.json`: `laser_mecpow` / `laser_makera` (kerf 0.15).
-- **Fallback `makera_laser`**: se il profilo ha postprocessor `makera_laser`,
-  l'output resta Grbl-laser con nota in header
-  (`; NOTE: dialetto Makera laser (M321..M325) non ancora implementato`) —
-  implementazione dedicata in fase 2b.
+- **Selezione dialetto `makera_laser`** (RISOLTO fase 2b,
+  2026-10-31): la factory `make_post()` in `pipeline.py` seleziona
+  `MakeraLaserPost` se postprocessor/gcode_dialect contiene
+  `makera_laser` (case-insensitive), altrimenti `GrblLaserPost`
+  (stesso pattern del CNC `_select_postprocessor`). Il fallback
+  Grbl-laser con nota in header e' rimosso: il dialetto Makera
+  e' implementato (tabella M321-M325 e fonte firmware sopra).
 
 ## Implementazione frontend
 - **`LaserPage`** (sostituisce lo stub, `features/laser/`): speculare a
@@ -92,8 +122,11 @@ client-side per `process`.
 - Frontend: `npm run build` (tsc strict + noUnusedLocals, vite) **OK**.
 
 ## Aperture / TODO
-- **Makera laser M321..M325 (fase 2b)**: post-processor dedicato quando
-  arrivano le specifiche del modulo Makera (manuali in arrivo).
+- **Makera laser M321..M325 (fase 2b)**: RISOLTO 2026-10-31: dialetto
+  implementato (`MakeraLaserPost`, tabella M321-M325 e fonte firmware sopra),
+  fallback Grbl-laser rimosso. Apertura residua (non bloccante): taratura
+  potenza sul legno (ipotesi "S = 0-100%"; `laser_module_maximum_s_value`
+  default firmware 1.0).
 - **Lunghezza d'onda X5 Pro**: profilo placeholder a 550 nm — da confermare
   (445 nm blu è il valore atteso sul modulo standard, verificare sulla
   scheda laser reale).

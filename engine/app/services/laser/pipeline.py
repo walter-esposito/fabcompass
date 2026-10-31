@@ -12,9 +12,10 @@ lavoro hanno `rapid: False, laser_on: True` (stessi punti di prima); i G0
 derivati dalla STESSA sequenza di moves del G-code (single source of truth,
 cnc.pipeline._preview_paths riusato come per load_contours/offset_contour).
 
-Dialetto G-code: Grbl laser (LightBurn-compatible), S = potenza % (vedi
-laser_post.GrblLaserPost). Fallback Makera laser (M321..M325): fase 2b, la
-factory make_post() emette output provvisorio Grbl-laser con nota in header.
+Dialetto G-code: selezionato da make_post() sul profilo macchina (campo
+postprocessor) - Grbl laser (LightBurn-compatible, S = potenza %, vedi
+laser_post.GrblLaserPost) o Makera laser (Smoothieware, code M321..M325,
+dialetto Makera implementato, vedi laser_post.MakeraLaserPost).
 
 Limitazioni:
 - Solo import vettoriale (DXF/SVG): il raster (PNG/JPG) e' fase 2+.
@@ -40,7 +41,7 @@ from ...models import MachineProfile, Operation, OperationType, Tool
 # source of truth) sia in CNC che nel laser.
 from ..cnc.pipeline import _estimate_minutes, _preview_paths, load_contours, offset_contour
 from ..cnc.postprocessor import Move
-from .laser_post import GrblLaserPost
+from .laser_post import GrblLaserPost, MakeraLaserPost
 
 Point = Tuple[float, float]
 
@@ -48,13 +49,18 @@ Point = Tuple[float, float]
 DEFAULT_POWER = 60
 
 
-def make_post(machine: dict) -> GrblLaserPost:
-    """Factory del post-processor laser.
+def make_post(machine: dict) -> "GrblLaserPost | MakeraLaserPost":
+    """Factory del post-processor laser: selezione del dialetto dal profilo.
 
-    Sempre GrblLaserPost: anche per i profili con postprocessor "makera_laser"
-    (fallback: M321..M325 non implementati, fase 2b) il post-processor emette
-    una nota nell'header del G-code (vedi GrblLaserPost.makera_fallback).
+    Se postprocessor (o gcode_dialect) contiene "makera_laser"
+    (case-insensitive) -> MakeraLaserPost (dialetto Makera Smoothieware,
+    code M321..M325, implementato in fase 2b); altrimenti GrblLaserPost
+    (dialetto Grbl laser, LightBurn). Stesso pattern di
+    cnc.pipeline._select_postprocessor.
     """
+    pp = str(machine.get("postprocessor") or machine.get("gcode_dialect") or "").lower()
+    if "makera_laser" in pp:
+        return MakeraLaserPost(machine)
     return GrblLaserPost(machine)
 
 
