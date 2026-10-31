@@ -1,0 +1,24 @@
+{
+  "id": "bambu_lab_a1_mini",
+  "name": "Bambu Lab A1 Mini",
+  "brand": "Bambu Lab",
+  "model": "A1 Mini",
+  "process": "fdm",
+  "bed": {"x": 180.0, "y": 180.0, "z": 180.0},
+  "home_origin": "min",
+  "gcode_dialect": "bambu",
+  "postprocessor": "orca_slicer_cli",
+  "spindle": {},
+  "nozzle": {"diameter": 0.4},
+  "slicer": {
+    "executable": "OrcaSlicer",
+    "env": "ORCASLICER_PATH",
+    "search_paths": ["%LOCALAPPDATA%\\Programs\\OrcaSlicer", "C:\\Program Files\\OrcaSlicer", "%LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer"],
+    "timeout": 600,
+    "process": {}
+  },
+  "connection": {"type": "network", "port": null, "wifi": true, "lan": "Bambu-Bus", "storage": "micro SD"},
+  "file_extension": ".gcode",
+  "limits": {},
+  "notes": "Fonte (letta 2026-10-30): tech specs ufficiali Bambu Lab https://bambulab.com/en/a1-mini/tech-specs: build volume 180x180x180 mm, nozzle incluso 0.4 mm (opzionali 0.2/0.6/0.8), hotend all-metal max 300C, heatbed max 80C (piastre PEI), max toolhead 500 mm/s, max acceleration 10,000 mm/s2, max flow 28 mm3/s, frame metallico, Wi-Fi + Bambu-Bus (LAN), micro SD, display 2.4 in. Kinematica: la pagina ufficiale (https://bambulab.com/en/a1-mini) descrive il motore come 'Bed Slinger with CoreXY Speed And Quality': l'attesa CoreXY del task non e' confermata in modo esplicito (da verificare su macchina, confidenza MEDIA). Confidenza ALTA su bed/nozzle/heatbed (tech specs ufficiali lette 2026-10-30)."
+}

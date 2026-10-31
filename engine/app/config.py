@@ -1,0 +1,24 @@
+"""Percorsi e costanti del motore."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+PROFILES_DIR = BASE_DIR / "profiles"
+
+DATA_DIR = Path.home() / ".orcaforge"
+DESIGNS_DIR = DATA_DIR / "designs"
+GCODE_DIR = DATA_DIR / "gcode"
+
+# Retention job: massimo job tenuti in _JOBS (oltre soglia i piu' vecchi
+# vengono evitti, con pulizia di cartella G-code e design file).
+MAX_JOBS = 50
+# Prune orphan: eta' (giorni) oltre la quale una sottocartella G-code non
+# referenziata da job live viene eliminata.
+JOB_DIR_MAX_AGE_DAYS = 7
+# Upload: dimensione massima (MB) accettata dai POST; se superata -> HTTP 413.
+MAX_UPLOAD_MB = 512
+
+for _p in (DATA_DIR, DESIGNS_DIR, GCODE_DIR):
+    _p.mkdir(parents=True, exist_ok=True)

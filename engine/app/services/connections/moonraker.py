@@ -1,0 +1,262 @@
+"""Client Moonraker (Klipper) via HTTP.
+
+Endpoint Moonraker (API HTTP, porta default 7125):
+- GET  /printer -> {"result": "ready"} quando Klipper e' pronto;
+  altrimenti {"result": "error", "status_message": ...} (o HTTP 503).
+- GET  /printer/objects/query?toolhead&print_stats -> toolhead
+  (nozzle_temp/bed_temp = [attuale, target]) e print_stats (state
+  standby/printing/paused/..., filename, progress 0..1, estimated_time
+  in secondi, message).
+- POST /printer/print/{pause|resume|cancel|start}: API printer di
+  Moonraker; start accetta body JSON {"filename": ...}.
+- POST /server/files/upload: rotta di upload dell'API *server* di
+  Moonraker — l'API printer (/printer/*) non espone upload; i file
+  vivono nel namespace /server/files/* (fonte: webapi di Moonraker).
+  Multipart con campo "file" (contenuto) + campo form "filepath"
+  (cartella di destinazione, "/" = root della stampante).
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+import httpx
+
+from .base import (
+    NotConfiguredError,
+    PrinterConnection,
+    PrinterOfflineError,
+    PrinterStatus,
+    make_status,
+)
+
+DEFAULT_PORT = 7125
+TIMEOUT_S = 2.0
+
+# Stati print_stats di Klipper -> stato OrcaForge.
+_STATE_MAP = {
+    "standby": "idle",
+    "heating": "idle",
+    "printing": "printing",
+    "paused": "paused",
+    "paused_manual_pause": "paused",
+    "cancelling": "cancelling",
+    "complete": "idle",
+    "error": "error",
+}
+
+
+class MoonrakerClient(PrinterConnection):
+    """Connessione Moonraker (Klipper) su host:port (default 7125)."""
+
+    DEFAULT_PORT = DEFAULT_PORT
+
+    def __init__(
+        self,
+        host: str,
+        port: int = DEFAULT_PORT,
+        *,
+        client: Optional[httpx.AsyncClient] = None,
+    ) -> None:
+        if not host:
+            raise NotConfiguredError("moonraker: manca 'host' nel blocco connection")
+        self._host = host
+        self._port = int(port)
+        self._client = client  # iniettabile per test (httpx.MockTransport)
+
+    # ------------------------------------------------------------ HTTP
+
+    def _base_url(self) -> str:
+        return f"http://{self._host}:{self._port}"
+
+    async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
+        if self._client is not None:
+            # client iniettato: deve avere base_url e timeout gia' impostati
+            return await self._client.request(method, path, **kwargs)
+        async with httpx.AsyncClient(
+            base_url=self._base_url(), timeout=TIMEOUT_S
+        ) as http:
+            return await http.request(method, path, **kwargs)
+
+    async def _printer_info(self) -> dict:
+        """GET /printer; solleva PrinterOfflineError se irraggiungibile."""
+        try:
+            resp = await self._request("GET", "/printer")
+            data = resp.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise PrinterOfflineError(
+                f"moonraker {self._host}:{self._port} irraggiungibile: {exc}"
+            ) from exc
+        if resp.status_code >= 400:
+            raise PrinterOfflineError(f"moonraker /printer: HTTP {resp.status_code}")
+        return data if isinstance(data, dict) else {}
+
+    @staticmethod
+    def _check_ok(resp: httpx.Response, context: str) -> None:
+        if resp.status_code < 400:
+            return
+        try:
+            msg = resp.json().get("message")
+        except (ValueError, AttributeError):
+            msg = None
+        detail = f"HTTP {resp.status_code}" + (f": {msg}" if msg else "")
+        raise PrinterOfflineError(f"{context}: {detail}")
+
+    async def _ensure_ready(self, context: str) -> None:
+        try:
+            data = await self._printer_info()
+        except PrinterOfflineError as exc:
+            raise PrinterOfflineError(f"{context}: {exc}") from exc
+        if data.get("result") != "ready":
+            detail = (
+                data.get("status_message")
+                or data.get("message")
+                or str(data.get("result") or "non pronto")
+            )
+            raise PrinterOfflineError(f"{context}: stampante non pronta ({detail})")
+
+    # ------------------------------------------------------------- pubblico
+
+    async def health(self) -> bool:
+        try:
+            data = await self._printer_info()
+            return data.get("result") == "ready"
+        except Exception:
+            return False
+
+    async def get_status(self) -> PrinterStatus:
+        try:
+            data = await self._printer_info()
+        except PrinterOfflineError as exc:
+            return make_status(False, "offline", detail=str(exc))
+        if data.get("result") != "ready":
+            detail = (
+                data.get("status_message")
+                or data.get("message")
+                or str(data.get("result") or "non pronto")
+            )
+            return make_status(False, "offline", detail=detail)
+        try:
+            resp = await self._request(
+                "GET",
+                "/printer/objects/query",
+                params={"toolhead": "", "print_stats": ""},
+            )
+            objects = resp.json().get("result", {}) or {}
+        except (httpx.HTTPError, ValueError) as exc:
+            return make_status(False, "offline", detail=f"moonraker irraggiungibile: {exc}")
+        if resp.status_code >= 400:
+            return make_status(
+                False, "offline", detail=f"objects/query: HTTP {resp.status_code}"
+            )
+        return _status_from_objects(objects)
+
+    async def upload_file(self, local_path: str) -> str:
+        name = _basename(local_path)
+        await self._ensure_ready("upload_file")
+        try:
+            with open(local_path, "rb") as fh:
+                payload = fh.read()
+        except OSError as exc:
+            raise PrinterOfflineError(
+                f"upload_file: file locale non leggibile: {exc}"
+            ) from exc
+        # /server/files/upload = API *server* di Moonraker (vedi docstring
+        # di modulo): campo multipart "file" + campo form "filepath".
+        try:
+            resp = await self._request(
+                "POST",
+                "/server/files/upload",
+                data={"filepath": "/"},
+                files={"file": (name, payload, "application/octet-stream")},
+            )
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(f"upload_file: errore di rete: {exc}") from exc
+        self._check_ok(resp, "upload_file")
+        return name
+
+    async def start(self, file: str) -> None:
+        await self._ensure_ready("start")
+        try:
+            resp = await self._request(
+                "POST", "/printer/print/start", json={"filename": file}
+            )
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(f"start: errore di rete: {exc}") from exc
+        self._check_ok(resp, "start")
+
+    async def pause(self) -> None:
+        await self._ensure_ready("pause")
+        try:
+            resp = await self._request("POST", "/printer/print/pause")
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(f"pause: errore di rete: {exc}") from exc
+        self._check_ok(resp, "pause")
+
+    async def resume(self) -> None:
+        await self._ensure_ready("resume")
+        try:
+            resp = await self._request("POST", "/printer/print/resume")
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(f"resume: errore di rete: {exc}") from exc
+        self._check_ok(resp, "resume")
+
+    async def cancel(self) -> None:
+        await self._ensure_ready("cancel")
+        try:
+            resp = await self._request("POST", "/printer/print/cancel")
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(f"cancel: errore di rete: {exc}") from exc
+        self._check_ok(resp, "cancel")
+
+
+def _status_from_objects(objects: dict) -> PrinterStatus:
+    """Mappa il body di /printer/objects/query (toolhead + print_stats)."""
+    toolhead = objects.get("toolhead") or {}
+    stats = objects.get("print_stats") or {}
+    raw_state = stats.get("state") or "standby"
+    state = _STATE_MAP.get(raw_state, "idle")
+    detail = stats.get("message") or None
+    if state == "idle" and raw_state == "complete":
+        detail = detail or "stampa completata"
+    elif state == "idle" and raw_state == "heating":
+        detail = detail or "riscaldamento in corso"
+    elif state == "idle" and raw_state not in _STATE_MAP:
+        detail = detail or f"stato non riconosciuto: {raw_state}"
+    progress = stats.get("progress")
+    progress = max(0.0, min(1.0, float(progress))) if progress is not None else None
+    estimated = stats.get("estimated_time")
+    try:
+        remaining = float(estimated) / 60.0 if estimated else None
+    except (TypeError, ValueError):
+        remaining = None
+    return make_status(
+        True,
+        state,
+        progress=progress,
+        file=stats.get("filename") or None,
+        nozzle_temp=_first_temp(toolhead.get("nozzle_temp")),
+        bed_temp=_first_temp(toolhead.get("bed_temp")),
+        time_remaining_min=remaining,
+        detail=detail,
+    )
+
+
+def _first_temp(value) -> Optional[float]:
+    """toolhead.nozzle_temp/bed_temp = [attuale, target]; accetta anche float."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, (list, tuple)) and value:
+        try:
+            return float(value[0])
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _basename(local_path: str) -> str:
+    stripped = local_path.rstrip("/\\")
+    name = stripped.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    return name or local_path

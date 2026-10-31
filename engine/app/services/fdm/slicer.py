@@ -1,0 +1,512 @@
+"""Driver OrcaSlicer CLI (fase 3 FDM).
+
+OrcaSlicer (AGPL-3.0) e' invocato come processo esterno in headless (CLI) e
+mantenuto come componente separato per rispetto del copyleft.
+
+Dialetto CLI OrcaSlicer v2.4.2 (verificato dal sorgente, repo OrcaSlicer/
+OrcaSlicer, src/libslic3r/PrintConfig.cpp + tests/cli):
+
+    orca-slicer [OPTIONS] [file.3mf/file.stl ...]
+
+- --datadir <dir>          data directory per i settaggi (isolata per job);
+- --load-settings "m;p"    machine.json;process.json (separati da ";");
+- --slice 0                slice di tutte le plates (0=tutte, i=plate i);
+- --outputdir <dir>        output directory: il G-code va in <dir>/plate_N.gcode;
+- file di input POSIZIONALE (.3mf / .stl / .obj; .ply best-effort).
+
+Exit code: 0=ok, -2=params non validi, -100=errore slicing (modulo 256).
+Su Windows i codici negativi arrivano come unsigned int (es. -14 ->
+4294967282): run_slicer li normalizza in firmati 32-bit
+(_signed_return_code) e mappa i codici noti in messaggi azionabili
+(_EXIT_CODE_MESSAGES).
+result.json viene scritto SOLO su Linux: su Windows ci si affida all'exit
+code e ai log. I preset "standalone" caricati con --load-settings
+funzionano con un datadir vuoto a patto che il process esponga in
+"compatible_printers" il valore di "inherits" della machine: la CLI
+v2.4.2 fa un check di compatibilita' process<->printer
+(src/OrcaSlicer.cpp, "process not compatible with printer") e
+altrimenti esce con CLI_PROCESS_NOT_COMPATIBLE = -17. --slice e'
+headless: su Windows non serve QT_QPA_PLATFORM=offscreen (verificato).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import re
+import shutil
+import struct
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
+
+# Righe finali tenute nel messaggio di errore.
+_TAIL_LINES = 20
+
+# Messaggio standard "slicer assente" (visibile come job.error in UI).
+NOT_FOUND_MSG = (
+    "OrcaSlicer non trovato. Installalo da GitHub releases oppure "
+    "imposta la variabile ORCASLICER_PATH (o search_paths nel profilo)."
+)
+
+# Template di default: unica copia in code (NON e' duplicata nei profili
+# macchina; un profilo puo' comunque sovrascriverlo con slicer.cli_args).
+_DEFAULT_CLI_ARGS = [
+    "--datadir", "{datadir}",
+    "--load-settings", "{machine_json};{process_json}",
+    "--slice", "0",
+    "--outputdir", "{output}",
+    "{input}",
+]
+
+# Placeholder del template cli_args. La sostituzione e' single-pass per
+# parte del template: i valori inseriti NON vengono ri-scannati, cosi' un
+# path di input che contiene un token (es. "x{output}y.stl") resta
+# letterale e non viene ri-sostituito.
+_PH = re.compile(r"\{(input|output|datadir|machine_json|process_json)\}")
+
+# Exit code OrcaSlicer noti (valori firmati 32-bit) -> messaggi
+# azionabili in italiano. Su Windows la CLI restituisce l'unsigned int
+# (es. -14 -> 4294967282): si normalizza con _signed_return_code prima
+# della mappa (vedi run_slicer).
+_EXIT_CODE_MESSAGES = {
+    -8: "OrcaSlicer ha rilevato errori nel modello (es. mesh aperta o normali invertite)",
+    -10: "il modello (o una prime tower embedded nel file) non sta nel bed: verifica le dimensioni e le impostazioni embedded del 3mf",
+    -14: "impossibile caricare il file di input (formato non supportato)",
+    -17: "profilo di processo non compatibile con la macchina",
+}
+
+
+def _signed_return_code(rc: int) -> int:
+    """Normalizza l'exit code a 32-bit firmato (rc > 2**31 -> rc -= 2**32).
+
+    Windows restituisce il codice di uscita come unsigned int, quindi i
+    codici negativi di OrcaSlicer appaiono come numeri grandi (es. -14
+    -> 4294967282); senza la normalizzazione la mappa dei codici noti
+    (_EXIT_CODE_MESSAGES) non scatterebbe mai.
+    """
+    return rc - 2**32 if rc > 2**31 else rc
+
+
+class FdmSlicerError(RuntimeError):
+    """Errore OrcaSlicer: binario assente, exit code non zero, timeout,
+    oppure G-code non prodotto. Il testo include il tail del log."""
+
+
+def _field(machine, key: str, default):
+    """Legge un campo dal profilo: funziona sia su MachineProfile (pydantic,
+    extra="allow") sia su dict grezzo."""
+    if machine is None:
+        return default
+    if isinstance(machine, dict):
+        v = machine.get(key)
+    else:
+        v = getattr(machine, key, None)
+    return default if v is None else v
+
+
+def _slicer_cfg(machine) -> Dict[str, Any]:
+    cfg = _field(machine, "slicer", {})
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _bed(machine) -> Dict[str, Any]:
+    bed = _field(machine, "bed", {})
+    return bed if isinstance(bed, dict) else {}
+
+
+def _nozzle(machine) -> Dict[str, Any]:
+    nz = _field(machine, "nozzle", {})
+    return nz if isinstance(nz, dict) else {}
+
+
+def _name(machine) -> str:
+    n = _field(machine, "name", None)
+    return str(n) if n else "OrcaForge FDM"
+
+
+def _machine_preset_name(machine) -> str:
+    """Nome del preset machine.
+
+    Lo riutilizziamo sia come "inherits" della machine sia come voce di
+    "compatible_printers" del process: la CLI v2.4.2 confronta i due
+    valori e, se "compatible_printers" non lo contiene, esce con
+    CLI_PROCESS_NOT_COMPATIBLE (-17) senza dettagli
+    (src/OrcaSlicer.cpp, check di compatibilita' process/printer dopo
+    --load-settings).
+    """
+    return f"{_name(machine)} (OrcaForge)"
+
+
+def _g(v: float) -> str:
+    """Formatto compatto per i preset JSON (%g: 220.0 -> 220)."""
+    return "%g" % v
+
+
+def _expand(p: str) -> str:
+    # Espande %LOCALAPPDATA% (Windows) e $VAR (POSIX) + ~.
+    return os.path.expandvars(os.path.expanduser(p))
+
+
+def _exe_candidates(base: str, exe: str) -> List[str]:
+    """Candidati eseguibile in `base`, deduplicati nello stesso ordine.
+
+    Oltre a `exe` (+ variante .exe su Windows) include i nomi noti di
+    OrcaSlicer v2.4.2: `orca-slicer`/`orca-slicer.exe` (build portatile)
+    e `OrcaSlicer.exe` (installer).
+    """
+    win = platform.system() == "Windows"
+    names = [exe]
+    if win and not exe.lower().endswith(".exe"):
+        names.append(exe + ".exe")
+    names.append("orca-slicer")
+    if win:
+        names += ["orca-slicer.exe", "OrcaSlicer.exe"]
+    cands: List[str] = []
+    seen = set()
+    for n in names:
+        key = n.lower() if win else n
+        if key in seen:
+            continue
+        seen.add(key)
+        cands.append(str(Path(base) / n))
+    return cands
+
+
+def find_slicer(machine) -> Optional[str]:
+    """Trova l'eseguibile OrcaSlicer.
+
+    L'env può puntare all'eseguibile oppure alla cartella che lo contiene;
+    i nomi candidati includono orca-slicer.exe (portatile) e OrcaSlicer.exe
+    (installer). Ordine: machine.slicer.env (default ORCASLICER_PATH) ->
+    machine.slicer.search_paths (con espansione %ENV%) -> PATH (shutil.which
+    su exe, poi orca-slicer, poi OrcaSlicer). Ritorna il percorso completo
+    oppure None.
+    """
+    cfg = _slicer_cfg(machine)
+    exe = cfg.get("executable") or "OrcaSlicer"
+
+    env_val = os.environ.get(cfg.get("env") or "ORCASLICER_PATH")
+    if env_val:
+        val = _expand(env_val)
+        if Path(val).is_file():
+            # L'env punta direttamente all'eseguibile: restituirlo subito
+            # (semantica "path all'exe", la piu' usata).
+            return val
+        for cand in _exe_candidates(val, exe):
+            if Path(cand).is_file():
+                return cand
+
+    for sp in cfg.get("search_paths") or []:
+        for cand in _exe_candidates(_expand(str(sp)), exe):
+            if Path(cand).is_file():
+                return cand
+
+    # Fallback PATH, deduplicato se exe e' gia' uno dei nomi noti.
+    names = [exe, "orca-slicer", "OrcaSlicer"]
+    win = platform.system() == "Windows"
+    seen = set()
+    for n in names:
+        key = n.lower() if win else n
+        if key in seen:
+            continue
+        seen.add(key)
+        found = shutil.which(n)
+        if found:
+            return found
+    return None
+
+
+def _machine_preset(machine) -> Dict[str, Any]:
+    """machine.json minimale per --load-settings.
+
+    Pattern "standalone" verificato nei test ufficiali OrcaSlicer
+    (tests/cli) e in v2.4.2: type/from/name + area stampabile.
+    "inherits" e' il "lineage" usato dal check di compatibilita'
+    process/printer (vedi _machine_preset_name). Gli altri valori di
+    default vengono dalle definizioni di OrcaSlicer stessa.
+    """
+    bed = _bed(machine)
+    x = float(bed.get("x") or 220)
+    y = float(bed.get("y") or 220)
+    z = float(bed.get("z") or 250)
+    d = float(_nozzle(machine).get("diameter") or 0.4)
+    mname = _machine_preset_name(machine)
+    return {
+        "type": "machine",
+        "from": "User",
+        "name": mname,
+        "inherits": mname,
+        "printable_area": [f"0x0", f"{_g(x)}x0", f"{_g(x)}x{_g(y)}", f"0x{_g(y)}"],
+        "printable_height": _g(z),
+        "layer_change_gcode": "G92 E0",
+        "nozzle_diameter": [_g(d)],
+    }
+
+
+def _process_preset(machine) -> Dict[str, Any]:
+    """process.json minimale; extra opzionali da machine.slicer.process
+    (es. {"layer_height": "0.2"}) — valori sempre come stringa.
+
+    "compatible_printers" deve contenere "inherits" della machine,
+    altrimenti la CLI v2.4.2 esce con CLI_PROCESS_NOT_COMPATIBLE (-17).
+    """
+    extra = _slicer_cfg(machine).get("process") or {}
+    preset: Dict[str, Any] = {
+        "type": "process",
+        "from": "User",
+        "name": f"{_name(machine)} - processo default",
+        "compatible_printers": [_machine_preset_name(machine)],
+    }
+    preset.update({str(k): str(v) for k, v in dict(extra).items()})
+    return preset
+
+
+def build_cli_args(
+    machine,
+    input_path: Union[str, Path],
+    out_dir: Union[str, Path],
+    datadir: Union[str, Path],
+    machine_json: Union[str, Path],
+    process_json: Union[str, Path],
+) -> List[str]:
+    """Espande il template cli_args del profilo.
+
+    Placeholder: {input}, {output}, {datadir}, {machine_json},
+    {process_json} (sostituzione letterale, nessun formattatore). La
+    sostituzione e' single-pass per parte del template: i valori inseriti,
+    che possono contenere a loro volta un token (es. un path di input),
+    non vengono mai ri-sostituiti.
+    """
+    tmpl = _slicer_cfg(machine).get("cli_args") or _DEFAULT_CLI_ARGS
+    mapping = {
+        "{input}": str(input_path),
+        "{output}": str(out_dir),
+        "{datadir}": str(datadir),
+        "{machine_json}": str(machine_json),
+        "{process_json}": str(process_json),
+    }
+    out: List[str] = []
+    for part in tmpl:
+        out.append(_PH.sub(lambda m: mapping["{" + m.group(1) + "}"], str(part)))
+    return out
+
+
+def _tail(text: str, lines: int = _TAIL_LINES) -> str:
+    return "\n".join((text or "").strip().splitlines()[-lines:])
+
+
+def _plate_num(name: str) -> int:
+    """Numero di plate estratto dal nome file (plate_2.gcode -> 2).
+
+    Chiave di ordinamento naturale: plate_2 viene prima di plate_10
+    (l'ordinamento lessicografico farebbe l'opposto). Nome senza cifre -> 0.
+    """
+    m = re.search(r"\d+", name)
+    return int(m.group()) if m else 0
+
+
+def _select_gcode(out_dir: Path) -> str:
+    """Seleziona il .gcode prodotto in out_dir (gestione multi-plate).
+
+    Con --slice 0 OrcaSlicer scrive plate_1.gcode .. plate_N.gcode:
+    - 1 file   -> il path di quel file;
+    - N > 1    -> FdmSlicerError che elenca le plates (il job gestisce
+                  un'unica plate: va selezionata in OrcaSlicer);
+    - 0 file   -> FdmSlicerError "non ha prodotto .gcode" (il chiamante
+                  aggiunge il tail del log).
+
+    L'ordinamento dei candidati e' naturale sul numero di plate (vedi
+    _plate_num), non lessicografico.
+    """
+    cands = list(out_dir.glob("*.gcode"))
+    if not cands:
+        raise FdmSlicerError(
+            f"OrcaSlicer ha terminato con esito ok ma non ha prodotto .gcode "
+            f"in {out_dir}."
+        )
+    cands.sort(key=lambda p: (_plate_num(p.name), p.name))
+    if len(cands) == 1:
+        return str(cands[0])
+    names = ", ".join(p.name for p in cands)
+    raise FdmSlicerError(
+        f"OrcaSlicer ha prodotto {len(cands)} plates ({names}); il job "
+        "gestisce un'unica plate: seleziona la plate desiderata in OrcaSlicer."
+    )
+
+
+# STL binary (formato piu' comune nei file 3D reali): header 80 byte +
+# uint32 little-endian n_facets + 50 byte per facet (normal 3*float32 +
+# 3 vertici 3*float32 + attribute uint16). OrcaSlicer CLI v2.4.2 NON
+# carica i STL binary (exit -14, "Loading of a file model failed"): si
+# rilevano e si convertono in ASCII in pure python (struct) prima di
+# passare il path a OrcaSlicer (vedi run_slicer).
+_STL_BIN_HEADER_LEN = 80
+_STL_BIN_FACET_LEN = 50
+
+
+def is_binary_stl(path: Union[str, Path]) -> bool:
+    """Rileva se un file .stl e' BINARY.
+
+    E' binary se la dimensione del file e' coerente con il conteggio
+    facet dell'header: 84 + 50 * n_facets == dimensione (80-byte header
+    + 4-byte uint32 LE + 50 byte per facet). File troppo corto o con
+    dimensione incoerente (corrotto) -> False: viene passato a
+    OrcaSlicer invariato, come prima di questo fix.
+    """
+    try:
+        size = Path(path).stat().st_size
+    except OSError:
+        return False
+    if size < _STL_BIN_HEADER_LEN + 4:
+        return False
+    try:
+        with Path(path).open("rb") as f:
+            f.seek(_STL_BIN_HEADER_LEN)
+            raw = f.read(4)
+    except OSError:
+        return False
+    if len(raw) < 4:
+        return False
+    n_facets = struct.unpack("<I", raw)[0]
+    return size == _STL_BIN_HEADER_LEN + 4 + _STL_BIN_FACET_LEN * n_facets
+
+
+def convert_binary_stl_to_ascii(src: Union[str, Path],
+                                dst: Union[str, Path]) -> Path:
+    """Converte un STL BINARY in STL ASCII in pure python (struct).
+
+    Il file ASCII (destinazione `dst`, scelta dal chiamante in una
+    posizione opportuna: la job dir) usa il formato testuale classico:
+    "solid orcaforge_converted" + per ogni facet "facet normal x y z /
+    outer loop / 3 x vertex x y z / endloop / endfacet" +
+    "endsolid orcaforge_converted". I float32 sono letti in
+    little-endian e scritti col formato %.9g (il float32 ha ~7 cifre
+    significative: esatto per la conversione verso il testo).
+    L'attribute byte (uint16) di ogni facet viene letto e scartato.
+    Ritorna il path del file ASCII scritto.
+    """
+    src, dst = Path(src), Path(dst)
+    with src.open("rb") as f:
+        f.seek(_STL_BIN_HEADER_LEN)
+        (n_facets,) = struct.unpack("<I", f.read(4))
+        data = f.read(_STL_BIN_FACET_LEN * n_facets)
+    lines = ["solid orcaforge_converted"]
+    for i in range(n_facets):
+        # 12 float32 (normal + 3 vertici) + 1 uint16 (attribute, scartato)
+        vals = struct.unpack(
+            "<12fH", data[i * _STL_BIN_FACET_LEN:(i + 1) * _STL_BIN_FACET_LEN])
+        nx, ny, nz = vals[0:3]
+        lines.append(f"  facet normal {nx:.9g} {ny:.9g} {nz:.9g}")
+        lines.append("    outer loop")
+        for j in range(3):
+            x, y, z = vals[3 + 3 * j:6 + 3 * j]
+            lines.append(f"      vertex {x:.9g} {y:.9g} {z:.9g}")
+        lines.append("    endloop")
+        lines.append("  endfacet")
+    lines.append("endsolid orcaforge_converted")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return dst
+
+
+def run_slicer(
+    machine,
+    input_path: Union[str, Path],
+    work_dir: Union[str, Path],
+    timeout: Optional[float] = None,
+) -> Dict[str, str]:
+    """Esegue OrcaSlicer in headless.
+
+    work_dir e' la cartella-job: contiene machine.json/process.json, il
+    datadir isolato e la sottocartella out/ (destinazione --outputdir).
+
+    STL binary: OrcaSlicer CLI v2.4.2 NON carica i STL binary (exit -14,
+    "Loading of a file model failed"; gli STL ASCII funzionano) e molti
+    file 3D reali sono binary. Se l'input e' un .stl binary, viene
+    convertito in ASCII in pure python (struct) nella job dir
+    (<stem>_ascii.stl) e a OrcaSlicer si passa il path convertito;
+    .3mf/.obj/.ply e gli STL ASCII restano invariati (nessuna
+    conversione). Un file corrotto (dimensione incoerente) e' passato
+    invariato, come prima di questo fix.
+
+    Exit code: i codici non zero vengono normalizzati in firmati 32-bit
+    (_signed_return_code) e quelli noti mappati in messaggi azionabili
+    (_EXIT_CODE_MESSAGES); gli altri restano col messaggio generico col
+    codice (ormai firmato).
+
+    Ritorna {"gcode_path": str, "stdout_tail": str, "stderr_tail": str}.
+    Raise FdmSlicerError se lo slicer e' assente, esce con codice non zero,
+    va in timeout, non produce il .gcode oppure ne produce piu' di uno
+    (multi-plate: il job gestisce un'unica plate).
+    """
+    exe = find_slicer(machine)
+    if exe is None:
+        raise FdmSlicerError(NOT_FOUND_MSG)
+
+    work_dir = Path(work_dir)
+    out_dir = work_dir / "out"
+    datadir = work_dir / "datadir"
+    for d in (work_dir, out_dir, datadir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    machine_json = work_dir / "machine.json"
+    process_json = work_dir / "process.json"
+    machine_json.write_text(
+        json.dumps(_machine_preset(machine), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    process_json.write_text(
+        json.dumps(_process_preset(machine), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    # STL binary -> ASCII (vedi docstring): la conversione avviene nella
+    # job dir, accanto a machine.json/process.json e out/; gli altri
+    # formati e gli STL ASCII restano invariati (nessuna conversione).
+    in_path = Path(input_path)
+    if in_path.suffix.lower() == ".stl" and is_binary_stl(in_path):
+        input_path = convert_binary_stl_to_ascii(
+            in_path, work_dir / (in_path.stem + "_ascii.stl"))
+
+    cfg = _slicer_cfg(machine)
+    t = float(timeout if timeout is not None else (cfg.get("timeout") or 600))
+    args = build_cli_args(machine, input_path, out_dir, datadir, machine_json, process_json)
+    cmd = [exe] + args
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=t,
+            cwd=str(work_dir),
+            shell=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise FdmSlicerError(
+            f"OrcaSlicer in timeout dopo {t:g} s (timeout nel profilo macchina, slicer.timeout)."
+        ) from exc
+
+    stdout_tail = _tail(proc.stdout)
+    stderr_tail = _tail(proc.stderr)
+    if proc.returncode != 0:
+        rc = _signed_return_code(proc.returncode)
+        known = _EXIT_CODE_MESSAGES.get(rc)
+        head = (
+            f"OrcaSlicer fallito (exit code {rc}): {known}"
+            if known is not None
+            else f"OrcaSlicer fallito (exit code {rc})"
+        )
+        raise FdmSlicerError(
+            f"{head}\n{stderr_tail or stdout_tail}"
+        )
+
+    try:
+        gcode_path = _select_gcode(out_dir)
+    except FdmSlicerError as exc:
+        raise FdmSlicerError(
+            f"{exc}\nLog (tail): {stdout_tail or stderr_tail}"
+        ) from exc
+    return {"gcode_path": gcode_path, "stdout_tail": stdout_tail, "stderr_tail": stderr_tail}

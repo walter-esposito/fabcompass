@@ -1,0 +1,56 @@
+[
+  {
+    "id": "tool_endmill_3",
+    "name": "Endmill 3mm 2 taglie",
+    "type": "endmill",
+    "diameter": 3.0,
+    "flute_count": 2,
+    "length": 25.0,
+    "max_rpm": 10000,
+    "feeds": {"profile": 1000, "pocket": 300, "engrave": 1500},
+    "notes": "Valori legno/plastica da tabella Makera (flat end 3.175mm, 2 taglie): 10000 rpm, feed 1000, plunge 300. Per metal: 12000 rpm, feed 500, plunge 200, DOC 0.2."
+  },
+  {
+    "id": "tool_vbit_60",
+    "name": "V-bit 60deg",
+    "type": "vbit",
+    "diameter": 12.7,
+    "flute_count": 1,
+    "length": 30.0,
+    "max_rpm": 12000,
+    "feeds": {"engrave": 2500, "profile": 600},
+    "notes": "Per incisioni (engraving) sulla Makera; per i parametri esatti di incisione usare la tabella Makera (bit 0.1-0.3mm) o il repo CarveraProfiles."
+  },
+  {
+    "id": "tool_drill_3",
+    "name": "Trapano 3mm",
+    "type": "drill",
+    "diameter": 3.0,
+    "flute_count": 2,
+    "length": 50.0,
+    "max_rpm": 8000,
+    "feeds": {"drill": 300}
+  },
+  {
+    "id": "laser_mecpow",
+    "name": "Laser head Mecpow X5 Pro (kerf)",
+    "type": "laser",
+    "diameter": 0.15,
+    "flute_count": 1,
+    "length": 0,
+    "max_rpm": 0,
+    "feeds": {"engrave": 1500, "profile": 200},
+    "notes": "diameter = kerf mm (placeholder da confermare taglio reale): per X5 Pro spot 0.08x0.1 mm (pagina ufficiale 2026-10) - kerf 0.15 mm resta placeholder, da confermare con taglio reale. Feeds: per X5 Pro a 33 W le velocita' placeholder (engrave 1500 / profile 200 mm/min) sono prudenti - tarare su materiale."
+  },
+  {
+    "id": "laser_makera",
+    "name": "Modulo laser Makera Z1 Pro (kerf)",
+    "type": "laser",
+    "diameter": 0.15,
+    "flute_count": 1,
+    "length": 0,
+    "max_rpm": 0,
+    "feeds": {"engrave": 1000, "profile": 150},
+    "notes": "diameter = kerf mm (placeholder) - confermare da ricerca; fase 2b: M321..M325 (Makera Wiki Speeds & Feeds)"
+  }
+]

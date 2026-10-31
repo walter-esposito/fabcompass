@@ -1,0 +1,24 @@
+{
+  "id": "fdm_generic",
+  "name": "Stampante FDM generica (OrcaSlicer)",
+  "brand": "Generic",
+  "model": "FDM",
+  "process": "fdm",
+  "bed": {"x": 220.0, "y": 220.0, "z": 250.0},
+  "home_origin": "min",
+  "gcode_dialect": "marlin",
+  "postprocessor": "orca_slicer_cli",
+  "spindle": {},
+  "nozzle": {"diameter": 0.4},
+  "slicer": {
+    "executable": "OrcaSlicer",
+    "env": "ORCASLICER_PATH",
+    "search_paths": ["%LOCALAPPDATA%\\Programs\\OrcaSlicer", "C:\\Program Files\\OrcaSlicer", "%LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer"],
+    "timeout": 600,
+    "process": {}
+  },
+  "connection": {"type": "usb", "port": null},
+  "file_extension": ".gcode",
+  "limits": {},
+  "notes": "Profilo generico Fase 3: bed 220x220x250 e nozzle 0.4 sono PLACEHOLDER da aggiornare con la stampante reale. Motore di slicing: OrcaSlicer CLI headless (licenza AGPL-3.0, componente separato). Dialetto CLI verificato dal sorgente OrcaSlicer v2.4.2 (repo OrcaSlicer/OrcaSlicer, 2026-10): flag --datadir, --load-settings \"machine.json;process.json\" (separatore ;), --slice 0 (tutte le plates), --outputdir (G-code in <dir>/plate_N.gcode), file di input positionale; exit code 0=ok / -2=params / -100=slicing; result.json solo su Linux. Confidenza ALTA sul dialetto CLI (fonte: src/libslic3r/PrintConfig.cpp + tests/cli del repo); confidenza MEDIA sulle search_paths (cartelle di installazione tipiche, da confermare sul sistema reale). Slicer assente -> job con status=error e suggerimento ORCASLICER_PATH nel messaggio. Timeout default 600 s (slicer.timeout). Eseguibile: OrcaSlicer.exe (installer) / orca-slicer.exe (portatile v2.4.2 in %LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer); ORCASLICER_PATH può puntare all'exe o alla cartella. Template CLI di default in code (slicer._DEFAULT_CLI_ARGS); un profilo può sovrascrivere con slicer.cli_args."
+}

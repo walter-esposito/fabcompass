@@ -1,0 +1,31 @@
+[
+  {
+    "id": "mat_balsa_6",
+    "name": "Balsa 6mm",
+    "thickness": 6.0,
+    "feeds": {"profile": 700, "pocket": 350},
+    "safe": true
+  },
+  {
+    "id": "mat_mdf_3",
+    "name": "MDF 3mm",
+    "thickness": 3.0,
+    "feeds": {"profile": 600, "pocket": 300},
+    "safe": true
+  },
+  {
+    "id": "mat_acrylic_3",
+    "name": "Plexiglass 3mm",
+    "thickness": 3.0,
+    "feeds": {"profile": 1000, "pocket": 500},
+    "safe": true
+  },
+  {
+    "id": "mat_pvc_3",
+    "name": "PVC 3mm",
+    "thickness": 3.0,
+    "feeds": {},
+    "safe": false,
+    "notes": "PERICOLOSO al laser (rilascio HCl): vietato laser; uso CNC solo con aspirazione."
+  }
+]

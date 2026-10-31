@@ -1,0 +1,48 @@
+import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import CncPage from "./features/cnc/CncPage";
+import FdmPage from "./features/fdm/FdmPage";
+import ImportPage from "./features/import/ImportPage";
+import LaserPage from "./features/laser/LaserPage";
+import ProfilesPage from "./features/profiles/ProfilesPage";
+import SitesPage from "./features/sites/SitesPage";
+
+const NAV = [
+  { to: "/cnc", label: "CNC" },
+  { to: "/laser", label: "Laser" },
+  { to: "/fdm", label: "FDM" },
+  { to: "/importa", label: "Importa" },
+  { to: "/cerca", label: "Cerca" },
+  { to: "/profiles", label: "Profili" },
+];
+
+export default function App() {
+  return (
+    <div className="app">
+      <header className="topbar">
+        <span className="brand">OrcaForge</span>
+        <nav className="nav">
+          {NAV.map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              className={({ isActive }) => (isActive ? "active" : "")}
+            >
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      <main className="content">
+        <Routes>
+          <Route path="/" element={<Navigate to="/cnc" replace />} />
+          <Route path="/cnc" element={<CncPage />} />
+          <Route path="/laser" element={<LaserPage />} />
+          <Route path="/fdm" element={<FdmPage />} />
+          <Route path="/importa" element={<ImportPage />} />
+          <Route path="/cerca" element={<SitesPage />} />
+          <Route path="/profiles" element={<ProfilesPage />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}

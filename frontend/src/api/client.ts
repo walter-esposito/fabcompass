@@ -1,0 +1,256 @@
+import type {
+  Health,
+  Job,
+  MachineProfile,
+  Material,
+  Preview,
+  Process,
+  SiteDetail,
+  SiteLoadResponse,
+  SitesSearchResponse,
+  SupportType,
+  SupportsMode,
+  Tool,
+} from "../types";
+import type { FdmJob } from "../features/fdm/types";
+
+// Base path: in dev il proxy di Vite inverte /api e /health verso 127.0.0.1:8000,
+// quindi BASE resta vuoto. In Tauri/Capacitor si imposta VITE_ORCA_ENGINE
+// (es. "http://127.0.0.1:8000" o l'URL dell'engine locale).
+const BASE: string = import.meta.env.VITE_ORCA_ENGINE ?? "";
+
+async function parseError(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail;
+    if (body.detail) return JSON.stringify(body.detail);
+  } catch {
+    /* corpo non JSON */
+  }
+  return `HTTP ${res.status} ${res.statusText}`.trim();
+}
+
+async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  health: () => http<Health>("/health"),
+  machines: () => http<MachineProfile[]>("/api/machines"),
+  tools: () => http<Tool[]>("/api/tools"),
+  materials: () => http<Material[]>("/api/materials"),
+  jobs: () => http<Job[]>("/api/cnc/jobs"),
+  job: (id: string) => http<Job>(`/api/cnc/jobs/${id}`),
+
+  gcode: async (id: string): Promise<string> => {
+    const res = await fetch(`${BASE}/api/cnc/jobs/${id}/gcode`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.text();
+  },
+
+  createCncJob: async (
+    file: File,
+    machineId: string,
+    operations: string,
+  ): Promise<Job> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    form.append("operations", operations);
+    const res = await fetch(`${BASE}/api/cnc/jobs`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as Job;
+  },
+
+  sendCnc: (machineId: string, jobId: string, dryRun = true) =>
+    http<Record<string, unknown>>(
+      `/api/cnc/machines/${machineId}/send?job_id=${encodeURIComponent(jobId)}&dry_run=${dryRun}`,
+      { method: "POST" },
+    ),
+
+  // ------------------------------------------------------------------
+  // Laser (fase 2): endpoint speculari al CNC con prefisso /api/laser.
+  // Attenzione: GET /api/machines restituisce TUTTE le macchine (cnc +
+  // laser): il filtro per process e' fatto client-side dalle pagine.
+  // ------------------------------------------------------------------
+  laserJobs: () => http<Job[]>("/api/laser/jobs"),
+  laserJob: (id: string) => http<Job>(`/api/laser/jobs/${id}`),
+
+  laserGcode: async (id: string): Promise<string> => {
+    const res = await fetch(`${BASE}/api/laser/jobs/${id}/gcode`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.text();
+  },
+
+  // power (%) 0-100: 0 = default macchina (query param omesso), >0 -> ?power=...
+  createLaserJob: async (
+    file: File,
+    machineId: string,
+    operations: string,
+    power = 0,
+  ): Promise<Job> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    form.append("operations", operations);
+    const query = power > 0 ? `?power=${power}` : "";
+    const res = await fetch(`${BASE}/api/laser/jobs${query}`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as Job;
+  },
+
+  sendLaser: (machineId: string, jobId: string, dryRun = true) =>
+    http<Record<string, unknown>>(
+      `/api/laser/machines/${machineId}/send?job_id=${encodeURIComponent(jobId)}&dry_run=${dryRun}`,
+      { method: "POST" },
+    ),
+  // ------------------------------------------------------------------
+  // FDM (fase 3): endpoint speculari al laser con prefisso /api/fdm.
+  // POST /api/fdm/jobs risponde 202 con job status "draft": un worker in
+  // background lo porta a "ready" (gcode_path) oppure "error" (job.error:
+  // OrcaSlicer assente/fallito, multi-plate, timeout slicing 600 s).
+  // La preview NON e' nel body del job: GET /api/fdm/jobs/{id}/preview.
+  // Supporti (2026-10-31): query ?supports=on|off|auto e
+  // ?support_type=normal|tree (solo se supports=on); l'engine persiste
+  // la scelta sullo job in "process_overrides".
+  // ------------------------------------------------------------------
+  fdmJobs: () => http<FdmJob[]>("/api/fdm/jobs"),
+  fdmJob: (id: string) => http<FdmJob>(`/api/fdm/jobs/${id}`),
+
+  fdmPreview: (id: string) => http<Preview>(`/api/fdm/jobs/${id}/preview`),
+
+  fdmGcode: async (id: string): Promise<string> => {
+    const res = await fetch(`${BASE}/api/fdm/jobs/${id}/gcode`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.text();
+  },
+
+  createFdmJob: async (
+    file: File,
+    machineId: string,
+    supports?: SupportsMode,
+    supportType?: SupportType,
+  ): Promise<FdmJob> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    // ?supports=... e ?support_type=... (questo solo se supports=on).
+    let query = "";
+    if (supports) {
+      query = `?supports=${encodeURIComponent(supports)}`;
+      if (supports === "on" && supportType) {
+        query += `&support_type=${encodeURIComponent(supportType)}`;
+      }
+    }
+    const res = await fetch(`${BASE}/api/fdm/jobs${query}`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as FdmJob;
+  },
+
+  sendFdm: (machineId: string, jobId: string, dryRun = true) =>
+    http<Record<string, unknown>>(
+      `/api/fdm/machines/${machineId}/send?job_id=${encodeURIComponent(jobId)}&dry_run=${dryRun}`,
+      { method: "POST" },
+    ),
+
+  // ------------------------------------------------------------------
+  // Import progetto (wave 1B): POST /api/imports/prepare in multipart
+  // (campi testo opzionali + file multipli sotto la chiave "files"):
+  // 201 = job pronto subito (cnc/laser, body senza "preview"), 202 = FDM
+  // draft (slicing in background, come POST /api/fdm/jobs). Errori come
+  // {detail} in italiano (es. estensioni non riconosciute).
+  // Detail/preview/gcode restano sugli endpoint processuali esistenti;
+  // gli allegati originali da /api/imports/{job}/attachments/{index}.
+  // Supporti FDM (2026-10-31): ?supports=... (solo macchine fdm; per
+  // cnc/laser il parametro va omesso, la query resta vuota).
+  // ------------------------------------------------------------------
+  importPrepare: async (form: FormData, supports?: SupportsMode): Promise<Job> => {
+    const query = supports ? `?supports=${encodeURIComponent(supports)}` : "";
+    const res = await fetch(`${BASE}/api/imports/prepare${query}`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as Job;
+  },
+
+  // URL download dell'allegato originale (filename originale dall'engine).
+  attachmentUrl: (jobId: string, index: number): string =>
+    `${BASE}/api/imports/${encodeURIComponent(jobId)}/attachments/${index}`,
+
+  // Helper processuali generici per i job importati: detail/preview/gcode
+  // sugli endpoint esistenti GET /api/<proc>/jobs/{id}[/preview|/gcode].
+  importJob: (process: Process, id: string) =>
+    http<Job>(`/api/${process}/jobs/${id}`),
+
+  importPreview: (process: Process, id: string) =>
+    http<Preview>(`/api/${process}/jobs/${id}/preview`),
+
+  importGcode: async (process: Process, id: string): Promise<string> => {
+    const res = await fetch(`${BASE}/api/${process}/jobs/${id}/gcode`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.text();
+  },
+
+  // Invio alla macchina: stesso pattern di query di sendCnc/sendLaser/sendFdm.
+  sendJob: (process: Process, machineId: string, jobId: string, dryRun = true) =>
+    http<Record<string, unknown>>(
+      `/api/${process}/machines/${machineId}/send?job_id=${encodeURIComponent(jobId)}&dry_run=${dryRun}`,
+      { method: "POST" },
+    ),
+  // ------------------------------------------------------------------
+  // Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline
+  // (engine /api/sites/*). search: 200 con risultati mescolati e
+  // errori per-source in "errors" (parziale), 400 se <2 caratteri,
+  // 502 se tutte le fonti falliscono (detail col motivo). load:
+  // 201/202 {process, job} senza "preview"; un fdm 202 draft va
+  // pollato su /api/fdm/jobs/{id}. Detail/preview/gcode/invio:
+  // endpoint processuali esistenti (importJob/importPreview/
+  // importGcode/sendJob) con il process restituito dal load.
+  // Supporti FDM (2026-10-31): "supports" opzionale nel body JSON
+  // (solo macchine fdm).
+  // ------------------------------------------------------------------
+  sitesSearch: (q: string, limit = 12) =>
+    http<SitesSearchResponse>(
+      `/api/sites/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+    ),
+
+  sitesDetail: (source: string, id: string) =>
+    http<SiteDetail>(
+      `/api/sites/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
+    ),
+
+  sitesLoad: (
+    source: string,
+    id: string,
+    machineId: string,
+    fileId?: string,
+    supports?: SupportsMode,
+  ) =>
+    http<SiteLoadResponse>(
+      `/api/sites/${encodeURIComponent(source)}/${encodeURIComponent(id)}/load`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          machine_id: machineId,
+          ...(fileId ? { file_id: fileId } : {}),
+          ...(supports ? { supports } : {}),
+        }),
+      },
+    ),
+};

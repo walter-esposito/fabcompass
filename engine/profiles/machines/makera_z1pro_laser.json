@@ -1,0 +1,20 @@
+{
+  "id": "makera_z1pro_laser",
+  "name": "Makera Z1 Pro - modulo laser",
+  "brand": "Makera",
+  "model": "Z1 Pro (modulo laser)",
+  "process": "laser",
+  "bed": {},
+  "home_origin": "min",
+  "gcode_dialect": "makera_laser",
+  "postprocessor": "makera_laser",
+  "spindle": {},
+  "laser": {
+    "max_power_w": 5,
+    "power_unit": "percent",
+    "default_power": 50
+  },
+  "connection": {"type": "usb", "port": null, "baud": 115200},
+  "file_extension": ".nc",
+  "notes": "fase 2b: implementare M321..M325 (Makera Wiki Speeds & Feeds); per ora fallback Grbl-laser con nota nel G-code. Bed: 200x200 mm per il modulo laser - stesso chassis Z1 Pro (area 200x200x100 mm, FAQ ufficiale makera.com 2026-10; verificare su macchina). TODO: potenza modulo laser (Wiki: Carvera 2.5 W / Carvera Air 5 W - modulo Z1 Pro da confermare) e kerf (da taglio reale)."
+}

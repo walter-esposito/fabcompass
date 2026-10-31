@@ -1,0 +1,218 @@
+"""Pipeline FDM (fase 3): design -> OrcaSlicer CLI -> G-code + preview.
+
+`generate(design_path, machine)` esegue OrcaSlicer su .3mf/.stl/.obj/.ply e
+ritorna {"gcode_path": str, "preview": dict}: il G-code resta sul disco
+(GCODE_DIR/fdm_<id>/: la cartella-job contiene machine.json, process.json,
+datadir/, out/) e non ne duplica il testo in memoria.
+
+`parse_gcode` deriva la preview dallo G-code prodotto da OrcaSlicer,
+leggendo il file in streaming (riga per riga, senza stringa interma), con
+le stesse convenzioni dei processi CNC/laser (paths[{type,tool,points}]):
+- G0 / G1 senza E      -> travel  (rapid=True);
+- G1 con E>0           -> estrusione (rapid=False);
+- estrusione a z nuova -> nuovo layer (il layer e' la z di deposizione:
+  gli z_hop e gli M-code non contano, mai il semplice cambio Z);
+- T0/T1                -> tool (solo righe "pure" senza
+  token G/M: l'header OrcaSlicer "M204 P1500 R1500 T1500"
+  contiene un token T ma NON e' un cambio utensile);
+- M82/M83              -> E assoluto/relativo (retract = travel);
+- G90/G91              -> coordinate assolute/relative;
+- G92 E0               -> reset dell'estrusore (layer_change_gcode di
+  OrcaSlicer): aggiorna l'E corrente senza essere un movimento (G92 su
+  X/Y/Z e' fuori scope: OrcaSlicer usa G92 solo per E);
+- unita' mm, feed F in mm/min (default 6000 se assente);
+- est_time_min = stima dell'estimatore condiviso cnc.pipeline
+  (_estimate_minutes, distanza 3D, default_feed=6000).
+
+I movimenti sono raggruppati per (tool, tipo, layer): massimo un path per
+layer per tipo, per tenere la preview 3D leggibile anche con G-code lunghi.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+from ...config import GCODE_DIR
+from ..cnc.pipeline import _estimate_minutes
+from ..cnc.postprocessor import Move
+from .slicer import run_slicer
+
+DEFAULT_FEED = 6000.0  # mm/min, se la riga non specifica F (valore passato
+                       # all'estimatore condiviso _estimate_minutes)
+
+# G incluso nella character class: le righe G90/G91 (modalita' coordinate)
+# e G92 (reset E) devono essere parseate, altrimenti restano dead code.
+# Il valore accetta anche il decimale senza cifra intera (leading dot,
+# es. "Z.4"/"E.8"): OrcaSlicer lo scrive cosi' per i valori < 1.0.
+_WORD = re.compile(r"([XYZEFGSTM])(-?(?:\d+\.?\d*|\.\d+))")
+
+
+def _machine_id(machine) -> str:
+    m = machine.id if hasattr(machine, "id") else (machine or {}).get("id")
+    return str(m) if m else ""
+
+
+def generate(design_path: Union[str, Path], machine) -> Dict[str, Any]:
+    """Esegue OrcaSlicer sul design e produce G-code + preview.
+
+    Il G-code resta sul disco (gcode_path); la preview e' derivata in
+    streaming dallo stesso file.
+
+    Raise FdmSlicerError (slicer assente/fallito, timeout, .gcode mancante
+    o multi-plate: il job gestisce un'unica plate).
+    """
+    job_dir = GCODE_DIR / f"fdm_{uuid.uuid4().hex[:8]}"
+    res = run_slicer(machine, design_path, job_dir)
+    preview = parse_gcode(res["gcode_path"], machine_id=_machine_id(machine))
+    return {"gcode_path": res["gcode_path"], "preview": preview}
+
+
+def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str, Any]:
+    """Parsa G-code FDM in una preview (paths travel/estrusione + layer).
+
+    `gcode_path` e' il PERCORSO del file G-code: e' letto in streaming
+    (riga per riga), senza caricare il testo intero in memoria.
+
+    Ritorna {"unit":"mm","machine_id":str,"layers":[z...],
+             "paths":[{type,tool,points,rapid}],"est_time_min":float}.
+    """
+    paths: List[Dict[str, Any]] = []
+    layers: List[float] = []
+    moves: List[Move] = []   # moves sintetici per l'estimatore condiviso
+
+    x = y = z = 0.0
+    e_abs = 0.0
+    e_mode_abs = True    # M82 assoluto / M83 relativo
+    pos_mode_abs = True  # G90  / G91
+    tool = "T0"
+    feed = DEFAULT_FEED
+
+    active: Dict[Tuple, Dict[str, Any]] = {}
+    cur_key: Optional[Tuple] = None
+
+    def flush(key: Optional[Tuple]) -> None:
+        nonlocal cur_key
+        if key is None:
+            return
+        p = active.pop(key, None)
+        if p is not None and p["points"]:
+            paths.append(p)
+        if key == cur_key:
+            cur_key = None
+
+    with Path(gcode_path).open("r", encoding="utf-8", errors="replace") as f:
+        for raw in f:
+            line = raw.split(";", 1)[0].strip()
+            if not line:
+                continue
+            tokens = _WORD.findall(line)
+            if not tokens:
+                continue
+            vals: Dict[str, float] = {}
+            for k, v in tokens:
+                vals[k] = float(v)
+            letters = {k for k, _ in tokens}
+
+            g = vals.get("G")
+            m = vals.get("M")
+            if g in (90.0, 91.0):
+                pos_mode_abs = g == 90.0
+            if m in (82.0, 83.0):
+                e_mode_abs = m == 82.0
+            # Cambio utensile vero = riga tipo "T0" da sola (senza
+            # token G o M): gli header OrcaSlicer (es. "M204 P1500
+            # R1500 T1500") contengono un token T (tempi di
+            # movimento) che NON deve sovrascrivere il tool corrente.
+            if "T" in letters and g is None and m is None:
+                tool = f"T{vals['T']:g}"
+            if "F" in letters and vals["F"] > 0:
+                feed = vals["F"]
+
+            # G92 e' un set di assi, non un movimento: OrcaSlicer lo usa
+            # solo per E (layer_change_gcode "G92 E0"), cosi' aggiorna
+            # e_abs senza produrre un punto. G92 su X/Y/Z e' fuori scope.
+            if g == 92.0 and "E" in letters:
+                e = vals["E"]
+                e_abs = e if e_mode_abs else e_abs + e
+                continue
+
+            # Estrusione della riga (calcolata PRIMA del filtro movimento:
+            # anche le prime "G1 E.8 F1800" senza X/Y/Z sono eventi di
+            # deposizione e servono alla rilevazione dei layer).
+            e_delta: Optional[float] = None
+            if "E" in letters:
+                e = vals["E"]
+                e_delta = (e - e_abs) if e_mode_abs else e
+                if e_mode_abs:
+                    e_abs = e
+                else:
+                    e_abs += e
+            extruding = e_delta is not None and e_delta > 1e-9
+
+            # Gli M-code con assi (header OrcaSlicer "M201 X1000 Y1000
+            # Z500 E5000", "M203 ... Z12", "M205 ... Z0.20") NON sono
+            # movimenti: saltati, altrimenti i loro valori Z (500, 12)
+            # entrano in layers e corrompono la posizione corrente.
+            if m is not None or not ({"X", "Y", "Z"} & letters):
+                # Una prime "G1 E.8" (G0/G1 senza assi) non e' un
+                # movimento ma, se estrude su una z nuova, registra la z
+                # corrente come layer (deposizione).
+                if g in (0.0, 1.0) and extruding and (
+                        not layers or not math.isclose(
+                            z, layers[-1], abs_tol=1e-6)):
+                    layers.append(round(z, 3))
+                continue
+
+            ox, oy, oz = x, y, z
+            nx = vals.get("X", x)
+            ny = vals.get("Y", y)
+            nz = vals.get("Z", z)
+            if not pos_mode_abs:
+                nx += x
+                ny += y
+                nz += z
+
+            x, y, z = nx, ny, nz
+
+            # Layer = z di DEPOSIZIONE: append solo su estrusione (riga
+            # G0/G1 con E>0) a z nuova, mai sul semplice cambio Z: cosi'
+            # gli z_hop sopra il top layer ("Z10.2"/"Z10.4") restano
+            # fuori da layers e ogni layer compare alla prima estrusione.
+            if g in (0.0, 1.0) and extruding and (
+                    not layers or not math.isclose(
+                        z, layers[-1], abs_tol=1e-6)):
+                layers.append(round(z, 3))
+
+            # Move sintetico (posizione assoluta + feed della riga) per
+            # l'estimatore condiviso dei tempi: distanza 3D, feed default
+            # FDM (DEFAULT_FEED).
+            moves.append(Move(g="G0" if g == 0.0 else "G1", x=nx, y=ny, z=nz, f=feed))
+
+            key = (tool, 1 if extruding else 0, round(z, 3))
+            if key != cur_key:
+                flush(cur_key)
+                cur_key = key
+                p = active.setdefault(
+                    key,
+                    {"type": "fdm", "tool": tool, "points": [], "rapid": not extruding},
+                )
+                # Punto di partenza del path: rende visibili i travel.
+                p["points"].append([round(ox, 3), round(oy, 3), round(oz, 3)])
+            else:
+                p = active[key]
+            p["points"].append([round(x, 3), round(y, 3), round(z, 3)])
+
+    for k in sorted(active, key=lambda t: (t[2], t[0], t[1])):
+        flush(k)
+
+    return {
+        "unit": "mm",
+        "machine_id": machine_id,
+        "layers": sorted(set(layers)),
+        "paths": paths,
+        "est_time_min": _estimate_minutes(moves, default_feed=DEFAULT_FEED, use_3d=True),
+    }

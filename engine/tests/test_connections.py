@@ -1,0 +1,444 @@
+"""Package connections (stampanti reali): Moonraker + Bambu LAN + registry.
+
+Test offline: nessuna rete.
+- Moonraker: httpx.MockTransport iniettato nel client (stesso pattern dei
+  test sites);
+- BambuLanClient: factory MQTT iniettata (fake, nessun paho reale);
+  normalizzazione PrinterStatus con payload "fitti" dei docs
+  (Doridian/OpenBambuAPI: mqtt.md/ftp.md).
+Copro:
+- PrinterStatus completo nei casi printing/standby/offline;
+- controlli Moonraker (pause/resume/cancel/start) sugli endpoint corretti;
+- upload Moonraker (/server/files/upload multipart, campi file + filepath);
+- controlli Moonraker offline -> PrinterOfflineError;
+- normalizzazione report Bambu (campi X1 e nomi alternativi);
+- controlli Bambu (topic device/{uuid}/request, cmd pause/resume/stop/
+  gcode_file, QoS 1, sequence_id incrementale);
+- Bambu offline -> PrinterStatus offline + health False;
+- registry: moonraker/bambu_lan -> client, usb/assente/network -> None,
+  campi mancanti -> NotConfiguredError.
+"""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from app.services.connections import (
+    BambuLanClient,
+    MoonrakerClient,
+    NotConfiguredError,
+    PrinterOfflineError,
+    connection_from_profile,
+    normalize_report,
+)
+
+MOON_HOST = "192.168.1.50"
+BAMBU_HOST = "192.168.1.77"
+BAMBU_UUID = "8A2B4C6D"
+
+
+# --------------------------------------------------------- Moonraker (mock)
+
+
+def _moon_objects_response(state="printing"):
+    return httpx.Response(
+        200,
+        json={
+            "result": {
+                "toolhead": {
+                    "nozzle_temp": [211.4, 220.0],
+                    "bed_temp": [59.8, 60.0],
+                    "status": "ready",
+                },
+                "print_stats": {
+                    "state": state,
+                    "filename": "cubetto.gcode",
+                    "progress": 0.42 if state == "printing" else 0.0,
+                    "estimated_time": 2400 if state == "printing" else 0,
+                    "message": "",
+                },
+            }
+        },
+    )
+
+
+def _make_moon_handler(ready=True, objects=None, record=None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/printer":
+            if ready:
+                return httpx.Response(200, json={"result": "ready"})
+            return httpx.Response(
+                200, json={"result": "error", "status_message": "Klipper non partito"}
+            )
+        if path == "/printer/objects/query":
+            return objects if objects is not None else _moon_objects_response()
+        if path == "/server/files/upload":
+            body = request.content
+            assert b'name="file"' in body
+            assert b'name="filepath"' in body
+            assert b"cubetto.gcode" in body
+            assert b"G1 ; probe" in body
+            if record is not None:
+                record.append(("UPLOAD", path, body))
+            return httpx.Response(200, json={"result": "success"})
+        if path.startswith("/printer/print/"):
+            if record is not None:
+                record.append((request.method, path, request.content))
+            return httpx.Response(200, json={"status": "ok"})
+        return httpx.Response(404, json={"message": "non trovato"})
+
+    return handler
+
+
+def _moon_http(handler):
+    return httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=f"http://{MOON_HOST}:7125",
+        timeout=2.0,
+    )
+
+
+def test_moonraker_status_printing():
+    async def main():
+        http = _moon_http(_make_moon_handler())
+        async with http:
+            client = MoonrakerClient(MOON_HOST, client=http)
+            return await client.get_status()
+
+    status = asyncio.run(main())
+    assert set(status) == {
+        "online",
+        "state",
+        "progress",
+        "file",
+        "nozzle_temp",
+        "bed_temp",
+        "time_remaining_min",
+        "detail",
+    }
+    assert status["online"] is True
+    assert status["state"] == "printing"
+    assert status["progress"] == pytest.approx(0.42)
+    assert status["file"] == "cubetto.gcode"
+    assert status["nozzle_temp"] == pytest.approx(211.4)
+    assert status["bed_temp"] == pytest.approx(59.8)
+    assert status["time_remaining_min"] == pytest.approx(40.0)
+    assert status["detail"] is None
+
+
+def test_moonraker_status_standby_e_offline():
+    async def main():
+        out = {}
+        http = _moon_http(_make_moon_handler(ready=True, objects=_moon_objects_response("standby")))
+        async with http:
+            out["standby"] = await MoonrakerClient(MOON_HOST, client=http).get_status()
+        http = _moon_http(_make_moon_handler(ready=False))
+        async with http:
+            out["offline"] = await MoonrakerClient(MOON_HOST, client=http).get_status()
+        return out
+
+    out = asyncio.run(main())
+    assert out["standby"]["online"] is True
+    assert out["standby"]["state"] == "idle"
+    assert out["standby"]["progress"] == pytest.approx(0.0)
+    assert out["standby"]["time_remaining_min"] is None
+    assert out["offline"]["online"] is False
+    assert out["offline"]["state"] == "offline"
+    assert "Klipper non partito" in (out["offline"]["detail"] or "")
+
+
+def test_moonraker_health():
+    async def main():
+        http = _moon_http(_make_moon_handler(ready=True))
+        ok = None
+        async with http:
+            ok = await MoonrakerClient(MOON_HOST, client=http).health()
+
+        def boom(_request):
+            raise httpx.ConnectError("host irraggiungibile")
+
+        http = _moon_http(boom)
+        dead = None
+        async with http:
+            dead = await MoonrakerClient(MOON_HOST, client=http).health()
+        return ok, dead
+
+    ok, dead = asyncio.run(main())
+    assert ok is True
+    assert dead is False
+
+
+def test_moonraker_controls_e_upload(tmp_path):
+    record = []
+    gcode = tmp_path / "cubetto.gcode"
+    gcode.write_bytes(b"G1 ; probe\nG1 X10\n")
+
+    async def main():
+        http = _moon_http(_make_moon_handler(record=record))
+        async with http:
+            client = MoonrakerClient(MOON_HOST, client=http)
+            await client.pause()
+            await client.resume()
+            await client.cancel()
+            await client.start("cubetto.gcode")
+            return await client.upload_file(str(gcode))
+
+    name = asyncio.run(main())
+    assert name == "cubetto.gcode"
+    posts = [r for r in record if r[1].startswith("/printer/print/")]
+    assert [r[1] for r in posts] == [
+        "/printer/print/pause",
+        "/printer/print/resume",
+        "/printer/print/cancel",
+        "/printer/print/start",
+    ]
+    assert all(r[0] == "POST" for r in posts)
+    assert json.loads(posts[3][2]) == {"filename": "cubetto.gcode"}
+    uploads = [r for r in record if r[0] == "UPLOAD"]
+    assert len(uploads) == 1
+    assert uploads[0][1] == "/server/files/upload"
+
+
+def test_moonraker_controlli_offline_sollevano():
+    async def main():
+        http = _moon_http(_make_moon_handler(ready=False))
+        async with http:
+            client = MoonrakerClient(MOON_HOST, client=http)
+            with pytest.raises(PrinterOfflineError):
+                await client.pause()
+            with pytest.raises(PrinterOfflineError):
+                await client.start("cubetto.gcode")
+            with pytest.raises(PrinterOfflineError):
+                await client.upload_file("nessuno.gcode")
+
+    asyncio.run(main())
+
+
+# ---------------------------------------------------------- Bambu (fake MQTT)
+
+
+class FakeMqtt:
+    """Client MQTT fake per i test (nessun paho, nessuna rete)."""
+
+    def __init__(self, connected=True):
+        self._connected = connected
+        self.published = []
+
+    def is_connected(self):
+        return self._connected
+
+    def publish(self, topic, payload, qos=0):
+        self.published.append(
+            (topic, json.loads(payload.decode("utf-8")), qos)
+        )
+
+        class Info:
+            rc = 0
+            mid = len(self.published)
+
+        return Info()
+
+
+def _bambu_client(fake):
+    return BambuLanClient(
+        BAMBU_HOST,
+        BAMBU_UUID,
+        "abc123",
+        mqtt_factory=lambda _owner: fake,
+    )
+
+
+def _x1_report(**over):
+    """Payload "print" di report in stile X1 (docs/mqtt.md)."""
+    print_payload = {
+        "gcode_state": "RUNNING",
+        "gcode_file": "happy_shark.gcode",
+        "mc_percent": 62.5,
+        "mc_remaining_time": 1800,
+        "nozzle_temper": 214.1,
+        "bed_temper": 55.0,
+    }
+    print_payload.update(over)
+    return {"print": print_payload}
+
+
+def test_bambu_normalize_x1():
+    status = normalize_report(_x1_report())
+    assert status["online"] is True
+    assert status["state"] == "printing"
+    assert status["progress"] == pytest.approx(0.625)
+    assert status["file"] == "happy_shark.gcode"
+    assert status["nozzle_temp"] == pytest.approx(214.1)
+    assert status["bed_temp"] == pytest.approx(55.0)
+    assert status["time_remaining_min"] == pytest.approx(30.0)
+
+
+def test_bambu_normalize_campi_alternativi():
+    status = normalize_report(
+        {
+            "print": {
+                "print_state": "PAUSED",
+                "print_percent": 10.0,
+                "v_temperature_actual_0": 205.0,
+                "v_temperature_actual_1": 60.0,
+                "gcode_file_name": "pallina.gcode",
+                "remain_time": 180,
+            }
+        }
+    )
+    assert status["state"] == "paused"
+    assert status["progress"] == pytest.approx(0.10)
+    assert status["file"] == "pallina.gcode"
+    assert status["nozzle_temp"] == pytest.approx(205.0)
+    assert status["bed_temp"] == pytest.approx(60.0)
+    assert status["time_remaining_min"] == pytest.approx(3.0)
+
+
+def test_bambu_client_status_e_controlli():
+    fake = FakeMqtt()
+    client = _bambu_client(fake)
+
+    async def main():
+        primo = await client.get_status()
+        client.handle_report(_x1_report())
+        secondo = await client.get_status()
+        await client.pause()
+        await client.resume()
+        await client.cancel()
+        await client.start("happy_shark.gcode")
+        return primo, secondo
+
+    primo, secondo = asyncio.run(main())
+    assert primo["online"] is True
+    assert primo["state"] == "idle"
+    assert secondo["state"] == "printing"
+    assert secondo["progress"] == pytest.approx(0.625)
+
+    topic = f"device/{BAMBU_UUID}/request"
+    assert [t for t, _p, _q in fake.published] == [topic] * 4
+    assert [p["print"]["command"] for _t, p, _q in fake.published] == [
+        "pause",
+        "resume",
+        "stop",
+        "gcode_file",
+    ]
+    assert all(q == 1 for _t, _p, q in fake.published)
+    assert [p["print"]["sequence_id"] for _t, p, _q in fake.published] == [
+        "0",
+        "1",
+        "2",
+        "3",
+    ]
+    assert fake.published[0][1]["print"]["param"] == ""
+    assert fake.published[3][1]["print"]["param"] == "happy_shark.gcode"
+
+
+def test_bambu_on_message_report():
+    fake = FakeMqtt()
+    client = _bambu_client(fake)
+    report = json.dumps(_x1_report()).encode("utf-8")
+
+    # topic non report -> ignorato
+    client._on_message(
+        None,
+        None,
+        SimpleNamespace(topic=f"device/{BAMBU_UUID}/request", payload=report),
+    )
+    assert client._report == {}
+
+    # report valido -> memorizzato
+    client._on_message(
+        None,
+        None,
+        SimpleNamespace(topic=f"device/{BAMBU_UUID}/report", payload=report),
+    )
+
+    async def main():
+        return await client.get_status()
+
+    status = asyncio.run(main())
+    assert status["state"] == "printing"
+    assert status["file"] == "happy_shark.gcode"
+
+
+def test_bambu_client_offline():
+    async def main():
+        client = _bambu_client(FakeMqtt(connected=False))
+        status = await client.get_status()
+        ok = await client.health()
+        try:
+            await client.pause()
+            raised = False
+        except PrinterOfflineError:
+            raised = True
+        return status, ok, raised
+
+    status, ok, raised = asyncio.run(main())
+    assert status["online"] is False
+    assert status["state"] == "offline"
+    assert "non connesso" in (status["detail"] or "")
+    assert ok is False
+    assert raised is True
+
+
+# ------------------------------------------------------------------- registry
+
+
+def test_registry_da_profilo():
+    moon = connection_from_profile(
+        {"id": "m1", "connection": {"type": "moonraker", "host": "10.0.0.5", "port": 7125}}
+    )
+    assert isinstance(moon, MoonrakerClient)
+    assert moon._host == "10.0.0.5"
+    assert moon._port == 7125
+
+    # porta omessa -> default 7125
+    moon_default = connection_from_profile(
+        {"id": "m2", "connection": {"type": "moonraker", "host": "10.0.0.6"}}
+    )
+    assert moon_default._port == 7125
+
+    bambu = connection_from_profile(
+        {
+            "id": "m3",
+            "connection": {
+                "type": "bambu_lan",
+                "host": "10.0.0.7",
+                "uuid": BAMBU_UUID,
+                "access_code": "abc123",
+            },
+        }
+    )
+    assert isinstance(bambu, BambuLanClient)
+    assert bambu._uuid == BAMBU_UUID
+
+
+def test_registry_none_per_macchine_locali():
+    # type "usb" -> None (macchina locale OrcaSlicer/seriale)
+    assert connection_from_profile({"id": "u1", "connection": {"type": "usb"}}) is None
+    # "connection" assente -> None
+    assert connection_from_profile({"id": "u2"}) is None
+    # type non gestita (es. "network" nei profili esistenti) -> None
+    assert connection_from_profile(
+        {"id": "u3", "connection": {"type": "network", "host": "10.0.0.8"}}
+    ) is None
+    # connection non dict -> None
+    assert connection_from_profile({"id": "u4", "connection": None}) is None
+    assert connection_from_profile({}) is None
+
+
+def test_registry_config_incompleta():
+    with pytest.raises(NotConfiguredError):
+        connection_from_profile({"id": "x", "connection": {"type": "moonraker"}})
+    with pytest.raises(NotConfiguredError):
+        connection_from_profile(
+            {"id": "y", "connection": {"type": "bambu_lan", "host": "10.0.0.9"}}
+        )
+    with pytest.raises(NotConfiguredError):
+        MoonrakerClient("")
+    with pytest.raises(NotConfiguredError):
+        BambuLanClient("10.0.0.10", "", "")

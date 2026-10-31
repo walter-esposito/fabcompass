@@ -1,0 +1,26 @@
+{
+  "id": "mecpow_x5pro",
+  "name": "Mecpow X5 Pro",
+  "brand": "Mecpow",
+  "model": "X5 Pro",
+  "process": "laser",
+  "bed": {"x": 600.0, "y": 600.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "grbl_laser",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {
+    "max_power_w": 33,
+    "wavelength_nm": 445,
+    "max_speed": 28000,
+    "power_unit": "percent",
+    "default_power": 60,
+    "laser_on": "M3",
+    "laser_off": "M5"
+  },
+  "connection": {"type": "usb", "driver": "CH341 (CH341SER, driver ufficiale Mecpow)", "port": null, "baud": 115200, "wifi": true, "tf_card": true},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 28000, "max_rapid": 800},
+  "notes": "Fonti: pagina ufficiale + download center Mecpow - 2026-10 (docs/machine_research.md). Confidenza ALTA: 33 W, area 600x600 mm, velocita' max 28000 mm/min, spot 0.08x0.1 mm, pompa aria 30 L/min. Lunghezza d'onda 445 nm: confidenza MEDIA (dal manuale X3/X3 Pro, stessa piattaforma X) - verificare su etichetta del laser head. Dialetto Grbl (LaserGRBL/LightBurn); LightBurn: dispositivo NON auto-riconosciuto -> creare profilo manuale (driver CH341 + Grbl, fonte forum). Connessione: USB driver CH341 (ufficiale) + WiFi + slot TF (offline). Bed z=0: piano laser, da confermare. Versione Grbl e baud: leggere al primo collegamento ($$)."
+}
+

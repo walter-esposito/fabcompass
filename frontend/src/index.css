@@ -1,0 +1,773 @@
+:root {
+  --bg: #0e1116;
+  --panel: #161b22;
+  --border: #262d36;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #ff7a1a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.5px;
+}
+
+.nav {
+  display: flex;
+  gap: 16px;
+}
+
+.nav a {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.nav a.active {
+  color: var(--text);
+  background: rgba(255, 122, 26, 0.14);
+}
+
+.content {
+  flex: 1;
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.page h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: #ff6b6b;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+select,
+input,
+button {
+  font: inherit;
+  color: var(--text);
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+
+button {
+  cursor: pointer;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.mini {
+  font-size: 12px;
+  padding: 3px 8px;
+  background: #262d36;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+/* Altezza FISSA in px: R3F applica height:100% inline al suo div esterno e
+   three.js scrive canvas.style.height in px ad ogni resize (updateStyle=true);
+   senza un'ancora in px il ResizeObserver di R3F misura un contenitore sempre
+   piu' alto e la pagina cresce a ogni ciclo (loop di feedback). */
+.viewer-wrap {
+  position: relative;
+  width: 100%;
+  height: 420px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.viewer {
+  width: 100%;
+  height: 100%;
+}
+
+.gcode {
+  max-height: 420px;
+  overflow: auto;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre;
+  margin: 0;
+}
+
+h3 {
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+li {
+  margin: 4px 0;
+}
+
+@media (max-width: 860px) {
+  .grid2,
+  .grid3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Badge processo macchina (cnc/laser/fdm) - pagina Profili. */
+.badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text);
+  background: #262d36;
+  border: 1px solid var(--border);
+}
+
+.badge-cnc {
+  color: #7cc7ff;
+  background: rgba(124, 199, 255, 0.12);
+  border-color: rgba(124, 199, 255, 0.35);
+}
+
+.badge-laser {
+  color: #ff9d66;
+  background: rgba(255, 157, 102, 0.12);
+  border-color: rgba(255, 157, 102, 0.35);
+}
+
+.badge-fdm {
+  color: #9ecbff;
+  background: rgba(158, 203, 255, 0.12);
+  border-color: rgba(158, 203, 255, 0.35);
+}
+
+/* Legenda preview 3D (CNC/laser): swatch dei tipi di percorso ("dry run"). */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.legend-swatch-rapid {
+  background: #9ca3af;
+  opacity: 0.75;
+}
+
+.legend-swatch-cut {
+  background: #22d3ee;
+}
+
+.legend-swatch-laser-on {
+  background: #ff5722;
+}
+
+/* ============================================================
+   Importa (wave 1B): form progetto (Makerables), lista file,
+   chip, badge licenza, dimensioni vs bed, allegati, invio.
+   ============================================================ */
+
+/* Sezioni del form (Fonte progetto / Istruzioni / File / Macchina). */
+.form-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.form-grid .span2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 860px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid .span2 {
+    grid-column: auto;
+  }
+}
+
+/* Lista file selezionati (nome + dimensione + rimozione). */
+.filelist,
+.attachments {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filelist li,
+.attachments li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Riga macchina del form: badge processo + dettagli bed. */
+.machine-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+/* Chip per tag progetto e utensili. */
+.chip {
+  display: inline-block;
+  margin: 2px 6px 2px 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text);
+  background: #262d36;
+  border: 1px solid var(--border);
+}
+
+/* Badge licenza del progetto (es. CC BY-NC-ND 4.0). */
+.badge-license {
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd479;
+  background: rgba(255, 212, 121, 0.1);
+  border: 1px solid rgba(255, 212, 121, 0.35);
+}
+
+/* Variante non commerciale (licenza con "NC"). */
+.badge-license-nc {
+  color: #ff9d66;
+  background: rgba(255, 157, 102, 0.1);
+  border-color: rgba(255, 157, 102, 0.35);
+}
+
+/* Blocco fonte progetto (URL / titolo / autore). */
+.source-block a {
+  color: var(--accent);
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.source-block a:hover {
+  text-decoration: underline;
+}
+
+.source-title {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+/* Dimensioni modello vs bed macchina. */
+.dims {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dims-value {
+  font-weight: 600;
+}
+
+.dims-ok {
+  color: #3fb950;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dims-bad {
+  color: #ff6b6b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Blocchi istruzioni / finitura (pre-wrap). */
+.note-label {
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+
+.note-block {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Download degli allegati originali. */
+.attachments a {
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.attachments a:hover {
+  text-decoration: underline;
+}
+
+/* Invio alla macchina: checkbox dry run + esito. */
+.send-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.send-row label.send-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.send-check input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.send-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.send-box-ok {
+  border-color: rgba(63, 185, 80, 0.45);
+}
+
+.send-box-err {
+  border-color: rgba(255, 107, 107, 0.5);
+}
+
+.send-ok {
+  margin-bottom: 6px;
+  color: #3fb950;
+  font-weight: 600;
+}
+/* ============================================================
+   Sites (wave F): ricerca combinata Snapmaker + MakerOnline,
+   righe risultati, badge per-source, pannello dettaglio con
+   selezione file + "Scarica e carica". La card job riutilizza
+   le classi esistenti (panel/chip/dims/send-box/legend/viewer-wrap).
+   ============================================================ */
+
+/* Barra di ricerca: input + pulsante [Cerca]. */
+.sites-searchbar {
+  display: flex;
+  gap: 10px;
+}
+
+.sites-searchbar input {
+  flex: 1;
+}
+
+.sites-hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Layout: risultati (sinistra) + dettaglio (destra); 1 colonna <900px. */
+.sites-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .sites-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sites-results-col,
+.sites-detail {
+  min-width: 0;
+}
+
+/* Lista risultati combinati (ordine come restituito dall'engine). */
+.sites-results {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sites-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sites-row:hover {
+  border-color: var(--accent);
+  background: #10151c;
+}
+
+.sites-row-selected {
+  border-color: var(--accent);
+}
+
+/* Thumbnail 64px (o box placeholder con le initials). */
+.sites-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #262d36;
+}
+
+.sites-thumb-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.sites-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sites-row-title {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sites-row-title:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.sites-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.sites-row-meta .badge-license {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Badge per-source (snapmaker: blua; makeronline: aranciata). */
+.sites-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text);
+  background: #262d36;
+  border: 1px solid var(--border);
+}
+
+.sites-badge--snapmaker {
+  color: #7cc7ff;
+  background: rgba(124, 199, 255, 0.12);
+  border-color: rgba(124, 199, 255, 0.35);
+}
+
+.sites-badge--makeronline {
+  color: #ff9d66;
+  background: rgba(255, 157, 102, 0.12);
+  border-color: rgba(255, 157, 102, 0.35);
+}
+
+/* Errore per-source nella ricerca parziale (chip di warning). */
+.sites-warn {
+  display: inline-block;
+  margin: 2px 8px 2px 0;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: #ffd479;
+  background: rgba(255, 212, 121, 0.08);
+  border: 1px solid rgba(255, 212, 121, 0.3);
+}
+
+/* Card MakerWorld assistita (grigia/outline). */
+.sites-mw {
+  border: 1px dashed var(--border);
+}
+
+.sites-mw p {
+  margin: 6px 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Pannello dettaglio (colonna destra). */
+.sites-detail-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sites-detail-title {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+/* Descrizione progetto (pre-wrap, altezza max + toggle "Leggi tutto"). */
+.sites-desc {
+  margin: 10px 0 8px;
+  padding: 10px 12px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.sites-desc-expanded {
+  max-height: none;
+  overflow-y: visible;
+}
+
+/* Lista file con selezione radio (riusa lo stile base di .filelist). */
+.sites-files label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.sites-files input[type="radio"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+/* Pulsante "Apri <sito>" nell'errore di load (502). */
+.sites-openbtn {
+  margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ */
+/* FDM supports (2026-10-31): toggle ON/OFF/AUTO + tipo (FdmPage/
+   ImportPage/SitesPage) + riga "Supporti" nella card job.             */
+/* ------------------------------------------------------------------ */
+.supports-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.supports-label {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+/* Pulsanti segmentati (stesso stile del resto dell'app). */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.seg-btn {
+  padding: 4px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.seg-btn:hover {
+  color: var(--text);
+}
+.seg-btn-on {
+  color: var(--accent);
+  background: rgba(255, 122, 26, 0.14);
+  border-color: rgba(255, 122, 26, 0.4);
+}

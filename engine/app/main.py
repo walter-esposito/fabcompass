@@ -1,0 +1,1198 @@
+"""OrcaForge Engine - API REST (MVP: CNC; fase 2: laser).
+
+Esecuzione:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import mimetypes
+import shutil
+import time
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import List, Optional
+
+import httpx
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from pydantic import BaseModel
+
+from .config import DESIGNS_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
+from .models import Job, JobStatus, MachineProfile, Material, Operation, OperationType, Process, Tool
+from .services.cnc import machine as cnc_machine
+from .services.cnc import pipeline as cnc_pipeline
+from .services.laser import machine as laser_machine
+from .services.laser import pipeline as laser_pipeline
+from .services.fdm import pipeline as fdm_pipeline
+from .services.imports import parse_nc, stl_bbox
+from .services.sites import base as sites_base
+from .services.sites import makeronline as sites_makeronline
+from .services.sites import snapmaker as sites_snapmaker
+from .services.sites import SiteError, combined_search
+
+log = logging.getLogger(__name__)
+
+# NOTE: storage in-memory per lo scaffold; SQLite in fase 1.
+# I job CNC e laser convivono nello stesso dict (distinguono per process).
+_JOBS: dict[str, Job] = {}
+
+
+def _remove_job_files(job: Job) -> None:
+    # Pulizia best-effort di un job evitto: cartella/file G-code (solo se
+    # sotto GCODE_DIR) e design file (solo se sotto DESIGNS_DIR).
+    if job.gcode_path:
+        try:
+            rel = Path(job.gcode_path).resolve().relative_to(GCODE_DIR.resolve())
+        except (ValueError, OSError):
+            rel = None
+        if rel is not None:
+            # Sottocartella di primo livello (es. fdm_<id>/) o file diretto (.nc).
+            target = GCODE_DIR.resolve() / rel.parts[0]
+            try:
+                if target.is_dir():
+                    shutil.rmtree(target, ignore_errors=True)
+                else:
+                    target.unlink(missing_ok=True)
+            except OSError:
+                pass
+    if job.design_file:
+        try:
+            p = Path(job.design_file).resolve()
+            p.relative_to(DESIGNS_DIR.resolve())
+            p.unlink(missing_ok=True)
+        except (ValueError, OSError):
+            pass
+
+
+def _prune_jobs() -> None:
+    # Retention best-effort (mai eccezione verso l'utente).
+    # (a) Evict: se _JOBS supera MAX_JOBS, rimuovi i job piu' vecchi (per
+    #     created) con pulizia di cartella G-code e design file.
+    # (b) Orphan: elimina le sottocartelle G-code con mtime piu' vecchio di
+    #     JOB_DIR_MAX_AGE_DAYS e non referenziate da job live (confronto per
+    #     path, non per nome: la sottocartella e' fdm_<uuid> e non job_id).
+    try:
+        overflow = len(_JOBS) - MAX_JOBS
+        if overflow > 0:
+            oldest = sorted(_JOBS.values(), key=lambda j: (j.created, j.id))[:overflow]
+            for job in oldest:
+                _JOBS.pop(job.id, None)
+                _remove_job_files(job)
+        cutoff = time.time() - JOB_DIR_MAX_AGE_DAYS * 86400
+        live_dirs = set()
+        for j in _JOBS.values():
+            if j.gcode_path:
+                try:
+                    rel = Path(j.gcode_path).resolve().relative_to(GCODE_DIR.resolve())
+                except (ValueError, OSError):
+                    continue
+                live_dirs.add(GCODE_DIR.resolve() / rel.parts[0])
+        for d in GCODE_DIR.iterdir():
+            if not d.is_dir():
+                continue
+            if d.stat().st_mtime < cutoff and d.resolve() not in live_dirs:
+                shutil.rmtree(d, ignore_errors=True)
+    except Exception:
+        log.warning("prune job: errore ignorato", exc_info=True)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Startup minimale: retention iniziale (evict + cartelle G-code orphan).
+    _prune_jobs()
+    yield
+
+
+app = FastAPI(title="OrcaForge Engine", version="0.0.1", lifespan=_lifespan)
+
+
+def _load_profiles(kind: str) -> dict:
+    out: dict = {}
+    d = PROFILES_DIR / kind
+    if not d.exists():
+        return out
+    for f in sorted(d.glob("*.json")):
+        data = json.loads(f.read_text(encoding="utf-8"))
+        items = data if isinstance(data, list) else [data]
+        for item in items:
+            out[item["id"]] = item
+    return out
+
+
+# I profili laser sono nel medesimo file "machines" (process "laser").
+MACHINES: dict[str, MachineProfile] = {k: MachineProfile(**v) for k, v in _load_profiles("machines").items()}
+TOOLS: dict[str, Tool] = {k: Tool(**v) for k, v in _load_profiles("tools").items()}
+MATERIALS: dict[str, Material] = {k: Material(**v) for k, v in _load_profiles("materials").items()}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True, "service": "orcaforge-engine", "machines": list(MACHINES)}
+
+
+@app.get("/api/machines")
+def list_machines() -> List[dict]:
+    return [m.model_dump() for m in MACHINES.values()]
+
+
+@app.get("/api/tools")
+def list_tools() -> List[dict]:
+    return [t.model_dump() for t in TOOLS.values()]
+
+
+@app.get("/api/materials")
+def list_materials() -> List[dict]:
+    return [m.model_dump() for m in MATERIALS.values()]
+
+
+def _default_tool(machine: MachineProfile) -> str:
+    # Prima operazione senza tool_id esplicito: usa il primo utensile disponibile.
+    return next(iter(TOOLS), "tool_default")
+
+
+def _default_laser_tool(machine: MachineProfile) -> str:
+    # Tool laser di default: primo tool di tipo "laser" (diameter = kerf),
+    # altrimenti il primo tool disponibile.
+    for t in TOOLS.values():
+        if t.type == "laser":
+            return t.id
+    return next(iter(TOOLS), "laser_default")
+
+
+@app.post("/api/cnc/jobs", status_code=201)
+def create_cnc_job(
+    file: UploadFile = File(...),
+    machine_id: str = "makera_z1pro",
+    operations: str = "profile",
+) -> dict:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+
+    design_name = Path(file.filename or "design.dxf").name
+    dest = DESIGNS_DIR / design_name
+    dest.write_bytes(file.file.read())
+
+    op_specs = [o.strip() for o in operations.split(",") if o.strip()]
+    ops = [Operation(type=OperationType(o), tool_id=_default_tool(machine)) for o in op_specs] or \
+          [Operation(type=OperationType.PROFILE, tool_id=_default_tool(machine))]
+
+    job_id = uuid.uuid4().hex[:8]
+    job = Job(
+        id=job_id,
+        name=design_name,
+        process=Process.CNC,
+        design_file=str(dest),
+        machine_id=machine_id,
+        operations=ops,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+
+    try:
+        result = cnc_pipeline.generate(dest, machine, ops, TOOLS)
+    except Exception as exc:  # pragma: no cover
+        job.status = JobStatus.FAILED
+        raise HTTPException(status_code=422, detail=f"toolpath failed: {exc}") from exc
+
+    gcode_file = GCODE_DIR / f"{job_id}.nc"
+    gcode_file.write_text(result["gcode"], encoding="utf-8")
+    job.gcode_path = str(gcode_file)
+    job.preview = result["preview"]
+    job.status = JobStatus.READY
+    return job.model_dump()
+
+
+@app.get("/api/cnc/jobs")
+def list_jobs() -> List[dict]:
+    # CNC e laser condividono _JOBS: filtro per processo per non mescolare.
+    return [j.model_dump() for j in _JOBS.values() if j.process == Process.CNC]
+
+
+@app.get("/api/cnc/jobs/{job_id}")
+def get_job(job_id: str) -> dict:
+    job = _JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="job not found")
+    return job.model_dump()
+
+
+@app.get("/api/cnc/jobs/{job_id}/gcode", response_class=PlainTextResponse)
+def get_gcode(job_id: str) -> str:
+    job = _JOBS.get(job_id)
+    if not job or not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    # read_bytes+decode (non read_text): nessun universal-newline CRLF->LF
+    # cosi' il G-code resta byte-identico al file (import as-is).
+    return Path(job.gcode_path).read_bytes().decode("utf-8")
+
+
+@app.get("/api/cnc/jobs/{job_id}/preview")
+def get_preview(job_id: str) -> dict:
+    job = _JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="job not found")
+    return job.preview or {}
+
+
+@app.post("/api/cnc/machines/{machine_id}/send")
+def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+    if not job_id:
+        raise HTTPException(status_code=400, detail="job_id required")
+    job = _JOBS.get(job_id)
+    if not job or not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="job gcode not available")
+    gcode = Path(job.gcode_path).read_text(encoding="utf-8")
+    try:
+        out = cnc_machine.send_gcode(machine, gcode, dry_run=dry_run)
+    except Exception as exc:  # pragma: no cover
+        job.status = JobStatus.FAILED
+        raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc
+    if dry_run:
+        return out
+    job.status = JobStatus.SENT
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Laser (fase 2): endpoint speculare al CNC, prefisso /api/laser.
+# I job laser vivono nello stesso _JOBS (process=Process.LASER); il G-code e'
+# in GCODE_DIR con estensione .nc.
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/laser/jobs", status_code=201)
+def create_laser_job(
+    file: UploadFile = File(...),
+    machine_id: str = "mecpow_x5pro",
+    operations: str = "engrave_2d",
+    power: float = 0,
+) -> dict:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+
+    design_name = Path(file.filename or "design.dxf").name
+    dest = DESIGNS_DIR / design_name
+    dest.write_bytes(file.file.read())
+
+    # power (query, %): se >0 imposta Operation.power su ogni op; altrimenti
+    # ogni op cade sul default_power del profilo (laser.default_power).
+    op_power = power if power > 0 else None
+    op_specs = [o.strip() for o in operations.split(",") if o.strip()]
+    ops = [
+        Operation(type=OperationType(o), tool_id=_default_laser_tool(machine), power=op_power)
+        for o in op_specs
+    ] or [Operation(type=OperationType.ENGRAVE_2D, tool_id=_default_laser_tool(machine), power=op_power)]
+
+    job_id = uuid.uuid4().hex[:8]
+    job = Job(
+        id=job_id,
+        name=design_name,
+        process=Process.LASER,
+        design_file=str(dest),
+        machine_id=machine_id,
+        operations=ops,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+
+    try:
+        result = laser_pipeline.generate(dest, machine, ops, TOOLS)
+    except Exception as exc:  # pragma: no cover
+        job.status = JobStatus.FAILED
+        raise HTTPException(status_code=422, detail=f"toolpath failed: {exc}") from exc
+
+    gcode_file = GCODE_DIR / f"{job_id}.nc"
+    gcode_file.write_text(result["gcode"], encoding="utf-8")
+    job.gcode_path = str(gcode_file)
+    job.preview = result["preview"]
+    job.status = JobStatus.READY
+    return job.model_dump()
+
+
+def _get_laser_job(job_id: str) -> Job:
+    job = _JOBS.get(job_id)
+    if not job or job.process != Process.LASER:
+        raise HTTPException(status_code=404, detail="laser job not found")
+    return job
+
+
+@app.get("/api/laser/jobs")
+def list_laser_jobs() -> List[dict]:
+    # CNC e laser condividono _JOBS: filtro per processo per non mescolare.
+    return [j.model_dump() for j in _JOBS.values() if j.process == Process.LASER]
+
+
+@app.get("/api/laser/jobs/{job_id}")
+def get_laser_job(job_id: str) -> dict:
+    return _get_laser_job(job_id).model_dump()
+
+
+@app.get("/api/laser/jobs/{job_id}/gcode", response_class=PlainTextResponse)
+def get_laser_gcode(job_id: str) -> str:
+    job = _get_laser_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    # read_bytes+decode (non read_text): nessun universal-newline CRLF->LF
+    # cosi' il G-code resta byte-identico al file (import as-is).
+    return Path(job.gcode_path).read_bytes().decode("utf-8")
+
+
+@app.get("/api/laser/jobs/{job_id}/preview")
+def get_laser_preview(job_id: str) -> dict:
+    return _get_laser_job(job_id).preview or {}
+
+
+@app.post("/api/laser/machines/{machine_id}/send")
+def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+    if not job_id:
+        raise HTTPException(status_code=400, detail="job_id required")
+    job = _get_laser_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="job gcode not available")
+    gcode = Path(job.gcode_path).read_text(encoding="utf-8")
+    try:
+        out = laser_machine.send_gcode(machine, gcode, dry_run=dry_run)
+    except Exception as exc:  # pragma: no cover
+        job.status = JobStatus.FAILED
+        raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc
+    if dry_run:
+        return out
+    job.status = JobStatus.SENT
+    return out
+
+# ---------------------------------------------------------------------------
+# FDM (fase 3): OrcaSlicer CLI come motore di slicing in headless.
+# Endpoint speculari al laser con prefisso /api/fdm; i job vivono nello
+# stesso _JOBS (process=Process.FDM). Il G-code resta nella sottocartella
+# GCODE_DIR/fdm_<id>/ prodotta da OrcaSlicer (plate_N.gcode).
+#
+# Il POST risponde subito 202 con job DRAFT: lo slicing e' in background
+# (worker + semaphore, 2 concorrenti) e porta lo stato a READY (gcode_path
+# + preview) o ERROR (job.error con il messaggio; mai HTTP 500). I payload
+# GET non includono "preview" (endpoint dedicato /preview); un upload sopra
+# MAX_UPLOAD_MB e' rifiutato con 413.
+# ---------------------------------------------------------------------------
+
+
+def _get_fdm_job(job_id: str) -> Job:
+    job = _JOBS.get(job_id)
+    if not job or job.process != Process.FDM:
+        raise HTTPException(status_code=404, detail="fdm job not found")
+    return job
+
+
+# Copia a blocchi (1 MB) con cap MAX_UPLOAD_MB: evita di tenere l'intero
+# file in RAM e rifiuta con 413 gli upload troppo grandi.
+_UPLOAD_CHUNK = 1024 * 1024
+
+
+def _stream_upload(src, dest: Path) -> None:
+    max_bytes = MAX_UPLOAD_MB * 1024 * 1024
+    written = 0
+    with open(dest, "wb") as out:
+        while True:
+            chunk = src.read(_UPLOAD_CHUNK)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > max_bytes:
+                break  # sopra il cap: non scrivere oltre
+            out.write(chunk)
+    if written > max_bytes:
+        # Sopra il cap: elimina il file parziale e rifiuta con 413.
+        try:
+            dest.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise HTTPException(
+            status_code=413, detail=f"file troppo grande (max {MAX_UPLOAD_MB} MB)"
+        )
+
+
+# Semaphore lazy (valore 2): creato al primo uso, cosi' non viene legato
+# al loop di eventi al momento dell'import del modulo.
+_SLICE_SEM: Optional[asyncio.Semaphore] = None
+
+
+def _get_slice_sem() -> asyncio.Semaphore:
+    global _SLICE_SEM
+    if _SLICE_SEM is None:
+        _SLICE_SEM = asyncio.Semaphore(2)
+    return _SLICE_SEM
+
+
+async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile) -> None:
+    # Worker di slicing in background: la 202 e' gia' partita, quindi un
+    # errore non puo' piu' arrivare alla response; va nel job.
+    job = _JOBS.get(job_id)
+    if job is None:
+        return  # job evitto dal retention mentre il worker era in coda
+    try:
+        async with _get_slice_sem():
+            result = await asyncio.to_thread(fdm_pipeline.generate, dest, machine)
+        job.gcode_path = result["gcode_path"]
+        job.preview = result["preview"]
+        job.status = JobStatus.READY
+    except Exception as exc:  # slicer assente/fallito: mai 500, errore nel job
+        job.status = JobStatus.ERROR
+        job.error = str(exc)
+
+
+@app.post("/api/fdm/jobs", status_code=202)
+async def create_fdm_job(file: UploadFile = File(...), machine_id: str = "fdm_generic") -> dict:
+    # 202 con job DRAFT: lo slicing e' in background (_run_fdm_job) e porta
+    # lo stato a READY o ERROR (job.error con il messaggio; mai HTTP 500).
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+
+    job_id = uuid.uuid4().hex[:8]
+    # Nome design univoco: il basename resta umano, il prefisso job_id
+    # evita che upload col medesimo nome si sovrascrivano tra job.
+    design_name = f"fdm_{job_id}_{Path(file.filename or 'design.stl').name}"
+    dest = DESIGNS_DIR / design_name
+    # Upload streamato a blocchi (non blocca l'event loop; cap MAX_UPLOAD_MB).
+    await asyncio.to_thread(_stream_upload, file.file, dest)
+
+    job = Job(
+        id=job_id,
+        name=design_name,
+        process=Process.FDM,
+        design_file=str(dest),
+        machine_id=machine_id,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+    # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine))
+
+    payload = job.model_dump(exclude={"preview"})
+    payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
+    return payload
+
+
+@app.get("/api/fdm/jobs")
+def list_fdm_jobs() -> List[dict]:
+    # CNC, laser e FDM condividono _JOBS: filtro per processo.
+    # "preview" esclusa dal payload job: e' dell'endpoint dedicato /preview.
+    return [
+        j.model_dump(exclude={"preview"})
+        for j in _JOBS.values()
+        if j.process == Process.FDM
+    ]
+
+
+@app.get("/api/fdm/jobs/{job_id}")
+def get_fdm_job(job_id: str) -> dict:
+    return _get_fdm_job(job_id).model_dump(exclude={"preview"})
+
+
+@app.get("/api/fdm/jobs/{job_id}/gcode", response_class=PlainTextResponse)
+def get_fdm_gcode(job_id: str) -> str:
+    job = _get_fdm_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    return Path(job.gcode_path).read_text(encoding="utf-8")
+
+
+@app.get("/api/fdm/jobs/{job_id}/preview")
+def get_fdm_preview(job_id: str) -> dict:
+    return _get_fdm_job(job_id).preview or {}
+
+
+@app.post("/api/fdm/machines/{machine_id}/send")
+def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
+    # Reuse del sender CNC (porta/serial USB generici): dry_run di default.
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+    if not job_id:
+        raise HTTPException(status_code=400, detail="job_id required")
+    job = _get_fdm_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="job gcode not available")
+    gcode = Path(job.gcode_path).read_text(encoding="utf-8")
+    try:
+        out = cnc_machine.send_gcode(machine, gcode, dry_run=dry_run)
+    except Exception as exc:  # pragma: no cover
+        job.status = JobStatus.FAILED
+        raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc
+    if dry_run:
+        return out
+    job.status = JobStatus.SENT
+    return out
+
+# ---------------------------------------------------------------------------
+# Import progetto (wave 1A): file + metadati "Makerables" -> job del
+# processo della macchina scelta (POST /api/imports/prepare, multipart).
+#
+# I file arrivano nel campo "files":
+# - il file PRIMARIO (priorita' di estensione, case-insensitive:
+#   cnc|laser .nc > .gcode > .tap > .mpg > .dxf; fdm .3mf > .stl > .obj >
+#   .ply) diventa il design del job;
+# - gli altri restano ALLEGATI: i percorsi assoluti vivono nel dict privato
+#   _IMPORT_ATTACHMENTS (mai esposto dalle API: il payload job pubblica
+#   solo nome/dimensione/indice) e si scaricano con
+#   GET /api/imports/{job_id}/attachments/{index}.
+#
+# Esiti:
+# - cnc|laser + NC (.nc/.gcode/.tap/.mpg): preview dry-run da parse_nc ->
+#   201, job READY (gcode_path = design file, lo stesso file NC);
+# - cnc|laser + DXF: la pipeline esistente (stesso flusso di
+#   create_cnc_job/create_laser_job) -> 201, job READY;
+# - fdm: stesso flusso di create_fdm_job -> 202, job DRAFT + worker in
+#   background (_run_fdm_job tocca solo gcode_path/preview/status/error:
+#   i metadati impostati qui restano intatti).
+# ---------------------------------------------------------------------------
+
+
+# Percorsi assoluti degli allegati per job: PRIVATO (i path non escono mai
+# dai payload JSON; GET /api/imports/{job_id}/attachments/{index} li usa
+# internamente per la FileResponse).
+_IMPORT_ATTACHMENTS: dict[str, list[Path]] = {}
+
+# Priorita' delle estensioni (case-insensitive) per la scelta del file
+# primario, per processo.
+_PRIMARY_EXT: dict[str, tuple] = {
+    Process.CNC.value: (".nc", ".gcode", ".cnc", ".tap", ".mpg", ".dxf"),
+    Process.LASER.value: (".nc", ".gcode", ".cnc", ".tap", ".mpg", ".dxf"),
+    Process.FDM.value: (".3mf", ".stl", ".obj", ".ply"),
+}
+
+# Estensioni NC (G-code grezzo): il file primario resta il G-code del job.
+# .cnc = G-code grezzo (siti/MakeItReal), stesso percorso di .nc.
+_NC_EXT = (".nc", ".gcode", ".cnc", ".tap", ".mpg")
+
+
+def _unique_upload_name(filename: Optional[str], index: int, used: set) -> str:
+    """Nome sicuro (solo basename) per i file caricati; in caso di collisione
+    nello stesso upload aggiunge un suffisso prima dell'estensione."""
+    base = Path(filename or f"file_{index:02d}").name
+    stem, suffix = Path(base).stem, Path(base).suffix
+    name = base
+    k = 1
+    while name.lower() in used:
+        k += 1
+        name = f"{stem}_{k}{suffix}"
+    used.add(name.lower())
+    return name
+
+
+def _select_primary(names: list, process: Process) -> Optional[int]:
+    """Indice del file primario: prima estensione in prioritaria, poi ordine
+    di upload; None se nessun file e' riconosciuto."""
+    for ext in _PRIMARY_EXT.get(process.value, ()):
+        for i, n in enumerate(names):
+            if n.lower().endswith(ext):
+                return i
+    return None
+
+
+def _build_source(source_url, title, author, license, tags) -> Optional[dict]:
+    """Metadati "fonte" (makerables): url/title/author/license vuoti omessi,
+    tags da csv (strip, vuoti rimossi), imported_at in ISO8601; None se
+    nessun campo e' presente."""
+    src: dict = {}
+    for key, val in (("url", source_url), ("title", title),
+                     ("author", author), ("license", license)):
+        v = (val or "").strip()
+        if v:
+            src[key] = v
+    tag_list = [t.strip() for t in (tags or "").split(",") if t.strip()]
+    if not (src or tag_list):
+        return None
+    src["tags"] = tag_list
+    src["imported_at"] = _now()
+    return src
+
+
+def _build_notes(instructions, finishing) -> Optional[dict]:
+    """Note del progetto (istruzioni + finitura); None se entrambe vuote."""
+    notes: dict = {}
+    for key, val in (("instructions", instructions), ("finishing", finishing)):
+        v = (val or "").strip()
+        if v:
+            notes[key] = v
+    return notes or None
+
+
+def _bbox_tuple(dims) -> Optional[tuple]:
+    """Normalizza il bbox in (w, d, h): accetta (w,d,h) oppure
+    {"width_mm","depth_mm","height_mm"}; None se non derivabile."""
+    if isinstance(dims, dict):
+        try:
+            return (float(dims["width_mm"]), float(dims["depth_mm"]),
+                    float(dims["height_mm"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+    try:
+        w, d, h = dims
+        return (float(w), float(d), float(h))
+    except (TypeError, ValueError):
+        return None
+
+
+def _bbox_from_preview(preview: dict) -> Optional[tuple]:
+    """Dimensioni da una preview di pipeline (import DXF): la pipeline
+    CNC/laser oggi NON espone il bbox (nei paths ci sono solo i punti),
+    quindi in pratica ritorna None; se un campo "bbox" comparira' sara'
+    usato (contratto wave 1A: da dxf le dimensioni non sono derivabili)."""
+    return _bbox_tuple((preview or {}).get("bbox"))
+
+
+def _build_dimensions(bbox, machine: MachineProfile) -> Optional[dict]:
+    """{width_mm, depth_mm, height_mm, fits_bed, bed} da bbox (w,d,h) + bed
+    della macchina. Regola fits_bed: width<=bed.x E depth<=bed.y E
+    (bed.z<=0 O height<=bed.z) - i bed laser (z=0) non hanno vincolo in Z."""
+    if not bbox:
+        return None
+    bed = machine.bed or {}
+    bx = float(bed.get("x", 0.0) or 0.0)
+    by = float(bed.get("y", 0.0) or 0.0)
+    bz = float(bed.get("z", 0.0) or 0.0)
+    width, depth, height = bbox
+    fits = (width <= bx) and (depth <= by) and (bz <= 0 or height <= bz)
+    return {
+        "width_mm": round(width, 3),
+        "depth_mm": round(depth, 3),
+        "height_mm": round(height, 3),
+        "fits_bed": fits,
+        "bed": {"x": bed.get("x"), "y": bed.get("y"), "z": bed.get("z")},
+    }
+
+
+def _tools_from_preview(preview: dict) -> Optional[List[str]]:
+    """Utensili (valori "tool") in ordine di apparizione nei paths della
+    pipeline; None se non derivabili."""
+    tools: List[str] = []
+    for p in (preview or {}).get("paths", []):
+        t = p.get("tool")
+        if t and t not in tools:
+            tools.append(t)
+    return tools or None
+
+
+@app.post("/api/imports/prepare", status_code=201)
+async def import_prepare(
+    machine_id: str = Form(...),
+    source_url: Optional[str] = Form(None),
+    title: Optional[str] = Form(None),
+    author: Optional[str] = Form(None),
+    license: Optional[str] = Form(None),
+    tags: Optional[str] = Form(None),
+    instructions: Optional[str] = Form(None),
+    finishing: Optional[str] = Form(None),
+    operations: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+) -> dict:
+    """Import progetto: streama i file in DESIGNS_DIR/imp_<job_id>/, sceglie
+    il file primario per estensione e crea il job del processo della
+    macchina (cnc|laser: 201 job READY; fdm: 202 job DRAFT + worker).
+    Errori: 400 (nessun file / nessun primario riconosciuto), 404 macchina
+    ignota, 413 upload sopra MAX_UPLOAD_MB, 422 toolpath fallito (stesso
+    comportamento dei POST esistenti)."""
+    if not files:
+        raise HTTPException(
+            status_code=400, detail="Almeno un file e' richiesto (campo 'files')"
+        )
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+    process = machine.process
+
+    job_id = uuid.uuid4().hex[:8]
+    imp_dir = DESIGNS_DIR / f"imp_{job_id}"
+    imp_dir.mkdir(parents=True, exist_ok=True)
+
+    # Tutti i file streamati (1MB chunks, cap MAX_UPLOAD_MB) nella cartella
+    # del job, con nomi univoci (anti-sovrascrittura tra upload uguali).
+    used: set = set()
+    dests: List[tuple] = []  # (nome, path) in ordine di upload
+    for i, up in enumerate(files):
+        name = _unique_upload_name(up.filename, i, used)
+        dest = imp_dir / name
+        await asyncio.to_thread(_stream_upload, up.file, dest)
+        dests.append((name, dest))
+
+    names = [n for n, _ in dests]
+    primary_i = _select_primary(names, process)
+    if primary_i is None:
+        shutil.rmtree(imp_dir, ignore_errors=True)
+        exts = ", ".join(_PRIMARY_EXT.get(process.value, ()))
+        raise HTTPException(
+            status_code=400,
+            detail=(f"Nessun file primario riconosciuto per il processo "
+                    f"'{process.value}': estensioni accettate: {exts}"),
+        )
+
+    primary_name, primary = dests[primary_i]
+    non_primary = [d for i, d in enumerate(dests) if i != primary_i]
+    _IMPORT_ATTACHMENTS[job_id] = [path for _, path in non_primary]
+    attachments = [
+        {"name": n, "size": p.stat().st_size, "index": i}
+        for i, (n, p) in enumerate(non_primary)
+    ]
+
+    source = _build_source(source_url, title, author, license, tags)
+    notes = _build_notes(instructions, finishing)
+    job_name = (title or "").strip() or primary_name
+    primary_ext = Path(primary_name).suffix.lower()
+
+    # --- cnc|laser + NC: preview dry-run da parse_nc, job READY ---
+    if process in (Process.CNC, Process.LASER) and primary_ext in _NC_EXT:
+        is_laser = process == Process.LASER
+        parsed = await asyncio.to_thread(parse_nc, primary, is_laser)
+        parsed["machine_id"] = machine_id
+        job = Job(
+            id=job_id,
+            name=job_name,
+            process=process,
+            design_file=str(primary),
+            machine_id=machine_id,
+            status=JobStatus.READY,
+            created=_now(),
+            gcode_path=str(primary),
+            preview=parsed,
+            source=source,
+            notes=notes,
+            dimensions=_build_dimensions(_bbox_tuple(parsed.get("dimensions")), machine),
+            tools=parsed.get("tools") or None,
+            attachments=attachments or None,
+        )
+        _JOBS[job_id] = job
+        _prune_jobs()
+        return job.model_dump(exclude={"preview"})
+
+    # --- cnc|laser + DXF: pipeline esistente (stesso flusso dei POST) ---
+    if process in (Process.CNC, Process.LASER):
+        if process == Process.LASER:
+            default_ops = "engrave_2d,profile"
+            tool_id = _default_laser_tool(machine)
+            fallback_op = OperationType.ENGRAVE_2D
+        else:
+            default_ops = "profile"
+            tool_id = _default_tool(machine)
+            fallback_op = OperationType.PROFILE
+        op_specs = [o.strip() for o in (operations or default_ops).split(",")
+                    if o.strip()]
+        ops = [Operation(type=OperationType(o), tool_id=tool_id) for o in op_specs] \
+            or [Operation(type=fallback_op, tool_id=tool_id)]
+        job = Job(
+            id=job_id,
+            name=job_name,
+            process=process,
+            design_file=str(primary),
+            machine_id=machine_id,
+            operations=ops,
+            status=JobStatus.DRAFT,
+            created=_now(),
+        )
+        _JOBS[job_id] = job
+        _prune_jobs()
+        gen = laser_pipeline.generate if process == Process.LASER else cnc_pipeline.generate
+        try:
+            result = await asyncio.to_thread(gen, primary, machine, ops, TOOLS)
+        except Exception as exc:
+            job.status = JobStatus.FAILED
+            raise HTTPException(status_code=422, detail=f"toolpath failed: {exc}") from exc
+        gcode_file = GCODE_DIR / f"{job_id}.nc"
+        gcode_file.write_text(result["gcode"], encoding="utf-8")
+        job.gcode_path = str(gcode_file)
+        job.preview = result["preview"]
+        job.status = JobStatus.READY
+        job.source = source
+        job.notes = notes
+        job.dimensions = _build_dimensions(_bbox_from_preview(result["preview"]), machine)
+        job.tools = _tools_from_preview(result["preview"])
+        job.attachments = attachments or None
+        return job.model_dump(exclude={"preview"})
+
+    # --- fdm: 202 + worker in background (stesso flusso di create_fdm_job) ---
+    bbox = await asyncio.to_thread(stl_bbox, primary) if primary_ext == ".stl" else None
+    job = Job(
+        id=job_id,
+        name=job_name,
+        process=Process.FDM,
+        design_file=str(primary),
+        machine_id=machine_id,
+        status=JobStatus.DRAFT,
+        created=_now(),
+        source=source,
+        notes=notes,
+        dimensions=_build_dimensions(_bbox_tuple(bbox), machine),
+        tools=None,
+        attachments=attachments or None,
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+    # Il worker (stesso _run_fdm_job) tocca solo gcode_path/preview/status/
+    # error: i metadati impostati qui sopra restano intatti.
+    asyncio.create_task(_run_fdm_job(job_id, primary, machine))
+    payload = job.model_dump(exclude={"preview"})
+    payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
+    return JSONResponse(content=payload, status_code=202)
+
+
+@app.get("/api/imports/{job_id}/attachments/{index}")
+def get_import_attachment(job_id: str, index: int) -> FileResponse:
+    """Scarica un allegato dell'import (nome originale + media type
+    dall'estensione). 400 per indice negativo; 404 per job ignoto o indice
+    fuori range. I percorsi restano nel dict privato del modulo."""
+    if index < 0:
+        raise HTTPException(status_code=400, detail="indice allegato non valido")
+    paths = _IMPORT_ATTACHMENTS.get(job_id)
+    if not paths or index >= len(paths):
+        raise HTTPException(status_code=404, detail="allegato non trovato")
+    p = paths[index]
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="allegato non disponibile")
+    # Nome originale: dal job se ancora presente, altrimenti dal file.
+    name = p.name
+    job = _JOBS.get(job_id)
+    if job and job.attachments and index < len(job.attachments):
+        name = job.attachments[index].get("name") or p.name
+    media = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return FileResponse(p, filename=name, media_type=media)
+
+# ---------------------------------------------------------------------------
+# Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline e load
+# diretto in macchina. I job creati dal load seguono la STESSA pipeline di
+# /api/imports/prepare (staging DESIGNS_DIR/imp_<job_id>/, metadati
+# source/notes/dimensions/tools); la sorgente resta identificabile in notes
+# ("Cercato da <source>: <title>"): job.source e' il dict metadati della
+# stessa forma di /api/imports/prepare (url/title/author/license/tags/
+# imported_at), non una stringa.
+# ---------------------------------------------------------------------------
+
+# Sorgenti note: id -> adapter (search/detail/download_url).
+_SITE_ADAPTERS: dict[str, object] = {
+    "snapmaker": sites_snapmaker,
+    "makeronline": sites_makeronline,
+}
+
+# Priorita' file per il load (primario implicito se body.file_id e'
+# assente): come /api/imports/prepare, ma .cnc tra .mpg e .dxf (i siti
+# espone l'estensione reale nel nome file).
+_SITES_LOAD_EXT: dict[str, tuple] = {
+    Process.CNC.value: (".nc", ".gcode", ".tap", ".mpg", ".cnc", ".dxf"),
+    Process.LASER.value: (".nc", ".gcode", ".tap", ".mpg", ".cnc", ".dxf"),
+    Process.FDM.value: (".3mf", ".stl", ".obj", ".ply"),
+}
+
+
+class _SiteLoadBody(BaseModel):
+    """Body di POST /api/sites/{source}/{id}/load: macchina + (opzionale)
+    file_id del progetto da scaricare; operations e' usato solo per i file
+    DXF di cnc/laser."""
+    machine_id: str
+    file_id: Optional[str] = None
+    operations: Optional[str] = None
+
+
+def _site_detail_error(source: str, exc: Exception) -> HTTPException:
+    """Traduce un errore di adapter.detail nel contratto HTTP: ValueError ->
+    422 (id non valido per la sorgente); SiteError 404 -> 404 (progetto
+    inesistente); qualsiasi altro errore -> 502 (detail dell'errore)."""
+    if isinstance(exc, ValueError):
+        return HTTPException(
+            status_code=422, detail=f"id non valido per {source}"
+        )
+    if isinstance(exc, SiteError):
+        if exc.status == 404:
+            return HTTPException(status_code=404, detail=exc.detail)
+        return HTTPException(status_code=502, detail=exc.detail)
+    return HTTPException(status_code=502, detail=f"errore {source}: {exc}")
+
+
+@app.get("/api/sites/search")
+async def sites_search(
+    q: str = Query(...), limit: int = Query(12, ge=1, le=30)
+) -> dict:
+    """Ricerca combinata Snapmaker Space + MakerOnline (round-robin per
+    rango: sp1, mo1, sp2, mo2, ...). q: 2..100 caratteri (400 se fuori
+    range, contratto client: e' 400 e non 422); limit 1..30. Risposta
+    {"query", "results", "errors"}: un errore parziale va in "errors" (i
+    risultati dell'altro sito sono comunque restituiti); 502 solo se tutte
+    le sorgenti falliscono (detail col motivo per sito)."""
+    q = q.strip()
+    if not (2 <= len(q) <= 100):
+        raise HTTPException(status_code=400, detail="query troppo breve")
+    try:
+        results, errors = await combined_search(q, limit=limit)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"nessuna sorgente raggiungibile: {exc}",
+        ) from None
+    if not results and len(errors) >= 2:
+        detail = "; ".join(f"{e['source']}: {e['error']}" for e in errors)
+        raise HTTPException(
+            status_code=502,
+            detail=f"nessuna sorgente raggiungibile: {detail}",
+        )
+    return {"query": q, "results": results, "errors": errors}
+
+
+@app.get("/api/sites/{source}/{id}")
+async def sites_detail(source: str, id: str) -> dict:
+    """Dettaglio di un progetto (metadati + files) da una sorgente. 404
+    sorgente sconosciuta o progetto inesistente; 422 id non valido per la
+    sorgente; 502 altro errore adapter/HTTP (detail dell'errore)."""
+    adapter = _SITE_ADAPTERS.get(source)
+    if adapter is None:
+        raise HTTPException(status_code=404, detail="sorgente sconosciuta")
+    try:
+        return await adapter.detail(id)
+    except Exception as exc:
+        raise _site_detail_error(source, exc) from None
+
+
+@app.post("/api/sites/{source}/{id}/load", status_code=201)
+async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
+    """Scarica il file del progetto e crea il job della macchina.
+
+    Stessa pipeline di /api/imports/prepare: file in
+    DESIGNS_DIR/imp_<job_id>/, source = dict metadati del progetto
+    (url/title/author/license/tags/imported_at) + notes
+    ("Cercato da <source>: <title>"), dimensioni solo per STL, tools da
+    parse_nc per i file NC. cnc/laser: 201 job READY; fdm: 202 job DRAFT +
+    worker di slicing. Risposta {"process", "job"} SENZA preview (la preview
+    arriva dagli endpoint dedicati dei processi). Errori: 404 (sorgente/
+    macchina ignota, progetto inesistente), 400 (file_id assente dal
+    progetto / nessun file compatibile col processo), 422 (id non valido),
+    502 (detail/download non riusciti, es. MakerOnline 401 senza token)."""
+    adapter = _SITE_ADAPTERS.get(source)
+    if adapter is None:
+        raise HTTPException(status_code=404, detail="sorgente sconosciuta")
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    process = machine.process
+
+    # --- dettaglio progetto (stessi errori di GET /api/sites/{source}/{id}) ---
+    try:
+        detail = await adapter.detail(id)
+    except Exception as exc:
+        raise _site_detail_error(source, exc) from None
+
+    files = [f for f in (detail.get("files") or []) if isinstance(f, dict)]
+
+    # --- selezione file: file_id esplicito, altrimenti primario per
+    #      estensione (priorita' per processo) ---
+    chosen: Optional[dict] = None
+    if body.file_id is not None:
+        for f in files:
+            if str(f.get("id")) == str(body.file_id):
+                chosen = f
+                break
+        if chosen is None:
+            raise HTTPException(
+                status_code=400, detail="file_id non presente nel progetto"
+            )
+    else:
+        for ext in _SITES_LOAD_EXT.get(process.value, ()):
+            for f in files:
+                if str(f.get("name") or "").lower().endswith(ext):
+                    chosen = f
+                    break
+            if chosen is not None:
+                break
+        if chosen is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(f"nessun file compatibile con il processo "
+                        f"'{process.value}'"),
+            )
+
+    # --- URL di download (Snapmaker: url esposto nel file; MakerOnline:
+    #      endpoint firmato, 401 senza token) ---
+    if source == "snapmaker":
+        url = str(chosen.get("url") or "")
+        if not url:
+            raise HTTPException(
+                status_code=502,
+                detail="url di download assente nel progetto Snapmaker",
+            )
+    else:
+        try:
+            url = await sites_makeronline.download_url(chosen.get("id"))
+        except SiteError as exc:
+            if exc.status == 401:
+                raise HTTPException(
+                    status_code=502,
+                    detail=(f"download MakerOnline non autorizzato (401). "
+                            f"Scarica da {detail.get('url') or ''} e usa la "
+                            f"pagina Importa."),
+                ) from None
+            raise HTTPException(status_code=502, detail=exc.detail) from None
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502, detail=f"download MakerOnline: {exc}"
+            ) from None
+
+    # --- download in staging (stessa struttura di /api/imports/prepare:
+    #      DESIGNS_DIR/imp_<job_id>/ + nome univoco dal nome file) ---
+    job_id = uuid.uuid4().hex[:8]
+    imp_dir = DESIGNS_DIR / f"imp_{job_id}"
+    imp_dir.mkdir(parents=True, exist_ok=True)
+    name = _unique_upload_name(chosen.get("name"), 0, set())
+    dest = imp_dir / name
+    try:
+        async with httpx.AsyncClient() as client:
+            await sites_base.download_to_file(client, url, dest)
+    except SiteError as exc:
+        shutil.rmtree(imp_dir, ignore_errors=True)
+        raise HTTPException(status_code=502, detail=exc.detail) from None
+    except Exception as exc:
+        shutil.rmtree(imp_dir, ignore_errors=True)
+        raise HTTPException(
+            status_code=502, detail=f"download fallito: {exc}"
+        ) from None
+
+    # --- job (stessa pipeline di /api/imports/prepare) ---
+    title = str(detail.get("title") or "").strip()
+    job_name = title or name
+    tags = detail.get("tags")
+    tags_csv = (
+        ",".join(t for t in tags if isinstance(t, str))
+        if isinstance(tags, list) else tags
+    )
+    source_meta = _build_source(
+        detail.get("url"), detail.get("title"), detail.get("author"),
+        detail.get("license"), tags_csv,
+    )
+    notes = _build_notes(f"Cercato da {source}: {title or id}", None)
+    primary_ext = Path(name).suffix.lower()
+
+    # --- cnc|laser + NC: preview dry-run da parse_nc, job READY ---
+    if process in (Process.CNC, Process.LASER) and primary_ext in _NC_EXT:
+        is_laser = process == Process.LASER
+        parsed = await asyncio.to_thread(parse_nc, dest, is_laser)
+        parsed["machine_id"] = body.machine_id
+        job = Job(
+            id=job_id,
+            name=job_name,
+            process=process,
+            design_file=str(dest),
+            machine_id=body.machine_id,
+            status=JobStatus.READY,
+            created=_now(),
+            gcode_path=str(dest),
+            preview=parsed,
+            source=source_meta,
+            notes=notes,
+            dimensions=_build_dimensions(
+                _bbox_tuple(parsed.get("dimensions")), machine
+            ),
+            tools=parsed.get("tools") or None,
+        )
+        _JOBS[job_id] = job
+        _prune_jobs()
+        return JSONResponse(
+            content={"process": process.value,
+                     "job": job.model_dump(exclude={"preview"})},
+            status_code=201,
+        )
+
+    # --- cnc|laser + DXF: pipeline esistente (stesso flusso di prepare) ---
+    if process in (Process.CNC, Process.LASER):
+        if process == Process.LASER:
+            default_ops = "engrave_2d,profile"
+            tool_id = _default_laser_tool(machine)
+            fallback_op = OperationType.ENGRAVE_2D
+        else:
+            default_ops = "profile"
+            tool_id = _default_tool(machine)
+            fallback_op = OperationType.PROFILE
+        op_specs = [o.strip()
+                    for o in (body.operations or default_ops).split(",")
+                    if o.strip()]
+        ops = [Operation(type=OperationType(o), tool_id=tool_id)
+               for o in op_specs] \
+            or [Operation(type=fallback_op, tool_id=tool_id)]
+        job = Job(
+            id=job_id,
+            name=job_name,
+            process=process,
+            design_file=str(dest),
+            machine_id=body.machine_id,
+            operations=ops,
+            status=JobStatus.DRAFT,
+            created=_now(),
+        )
+        _JOBS[job_id] = job
+        _prune_jobs()
+        gen = (laser_pipeline.generate
+               if process == Process.LASER else cnc_pipeline.generate)
+        try:
+            result = await asyncio.to_thread(gen, dest, machine, ops, TOOLS)
+        except Exception as exc:
+            job.status = JobStatus.FAILED
+            raise HTTPException(
+                status_code=422, detail=f"toolpath failed: {exc}"
+            ) from exc
+        gcode_file = GCODE_DIR / f"{job_id}.nc"
+        gcode_file.write_text(result["gcode"], encoding="utf-8")
+        job.gcode_path = str(gcode_file)
+        job.preview = result["preview"]
+        job.status = JobStatus.READY
+        job.source = source_meta
+        job.notes = notes
+        job.dimensions = _build_dimensions(
+            _bbox_from_preview(result["preview"]), machine
+        )
+        job.tools = _tools_from_preview(result["preview"])
+        return JSONResponse(
+            content={"process": process.value,
+                     "job": job.model_dump(exclude={"preview"})},
+            status_code=201,
+        )
+
+    # --- fdm: 202 + worker in background (stesso flusso di prepare) ---
+    bbox = (await asyncio.to_thread(stl_bbox, dest)
+            if primary_ext == ".stl" else None)
+    job = Job(
+        id=job_id,
+        name=job_name,
+        process=Process.FDM,
+        design_file=str(dest),
+        machine_id=body.machine_id,
+        status=JobStatus.DRAFT,
+        created=_now(),
+        source=source_meta,
+        notes=notes,
+        dimensions=_build_dimensions(_bbox_tuple(bbox), machine),
+        tools=None,
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine))
+    payload = job.model_dump(exclude={"preview"})
+    payload.pop("error", None)  # draft: nessun campo error/preview nel 202
+    return JSONResponse(
+        content={"process": process.value, "job": payload}, status_code=202
+    )

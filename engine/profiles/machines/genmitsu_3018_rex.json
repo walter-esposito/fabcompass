@@ -1,0 +1,18 @@
+{
+  "id": "genmitsu_3018_rex",
+  "name": "Genmitsu 3018-REX-CNC",
+  "brand": "Genmitsu",
+  "model": "3018-REX",
+  "process": "cnc",
+  "bed": {"x": 300.0, "y": 180.0, "z": 60.0},
+  "home_origin": "min",
+  "gcode_dialect": "grbl",
+  "postprocessor": "grbl_generic",
+  "spindle": {"max_rpm": 9000, "motor": "775", "voltage": "12-24V"},
+  "connection": {"type": "usb", "port": null, "baud": 115200, "driver": "CH340 (manuale) / CH341SER (resource page): ambiguita' - verificare al primo collegamento", "wifi": true},
+  "probe": "Z-probe incluso",
+  "file_extension": ".nc",
+  "limits": {"max_feed": 3000, "max_rapid": 3000},
+  "notes": "Fonti: manuale ufficiale PDF V1.0 (ag 2026) + docs.sainsmart.com - 2026-10 (docs/machine_research.md). Grbl 1.1h 32-bit (grbl_version: 1.1h), area 300x180x60 mm, velocita' max 3000 mm/min, viti ACME T10 (X/Y) / T8 (Z), motore 775 12-24V 9000 RPM. TODO: potenza mandrino W (non dichiarata; classe 775 ~25-35 W, da confermare) e collet (verificare sul bit set in dotazione). Speeds & feeds dal manuale: MDF 0.5 mm @ 800 feed / 6000 rpm; alluminio 6061 0.1 mm @ 100 feed / 8000 rpm (3.175 single-flute). Controller offline + Z-probe inclusi; WiFi + app mobile; 4 asse supportato."
+}
+

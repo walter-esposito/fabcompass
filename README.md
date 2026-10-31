@@ -1,0 +1,79 @@
+# OrcaForge
+
+> **Nome provvisorio** — da rinominare.
+
+Software unico "one-box" per **stampa 3D (FDM) + CNC + laser**, con la stessa
+semplificazione di OrcaSlicer: importi un design → scegli macchina e profilo →
+un clic → file di lavoro (G-code) pronto → invio alla macchina.
+
+*Gratuito per tutti.* Il "fork" di OrcaSlicer diventa il **motore FDM**
+(headless/CLI), non la GUI: la GUI è un'unica app web (React + Tauri per desktop +
+Capacitor per mobile) che parla a engine specializzati (CNC, laser, FDM).
+
+## Perché questa architettura
+
+- Requisito **telefono + cross-platform** → la GUI non può essere il fork nativo
+  C++/wxWidgets di OrcaSlicer (non gira su telefono).
+- Il core di slicing FDM di OrcaSlicer **non genera toolpath CNC né percorsi laser**
+  → servono engine separati per processo.
+- La vera "semplificazione" è un **layer comune** (Job + profilo macchina + invio),
+  indipendente dal processo. OrcaSlicer lo offre solo per FDM; qui lo estendiamo a tutti.
+
+## Stack
+
+| Layer | Tecnologia |
+|---|---|
+| Frontend | React + TypeScript + Vite, **Tauri** (desktop Win/mac/Linux), **Capacitor** (iOS/Android), three.js (preview 3D/2D) |
+| Engine | Python 3.12 + FastAPI, **pymill** (CNC), ezdxf/svgpathtools (DXF/SVG), trimesh (3D), pygrbl/pyserial (macchine), OrcaSlicer CLI (FDM) |
+| Dato | SQLite + file (design + G-code) |
+| API | REST (job) + WebSocket (stato macchina/progresso live) |
+
+## Layout
+
+```
+orcaforge/
+  engine/       # servizi engine (Python/FastAPI) — il "cervello"
+    app/
+      services/cnc/     # toolpath + post-processor Grbl + I/O macchina
+      services/laser/   # percorsi 2D + G-code Grbl/LightBurn
+      services/fdm/     # wrapper OrcaSlicer headless
+      models.py         # Job, MachineProfile, Tool, Material, Operation
+      config.py         # percorsi + settings
+      main.py           # API REST
+    profiles/           # profili macchina/utensile/materiale (JSON)
+    tests/
+  frontend/     # app web (React/Tauri/Capacitor) — fase 4
+  docs/         # ARCHITECTURE.md, machine_research.md, roadmap.md
+```
+
+## Avvio motore CNC (MVP)
+
+Richiede **Python 3.10+** e pip.
+
+```powershell
+cd engine
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Endpoint di prova:
+
+- `GET  /health`
+- `GET  /api/machines`
+- `POST /api/cnc/jobs` (crea job da file DXF/SVG)
+- `GET  /api/cnc/jobs/{id}`
+- `GET  /api/cnc/jobs/{id}/gcode` (scarica G-code)
+- `GET  /api/cnc/jobs/{id}/preview` (toolpath per visualizzazione 3D)
+- `POST /api/cnc/machines/{id}/send` (con `dry_run=true` per non toccare la macchina)
+
+> **Toolchain attuale:** Python 3.12 + pip disponibili. **Node, Rust (Cargo) e Git
+> non sono installati** → il frontend/desktop/mobile e il versioning si attivano
+> quando avrai Node + Rust + Git installati.
+
+## Licenza
+
+- Motore FDM (deriva da OrcaSlicer): **AGPL-3.0** (obbligo di copyleft).
+- Codice nuovo (frontend, engine CNC/laser, layer comune): **MIT**.
+- I due mondi sono **separati** (processo distinto + REST) → nessun conflitto di licenza.

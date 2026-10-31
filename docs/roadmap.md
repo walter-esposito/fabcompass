@@ -1,0 +1,44 @@
+# Roadmap
+
+## Fase 0 — Scaffold (fatto)
+- Struttura repo, architettura documentata.
+- Motore **CNC** (Python/FastAPI): modelli, pipeline DXF/SVG → toolpath →
+  post-processor Grbl → G-code, profilo macchina Makera Z1 Pro (placeholder),
+  I/O macchina (dry-run), endpoint API.
+
+## Fase 1 — CNC MVP (prossima)
+- Import DXF/SVG affidabile (contorni, archi, fori).
+- Operazioni: `profile`, `pocket`, `drill`, `engrave_2d`.
+- Post-processor Makera Z1 Pro **allineato** al post-processor ufficiale (quando
+  abbiamo le specifiche esatte).
+- Preview toolpath (polilinee) + stima tempo.
+- Invio reale Grbl (USB serial) con dry-run di default e stop.
+- Test automatizzati (pipeline + post-processor).
+
+## Fase 2 — Laser
+- Import 2D (vettoriale/raster) → `cut` + `engrave` → G-code Grbl/LightBurn.
+- Profili laser per **Mecpow** e **modulo laser Makera** (potenza/velocità per
+  materiale).
+- Blocco materiali pericolosi (PVC/ABS) + avvisi.
+- Invio Grbl (dry-run + reale).
+
+## Fase 3 — FDM
+- Integrazione **OrcaSlicer headless** (CLI) come motore FDM (AGPL, separato).
+- Profili macchina + materiale FDM; invio (USB/rete: Klipper/OctoPrint/Bambu).
+
+## Fase 4 — Frontend unificato
+- React + TypeScript + Vite.
+- Tauri (desktop) + Capacitor (iOS/Android).
+- UI: import → scelta processo/macchina/profilo → "Genera job" (1 clic) →
+  preview 3D/2D (three.js) → invio → stato live (WebSocket).
+
+## Fase 5 — Maturità
+- Libreria profili (macchina/utensile/materiale) estesa.
+- Multi-macchina, calibrazione, batch, template.
+- (Opzionale) cloud/remote, aggiornamenti, i18n.
+
+## Blocchi / dipendenze esterne
+- **Makera Z1 Pro**: specifiche + post-processor ufficiale (da Makera Wiki).
+- **Mecpow**: modello esatto + parametri Grbl.
+- **Toolchain**: Node + Rust (Cargo) per frontend/desktop/mobile; Git.
+- **OrcaSlicer**: build/binary per il motore FDM (fase 3).
