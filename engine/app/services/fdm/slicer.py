@@ -245,12 +245,19 @@ def _machine_preset(machine) -> Dict[str, Any]:
     }
 
 
-def _process_preset(machine) -> Dict[str, Any]:
+def _process_preset(machine,
+                    process_overrides: Optional[Dict[str, Any]] = None
+                    ) -> Dict[str, Any]:
     """process.json minimale; extra opzionali da machine.slicer.process
     (es. {"layer_height": "0.2"}) — valori sempre come stringa.
 
     "compatible_printers" deve contenere "inherits" della machine,
     altrimenti la CLI v2.4.2 esce con CLI_PROCESS_NOT_COMPATIBLE (-17).
+
+    `process_overrides` (Job.process_overrides, None se il job e' nato
+    senza parametri supporti): override supporti on/off/auto applicati
+    DOPO gli extra del profilo (il job vince) e PRIMA di serializzare il
+    preset (formato stringhe: vedi _apply_support_overrides).
     """
     extra = _slicer_cfg(machine).get("process") or {}
     preset: Dict[str, Any] = {
@@ -260,7 +267,34 @@ def _process_preset(machine) -> Dict[str, Any]:
         "compatible_printers": [_machine_preset_name(machine)],
     }
     preset.update({str(k): str(v) for k, v in dict(extra).items()})
+    _apply_support_overrides(preset, process_overrides)
     return preset
+
+
+def _apply_support_overrides(preset: Dict[str, Any],
+                             process_overrides: Optional[Dict[str, Any]]
+                             ) -> None:
+    """Applica gli override supporti (Job.process_overrides) al process
+    preset, PRIMA della serializzazione in process.json.
+
+    Formato verificato empiricamente su OrcaSlicer 2.4.2: le chiavi del
+    process preset prendono STRINGHE (non int/bool):
+    - supports="on"    -> {"enable_support": "1",
+                           "support_type": "normal"|"tree"};
+    - supports="off"   -> {"enable_support": "0"};
+    - supports="auto" (o process_overrides=None) -> nessuna modifica al
+      preset (restano i default del profilo).
+    """
+    if not process_overrides:
+        return
+    mode = process_overrides.get("supports")
+    if mode == "on":
+        preset["enable_support"] = "1"
+        preset["support_type"] = str(
+            process_overrides.get("support_type") or "normal")
+    elif mode == "off":
+        preset["enable_support"] = "0"
+    # "auto": nessuna modifica (default del profilo).
 
 
 def build_cli_args(
@@ -416,6 +450,7 @@ def run_slicer(
     input_path: Union[str, Path],
     work_dir: Union[str, Path],
     timeout: Optional[float] = None,
+    process_overrides: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, str]:
     """Esegue OrcaSlicer in headless.
 
@@ -458,7 +493,8 @@ def run_slicer(
         encoding="utf-8",
     )
     process_json.write_text(
-        json.dumps(_process_preset(machine), ensure_ascii=False, indent=2),
+        json.dumps(_process_preset(machine, process_overrides),
+                   ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
 

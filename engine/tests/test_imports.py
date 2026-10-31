@@ -369,3 +369,67 @@ def test_parse_nc_comments_ignored(tmp_path):
     assert r["tools"] == ["T1"]
     assert r["dimensions"]["width_mm"] == 10.0
     assert r["est_time_min"] > 0
+
+
+# ---------------------------------------------------------------------------
+# Supporti FDM (query ?supports): process_overrides nel job (wave F1)
+# ---------------------------------------------------------------------------
+
+
+def test_import_fdm_supports_on_process_overrides(client, monkeypatch,
+                                                  tmp_path):
+    """importPrepare FDM con ?supports=on: job.process_overrides forma
+    esatta; il worker (dry-run) lo porta a READY senza mutare il campo."""
+    gcode = tmp_path / "gcode" / "imp_fake.gcode"
+
+    def fake_generate(dest, machine, *args, **kwargs):
+        gcode.write_text("G28\nG1 X0.0 Y0.0 Z0.2 F1000\n", encoding="utf-8")
+        return {"gcode_path": str(gcode),
+                "preview": {"paths": [], "layers": []}}
+
+    monkeypatch.setattr(main_mod.fdm_pipeline, "generate", fake_generate)
+    resp = client.post(
+        "/api/imports/prepare",
+        params={"supports": "on"},
+        data={"machine_id": "bambu_lab_a1_mini", "title": "Cubo supporti"},
+        files=[("files", ("cubo.stl", _cube_stl_bytes(), "model/stl"))],
+    )
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    ov = body["process_overrides"]
+    assert ov == {"supports": "on", "enable_support": True,
+                  "support_type": "normal"}
+    deadline = time.monotonic() + 10
+    last = {}
+    while time.monotonic() < deadline:
+        last = client.get(f"/api/fdm/jobs/{body['id']}").json()
+        if last.get("status") in ("ready", "error"):
+            break
+        time.sleep(0.2)
+    assert last.get("status") == "ready", last
+    assert last["process_overrides"] == ov
+
+
+def test_import_fdm_supports_invalid_422(client):
+    """?supports fuori da on|off|auto su macchina FDM -> 422 (validazione
+    prima dello streaming: nessuna cartella staging lasciata indietro)."""
+    resp = client.post(
+        "/api/imports/prepare",
+        params={"supports": "sconosciuto"},
+        data={"machine_id": "bambu_lab_a1_mini"},
+        files=[("files", ("cubo.stl", _cube_stl_bytes(), "model/stl"))],
+    )
+    assert resp.status_code == 422, resp.text
+
+
+def test_import_cnc_supports_ignored(client):
+    """CNC: ?supports e' ignorato (cnc/laser non gestiscono i supporti):
+    nessun campo process_overrides nella risposta, nemmeno con un valore
+    fuori dominio (mai 422)."""
+    nc = b"G90\nT1\nG0 X0 Y0\nG1 X10 Y0\nM30\n"
+    for params in ({"supports": "on"}, {"supports": "sconosciuto"}):
+        resp = client.post("/api/imports/prepare", params=params,
+                           data={"machine_id": "makera_z1pro"},
+                           files=[("files", ("piano.nc", nc, "text/plain"))])
+        assert resp.status_code == 201, resp.text
+        assert "process_overrides" not in resp.json()

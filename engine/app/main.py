@@ -135,6 +135,22 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _job_payload(job: Job, include_preview: bool = False) -> dict:
+    """Dict di risposta job (model_dump).
+
+    "preview" esclusa dai payload job (endpoint dedicati), tranne i 201
+    cnc/laser che la includono (include_preview=True). process_overrides e'
+    assente quando None: il campo e' opzionale per contratto (client wave
+    F1) e compare solo nei job nati con ?supports (POST /api/fdm/jobs,
+    /api/imports/prepare) o "supports" nel body (POST /api/sites/{source}/
+    {id}/load); forma esatta: vedi _process_overrides.
+    """
+    payload = job.model_dump(exclude=None if include_preview else {"preview"})
+    if payload.get("process_overrides") is None:
+        payload.pop("process_overrides")
+    return payload
+
+
 @app.get("/health")
 def health() -> dict:
     return {"ok": True, "service": "orcaforge-engine", "machines": list(MACHINES)}
@@ -212,13 +228,14 @@ def create_cnc_job(
     job.gcode_path = str(gcode_file)
     job.preview = result["preview"]
     job.status = JobStatus.READY
-    return job.model_dump()
+    return _job_payload(job, include_preview=True)
 
 
 @app.get("/api/cnc/jobs")
 def list_jobs() -> List[dict]:
     # CNC e laser condividono _JOBS: filtro per processo per non mescolare.
-    return [j.model_dump() for j in _JOBS.values() if j.process == Process.CNC]
+    return [_job_payload(j, include_preview=True)
+            for j in _JOBS.values() if j.process == Process.CNC]
 
 
 @app.get("/api/cnc/jobs/{job_id}")
@@ -226,7 +243,7 @@ def get_job(job_id: str) -> dict:
     job = _JOBS.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="job not found")
-    return job.model_dump()
+    return _job_payload(job, include_preview=True)
 
 
 @app.get("/api/cnc/jobs/{job_id}/gcode", response_class=PlainTextResponse)
@@ -325,7 +342,7 @@ def create_laser_job(
     job.gcode_path = str(gcode_file)
     job.preview = result["preview"]
     job.status = JobStatus.READY
-    return job.model_dump()
+    return _job_payload(job, include_preview=True)
 
 
 def _get_laser_job(job_id: str) -> Job:
@@ -338,12 +355,13 @@ def _get_laser_job(job_id: str) -> Job:
 @app.get("/api/laser/jobs")
 def list_laser_jobs() -> List[dict]:
     # CNC e laser condividono _JOBS: filtro per processo per non mescolare.
-    return [j.model_dump() for j in _JOBS.values() if j.process == Process.LASER]
+    return [_job_payload(j, include_preview=True)
+            for j in _JOBS.values() if j.process == Process.LASER]
 
 
 @app.get("/api/laser/jobs/{job_id}")
 def get_laser_job(job_id: str) -> dict:
-    return _get_laser_job(job_id).model_dump()
+    return _job_payload(_get_laser_job(job_id), include_preview=True)
 
 
 @app.get("/api/laser/jobs/{job_id}/gcode", response_class=PlainTextResponse)
@@ -443,7 +461,56 @@ def _get_slice_sem() -> asyncio.Semaphore:
     return _SLICE_SEM
 
 
-async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile) -> None:
+# Supporti FDM (contratto client wave F1, gia' fisso: client.ts/types.ts):
+# POST /api/fdm/jobs con query ?supports=on|off|auto + ?support_type=
+# normal|tree (significativo solo con on); POST /api/imports/prepare con
+# query ?supports; POST /api/sites/{source}/{id}/load con campo "supports"
+# nel body JSON. cnc/laser ignorano i parametri (mai process_overrides).
+_SUPPORTED = ("on", "off", "auto")
+_SUPPORT_TYPES = ("normal", "tree")
+
+
+def _process_overrides(supports: Optional[str],
+                       support_type: Optional[str] = None) -> Optional[dict]:
+    """Costruisce Job.process_overrides dai parametri supporti.
+
+    None se `supports` e' assente (il job nasce SENZA process_overrides:
+    il campo resta assente dalle risposte API, vedi _job_payload).
+
+    Forma esatta:
+        {"supports": "on"|"off"|"auto",
+         "enable_support": true|false|null,
+         "support_type": "normal"|"tree"|null}
+
+    - on   -> enable_support=True, support_type normal|tree (default normal)
+    - off  -> enable_support=False, support_type=None
+    - auto -> enable_support=None, support_type=None (default del profilo)
+
+    supports fuori da {on,off,auto} o support_type fuori da {normal,tree}
+    -> 422 (contratto client wave F1: e' 422 e non 400).
+    """
+    if supports is None:
+        return None
+    if supports not in _SUPPORTED:
+        raise HTTPException(
+            status_code=422,
+            detail=f"supports deve essere uno di: {', '.join(_SUPPORTED)}",
+        )
+    if support_type is not None and support_type not in _SUPPORT_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"support_type deve essere uno di: {', '.join(_SUPPORT_TYPES)}",
+        )
+    return {
+        "supports": supports,
+        "enable_support": (True if supports == "on"
+                           else False if supports == "off" else None),
+        "support_type": (support_type or "normal") if supports == "on" else None,
+    }
+
+
+async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile,
+                       overrides: Optional[dict] = None) -> None:
     # Worker di slicing in background: la 202 e' gia' partita, quindi un
     # errore non puo' piu' arrivare alla response; va nel job.
     job = _JOBS.get(job_id)
@@ -451,7 +518,8 @@ async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile) -> None
         return  # job evitto dal retention mentre il worker era in coda
     try:
         async with _get_slice_sem():
-            result = await asyncio.to_thread(fdm_pipeline.generate, dest, machine)
+            result = await asyncio.to_thread(
+                fdm_pipeline.generate, dest, machine, overrides)
         job.gcode_path = result["gcode_path"]
         job.preview = result["preview"]
         job.status = JobStatus.READY
@@ -461,12 +529,20 @@ async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile) -> None
 
 
 @app.post("/api/fdm/jobs", status_code=202)
-async def create_fdm_job(file: UploadFile = File(...), machine_id: str = "fdm_generic") -> dict:
+async def create_fdm_job(
+    file: UploadFile = File(...),
+    machine_id: str = "fdm_generic",
+    supports: Optional[str] = Query(None),
+    support_type: Optional[str] = Query(None),
+) -> dict:
     # 202 con job DRAFT: lo slicing e' in background (_run_fdm_job) e porta
     # lo stato a READY o ERROR (job.error con il messaggio; mai HTTP 500).
+    # ?supports=on|off|auto (+ ?support_type=normal|tree solo con on):
+    # process_overrides sul job (forma esatta in _process_overrides).
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[machine_id]
+    overrides = _process_overrides(supports, support_type)
 
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
@@ -484,13 +560,14 @@ async def create_fdm_job(file: UploadFile = File(...), machine_id: str = "fdm_ge
         machine_id=machine_id,
         status=JobStatus.DRAFT,
         created=_now(),
+        process_overrides=overrides,
     )
     _JOBS[job_id] = job
     _prune_jobs()
     # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
 
-    payload = job.model_dump(exclude={"preview"})
+    payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
     return payload
 
@@ -500,7 +577,7 @@ def list_fdm_jobs() -> List[dict]:
     # CNC, laser e FDM condividono _JOBS: filtro per processo.
     # "preview" esclusa dal payload job: e' dell'endpoint dedicato /preview.
     return [
-        j.model_dump(exclude={"preview"})
+        _job_payload(j)
         for j in _JOBS.values()
         if j.process == Process.FDM
     ]
@@ -508,7 +585,7 @@ def list_fdm_jobs() -> List[dict]:
 
 @app.get("/api/fdm/jobs/{job_id}")
 def get_fdm_job(job_id: str) -> dict:
-    return _get_fdm_job(job_id).model_dump(exclude={"preview"})
+    return _job_payload(_get_fdm_job(job_id))
 
 
 @app.get("/api/fdm/jobs/{job_id}/gcode", response_class=PlainTextResponse)
@@ -708,10 +785,13 @@ async def import_prepare(
     finishing: Optional[str] = Form(None),
     operations: Optional[str] = Form(None),
     files: Optional[List[UploadFile]] = File(None),
+    supports: Optional[str] = Query(None),
 ) -> dict:
     """Import progetto: streama i file in DESIGNS_DIR/imp_<job_id>/, sceglie
     il file primario per estensione e crea il job del processo della
     macchina (cnc|laser: 201 job READY; fdm: 202 job DRAFT + worker).
+    ?supports=on|off|auto (solo macchine FDM, cnc/laser ignorano):
+    process_overrides sul job FDM (422 se il valore non e' on|off|auto).
     Errori: 400 (nessun file / nessun primario riconosciuto), 404 macchina
     ignota, 413 upload sopra MAX_UPLOAD_MB, 422 toolpath fallito (stesso
     comportamento dei POST esistenti)."""
@@ -723,6 +803,10 @@ async def import_prepare(
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[machine_id]
     process = machine.process
+    # Supporti FDM (query ?supports): validati solo per le macchine FDM,
+    # cnc/laser ignorano il parametro (contratto client wave F1).
+    overrides = (_process_overrides(supports)
+                 if process == Process.FDM else None)
 
     job_id = uuid.uuid4().hex[:8]
     imp_dir = DESIGNS_DIR / f"imp_{job_id}"
@@ -785,7 +869,7 @@ async def import_prepare(
         )
         _JOBS[job_id] = job
         _prune_jobs()
-        return job.model_dump(exclude={"preview"})
+        return _job_payload(job)
 
     # --- cnc|laser + DXF: pipeline esistente (stesso flusso dei POST) ---
     if process in (Process.CNC, Process.LASER):
@@ -829,7 +913,7 @@ async def import_prepare(
         job.dimensions = _build_dimensions(_bbox_from_preview(result["preview"]), machine)
         job.tools = _tools_from_preview(result["preview"])
         job.attachments = attachments or None
-        return job.model_dump(exclude={"preview"})
+        return _job_payload(job)
 
     # --- fdm: 202 + worker in background (stesso flusso di create_fdm_job) ---
     bbox = await asyncio.to_thread(stl_bbox, primary) if primary_ext == ".stl" else None
@@ -846,13 +930,14 @@ async def import_prepare(
         dimensions=_build_dimensions(_bbox_tuple(bbox), machine),
         tools=None,
         attachments=attachments or None,
+        process_overrides=overrides,
     )
     _JOBS[job_id] = job
     _prune_jobs()
     # Il worker (stesso _run_fdm_job) tocca solo gcode_path/preview/status/
     # error: i metadati impostati qui sopra restano intatti.
-    asyncio.create_task(_run_fdm_job(job_id, primary, machine))
-    payload = job.model_dump(exclude={"preview"})
+    asyncio.create_task(_run_fdm_job(job_id, primary, machine, overrides))
+    payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
     return JSONResponse(content=payload, status_code=202)
 
@@ -907,10 +992,12 @@ _SITES_LOAD_EXT: dict[str, tuple] = {
 class _SiteLoadBody(BaseModel):
     """Body di POST /api/sites/{source}/{id}/load: macchina + (opzionale)
     file_id del progetto da scaricare; operations e' usato solo per i file
-    DXF di cnc/laser."""
+    DXF di cnc/laser; supports (on|off|auto) solo per macchine FDM
+    (cnc/laser ignorano il campo): process_overrides sul job FDM."""
     machine_id: str
     file_id: Optional[str] = None
     operations: Optional[str] = None
+    supports: Optional[str] = None
 
 
 def _site_detail_error(source: str, exc: Exception) -> HTTPException:
@@ -992,6 +1079,10 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[body.machine_id]
     process = machine.process
+    # Supporti FDM (campo "supports" nel body): solo macchine FDM,
+    # cnc/laser ignorano il campo (contratto client wave F1).
+    overrides = (_process_overrides(body.supports)
+                 if process == Process.FDM else None)
 
     # --- dettaglio progetto (stessi errori di GET /api/sites/{source}/{id}) ---
     try:
@@ -1114,7 +1205,7 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
         _prune_jobs()
         return JSONResponse(
             content={"process": process.value,
-                     "job": job.model_dump(exclude={"preview"})},
+                     "job": _job_payload(job)},
             status_code=201,
         )
 
@@ -1168,7 +1259,7 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
         job.tools = _tools_from_preview(result["preview"])
         return JSONResponse(
             content={"process": process.value,
-                     "job": job.model_dump(exclude={"preview"})},
+                     "job": _job_payload(job)},
             status_code=201,
         )
 
@@ -1187,11 +1278,12 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
         notes=notes,
         dimensions=_build_dimensions(_bbox_tuple(bbox), machine),
         tools=None,
+        process_overrides=overrides,
     )
     _JOBS[job_id] = job
     _prune_jobs()
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine))
-    payload = job.model_dump(exclude={"preview"})
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel 202
     return JSONResponse(
         content={"process": process.value, "job": payload}, status_code=202

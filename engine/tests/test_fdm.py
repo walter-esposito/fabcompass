@@ -16,9 +16,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from app import main as main_mod
 from app.models import MachineProfile
 from app.services.fdm import pipeline, slicer
 from app.services.fdm.slicer import FdmSlicerError, find_slicer, run_slicer
@@ -453,3 +455,151 @@ def test_generate_e2e_binary_stl(tmp_path):
     # 50 layer del cubo 10mm (come nel test E2E ASCII)
     assert res["preview"]["layers"] == [round(0.2 * i, 1)
                                         for i in range(1, 51)]
+
+
+# ---------------------------------------------------------------------------
+# Supporti (process_overrides): trasformazione process preset + job API
+# ---------------------------------------------------------------------------
+
+
+def _sup(supports: str, support_type=None) -> dict:
+    """process_overrides nella forma esatta del contratto (client wave F1)."""
+    return {
+        "supports": supports,
+        "enable_support": (True if supports == "on"
+                           else False if supports == "off" else None),
+        "support_type": (support_type or "normal") if supports == "on" else None,
+    }
+
+
+def test_process_preset_supports_on_normal():
+    """on + normal: enable_support="1" + support_type="normal" (stringhe,
+    formato process preset OrcaSlicer 2.4.2)."""
+    m = _machine()
+    p = slicer._process_preset(m, _sup("on", "normal"))
+    assert p["enable_support"] == "1"
+    assert p["support_type"] == "normal"
+
+
+def test_process_preset_supports_on_tree():
+    """on + tree: support_type="tree" (stringa), enable_support="1"."""
+    m = _machine()
+    p = slicer._process_preset(m, _sup("on", "tree"))
+    assert p["enable_support"] == "1"
+    assert p["support_type"] == "tree"
+
+
+def test_process_preset_supports_off():
+    """off: solo enable_support="0" (niente chiave support_type)."""
+    m = _machine()
+    p = slicer._process_preset(m, _sup("off"))
+    assert p["enable_support"] == "0"
+    assert "support_type" not in p
+
+
+def test_process_preset_supports_auto_or_none_unchanged():
+    """auto (e process_overrides=None): nessuna modifica al preset
+    (restano i default del profilo)."""
+    m = _machine(slicer={"process": {"layer_height": "0.2"}})
+    base = slicer._process_preset(m)
+    assert base["layer_height"] == "0.2"
+    assert "enable_support" not in base and "support_type" not in base
+    for ov in (_sup("auto"), None):
+        assert slicer._process_preset(m, ov) == base
+
+
+def test_process_preset_support_overrides_beat_profile_extra():
+    """Gli override del job hanno priorita' su machine.slicer.process."""
+    m = _machine(slicer={"process": {"enable_support": "0",
+                                     "support_type": "tree"}})
+    p = slicer._process_preset(m, _sup("on", "normal"))
+    assert p["enable_support"] == "1"
+    assert p["support_type"] == "normal"
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    """TestClient con cartelle job isolate + worker FDM dry-run (stesso
+    pattern di test_imports/test_sites: niente OrcaSlicer reale)."""
+    monkeypatch.setattr(main_mod, "GCODE_DIR", tmp_path / "gcode")
+    monkeypatch.setattr(main_mod, "DESIGNS_DIR", tmp_path / "designs")
+    (tmp_path / "gcode").mkdir()
+    (tmp_path / "designs").mkdir()
+    gcode = tmp_path / "gcode" / "fake_fdm.gcode"
+
+    def fake_generate(dest, machine, *args, **kwargs):
+        gcode.write_text("G28\nG1 X0.0 Y0.0 Z0.2 F1000\n", encoding="utf-8")
+        return {"gcode_path": str(gcode),
+                "preview": {"paths": [], "layers": []}}
+
+    monkeypatch.setattr(main_mod.fdm_pipeline, "generate", fake_generate)
+    with TestClient(main_mod.app) as c:
+        yield c
+
+
+def test_fdm_job_supports_on_process_overrides(client, tmp_path):
+    """POST /api/fdm/jobs?supports=on: job.process_overrides forma esatta
+    nel body 202, nel detail e nella list (support_type default normal)."""
+    stl = _cube_stl(tmp_path).read_bytes()
+    resp = client.post(
+        "/api/fdm/jobs",
+        params={"supports": "on"},
+        files={"file": ("cubo.stl", stl, "model/stl")},
+    )
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    ov = body["process_overrides"]
+    assert ov == {"supports": "on", "enable_support": True,
+                  "support_type": "normal"}
+    job_id = body["id"]
+    detail = client.get(f"/api/fdm/jobs/{job_id}").json()
+    assert detail["process_overrides"] == ov
+    lst = client.get("/api/fdm/jobs").json()
+    mine = [j for j in lst if j["id"] == job_id]
+    assert mine and mine[0]["process_overrides"] == ov
+
+
+def test_fdm_job_supports_off_auto_tree(client, tmp_path):
+    """Forma esatta per on+tree / off / auto (body 202)."""
+    stl = _cube_stl(tmp_path).read_bytes()
+    up = {"file": ("c.stl", stl, "model/stl")}
+    r = client.post("/api/fdm/jobs",
+                    params={"supports": "on", "support_type": "tree"},
+                    files=up)
+    assert r.status_code == 202, r.text
+    assert r.json()["process_overrides"] == {
+        "supports": "on", "enable_support": True, "support_type": "tree"}
+    r = client.post("/api/fdm/jobs", params={"supports": "off"}, files=up)
+    assert r.status_code == 202, r.text
+    assert r.json()["process_overrides"] == {
+        "supports": "off", "enable_support": False, "support_type": None}
+    r = client.post("/api/fdm/jobs", params={"supports": "auto"}, files=up)
+    assert r.status_code == 202, r.text
+    assert r.json()["process_overrides"] == {
+        "supports": "auto", "enable_support": None, "support_type": None}
+
+
+def test_fdm_job_no_supports_field_absent(client, tmp_path):
+    """Job nato senza ?supports: process_overrides assente dalle risposte
+    (202 e detail), mai "process_overrides": null."""
+    stl = _cube_stl(tmp_path).read_bytes()
+    resp = client.post("/api/fdm/jobs",
+                       files={"file": ("c.stl", stl, "model/stl")})
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    assert "process_overrides" not in body
+    assert "process_overrides" not in \
+        client.get(f"/api/fdm/jobs/{body['id']}").json()
+
+
+def test_fdm_job_supports_invalid_422(client, tmp_path):
+    """supports fuori da on|off|auto o support_type fuori da normal|tree
+    -> 422 (contratto client wave F1)."""
+    stl = _cube_stl(tmp_path).read_bytes()
+    up = {"file": ("c.stl", stl, "model/stl")}
+    assert client.post("/api/fdm/jobs", params={"supports": "maybe"},
+                       files=up).status_code == 422
+    assert client.post(
+        "/api/fdm/jobs", params={"supports": "on", "support_type": "grid"},
+        files=up,
+    ).status_code == 422

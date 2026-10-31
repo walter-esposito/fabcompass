@@ -56,17 +56,25 @@ def _machine_id(machine) -> str:
     return str(m) if m else ""
 
 
-def generate(design_path: Union[str, Path], machine) -> Dict[str, Any]:
+def generate(design_path: Union[str, Path], machine,
+             process_overrides: Optional[Dict[str, Any]] = None
+             ) -> Dict[str, Any]:
     """Esegue OrcaSlicer sul design e produce G-code + preview.
 
     Il G-code resta sul disco (gcode_path); la preview e' derivata in
     streaming dallo stesso file.
 
+    `process_overrides` (Job.process_overrides, None se il job e' nato
+    senza parametri supporti): override supporti on/off/auto applicati al
+    process preset dal driver OrcaSlicer (slicer._process_preset: stringhe
+    "1"/"0", "normal"/"tree"; auto/None non toccano il preset).
+
     Raise FdmSlicerError (slicer assente/fallito, timeout, .gcode mancante
     o multi-plate: il job gestisce un'unica plate).
     """
     job_dir = GCODE_DIR / f"fdm_{uuid.uuid4().hex[:8]}"
-    res = run_slicer(machine, design_path, job_dir)
+    res = run_slicer(machine, design_path, job_dir,
+                     process_overrides=process_overrides)
     preview = parse_gcode(res["gcode_path"], machine_id=_machine_id(machine))
     return {"gcode_path": res["gcode_path"], "preview": preview}
 

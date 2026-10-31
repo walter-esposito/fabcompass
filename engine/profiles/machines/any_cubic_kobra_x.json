@@ -20,5 +20,21 @@
   "connection": {"type": "usb", "port": null, "app": "Anycubic APP (WiFi)"},
   "file_extension": ".gcode",
   "limits": {},
+  "calibration": {
+    "stato": "da calibrare su macchina",
+    "flussi": {
+      "note": "Da verificare su macchina (dati non disponibili, stampanti su altro PC): valori di partenza (PLA, nozzle 0.4), da rifare con i profili materiali reali e le tarature (flow, pressure advance).",
+      "flow": 1.0,
+      "temperatura_nozzle_c": 210,
+      "temperatura_bed_c": 60,
+      "pressure_advance": 0.05,
+      "primo_layer": {
+        "temperatura_nozzle_c": 215,
+        "temperatura_bed_c": 60,
+        "altezza_mm": 0.2,
+        "velocita_mm_min": 30
+      }
+    }
+  },
   "notes": "Fonte (letta 2026-10-30): pagina prodotto ufficiale Anycubic https://www.anycubic.com/products/kobra-x, sezione 'Specifications': printing volume 260x260x260 mm, nozzle standard 0.4 mm (espandibile 0.25/0.6/0.8), hotend max 300C, hotbed max 100C (PEI spring steel), multicolore 4 colori nativi (espandibile 19), direct drive, firmware Kobra OS, recommended 300 mm/s / max 600 mm/s, max acceleration 20,000 mm/s2, USB (print only) + Anycubic APP. NOTA: il task prevedeva bed 220x220x250 (corrisponde alla Kobra 2): la pagina ufficiale riporta 260x260x260, valore adottato. Confidenza ALTA su bed/nozzle/hotbed (pagina ufficiale letta 2026-10-30); confidenza MEDIA su gcode_dialect (Kobra OS, base Klipper non esplicitata nella pagina)."
 }

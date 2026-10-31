@@ -99,6 +99,11 @@ class Job(BaseModel):
     # Import progetto (wave 1A): metadati opzionali, popolati da
     # POST /api/imports/prepare (None per i job dei POST esistenti).
     source: Optional[dict] = None        # {url?, title?, author?, license?, tags: [str], imported_at}
+    # Supporti FDM (query ?supports=on|off|auto): forma esatta
+    # {"supports": "on"|"off"|"auto", "enable_support": true|false|null,
+    # "support_type": "normal"|"tree"|null}; None se il job e' nato senza
+    # parametri (campo assente dalle risposte API: main._job_payload).
+    process_overrides: Optional[dict] = None
     notes: Optional[dict] = None         # {instructions: str, finishing: str}
     dimensions: Optional[dict] = None    # {width_mm, depth_mm, height_mm, fits_bed: bool, bed: {x,y,z}}
     tools: Optional[List[str]] = None    # codici utensile in ordine di apparizione (es. ["T1", "T2"])

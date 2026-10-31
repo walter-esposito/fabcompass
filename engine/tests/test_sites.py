@@ -418,3 +418,100 @@ def test_snapmaker_detail_file_url_point_a():
     assert f["format"] == "3mf"
     assert d["tags"] == ["clamp", "legno"]
     assert d["license"] == "Licenza Snapmaker"
+
+
+# ---------------------------------------------------------------------------
+# Supporti FDM (campo "supports" nel body): process_overrides (wave F1)
+# ---------------------------------------------------------------------------
+
+
+def test_load_snapmaker_fdm_supports(client, monkeypatch, tmp_path):
+    """sitesLoad FDM con "supports" nel body: job.process_overrides forma
+    esatta per on/off/auto (offline); senza campo, campo assente; valore
+    fuori dominio -> 422."""
+    detail = {
+        "source": "snapmaker", "id": "42", "title": "Clamp v7",
+        "author": "Mario", "license": "Uso personale, non commerciale",
+        "description": "Un clamp", "tags": ["clamp"],
+        "url": "https://space.snapmaker.com/en/model/42",
+        "files": [{"id": "42", "name": "clamp.3mf", "size": None,
+                   "format": "3mf",
+                   "url": "https://cdn.snapmaker.com/models/clamp.3mf"}],
+    }
+
+    async def ok_detail(model_id, client=None):
+        return detail
+
+    monkeypatch.setattr(sites_snapmaker, "detail", ok_detail)
+
+    async def fake_download(client, url, dest, **kwargs):
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        data = _minimal_3mf()
+        dest.write_bytes(data)
+        return len(data)
+
+    monkeypatch.setattr(sites_base, "download_to_file", fake_download)
+
+    gcode = tmp_path / "gcode" / "load_supports.gcode"
+
+    def fake_generate(dest, machine, *args, **kwargs):
+        gcode.write_text("G28\nG1 X0.0 Y0.0 Z0.2 F1000\n", encoding="utf-8")
+        return {"gcode_path": str(gcode),
+                "preview": {"paths": [], "layers": []}}
+
+    monkeypatch.setattr(main_mod.fdm_pipeline, "generate", fake_generate)
+
+    def load(supports=None):
+        body = {"machine_id": "bambu_lab_a1_mini"}
+        if supports is not None:
+            body["supports"] = supports
+        return client.post("/api/sites/snapmaker/42/load", json=body)
+
+    resp = load("on")
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["job"]["process_overrides"] == {
+        "supports": "on", "enable_support": True, "support_type": "normal"}
+    assert load("off").json()["job"]["process_overrides"] == {
+        "supports": "off", "enable_support": False, "support_type": None}
+    assert load("auto").json()["job"]["process_overrides"] == {
+        "supports": "auto", "enable_support": None, "support_type": None}
+    # Senza "supports" nel body: campo assente (job nato senza parametri).
+    assert "process_overrides" not in load(None).json()["job"]
+    # Valore fuori dominio -> 422 (contratto client wave F1).
+    assert load("no").status_code == 422
+
+
+def test_load_cnc_supports_ignored(client, monkeypatch):
+    """CNC: "supports" nel body e' ignorato (niente process_overrides nel
+    job; il file NC resta as-is)."""
+    nc = b"G90\nT1\nG0 X0 Y0\nG1 X10 Y0\nM30\n"
+    detail = {
+        "source": "snapmaker", "id": "43", "title": "Piano",
+        "author": None, "license": None, "description": "", "tags": [],
+        "url": "https://space.snapmaker.com/en/model/43",
+        "files": [{"id": "43", "name": "piano.nc", "size": len(nc),
+                   "format": "nc",
+                   "url": "https://cdn.snapmaker.com/models/piano.nc"}],
+    }
+
+    async def ok_detail(model_id, client=None):
+        return detail
+
+    async def fake_download(client, url, dest, **kwargs):
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(nc)
+        return len(nc)
+
+    monkeypatch.setattr(sites_snapmaker, "detail", ok_detail)
+    monkeypatch.setattr(sites_base, "download_to_file", fake_download)
+
+    resp = client.post(
+        "/api/sites/snapmaker/43/load",
+        json={"machine_id": "makera_z1pro", "supports": "on"},
+    )
+    assert resp.status_code == 201, resp.text
+    job = resp.json()["job"]
+    assert job["status"] == "ready"
+    assert "process_overrides" not in job
