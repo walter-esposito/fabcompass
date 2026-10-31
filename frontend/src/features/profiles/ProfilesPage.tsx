@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { MachineProfile, Material, Tool } from "../../types";
+import ConnectionsPanel from "../connections/ConnectionsPanel";
 
 export default function ProfilesPage() {
   const [machines, setMachines] = useState<MachineProfile[]>([]);
@@ -73,6 +74,8 @@ export default function ProfilesPage() {
           </ul>
         </div>
       </div>
+      <h2 className="conn-title">Connessioni</h2>
+      <ConnectionsPanel />
     </section>
   );
 }

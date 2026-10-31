@@ -1,10 +1,13 @@
 import type {
+  ConnectionConfig,
+  ConnectionInfo,
   Health,
   Job,
   MachineProfile,
   Material,
   Preview,
   Process,
+  PrinterStatus,
   SiteDetail,
   SiteLoadResponse,
   SitesSearchResponse,
@@ -252,5 +255,67 @@ export const api = {
           ...(supports ? { supports } : {}),
         }),
       },
+    ),
+
+  // ------------------------------------------------------------------
+  // Connessioni stampanti (wave 6-2, contratto E3): GET
+  // /api/connections (lista), POST /api/connections/{id}/config
+  // (salva type/host/port/uuid/access_code; 200 con
+  // access_code_masked; errori 404/422 come {detail}), stato live
+  // GET /api/printers/{id}/status, upload/start da job e controlli
+  // remoti pause/resume/cancel (POST senza body). Errori engine
+  // (404 macchina assente, 409 non configurata, 502 offline)
+  // arrivano come {detail}: parseError li restituisce gia' come
+  // messaggio dell'Error (mai un errore generico in UI).
+  // ------------------------------------------------------------------
+  listConnections: () =>
+    http<{ connections: ConnectionInfo[] }>("/api/connections"),
+
+  saveConnectionConfig: (machineId: string, cfg: ConnectionConfig) =>
+    http<{
+      machine_id: string;
+      type: ConnectionConfig["type"];
+      host: string;
+      port?: number;
+      uuid?: string;
+      access_code_masked?: string;
+    }>(`/api/connections/${encodeURIComponent(machineId)}/config`, {
+      method: "POST",
+      body: JSON.stringify(cfg),
+    }),
+
+  printerStatus: (machineId: string) =>
+    http<PrinterStatus>(
+      `/api/printers/${encodeURIComponent(machineId)}/status`,
+    ),
+
+  printerUpload: (machineId: string, jobId: string) =>
+    http<{ machine_id: string; remote_name: string }>(
+      `/api/printers/${encodeURIComponent(machineId)}/upload`,
+      { method: "POST", body: JSON.stringify({ job_id: jobId }) },
+    ),
+
+  printerStart: (machineId: string, file: string) =>
+    http<{ machine_id: string; ok: boolean }>(
+      `/api/printers/${encodeURIComponent(machineId)}/start`,
+      { method: "POST", body: JSON.stringify({ file }) },
+    ),
+
+  printerPause: (machineId: string) =>
+    http<{ machine_id: string; ok: boolean }>(
+      `/api/printers/${encodeURIComponent(machineId)}/pause`,
+      { method: "POST" },
+    ),
+
+  printerResume: (machineId: string) =>
+    http<{ machine_id: string; ok: boolean }>(
+      `/api/printers/${encodeURIComponent(machineId)}/resume`,
+      { method: "POST" },
+    ),
+
+  printerCancel: (machineId: string) =>
+    http<{ machine_id: string; ok: boolean }>(
+      `/api/printers/${encodeURIComponent(machineId)}/cancel`,
+      { method: "POST" },
     ),
 };

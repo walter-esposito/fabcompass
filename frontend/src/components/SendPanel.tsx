@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { Process } from "../types";
+import type { Process, PrinterStatus } from "../types";
+import ConnectionBadge from "../features/connections/ConnectionBadge";
 
 // Conteggio righe nel risultato di un invio (utile in dry run): i
 // campi possibili nell'engine si provano in ordine.
@@ -43,6 +44,33 @@ export default function SendPanel({
       alive.current = false;
     };
   }, []);
+  // Stato live stampante (solo macchine FDM, wave 6-2): poll
+  // /api/printers/{id}/status ogni 5 s per il ConnectionBadge; un
+  // errore (non configurata/offline) lascia il badge su "—" senza
+  // messaggi di errore nel pannello di invio.
+  const [printerStatus, setPrinterStatus] =
+    useState<PrinterStatus | null>(null);
+  useEffect(() => {
+    if (process !== "fdm") {
+      setPrinterStatus(null);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const s = await api.printerStatus(machineId);
+        if (!cancelled && alive.current) setPrinterStatus(s);
+      } catch {
+        /* non bloccante: la badge resta "—" */
+      }
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [process, machineId]);
 
   async function send() {
     if (sending) return;
@@ -66,6 +94,12 @@ export default function SendPanel({
   return (
     <div className="panel">
       <h3>Invio alla macchina</h3>
+      {process === "fdm" && (
+        <div className="send-badge">
+          <span className="muted">Stampante:</span>{" "}
+          <ConnectionBadge status={printerStatus} />
+        </div>
+      )}
       <div className="send-row">
         <label className="send-check">
           <input

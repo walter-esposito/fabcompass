@@ -214,3 +214,43 @@ export interface SiteLoadResponse {
   process: Process;
   job: Job;
 }
+// Connessioni stampanti (wave 6-2, contratto E3): stato live della
+// stampante (GET /api/printers/{id}/status), info connessione per
+// macchina (GET /api/connections) e body di configurazione
+// (POST /api/connections/{id}/config).
+export type ConnectionState =
+  | "idle"
+  | "printing"
+  | "paused"
+  | "cancelling"
+  | "error"
+  | "offline"
+  | "not_configured";
+
+export interface PrinterStatus {
+  online: boolean;
+  state: ConnectionState;
+  progress?: number | null;
+  file?: string | null;
+  nozzle_temp?: number | null;
+  bed_temp?: number | null;
+  time_remaining_min?: number | null;
+  detail?: string | null;
+}
+
+export interface ConnectionInfo {
+  machine_id: string;
+  name: string;
+  type: "moonraker" | "bambu_lan" | "usb" | "none";
+  configured: boolean;
+  host?: string | null;
+  detail?: string | null;
+}
+
+export interface ConnectionConfig {
+  type: "moonraker" | "bambu_lan";
+  host: string;
+  port?: number;
+  uuid?: string;
+  access_code?: string;
+}

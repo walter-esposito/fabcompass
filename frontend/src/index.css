@@ -771,3 +771,161 @@ li {
   background: rgba(255, 122, 26, 0.14);
   border-color: rgba(255, 122, 26, 0.4);
 }
+/* ============================================================
+   Connessioni stampanti (wave 6-2): badge stato live
+   (ConnectionBadge), pannello macchine + form configurazione
+   (ConnectionsPanel, pagina Profili) e badge stampante nel
+   SendPanel. Classi .conn* coerenti col tema esistente.
+   ============================================================ */
+
+/* Titolo di sezione "Connessioni" (pagina Profili). */
+.conn-title {
+  margin: 24px 0 10px;
+  font-size: 20px;
+}
+
+/* Badge stato stampante: pallino + stato + meta compatta. */
+.conn-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.conn-badge-state {
+  font-weight: 600;
+}
+
+.conn-badge-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.conn-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.conn-dot-green {
+  background: #3fb950;
+}
+
+.conn-dot-yellow {
+  background: #ffd479;
+}
+
+.conn-dot-red {
+  background: #ff6b6b;
+}
+
+.conn-dot-gray {
+  background: var(--muted);
+}
+
+/* Detail dell'engine (errore/offline) in piccolo sotto il badge. */
+.conn-detail {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+/* Riga macchina nel pannello connessioni. */
+.conn-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  margin-top: 8px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.conn-row-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.conn-row-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.conn-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Badge Configurata / Non configurata (varianti del .badge). */
+.badge-ok {
+  color: #3fb950;
+  background: rgba(63, 185, 80, 0.12);
+  border-color: rgba(63, 185, 80, 0.35);
+}
+
+.badge-muted {
+  color: var(--muted);
+}
+
+/* Form configurazione locale (tipo/host/port/uuid/access_code). */
+.conn-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+  margin-top: 8px;
+  padding: 10px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.conn-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.conn-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .conn-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Messaggio OK salvataggio (access_code_masked dell'engine). */
+.conn-ok {
+  color: #3fb950;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Badge stampante nel pannello invio (solo macchine FDM). */
+.send-badge {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
