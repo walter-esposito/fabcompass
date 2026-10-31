@@ -75,7 +75,7 @@ function ConnectionRow({
   const [statusErr, setStatusErr] = useState("");
   const [busy, setBusy] = useState<"pause" | "resume" | "cancel" | null>(null);
   const [actionErr, setActionErr] = useState("");
-  const [savedMask, setSavedMask] = useState("");
+  const [savedNote, setSavedNote] = useState<{ host: string; mask: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -172,18 +172,19 @@ function ConnectionRow({
       {conn.detail && <div className="conn-detail">{conn.detail}</div>}
       {statusErr && <div className="error">{statusErr}</div>}
       {actionErr && <div className="error">{actionErr}</div>}
-      {savedMask && (
+      {savedNote && (
         <div className="conn-ok">
-          Configurazione salvata — access code: {savedMask}
+          Configurazione salvata — host: {savedNote.host}
+          {savedNote.mask ? ` · access code: ${savedNote.mask}` : ""}
         </div>
       )}
       {!conn.configured &&
         (formOpen ? (
           <ConfigForm
             conn={conn}
-            onDone={(mask) => {
+            onDone={({ host, mask }) => {
               setFormOpen(false);
-              setSavedMask(mask);
+              setSavedNote({ host, mask });
               onReload();
             }}
           />
@@ -207,7 +208,7 @@ function ConfigForm({
   onDone,
 }: {
   conn: ConnectionInfo;
-  onDone: (accessCodeMasked: string) => void;
+  onDone: (result: { host: string; mask: string }) => void;
 }) {
   const [type, setType] = useState<ConnectionConfig["type"]>("moonraker");
   const [host, setHost] = useState(conn.host ?? "");
@@ -243,7 +244,7 @@ function ConfigForm({
     }
     try {
       const res = await api.saveConnectionConfig(conn.machine_id, cfg);
-      onDone(res.access_code_masked ?? "");
+      onDone({ host: res.host, mask: res.access_code_masked ?? "" });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
