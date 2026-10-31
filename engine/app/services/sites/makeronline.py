@@ -1,7 +1,7 @@
 """Adapter MakerOnline (https://www.makeronline.com).
 
 API:
-- search:        POST /api/search/model  {"keyword","page","page_size","print_type":1}
+- search:        POST /api/search/model  {"keyword","page","page_size","print_type":0}
 - detail:        GET  /api/mold/detail?id=<mold_id>
 - download_url:  POST /api/file/get-download-url {"id":<file_id>} (serve il token)
 
@@ -27,7 +27,8 @@ BASE = "https://www.makeronline.com/api"
 SEARCH_URL = BASE + "/search/model"
 DETAIL_URL = BASE + "/mold/detail"
 DOWNLOAD_URL = BASE + "/file/get-download-url"
-PRINT_TYPE = 1  # modelli 3D (FDM)
+PRINT_TYPE = 0  # 0 = All (verificato live 2026-10-31: piu' completo di 1=FDM);
+# fallback 1 se 0 venisse ritirato dall'API.
 SITE_MODEL_URL = "https://www.makeronline.com/model/{id}.html"
 TOKEN_ENV = "ORCAFORGE_MO_TOKEN"
 

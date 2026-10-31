@@ -2,11 +2,17 @@
 
 Tutti i test usano httpx.MockTransport (nessun accesso di rete) e
 funzioni sincronhe che eseguono i coroutines con asyncio.run. Coprono:
-- Snapmaker: ricerca con filtro lato client su piu' pagine + limite +
-  nessuna corrispondenza; mappatura detail (licenza copyright, tag, 3MF).
-- MakerOnline: mappatura search (licenza int->label, downloads, url);
-  mappatura detail (files file_id/nome/size/format, tag); download_url
-  senza token (401 -> SiteError) e con token (URL firmata).
+- Snapmaker: search con keyword SERVER-SIDE sulla NUOVA API (host
+  api-models.snapmaker.com, path /api/model/list, shape data.list +
+  data.total, pageSize = min(limit, 20), pagina 2 solo se limit > 20 e
+  il total non e' esaurito); mappatura campi nuovi
+  (title/creator_name/cover_url/download_count); detail nuova shape
+  (files da printProfiles, tags lista, copyright.name) + shape legacy
+  + fallback host legacy su 401.
+- MakerOnline: mappatura search (print_type 0, licenza int->label,
+  downloads, url); mappatura detail (files file_id/nome/size/format,
+  tag); download_url senza token (401 -> SiteError) e con token (URL
+  firmata).
 - base.download_to_file: streaming 1MB + 1 retry su 5xx.
 - combined_search: interleave per rango + raccolta errori per sito.
 """
@@ -29,32 +35,53 @@ def _client(handler):
 # ---------------------------------------------------------------------------
 
 SM_CATALOG = [
-    {"id": 1, "name": "Edge Clamp Vise", "creator": "Alice", "pic": "https://img/1.jpg"},
-    {"id": 2, "name": "Wooden Box", "creator": "Bob", "pic": "https://img/2.jpg"},
-    {"id": 3, "name": "Edge Holder", "creator": "Carol", "pic": "https://img/3.jpg"},
-    {"id": 4, "name": "Plastic Clamp", "creator": "Dave", "pic": "https://img/4.jpg"},
-    {"id": 5, "name": "Steel Clamp", "creator": "Eve", "pic": "https://img/5.jpg"},
-    {"id": 6, "name": "Random Thing", "creator": "Frank", "pic": "https://img/6.jpg"},
+    {"id": "1", "title": "Edge Clamp Vise", "creator_name": "Alice",
+     "cover_url": "https://img/1.jpg", "download_count": 10},
+    {"id": "2", "title": "Wooden Box", "creator_name": "Bob",
+     "cover_url": "https://img/2.jpg", "download_count": 2},
+    {"id": "3", "title": "Edge Holder", "creator_name": "Carol",
+     "cover_url": "https://img/3.jpg", "download_count": 1},
+    {"id": "4", "title": "Plastic Clamp", "creator_name": "Dave",
+     "cover_url": "https://img/4.jpg", "download_count": 0},
+    {"id": "5", "title": "Steel Clamp", "creator_name": "Eve",
+     "cover_url": "https://img/5.jpg", "download_count": 7},
+    {"id": "6", "title": "Random Thing", "creator_name": "Frank",
+     "cover_url": "https://img/6.jpg", "download_count": 3},
 ]
-SM_PAGE = 3  # il mock restituisce 3 item per pagina (come il server a blocchi)
+
+
+def _sm_page_response(request, catalog):
+    """Mock della NUOVA API: keyword filtrata lato SERVER (come l'API
+    reale), paginazione page/pageSize, shape data.list + data.total."""
+    kw = (request.url.params.get("keyword") or "").lower()
+    page = int(request.url.params.get("page", "1"))
+    page_size = int(request.url.params.get("pageSize", "20"))
+    hits = [
+        m for m in catalog
+        if not kw or kw in f"{m['title']} {m['creator_name']}".lower()
+    ]
+    start = (page - 1) * page_size
+    return httpx.Response(200, json={
+        "code": 200, "msg": "success",
+        "data": {
+            "list": hits[start:start + page_size],
+            "total": len(hits),
+            "page": page,
+            "pageSize": page_size,
+        },
+    })
 
 
 def _sm_handler(request):
-    if request.url.path.endswith("/list"):
-        page = int(request.url.params.get("page", "1"))
-        start = (page - 1) * SM_PAGE
-        chunk = SM_CATALOG[start:start + SM_PAGE]
-        return httpx.Response(200, json={
-            "code": 0, "msg": "ok",
-            "data": {"models": chunk},
-            "page": {"page": page, "pageSize": SM_PAGE,
-                     "total": len(SM_CATALOG), "next": None},
-        })
-    raise AssertionError(f"URL inattesa: {request.url}")
+    """Handler list: host/path/Headers della nuova API + filtro keyword."""
+    assert request.url.host == "api-models.snapmaker.com"
+    assert request.url.path == "/api/model/list"
+    assert request.headers.get("accept") == "application/json"
+    return _sm_page_response(request, SM_CATALOG)
 
 
-def test_snapmaker_search_filters_across_pages():
-    """Filtro 'clamp' su 2 pagine: solo 1,4,5; mappatura + url sito corretti."""
+def test_snapmaker_search_server_side_keyword():
+    """Keyword 'clamp' server-side: solo 1,4,5; mappatura nuova + url."""
     async def _run():
         async with _client(_sm_handler) as client:
             return await snapmaker.search("clamp", limit=20, client=client)
@@ -62,11 +89,75 @@ def test_snapmaker_search_filters_across_pages():
     assert [r["id"] for r in results] == ["1", "4", "5"]
     assert all(r["source"] == "snapmaker" for r in results)
     assert all(r["kind"] == "3d_model" for r in results)
-    assert results[0]["title"] == "Edge Clamp Vise"
-    assert results[0]["author"] == "Alice"
-    assert results[0]["thumbnail"] == "https://img/1.jpg"
-    assert results[0]["url"] == "https://space.snapmaker.com/en/model/1"
-    assert results[0]["downloads"] is None  # l'API lista non lo espone
+    assert all(r["license"] is None for r in results)  # solo nel detail
+    r0 = results[0]
+    assert r0["title"] == "Edge Clamp Vise"
+    assert r0["author"] == "Alice"  # da creator_name
+    assert r0["thumbnail"] == "https://img/1.jpg"  # da cover_url
+    assert r0["downloads"] == 10  # da download_count
+    assert r0["url"] == "https://space.snapmaker.com/en/model/1"
+
+
+def test_snapmaker_search_sends_keyword_and_page_size():
+    """pageSize = min(limit, 20) e keyword presente nella URL (server-side)."""
+    seen = {}
+
+    def handler(request):
+        seen["params"] = dict(request.url.params)
+        return _sm_page_response(request, SM_CATALOG)
+
+    async def _run():
+        async with _client(handler) as client:
+            return await snapmaker.search("clamp", limit=7, client=client)
+
+    asyncio.run(_run())
+    assert seen["params"]["page"] == "1"
+    assert seen["params"]["pageSize"] == "7"
+    assert seen["params"]["keyword"] == "clamp"
+
+
+def test_snapmaker_search_second_page_when_limit_over_20():
+    """limit=30 (25 match): pageSize 20 + pagina 2, risultato 25 item."""
+    catalog = [
+        {"id": str(i), "title": f"Clamp {i}", "creator_name": "X",
+         "cover_url": f"https://img/{i}.jpg", "download_count": i}
+        for i in range(1, 26)
+    ]
+    pages = []
+
+    def handler(request):
+        pages.append(request.url.params.get("page"))
+        return _sm_page_response(request, catalog)
+
+    async def _run():
+        async with _client(handler) as client:
+            return await snapmaker.search("clamp", limit=30, client=client)
+
+    results = asyncio.run(_run())
+    assert pages == ["1", "2"]
+    assert [r["id"] for r in results] == [str(i) for i in range(1, 26)]
+
+
+def test_snapmaker_search_no_page2_when_total_fit():
+    """limit=30 ma total == 20: la pagina 2 non serve."""
+    catalog = [
+        {"id": str(i), "title": f"Clamp {i}", "creator_name": "X",
+         "cover_url": f"https://img/{i}.jpg", "download_count": 0}
+        for i in range(1, 21)
+    ]
+    pages = []
+
+    def handler(request):
+        pages.append(request.url.params.get("page"))
+        return _sm_page_response(request, catalog)
+
+    async def _run():
+        async with _client(handler) as client:
+            return await snapmaker.search("clamp", limit=30, client=client)
+
+    results = asyncio.run(_run())
+    assert pages == ["1"]
+    assert len(results) == 20
 
 
 def test_snapmaker_search_respects_limit():
@@ -84,7 +175,55 @@ def test_snapmaker_search_no_match_empty():
     assert asyncio.run(_run()) == []
 
 
-def test_snapmaker_detail_mapping():
+def test_snapmaker_detail_mapping_new_shape():
+    """Detail NUOVA shape (confermata live): files da printProfiles
+    (fileUrl/fileName/fileSize), tags lista, copyright.name, creatorName."""
+    def handler(request):
+        assert request.url.host == "api-models.snapmaker.com"
+        assert request.url.path == "/api/model/detail/139"
+        return httpx.Response(200, json={
+            "code": 200, "msg": "success",
+            "data": {
+                "id": "139",
+                "title": "SnapMates Connectors (Emoji Pack)",
+                "creatorName": "Jonathan Michael Johnson",
+                "description": "<p>Summary</p>",
+                "tags": ["connectors", "emoji"],
+                "copyright": {"id": 8, "name": "SnapMaker Space License"},
+                "printProfiles": [
+                    {"id": "9001", "title": "1 plate",
+                     "fileUrl": "https://models.snapmaker.com/models/download/snapmaker/model-file/20260101/139/model.3mf",
+                     "fileName": "model.3mf", "fileSize": 12345},
+                    {"id": "9002", "title": "2 plates",
+                     "fileUrl": "https://models.snapmaker.com/models/download/snapmaker/model-file/20260101/139/model_2plates.3mf",
+                     "fileName": "model_2plates.3mf", "fileSize": 0},
+                ],
+            },
+        })
+    async def _run():
+        async with _client(handler) as client:
+            return await snapmaker.detail(139, client=client)
+    d = asyncio.run(_run())
+    assert d["source"] == "snapmaker"
+    assert d["id"] == "139"
+    assert d["title"] == "SnapMates Connectors (Emoji Pack)"
+    assert d["author"] == "Jonathan Michael Johnson"
+    assert d["license"] == "SnapMaker Space License"  # da copyright.name
+    assert d["description"] == "<p>Summary</p>"
+    assert d["tags"] == ["connectors", "emoji"]
+    assert d["url"] == "https://space.snapmaker.com/en/model/139"
+    assert len(d["files"]) == 2
+    f0 = d["files"][0]
+    assert f0["id"] == "9001"
+    assert f0["name"] == "model.3mf"
+    assert f0["size"] == 12345
+    assert f0["format"] == "3mf"
+    assert f0["url"].startswith("https://models.snapmaker.com/")
+    assert d["files"][1]["size"] is None  # fileSize 0 -> ignota
+
+
+def test_snapmaker_detail_legacy_shape():
+    """Shape legacy (campo `model` + size + tag csv) resta parseabile."""
     def handler(request):
         return httpx.Response(200, json={
             "code": 0,
@@ -103,20 +242,52 @@ def test_snapmaker_detail_mapping():
         async with _client(handler) as client:
             return await snapmaker.detail(139, client=client)
     d = asyncio.run(_run())
-    assert d["source"] == "snapmaker"
-    assert d["id"] == "139"
     assert d["title"] == "SnapMates Connectors (Emoji Pack)"
     assert d["author"] == "Jonathan Michael Johnson"
-    assert d["license"] == "SnapMaker Space License"  # da copyright.name
-    assert d["description"] == "<p>Summary</p>"
+    assert d["license"] == "SnapMaker Space License"
     assert d["tags"] == ["connectors", "emoji"]
-    assert d["url"] == "https://space.snapmaker.com/en/model/139"
     assert len(d["files"]) == 1
     f0 = d["files"][0]
-    assert f0["id"] == "139"
     assert f0["name"] == "model.3mf"
     assert f0["size"] == 12345
     assert f0["format"] == "3mf"
+    assert f0["url"] == "https://public.resource.snapmaker.com/178/model.3mf"
+
+
+def test_snapmaker_detail_falls_back_to_legacy_host():
+    """Nuova host 401 (auth) -> fallback host legacy (vecchio path)."""
+    hits = []
+
+    def handler(request):
+        hits.append(request.url.host)
+        if request.url.host == "api-models.snapmaker.com":
+            return httpx.Response(401, json={"code": 401, "msg": "auth required"})
+        return httpx.Response(200, json={
+            "code": 0,
+            "data": {
+                "id": 139, "name": "Legacy Model", "creator": "X",
+                "model": "https://public.resource.snapmaker.com/178/model.3mf",
+                "size": 0,
+            },
+        })
+
+    async def _run():
+        async with _client(handler) as client:
+            return await snapmaker.detail(139, client=client)
+
+    d = asyncio.run(_run())
+    assert hits == ["api-models.snapmaker.com", "api.snapmaker.com"]
+    assert d["files"][0]["url"] == \
+        "https://public.resource.snapmaker.com/178/model.3mf"
+
+
+def test_snapmaker_detail_bad_id_raises_value_error():
+    """Id non numerico -> ValueError (endpoint /api/sites -> 422)."""
+    async def _run():
+        async with _client(_sm_handler) as client:
+            return await snapmaker.detail("abc", client=client)
+    with pytest.raises(ValueError):
+        asyncio.run(_run())
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +298,9 @@ def test_snapmaker_detail_mapping():
 def test_makeronline_search_mapping():
     def handler(request):
         assert request.method == "POST"
+        body = json.loads(request.content)
+        assert body["print_type"] == 0  # 0 = All (piu' completo di 1=FDM)
+        assert body["keyword"] == "buddha"
         return httpx.Response(200, json={
             "code": 0, "message": "Successful operation",
             "data": {
@@ -284,21 +458,17 @@ def test_download_to_file_streams_and_retries(tmp_path):
 
 
 def test_combined_search_collects_site_errors():
-    """Snapmaker ok, MakerOnline 500: risultato + errore per sito."""
+    """Snapmaker ok (NUOVA API, keyword server-side), MakerOnline 500."""
 
     def handler(request):
         host = request.url.host
-        if host == "api.snapmaker.com":
-            return httpx.Response(200, json={
-                "code": 0,
-                "data": {"models": [
-                    {"id": 10, "name": "Clamp A", "creator": "X",
-                     "pic": "https://i/10.jpg"},
-                    {"id": 11, "name": "Box B", "creator": "Y",
-                     "pic": "https://i/11.jpg"},
-                ]},
-                "page": {"page": 1, "pageSize": 3, "total": 2, "next": None},
-            })
+        if host == "api-models.snapmaker.com":
+            return _sm_page_response(request, [
+                {"id": "10", "title": "Clamp A", "creator_name": "X",
+                 "cover_url": "https://i/10.jpg", "download_count": 1},
+                {"id": "11", "title": "Box B", "creator_name": "Y",
+                 "cover_url": "https://i/11.jpg", "download_count": 2},
+            ])
         if host == "www.makeronline.com":
             return httpx.Response(500, text="boom")
         raise AssertionError(host)
@@ -310,7 +480,7 @@ def test_combined_search_collects_site_errors():
     results, errors = asyncio.run(_run())
     assert len(errors) == 1
     assert errors[0]["source"] == "makeronline"
-    assert [r["id"] for r in results] == ["10"]  # solo "Clamp A"
+    assert [r["id"] for r in results] == ["10"]  # solo "Clamp A" (keyword)
     assert results[0]["source"] == "snapmaker"
 
 
@@ -319,19 +489,15 @@ def test_combined_search_interleaves_results():
 
     def handler(request):
         host = request.url.host
-        if host == "api.snapmaker.com":
-            return httpx.Response(200, json={
-                "code": 0,
-                "data": {"models": [
-                    {"id": 10, "name": "Clamp One", "creator": "X",
-                     "pic": "https://i/10.jpg"},
-                    {"id": 11, "name": "Clamp Two", "creator": "Y",
-                     "pic": "https://i/11.jpg"},
-                    {"id": 12, "name": "Clamp Three", "creator": "Z",
-                     "pic": "https://i/12.jpg"},
-                ]},
-                "page": {"page": 1, "pageSize": 3, "total": 3, "next": None},
-            })
+        if host == "api-models.snapmaker.com":
+            return _sm_page_response(request, [
+                {"id": "10", "title": "Clamp One", "creator_name": "X",
+                 "cover_url": "https://i/10.jpg", "download_count": 1},
+                {"id": "11", "title": "Clamp Two", "creator_name": "Y",
+                 "cover_url": "https://i/11.jpg", "download_count": 2},
+                {"id": "12", "title": "Clamp Three", "creator_name": "Z",
+                 "cover_url": "https://i/12.jpg", "download_count": 3},
+            ])
         if host == "www.makeronline.com":
             return httpx.Response(200, json={
                 "code": 0,
