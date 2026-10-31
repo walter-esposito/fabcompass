@@ -15,6 +15,12 @@ from .base import (
 )
 from .moonraker import MoonrakerClient
 from .registry import connection_from_profile
+from .store import (
+    effective_connection,
+    is_network_configured,
+    load_configs,
+    save_config,
+)
 
 __all__ = [
     "BambuLanClient",
@@ -24,6 +30,10 @@ __all__ = [
     "PrinterOfflineError",
     "PrinterStatus",
     "connection_from_profile",
+    "effective_connection",
+    "is_network_configured",
+    "load_configs",
     "make_status",
     "normalize_report",
+    "save_config",
 ]

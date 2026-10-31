@@ -35,6 +35,14 @@ from .services.sites import base as sites_base
 from .services.sites import makeronline as sites_makeronline
 from .services.sites import snapmaker as sites_snapmaker
 from .services.sites import SiteError, combined_search
+from .services.connections import (
+    MoonrakerClient,
+    NotConfiguredError,
+    PrinterOfflineError,
+    connection_from_profile,
+    make_status,
+)
+from .services.connections import store as conn_store
 
 log = logging.getLogger(__name__)
 
@@ -1288,3 +1296,241 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
     return JSONResponse(
         content={"process": process.value, "job": payload}, status_code=202
     )
+
+# ---------------------------------------------------------------------------
+# Connessioni stampanti (wave 6-2): controllo di rete delle macchine.
+# La config e' un overlay sul profilo (connections/store.py, file
+# connections.json, path da config.CONNECTIONS_CONFIG_PATH): le chiavi
+# presenti nello store vincono sul blocco "connection" del profilo; i dati
+# reali (IP/uuid/access_code) arrivano col PC, tutto e' config-driven.
+# I client reali sono quelli del package services/connections (Moonraker,
+# Bambu LAN); gli errori sono mappati da _conn_http_error (mai HTTP 500).
+# ---------------------------------------------------------------------------
+
+
+_CONN_TYPES = ("moonraker", "bambu_lan")
+_CONN_NOT_CONFIGURED_DETAIL = "non configurata per il controllo di rete"
+_CONN_LOCAL_DETAIL = "macchina locale (USB), nessun controllo di rete"
+
+
+def _conn_http_error(exc: Exception) -> HTTPException:
+    """Mappa gli errori connessione nel contratto HTTP (mai 500):
+    NotConfiguredError -> 409 {detail}; PrinterOfflineError -> 502 {detail};
+    ogni altro errore -> 502 {detail}."""
+    if isinstance(exc, NotConfiguredError):
+        return HTTPException(status_code=409, detail=str(exc))
+    if isinstance(exc, PrinterOfflineError):
+        return HTTPException(status_code=502, detail=str(exc))
+    return HTTPException(status_code=502, detail=f"errore connessione: {exc}")
+
+
+def _get_machine(machine_id: str) -> MachineProfile:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    return MACHINES[machine_id]
+
+
+def _effective_machine(machine_id: str) -> dict:
+    """Machine dict sintetico {**machine, "connection": effettiva}: la
+    connection e' il merge store sul profilo (store.py)."""
+    machine = _get_machine(machine_id).model_dump()
+    machine["connection"] = conn_store.effective_connection(machine)
+    return machine
+
+
+def _require_client(machine_id: str):
+    """Client di rete per la macchina: 404 machine sconosciuta, 409 se la
+    macchina e' locale (usb/none) o la connessione di rete non e' completa,
+    errori client mappati (mai 500)."""
+    m = _effective_machine(machine_id)
+    try:
+        client = connection_from_profile(m)
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    if client is None:
+        raise HTTPException(status_code=409, detail=_CONN_LOCAL_DETAIL)
+    return client
+
+
+class _ConnConfigBody(BaseModel):
+    """Body di POST /api/connections/{machine_id}/config: campi opzionali,
+    validazione esplicita -> 422 con dettaglio leggibile."""
+
+    type: Optional[str] = None
+    host: Optional[str] = None
+    port: Optional[int] = None
+    uuid: Optional[str] = None
+    access_code: Optional[str] = None
+
+
+class _JobIdBody(BaseModel):
+    job_id: Optional[str] = None
+
+
+class _FileBody(BaseModel):
+    file: Optional[str] = None
+
+
+@app.get("/api/connections")
+def list_connections() -> dict:
+    """Connessioni di tutte le macchine (stessa enumerazione di
+    /api/machines): type effettivo (store sul profilo: "moonraker" |
+    "bambu_lan" | "usb" | "none"), configured, host effettivo o None.
+    detail = _CONN_NOT_CONFIGURED_DETAIL se non configured, else None."""
+    out: List[dict] = []
+    for machine in MACHINES.values():
+        m = machine.model_dump()
+        conn = conn_store.effective_connection(m)
+        conn_type = conn.get("type")
+        type_ = conn_type if conn_type in (*_CONN_TYPES, "usb") else "none"
+        configured = conn_store.is_network_configured(conn)
+        out.append(
+            {
+                "machine_id": m.get("id"),
+                "name": m.get("name"),
+                "type": type_,
+                "configured": configured,
+                "host": conn.get("host") or None,
+                "detail": None if configured else _CONN_NOT_CONFIGURED_DETAIL,
+            }
+        )
+    return {"connections": out}
+
+
+@app.post("/api/connections/{machine_id}/config")
+def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
+    """Salva la config di rete nello store (overlay sul profilo). 404
+    macchina sconosciuta; 422 config non valida. L'access_code non e' mai
+    restituito in chiaro (access_code_masked="***")."""
+    _get_machine(machine_id)
+    conn_type = (body.type or "").strip()
+    if conn_type not in _CONN_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"type deve essere uno di: {', '.join(_CONN_TYPES)}",
+        )
+    host = (body.host or "").strip()
+    if not host:
+        raise HTTPException(status_code=422, detail="host e' richiesto")
+    cfg: dict = {"type": conn_type, "host": host}
+    if conn_type == "moonraker":
+        # port int, default 7125 se assente (la validazione int e' di
+        # pydantic sul body).
+        cfg["port"] = (
+            body.port if body.port is not None else MoonrakerClient.DEFAULT_PORT
+        )
+    else:
+        conn_uuid = (body.uuid or "").strip()
+        access_code = (body.access_code or "").strip()
+        if not conn_uuid or not access_code:
+            raise HTTPException(
+                status_code=422,
+                detail="bambu_lan richiede uuid e access_code non vuoti",
+            )
+        cfg["uuid"] = conn_uuid
+        cfg["access_code"] = access_code
+    saved = conn_store.save_config(machine_id, cfg)
+    resp: dict = {
+        "machine_id": machine_id,
+        "type": saved["type"],
+        "host": saved["host"],
+        "access_code_masked": "***",
+    }
+    if saved.get("port") is not None:
+        resp["port"] = saved["port"]
+    if saved.get("uuid") is not None:
+        resp["uuid"] = saved["uuid"]
+    return resp
+
+
+@app.get("/api/printers/{machine_id}/status")
+async def printer_status(machine_id: str) -> dict:
+    """PrinterStatus della stampante. Macchina locale (usb/none) ->
+    not_configured (200); network-configured -> client.get_status() (sempre
+    dict completo; offline -> state "offline" + detail)."""
+    m = _effective_machine(machine_id)
+    try:
+        client = connection_from_profile(m)
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    if client is None:
+        return make_status(False, "not_configured", detail=_CONN_LOCAL_DETAIL)
+    try:
+        status = await client.get_status()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    if not isinstance(status, dict):  # contratto: get_status e' sempre dict
+        status = make_status(False, "offline", detail="risposta non valida")
+    return status
+
+
+@app.post("/api/printers/{machine_id}/upload")
+async def printer_upload(machine_id: str, body: _JobIdBody) -> dict:
+    """Carica il G-code del job sulla stampante (client.upload_file).
+    404 machine/job sconosciuto; 409 non network-configured;
+    422 job_id assente; 502 PrinterOfflineError."""
+    _get_machine(machine_id)
+    job_id = (body.job_id or "").strip()
+    if not job_id:
+        raise HTTPException(status_code=422, detail="job_id e' richiesto")
+    job = _JOBS.get(job_id)
+    if not job or not job.gcode_path:
+        raise HTTPException(status_code=404, detail="job not found")
+    gcode = Path(job.gcode_path)
+    if not gcode.exists():
+        raise HTTPException(status_code=404, detail="job gcode non disponibile")
+    client = _require_client(machine_id)
+    try:
+        remote = await client.upload_file(str(gcode))
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "remote_name": remote}
+
+
+@app.post("/api/printers/{machine_id}/start")
+async def printer_start(machine_id: str, body: _FileBody) -> dict:
+    """Avvia la stampa del file remoto (client.start). 404/409/502;
+    422 se file e' assente."""
+    _get_machine(machine_id)
+    file = (body.file or "").strip()
+    if not file:
+        raise HTTPException(status_code=422, detail="file e' richiesto")
+    client = _require_client(machine_id)
+    try:
+        await client.start(file)
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "ok": True}
+
+
+@app.post("/api/printers/{machine_id}/pause")
+async def printer_pause(machine_id: str) -> dict:
+    """Mette in pausa la stampa in corso (client.pause)."""
+    client = _require_client(machine_id)
+    try:
+        await client.pause()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "ok": True}
+
+
+@app.post("/api/printers/{machine_id}/resume")
+async def printer_resume(machine_id: str) -> dict:
+    """Riprende una stampa in pausa (client.resume)."""
+    client = _require_client(machine_id)
+    try:
+        await client.resume()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "ok": True}
+
+
+@app.post("/api/printers/{machine_id}/cancel")
+async def printer_cancel(machine_id: str) -> dict:
+    """Annulla/ferma la stampa in corso (client.cancel)."""
+    client = _require_client(machine_id)
+    try:
+        await client.cancel()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "ok": True}

@@ -1,0 +1,435 @@
+"""API connessioni stampanti (wave 6-2): store overlay + route
+/api/connections e /api/printers/{machine_id}/* (status/upload/start/
+pause/resume/cancel).
+
+Test offline: nessuna rete.
+- connections.json isolato in tmp (monkeypatch CONNECTIONS_CONFIG_PATH);
+- connection_from_profile sostituita da una factory fake con client stub
+  (FakePrinter): stesso comportamento del registry reale (stub per type
+  completo, None per macchina locale, NotConfiguredError per campi
+  mancanti) - mai client Moonraker/Bambu reali.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from app import config as config_mod
+from app import main as main_mod
+from app.models import Job, JobStatus, Process
+from app.services.connections import (
+    NotConfiguredError,
+    PrinterOfflineError,
+    make_status,
+)
+from app.services.connections import store as conn_store
+
+A1 = "bambu_lab_a1_mini"
+KOBRA = "any_cubic_kobra_x"
+BAMBU_CFG = {
+    "type": "bambu_lan",
+    "host": "192.168.1.77",
+    "uuid": "8A2B4C6D",
+    "access_code": "segreto123",
+}
+
+
+class FakePrinter:
+    """Client di stampa fake (niente rete): registra le chiamate e simula
+    stato/offline/errori secondo la configurazione del test."""
+
+    def __init__(self):
+        self.calls: list = []
+        self.status = make_status(
+            False, "offline", detail="stampante offline (stub)"
+        )
+        self.status_exc = None
+        self.upload_name = None
+        self.upload_exc = None
+        self.control_exc = None
+
+    async def health(self):
+        return self.status.get("online", False)
+
+    async def get_status(self):
+        self.calls.append(("get_status",))
+        if self.status_exc is not None:
+            raise self.status_exc
+        return self.status
+
+    async def upload_file(self, local_path):
+        self.calls.append(("upload_file", local_path))
+        if self.upload_exc is not None:
+            raise self.upload_exc
+        return self.upload_name or Path(local_path).name
+
+    def _control(self, name, arg=None):
+        self.calls.append((name, arg))
+        if self.control_exc is not None:
+            raise self.control_exc
+
+    async def start(self, file):
+        self._control("start", file)
+
+    async def pause(self):
+        self._control("pause")
+
+    async def resume(self):
+        self._control("resume")
+
+    async def cancel(self):
+        self._control("cancel")
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    """TestClient con connections.json isolato in tmp e factory client
+    fake (stesso contratto del registry: client per moonraker/bambu_lan
+    con campi completi, None per locale, NotConfiguredError se
+    incompleta)."""
+    monkeypatch.setattr(
+        config_mod, "CONNECTIONS_CONFIG_PATH", tmp_path / "connections.json"
+    )
+    # Cartelle job isolate (stesso pattern di test_fdm/test_imports).
+    monkeypatch.setattr(main_mod, "GCODE_DIR", tmp_path / "gcode")
+    monkeypatch.setattr(main_mod, "DESIGNS_DIR", tmp_path / "designs")
+    (tmp_path / "gcode").mkdir()
+    (tmp_path / "designs").mkdir()
+
+    fakes: dict = {}
+
+    def fake_factory(machine):
+        conn = machine.get("connection") or {}
+        t = conn.get("type")
+        if t == "moonraker":
+            if conn.get("host"):
+                if machine["id"] not in fakes:
+                    fakes[machine["id"]] = FakePrinter()
+                return fakes[machine["id"]]
+            raise NotConfiguredError(
+                f"moonraker: manca 'host' (macchina {machine.get('id')})"
+            )
+        if t == "bambu_lan":
+            if (
+                conn.get("host")
+                and conn.get("uuid")
+                and conn.get("access_code")
+            ):
+                if machine["id"] not in fakes:
+                    fakes[machine["id"]] = FakePrinter()
+                return fakes[machine["id"]]
+            raise NotConfiguredError(
+                "bambu_lan: connection richiede host, uuid e access_code"
+            )
+        return None
+
+    monkeypatch.setattr(main_mod, "connection_from_profile", fake_factory)
+    with TestClient(main_mod.app) as c:
+        c.printer_fakes = fakes
+        yield c
+
+
+@pytest.fixture()
+def job_fdm(client, tmp_path):
+    """Job FDM pronto con file G-code esistente (per upload)."""
+    gcode = tmp_path / "gcode" / "job123.gcode"
+    gcode.write_text("G28\nG1 X10.0 Y0.0\n", encoding="utf-8")
+    job = Job(
+        id="job123",
+        name="cube.stl",
+        process=Process.FDM,
+        design_file=str(tmp_path / "designs" / "cube.stl"),
+        machine_id=A1,
+        status=JobStatus.READY,
+        created="2026-10-31T00:00:00+00:00",
+        gcode_path=str(gcode),
+    )
+    main_mod._JOBS[job.id] = job
+    yield job
+    main_mod._JOBS.pop(job.id, None)
+
+
+def _configure(client, machine_id=A1, cfg=None):
+    r = client.post(f"/api/connections/{machine_id}/config", json=cfg or BAMBU_CFG)
+    assert r.status_code == 200
+    return r.json()
+
+
+def _conn_map(client):
+    return {
+        c["machine_id"]: c
+        for c in client.get("/api/connections").json()["connections"]
+    }
+
+
+# ------------------------------------------------------------------
+# GET /api/connections
+# ------------------------------------------------------------------
+
+
+def test_connections_list_shape(client):
+    r = client.get("/api/connections")
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"connections"}
+    conns = _conn_map(client)
+    assert A1 in conns and KOBRA in conns and "snapmaker_u1" in conns
+    for c in body["connections"]:
+        assert set(c) == {
+            "machine_id",
+            "name",
+            "type",
+            "configured",
+            "host",
+            "detail",
+        }
+    # macchina usb (profilo): non configurata, host null, detail standard
+    k = conns[KOBRA]
+    assert k["type"] == "usb"
+    assert k["configured"] is False
+    assert k["host"] is None
+    assert k["detail"] == "non configurata per il controllo di rete"
+    # placeholder "network" senza store -> type none
+    assert conns["snapmaker_u1"]["type"] == "none"
+
+
+def test_connections_list_overlay_store_vince(client):
+    _configure(client)
+    a1 = _conn_map(client)[A1]
+    # lo store vince sul profilo (type "network" placeholder): overlay
+    assert a1["type"] == "bambu_lan"
+    assert a1["configured"] is True
+    assert a1["host"] == "192.168.1.77"
+    assert a1["detail"] is None
+
+
+# ------------------------------------------------------------------
+# POST /api/connections/{machine_id}/config
+# ------------------------------------------------------------------
+
+
+def test_post_config_valido_persistito_e_masked(client):
+    body = _configure(client)
+    assert body["machine_id"] == A1
+    assert body["type"] == "bambu_lan"
+    assert body["host"] == "192.168.1.77"
+    assert body["uuid"] == "8A2B4C6D"
+    assert body["access_code_masked"] == "***"
+    assert "access_code" not in body
+    # persistito nel file store (isolato in tmp)
+    assert config_mod.CONNECTIONS_CONFIG_PATH.exists()
+    saved = conn_store.load_configs()
+    assert saved[A1]["access_code"] == "segreto123"
+    assert saved[A1]["uuid"] == "8A2B4C6D"
+
+
+def test_post_config_moonraker_port_default_e_esplicita(client):
+    body = _configure(client, KOBRA, {"type": "moonraker", "host": "10.0.0.5"})
+    assert body["type"] == "moonraker"
+    assert body["host"] == "10.0.0.5"
+    assert body["port"] == 7125  # default se assente
+    assert body["access_code_masked"] == "***"
+    assert "uuid" not in body
+    assert _conn_map(client)[KOBRA]["configured"] is True
+
+    body = _configure(
+        client, KOBRA, {"type": "moonraker", "host": "10.0.0.5", "port": 8080}
+    )
+    assert body["port"] == 8080
+    assert conn_store.load_configs()[KOBRA]["port"] == 8080
+
+
+def test_post_config_404_machine(client):
+    r = client.post("/api/connections/machine_inesistente/config", json=BAMBU_CFG)
+    assert r.status_code == 404
+    assert r.json()["detail"] == "machine not found"
+
+
+def test_post_config_422(client):
+    # type non valida
+    r = client.post(
+        f"/api/connections/{A1}/config",
+        json={"type": "ethernet", "host": "10.0.0.1"},
+    )
+    assert r.status_code == 422
+    assert "detail" in r.json()
+    # host vuoto
+    r = client.post(
+        f"/api/connections/{A1}/config",
+        json={"type": "bambu_lan", "host": ""},
+    )
+    assert r.status_code == 422
+    # bambu_lan senza uuid/access_code
+    r = client.post(
+        f"/api/connections/{A1}/config",
+        json={
+            "type": "bambu_lan",
+            "host": "10.0.0.1",
+            "uuid": "",
+            "access_code": "",
+        },
+    )
+    assert r.status_code == 422
+
+
+# ------------------------------------------------------------------
+# GET /api/printers/{machine_id}/status
+# ------------------------------------------------------------------
+
+
+def test_status_not_configured_usb(client):
+    r = client.get(f"/api/printers/{KOBRA}/status")
+    assert r.status_code == 200
+    s = r.json()
+    assert s["online"] is False
+    assert s["state"] == "not_configured"
+    assert s["detail"] == "macchina locale (USB), nessun controllo di rete"
+    assert set(s) == {
+        "online",
+        "state",
+        "progress",
+        "file",
+        "nozzle_temp",
+        "bed_temp",
+        "time_remaining_min",
+        "detail",
+    }
+
+
+def test_status_offline_e_502(client):
+    _configure(client)
+    r = client.get(f"/api/printers/{A1}/status")
+    assert r.status_code == 200
+    assert r.json()["online"] is False
+    assert r.json()["state"] == "offline"
+
+    # stub in printing: PrinterStatus completo di passthrough
+    fake = client.printer_fakes[A1]
+    fake.status = make_status(True, "printing", progress=0.5, file="cubo.gcode")
+    r = client.get(f"/api/printers/{A1}/status")
+    assert r.status_code == 200
+    assert r.json()["state"] == "printing"
+    assert r.json()["progress"] == 0.5
+
+    # PrinterOfflineError -> 502 {detail}
+    fake.status_exc = PrinterOfflineError("stampante offline (stub)")
+    r = client.get(f"/api/printers/{A1}/status")
+    assert r.status_code == 502
+    assert r.json()["detail"] == "stampante offline (stub)"
+
+
+def test_status_409_config_incompleta(client):
+    # store scritto a mano con config incompleta (bypass API): il registry
+    # solleva NotConfiguredError -> 409 (mai 500)
+    conn_store.save_config(A1, {"type": "moonraker"})
+    r = client.get(f"/api/printers/{A1}/status")
+    assert r.status_code == 409
+    assert "host" in r.json()["detail"]
+
+
+def test_status_404(client):
+    r = client.get("/api/printers/machine_inesistente/status")
+    assert r.status_code == 404
+    assert r.json()["detail"] == "machine not found"
+
+
+# ------------------------------------------------------------------
+# POST /api/printers/{machine_id}/upload
+# ------------------------------------------------------------------
+
+
+def test_upload_200(client, job_fdm):
+    _configure(client)
+    r = client.post(f"/api/printers/{A1}/upload", json={"job_id": "job123"})
+    assert r.status_code == 200
+    assert r.json() == {"machine_id": A1, "remote_name": "job123.gcode"}
+    fake = client.printer_fakes[A1]
+    assert fake.calls[0] == ("upload_file", job_fdm.gcode_path)
+
+
+def test_upload_409_not_configured(client, job_fdm):
+    r = client.post(f"/api/printers/{KOBRA}/upload", json={"job_id": "job123"})
+    assert r.status_code == 409
+    assert r.json()["detail"] == "macchina locale (USB), nessun controllo di rete"
+
+
+def test_upload_502(client, job_fdm):
+    _configure(client)
+    # forza la creazione del FakePrinter (status e la prima chiamata
+    # che arriva al client)
+    client.get(f"/api/printers/{A1}/status")
+    client.printer_fakes[A1].upload_exc = PrinterOfflineError("upload fallito")
+    r = client.post(f"/api/printers/{A1}/upload", json={"job_id": "job123"})
+    assert r.status_code == 502
+    assert r.json()["detail"] == "upload fallito"
+
+
+def test_upload_404_e_422(client, job_fdm):
+    r = client.post(
+        "/api/printers/machine_inesistente/upload", json={"job_id": "job123"}
+    )
+    assert r.status_code == 404
+    assert r.json()["detail"] == "machine not found"
+    _configure(client)
+    r = client.post(f"/api/printers/{A1}/upload", json={"job_id": "non_esiste"})
+    assert r.status_code == 404
+    assert "detail" in r.json()
+    # job_id assente -> 422
+    r = client.post(f"/api/printers/{A1}/upload", json={})
+    assert r.status_code == 422
+    assert "detail" in r.json()
+
+
+# ------------------------------------------------------------------
+# POST /api/printers/{machine_id}/start|pause|resume|cancel
+# ------------------------------------------------------------------
+
+
+def test_controls_200(client):
+    _configure(client)
+    r = client.post(f"/api/printers/{A1}/start", json={"file": "cubo.gcode"})
+    assert r.status_code == 200
+    assert r.json() == {"machine_id": A1, "ok": True}
+    for action in ("pause", "resume", "cancel"):
+        r = client.post(f"/api/printers/{A1}/{action}")
+        assert r.status_code == 200
+        assert r.json() == {"machine_id": A1, "ok": True}
+    fake = client.printer_fakes[A1]
+    assert [c[0] for c in fake.calls] == ["start", "pause", "resume", "cancel"]
+    assert fake.calls[0][1] == "cubo.gcode"
+
+
+def test_controls_409_locale(client):
+    for action in ("pause", "resume", "cancel"):
+        r = client.post(f"/api/printers/{KOBRA}/{action}")
+        assert r.status_code == 409
+        assert "detail" in r.json()
+    r = client.post(f"/api/printers/{KOBRA}/start", json={"file": "c.gcode"})
+    assert r.status_code == 409
+    assert "detail" in r.json()
+
+
+def test_controls_404_e_502(client):
+    r = client.post("/api/printers/machine_inesistente/pause")
+    assert r.status_code == 404
+    assert r.json()["detail"] == "machine not found"
+    _configure(client)
+    client.get(f"/api/printers/{A1}/status")
+    client.printer_fakes[A1].control_exc = PrinterOfflineError(
+        "stampante offline (stub)"
+    )
+    r = client.post(f"/api/printers/{A1}/pause")
+    assert r.status_code == 502
+    assert r.json()["detail"] == "stampante offline (stub)"
+
+
+def test_start_422_file_assente(client):
+    _configure(client)
+    r = client.post(f"/api/printers/{A1}/start", json={})
+    assert r.status_code == 422
+    assert "detail" in r.json()

@@ -11,6 +11,10 @@ DATA_DIR = Path.home() / ".orcaforge"
 DESIGNS_DIR = DATA_DIR / "designs"
 GCODE_DIR = DATA_DIR / "gcode"
 
+# Connessioni stampanti (overlay sul profilo, wave 6-2): file JSON
+# {machine_id: {type, host, port?, uuid?, access_code?}}.
+CONNECTIONS_CONFIG_PATH = Path.home() / ".orcaforge" / "connections.json"
+
 # Retention job: massimo job tenuti in _JOBS (oltre soglia i piu' vecchi
 # vengono evitti, con pulizia di cartella G-code e design file).
 MAX_JOBS = 50
