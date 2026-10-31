@@ -929,3 +929,141 @@ li {
   margin: 6px 0 4px;
   font-size: 13px;
 }
+
+/* ============================================================
+   Guida (wave 6-3): wizard onboarding /guida (5 step).
+   La barra step riusa .seg/.seg-btn esistenti; le classi
+   .guida-* coprono progress, navigazione e layout a 2 colonne.
+   ============================================================ */
+
+/* Barra step (wrapper di .seg): 5 pulsanti cliccabili. */
+.guida-steps {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Barra di progresso sotto la barra step. */
+.guida-progress {
+  height: 4px;
+  margin-top: 10px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.guida-progress-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+/* Riga navigazione Indietro / contatore / Avanti. */
+.guida-nav {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.guida-step-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Layout 2 colonne: passo (sinistra) + nota laterale (destra). */
+.guida-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .guida-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.guida-main,
+.guida-side {
+  min-width: 0;
+}
+
+.guida-main h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+/* Riga macchina (step 1): nome + bed + badge tipo/configurazione. */
+.guida-machines {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guida-machines li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+/* Riga stato live (step 2): nome macchina + ConnectionBadge. */
+.guida-live-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 13.5px;
+}
+
+.guida-live-row:last-child {
+  border-bottom: none;
+}
+
+/* Pulsanti-link (step 3/5): stessa resa dei button accent. */
+.guida-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.guida-link {
+  display: inline-block;
+  padding: 8px 14px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.guida-link:hover {
+  text-decoration: underline;
+}
+
+/* Nota "solo demo" del toggle supporti (step 4). */
+.guida-demo-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  background: #0b0e13;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
