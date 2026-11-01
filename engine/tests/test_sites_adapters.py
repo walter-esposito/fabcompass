@@ -508,6 +508,8 @@ def test_combined_search_collects_site_errors(monkeypatch):
                 ],
                 "total": 1,
             })
+        if host == "commons.wikimedia.org":
+            return httpx.Response(200, json={"batchcomplete": ""})   # 0 risultati
         raise AssertionError(host)
 
     async def _run():
@@ -577,6 +579,8 @@ def test_combined_search_interleaves_results(monkeypatch):
                 ],
                 "total": 1,
             })
+        if host == "commons.wikimedia.org":
+            return httpx.Response(200, json={"batchcomplete": ""})   # 0 risultati
         raise AssertionError(host)
 
     async def _run():

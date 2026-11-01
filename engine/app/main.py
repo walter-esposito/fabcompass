@@ -42,6 +42,7 @@ from .services.sites import makeronline as sites_makeronline
 from .services.sites import snapmaker as sites_snapmaker
 from .services.sites import svgrepo as sites_svgrepo
 from .services.sites import thingiverse as sites_thingiverse
+from .services.sites import wikimedia as sites_wikimedia
 from .services.sites import SiteError, combined_search
 from .services import credentials as creds
 from .services.sites.search import SOURCE_NAMES
@@ -1082,6 +1083,7 @@ _SITE_ADAPTERS: dict[str, object] = {
     "makeronline": sites_makeronline,
     "thingiverse": sites_thingiverse,
     "svgrepo": sites_svgrepo,
+    "wikimedia": sites_wikimedia,
 }
 
 # Nome display per sorgente (messaggi assistiti, es. 401 download).
@@ -1090,6 +1092,7 @@ _SITE_DISPLAY: dict[str, str] = {
     "makeronline": "MakerOnline",
     "thingiverse": "Thingiverse",
     "svgrepo": "SVGRepo",
+    "wikimedia": "Wikimedia Commons",
 }
 
 # Priorita' file per il load (primario implicito se body.file_id e'

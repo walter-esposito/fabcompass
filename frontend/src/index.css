@@ -644,6 +644,12 @@ li {
   border-color: rgba(255, 157, 102, 0.35);
 }
 
+.sites-badge--wikimedia {
+  color: #9be29b;
+  background: rgba(155, 226, 155, 0.12);
+  border-color: rgba(155, 226, 155, 0.35);
+}
+
 /* Errore per-source nella ricerca parziale (chip di warning). */
 .sites-warn {
   display: inline-block;

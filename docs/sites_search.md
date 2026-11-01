@@ -280,3 +280,17 @@ status).
   - **Niente file sorgente** (STL/SVG/DXF/3MF/G-code) e **niente dati utensili/feed** -> non e' una fonte per "Cerca sorgenti" (che importa/convertisce disegni) ne' per `profiles/tools/`.
   - **No API pubblica**, ma scraping facile (HTML statico con JSON island `script#catalog-data` in homepage; 1 GET senza auth). ToS: solo Privacy/Cookie, riuso dei testi descrittivi = area grigia (link+credito = sicuro).
   - **Verdetto:** scartata come 5a sorgente; opzione residua (basso valore) = piccolo pannello "Scopri tool" (link curati) come feature separata. URL: `https://tools.help3d.it/it/`.
+
+## Aggiornamento 2026-11-01 — quinta fonte: Wikimedia Commons
+
+Ricerca di altri portali per file laser/CNC (criterio: API ufficiale o uso
+automatico permesso dai termini):
+
+| Portale | Esito |
+|---|---|
+| **Wikimedia Commons** | **Integrato** (`sites/wikimedia.py`): API MediaWiki ufficiale, nessun account, SVG con licenza libera (pubblico dominio, CC0, CC BY, CC BY-SA) e autore per ogni file; verificato live (ricerca, dettaglio, download, lettura in forme chiuse). User-Agent con contatto come richiesto dalla policy API. |
+| Openverse | Non integrato: API ufficiale ma timeout nei test live e limiti anonimi molto bassi (secondo fonti terze 100 richieste/giorno). |
+| MyMiniFactory | API ufficiale OAuth, ma il download richiede login dell'utente e i contenuti sono soprattutto modelli 3D. Candidato futuro (via Account portali). |
+| Cults3D | L'API espone solo metadati, non i file. |
+| 3axis.co, freepatternsarea, VectorsArt, DXFDownloads, Craftmanspace, Ameede | Nessuna API: al massimo assistiti (apri il sito, scarica, scegli il file). |
+| Makerables | Termini Makera vietano scraping: pannello assistito dedicato. |

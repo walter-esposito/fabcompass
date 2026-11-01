@@ -38,6 +38,7 @@ from app.services.sites import makeronline as sites_makeronline
 from app.services.sites import snapmaker as sites_snapmaker
 from app.services.sites import svgrepo as sites_svgrepo
 from app.services.sites import thingiverse as sites_thingiverse
+from app.services.sites import wikimedia as sites_wikimedia
 from app.services.sites.base import SiteError
 
 
@@ -103,6 +104,10 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     async def sr_search(query, limit=20, client=None):
         return [_sr_result(0)]
 
+    async def wm_search(query, limit=20, client=None):
+        return []
+
+    monkeypatch.setattr(sites_wikimedia, "search", wm_search)
     monkeypatch.setattr(sites_snapmaker, "search", sp_search)
     monkeypatch.setattr(sites_makeronline, "search", mo_search)
     monkeypatch.setattr(sites_thingiverse, "search", tv_search)
@@ -136,6 +141,11 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     async def fail_sr(query, limit=20, client=None):
         raise SiteError("HTTP 500 su svgrepo", status=500)
 
+    async def fail_wm(query, limit=20, client=None):
+        raise SiteError("HTTP 500 su wikimedia", status=500)
+
+    monkeypatch.setattr(sites_wikimedia, "search", fail_wm)
+
     monkeypatch.setattr(sites_snapmaker, "search", fail_sp)
     monkeypatch.setattr(sites_makeronline, "search", fail_mo)
     monkeypatch.setattr(sites_thingiverse, "search", fail_tv)
@@ -144,7 +154,7 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     assert resp.status_code == 502, resp.text
     detail = resp.json()["detail"]
     assert "nessuna sorgente raggiungibile" in detail
-    for s in ("snapmaker", "makeronline", "thingiverse", "svgrepo"):
+    for s in ("snapmaker", "makeronline", "thingiverse", "svgrepo", "wikimedia"):
         assert s in detail
 
 

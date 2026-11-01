@@ -22,6 +22,7 @@ function sourceLabel(s: string): string {
   if (s === "makeronline") return "MakerOnline";
   if (s === "thingiverse") return "Thingiverse";
   if (s === "svgrepo") return "SVGRepo";
+  if (s === "wikimedia") return "Wikimedia Commons";
   return s;
 }
 
@@ -373,7 +374,8 @@ export default function SitesPage() {
     <section className="page">
       <h1>Cerca</h1>
       <p className="muted">
-        Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse e SVGRepo, scegli il
+        Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse, SVGRepo e Wikimedia
+        Commons (disegni SVG con licenza libera, senza account), scegli il
         file e aprilo nella pagina guidata giusta: i modelli 3D (STL, 3MF) vanno alla stampa
         3D, i disegni 2D (DXF, SVG) alla CNC o al laser.
       </p>

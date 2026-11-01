@@ -12,7 +12,7 @@ import asyncio
 
 import httpx
 
-from . import makeronline, snapmaker, svgrepo, thingiverse
+from . import makeronline, snapmaker, svgrepo, thingiverse, wikimedia
 
 # Sorgenti (nome, modulo adapter): l'ordine definisce l'interleave
 # round-robin e la sequenza delle voci in "errors". Ogni modulo adapter
@@ -22,6 +22,7 @@ SOURCES: list[tuple[str, object]] = [
     ("makeronline", makeronline),
     ("thingiverse", thingiverse),
     ("svgrepo", svgrepo),
+    ("wikimedia", wikimedia),
 ]
 
 # Nomi delle sorgenti nell'ordine di SOURCES (per il contratto HTTP).

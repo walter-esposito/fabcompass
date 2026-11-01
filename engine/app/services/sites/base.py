@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-USER_AGENT = "OrcaForge/0.1 (single-user desktop app)"
+USER_AGENT = "OrcaForge/0.1 (https://github.com/walter-esposito/orcaforge; single-user desktop app)"
 RETRY_STATUS = {429, 500, 502, 503, 504}
 RETRY_BACKOFF_S = 0.5
 CHUNK_SIZE = 1024 * 1024  # 1MB
