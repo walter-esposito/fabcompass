@@ -569,3 +569,35 @@ def test_registry_config_incompleta():
         MoonrakerClient("")
     with pytest.raises(NotConfiguredError):
         BambuLanClient("10.0.0.10", "", "")
+
+def test_bambu_close_non_blocca_mai(monkeypatch):
+    """Regressione 2026-11-01: dopo "Prova connessione" con access code
+    errato, close() -> loop_stop() di paho restava in attesa del thread di
+    rete e bloccava l'event loop: l'intero engine smetteva di rispondere
+    (pagina Profili vuota). close() deve tornare subito."""
+    import threading
+    import time
+
+    never = threading.Event()
+    calls = []
+
+    class StuckMqtt:
+        def is_connected(self):
+            return True
+
+        def disconnect(self):
+            calls.append("disconnect")
+
+        def loop_stop(self):
+            calls.append("loop_stop")
+            never.wait(30)          # simula il thread di rete appeso
+
+    client = BambuLanClient(BAMBU_HOST, BAMBU_UUID, "12345678",
+                            mqtt_factory=lambda owner: StuckMqtt())
+    client._ensure_connected()
+    t0 = time.monotonic()
+    client.close()
+    assert time.monotonic() - t0 < 0.5
+    time.sleep(0.2)
+    assert calls[:2] == ["disconnect", "loop_stop"]   # eseguiti in background
+    never.set()

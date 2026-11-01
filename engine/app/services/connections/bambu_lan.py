@@ -344,10 +344,7 @@ class BambuLanClient(PrinterConnection):
         if mqtt_client is None:
             return
         self._mqtt = None
-        try:
-            mqtt_client.loop_stop()
-        except Exception:
-            pass
+        _stop_mqtt(mqtt_client)
 
     async def get_status(self) -> PrinterStatus:
         try:
@@ -478,6 +475,24 @@ class BambuLanClient(PrinterConnection):
         return name
 
 
+def _stop_mqtt(client) -> None:
+    """Ferma il client MQTT SENZA bloccare il chiamante.
+
+    loop_stop() fa join del thread di rete di paho, che puo' restare
+    appeso (lettura TLS, tentativi di riconnessione con access code
+    errato). Chiamato dall'event loop (es. dopo "Prova connessione")
+    bloccava l'INTERO engine: nessuna API rispondeva piu'. Ora disconnect
+    + loop_stop girano in un thread daemon, best-effort."""
+    def _run():
+        for step in (client.disconnect, client.loop_stop):
+            try:
+                step()
+            except Exception:
+                pass
+
+    threading.Thread(target=_run, name="orcaforge-mqtt-stop", daemon=True).start()
+
+
 def _camera_auth_packet(access_code: str) -> bytes:
     """Pacchetto di auth fotocamera (docs/video.md): 0x40 (lunghezza),
     0x3000 (tipo), 0, 0 come uint32 LE + utente e access code a 32 byte."""
@@ -522,11 +537,11 @@ def _create_mqtt_client(owner: "BambuLanClient") -> "mqtt.Client":
         ) from exc
     client.loop_start()
     if not done.wait(CONNECT_TIMEOUT_S):
-        client.loop_stop()
+        _stop_mqtt(client)
         raise PrinterOfflineError(f"bambu {owner._host}: timeout connessione MQTT")
     reason = outcome.get("reason")
     if reason is None or getattr(reason, "is_failure", False):
-        client.loop_stop()
+        _stop_mqtt(client)
         raise PrinterOfflineError(f"bambu {owner._host}: MQTT rifiutato ({reason})")
     # Senza subscribe non arriva nessun report; A1/P1 inviano poi solo
     # i delta, quindi si chiede subito lo stato completo (pushall).
