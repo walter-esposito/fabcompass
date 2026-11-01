@@ -37,6 +37,8 @@ from .services.cnc import pipeline as cnc_pipeline
 from .services.laser import machine as laser_machine
 from .services.laser import pipeline as laser_pipeline
 from .services.fdm import pipeline as fdm_pipeline
+from .services.fdm import presets as fdm_presets
+from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
 from .services.sites import makeronline as sites_makeronline
@@ -640,12 +642,70 @@ async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile,
         job.error = str(exc)
 
 
+def _machine_system(machine) -> Optional[dict]:
+    cfg = getattr(machine, "slicer", None) or {}
+    system = cfg.get("system") if isinstance(cfg, dict) else None
+    return system if isinstance(system, dict) and system.get("machine") else None
+
+
+def _fdm_presets(machine) -> dict:
+    """Profili ufficiali OrcaSlicer selezionabili per la stampante."""
+    system = _machine_system(machine)
+    if system is None:
+        return {"available": False, "process": [], "filament": [],
+                "default_process": None, "default_filament": None}
+    root = fdm_presets.resources_dir(fdm_slicer.find_slicer(machine))
+    if root is None:
+        return {"available": False, "process": [], "filament": [],
+                "default_process": system.get("process"),
+                "default_filament": system.get("filament"),
+                "detail": "OrcaSlicer o i suoi profili non trovati"}
+    lists = fdm_presets.list_presets(root, str(system["vendor"]), str(system["machine"]))
+    return {"available": True, **lists,
+            "default_process": system.get("process"),
+            "default_filament": system.get("filament")}
+
+
+@app.get("/api/fdm/machines/{machine_id}/presets")
+async def fdm_machine_presets(machine_id: str) -> dict:
+    """Profili di processo (qualita') e filamento compatibili con la
+    stampante, dai preset ufficiali installati con OrcaSlicer."""
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+def _with_presets(machine, overrides: Optional[dict],
+                  process_preset: Optional[str], filament_preset: Optional[str]) -> Optional[dict]:
+    """Aggiunge a process_overrides i profili scelti (validati: 422 se non
+    compatibili con la stampante)."""
+    process_preset = (process_preset or "").strip() or None
+    filament_preset = (filament_preset or "").strip() or None
+    if not process_preset and not filament_preset:
+        return overrides
+    info = _fdm_presets(machine)
+    if not info["available"]:
+        raise HTTPException(status_code=422, detail="questa stampante non ha profili ufficiali selezionabili")
+    if process_preset and process_preset not in info["process"]:
+        raise HTTPException(status_code=422, detail=f"profilo di qualità non compatibile: {process_preset}")
+    if filament_preset and filament_preset not in info["filament"]:
+        raise HTTPException(status_code=422, detail=f"profilo filamento non compatibile: {filament_preset}")
+    out = dict(overrides or {})
+    if process_preset:
+        out["process_preset"] = process_preset
+    if filament_preset:
+        out["filament_preset"] = filament_preset
+    return out
+
+
 @app.post("/api/fdm/jobs", status_code=202)
 async def create_fdm_job(
     file: UploadFile = File(...),
     machine_id: str = "fdm_generic",
     supports: Optional[str] = Query(None),
     support_type: Optional[str] = Query(None),
+    process_preset: Optional[str] = Query(None),
+    filament_preset: Optional[str] = Query(None),
 ) -> dict:
     # 202 con job DRAFT: lo slicing e' in background (_run_fdm_job) e porta
     # lo stato a READY o ERROR (job.error con il messaggio; mai HTTP 500).
@@ -655,6 +715,8 @@ async def create_fdm_job(
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[machine_id]
     overrides = _process_overrides(supports, support_type)
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, overrides, process_preset, filament_preset)
 
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
@@ -743,6 +805,18 @@ async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = Tr
     if not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="job gcode not available")
     gcode_path = Path(job.gcode_path)
+    if not dry_run and job.machine_id and job.machine_id != machine_id:
+        # G-code di un'altra stampante: piatto, procedura di avvio e
+        # comandi diversi, stamparlo puo' danneggiare la macchina.
+        other = MACHINES.get(job.machine_id)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"questo file è stato preparato per "
+                f"{other.name if other else job.machine_id}: rigeneralo scegliendo "
+                f"{MACHINES[machine_id].name} come stampante"
+            ),
+        )
 
     m = _effective_machine(machine_id)
     try:
@@ -1763,6 +1837,7 @@ class _JobIdBody(BaseModel):
 
 class _FileBody(BaseModel):
     file: Optional[str] = None
+    ams_slot: Optional[int] = None
 
 
 @app.get("/api/connections")
@@ -1987,10 +2062,27 @@ async def printer_start(machine_id: str, body: _FileBody) -> dict:
         raise HTTPException(status_code=422, detail="file e' richiesto")
     client = _require_client(machine_id)
     try:
-        await client.start(file)
+        if body.ams_slot is not None:
+            await client.start(file, ams_slot=body.ams_slot)
+        else:
+            await client.start(file)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     return {"machine_id": machine_id, "ok": True}
+
+
+@app.get("/api/printers/{machine_id}/filaments")
+async def printer_filaments(machine_id: str) -> dict:
+    """Bobine caricate sulla stampante (AMS + supporto esterno), per
+    scegliere da quale stampare. Stampanti che non lo riportano -> []."""
+    client = _require_client(machine_id)
+    if not hasattr(client, "filaments"):
+        return {"machine_id": machine_id, "filaments": []}
+    try:
+        await client.get_status()  # aggiorna il report (A1/P1: merge MQTT)
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "filaments": client.filaments()}
 
 
 @app.post("/api/printers/{machine_id}/pause")

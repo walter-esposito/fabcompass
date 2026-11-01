@@ -601,3 +601,47 @@ def test_bambu_close_non_blocca_mai(monkeypatch):
     time.sleep(0.2)
     assert calls[:2] == ["disconnect", "loop_stop"]   # eseguiti in background
     never.set()
+
+
+
+def test_bambu_comando_rifiutato_spiega_la_modalita_sviluppatore():
+    """Firmware con controllo di autorizzazione: la risposta al comando
+    porta err_code 84033543 -> errore chiaro, non un finto "ok"."""
+    from app.services.connections import bambu_lan as bl
+
+    class ReplyingMqtt:
+        def __init__(self, owner):
+            self.owner = owner
+
+        def is_connected(self):
+            return True
+
+        def publish(self, topic, data, qos=0):
+            req = json.loads(data)["print"]
+            self.owner.handle_report({"print": {**req, "err_code": 84033543}})
+            return type("Info", (), {"rc": 0})()
+
+        def disconnect(self):
+            pass
+
+        def loop_stop(self):
+            pass
+
+    client = bl.BambuLanClient("10.0.0.2", "SERIALE", "codice", mqtt_factory=ReplyingMqtt)
+    client._reply_wait_s = 2.0
+    with pytest.raises(bl.PrinterOfflineError, match="Modalità sviluppatore"):
+        asyncio.run(client.start("pezzo.gcode.3mf", ams_slot=1))
+    # la risposta al comando non sporca lo stato della stampante
+    assert "err_code" not in client._report
+
+
+def test_gcode_to_3mf_contiene_gcode_e_md5():
+    import hashlib
+    import io
+    import zipfile
+    from app.services.connections.bambu_lan import gcode_to_3mf
+
+    data = gcode_to_3mf(b"G28\nG1 X1\n")
+    z = zipfile.ZipFile(io.BytesIO(data))
+    assert z.read("Metadata/plate_1.gcode") == b"G28\nG1 X1\n"
+    assert z.read("Metadata/plate_1.gcode.md5").decode() == hashlib.md5(b"G28\nG1 X1\n").hexdigest().upper()

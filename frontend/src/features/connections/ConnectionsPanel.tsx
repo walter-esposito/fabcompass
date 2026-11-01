@@ -244,7 +244,7 @@ function ConnectionRow({
 // connessione e l'engine rilascia la fotocamera. Su errore l'<img> non
 // dice il motivo: si legge il {detail} dallo snapshot (es. "nessuna
 // fotocamera disponibile..." o "access code errato?").
-function CameraView({
+export function CameraView({
   machineId,
   name,
   onClose,

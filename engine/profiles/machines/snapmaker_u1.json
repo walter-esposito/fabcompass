@@ -15,6 +15,7 @@
     "env": "ORCASLICER_PATH",
     "search_paths": ["%LOCALAPPDATA%\\Programs\\OrcaSlicer", "C:\\Program Files\\OrcaSlicer", "%LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer"],
     "timeout": 600,
+    "system": {"vendor": "Snapmaker", "machine": "Snapmaker U1 (0.4 nozzle)", "process": "0.20 Standard @Snapmaker U1 (0.4 nozzle)", "filament": "Snapmaker PLA @U1"},
     "process": {}
   },
   "connection": {"type": "network", "port": null, "wifi": true, "usb": "flash drive (memoria)"},

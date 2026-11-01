@@ -15,6 +15,7 @@
     "env": "ORCASLICER_PATH",
     "search_paths": ["%LOCALAPPDATA%\\Programs\\OrcaSlicer", "C:\\Program Files\\OrcaSlicer", "%LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer"],
     "timeout": 600,
+    "system": {"vendor": "BBL", "machine": "Bambu Lab A1 mini 0.4 nozzle", "process": "0.20mm Standard @BBL A1M", "filament": "Generic PLA @BBL A1M"},
     "process": {}
   },
   "connection": {"type": "network", "port": null, "wifi": true, "lan": "Bambu-Bus", "storage": "micro SD"},

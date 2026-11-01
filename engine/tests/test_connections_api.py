@@ -748,7 +748,15 @@ def test_fdm_send_dry_run_via_rete_non_tocca_la_stampante(client, job_fdm):
 
 
 def test_fdm_send_senza_rete_ne_usb_spiega_cosa_fare(client, job_fdm):
+    job_fdm.machine_id = KOBRA
     r = client.post(f"/api/fdm/machines/{KOBRA}/send?job_id=job123&dry_run=false")
     assert r.status_code == 409
     assert "Profili" in r.json()["detail"]
     assert "connection.port" not in r.json()["detail"]
+
+
+def test_fdm_send_rifiuta_file_di_un_altra_stampante(client, job_fdm):
+    _configure(client, "snapmaker_u1", {"type": "moonraker", "host": "10.0.0.9", "port": 7125})
+    r = client.post("/api/fdm/machines/snapmaker_u1/send?job_id=job123&dry_run=false")
+    assert r.status_code == 409
+    assert "rigeneralo" in r.json()["detail"]

@@ -85,7 +85,7 @@ class PrinterConnection(ABC):
         dato, altrimenti quello locale); restituisce il nome remoto."""
 
     @abstractmethod
-    async def start(self, file: str) -> None:
+    async def start(self, file: str, ams_slot: Optional[int] = None) -> None:
         """Avvia la stampa del file remoto indicato (nome come da upload)."""
 
     @abstractmethod

@@ -40,7 +40,9 @@ import ftplib
 import json
 import ssl
 import struct
+import tempfile
 import threading
+import time
 import uuid as uuid_mod
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Dict, Optional
@@ -61,6 +63,7 @@ FTP_PORT = 990            # docs/ftp.md (NON 21)
 DEFAULT_FTP_DIR = "/"     # docs/ftp.md non specifica la cartella remota
 CAMERA_PORT = 6000        # docs/video.md (A1/P1)
 CONNECT_TIMEOUT_S = 10
+COMMAND_REPLY_WAIT_S = 5.0  # attesa della risposta (err_code) a un comando
 FIRST_REPORT_WAIT_S = 3.0  # attesa del primo report dopo il pushall
 CAMERA_MAX_FRAME = 8 * 1024 * 1024  # guardia su header corrotti
 # CA pubblica Bambu Lab ("BBL CA", scade 2032): firma i certificati
@@ -272,6 +275,12 @@ class BambuLanClient(PrinterConnection):
         self._report: Dict[str, Any] = {}
         self._first_report = threading.Event()
         self._seq = 0
+        # Risposte ai comandi (stesso sequence_id): la stampante segnala qui
+        # un rifiuto con err_code. Con un mqtt_factory iniettato (test) non
+        # arriva nessuna risposta: niente attesa.
+        self._replies: Dict[str, Dict[str, Any]] = {}
+        self._reply_event = threading.Event()
+        self._reply_wait_s = COMMAND_REPLY_WAIT_S if mqtt_factory is None else 0.0
 
     # ------------------------------------------------------------- MQTT
 
@@ -309,6 +318,11 @@ class BambuLanClient(PrinterConnection):
         if not isinstance(payload, dict):
             return
         print_payload = payload.get("print")
+        if isinstance(print_payload, dict) and print_payload.get("command") not in (None, "push_status"):
+            # risposta a un nostro comando: non e' stato della stampante
+            self._replies[str(print_payload.get("sequence_id"))] = print_payload
+            self._reply_event.set()
+            return
         if isinstance(print_payload, dict):
             # A1/P1 inviano solo i campi cambiati: merge sullo stato noto
             # (il primo report dopo il pushall e' completo).
@@ -318,17 +332,17 @@ class BambuLanClient(PrinterConnection):
             self._first_report.set()
 
     def _send_command(self, command: str, param: str = "") -> None:
-        self._ensure_connected()
         # Payload richiesta (docs/mqtt.md): {"print": {sequence_id,
         # command, param}}; QoS 1 per i controlli.
-        payload = {
-            "print": {
-                "sequence_id": str(self._seq),
-                "command": command,
-                "param": param,
-            }
-        }
+        self._publish_print({"command": command, "param": param})
+
+    def _publish_print(self, fields: Dict[str, Any]) -> None:
+        self._ensure_connected()
+        seq = str(self._seq)
+        payload = {"print": {"sequence_id": seq, **fields}}
         self._seq += 1
+        self._replies.pop(seq, None)
+        self._reply_event.clear()
         info = self._mqtt.publish(
             self._topic_request, json.dumps(payload).encode("utf-8"), qos=1
         )
@@ -337,6 +351,18 @@ class BambuLanClient(PrinterConnection):
                 f"bambu {self._host}: publish MQTT fallito "
                 f"(rc={getattr(info, 'rc', '?')})"
             )
+        # Attende la risposta: senza, un comando rifiutato sembrerebbe
+        # riuscito (la stampante resta ferma senza dire niente).
+        deadline = time.monotonic() + self._reply_wait_s
+        while seq not in self._replies:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return  # nessuna risposta: firmware che non conferma
+            self._reply_event.wait(left)
+            self._reply_event.clear()
+        err = self._replies.pop(seq).get("err_code")
+        if err:
+            raise PrinterOfflineError(_command_error(fields.get("command"), err))
 
     # ------------------------------------------------------------- pubblico
 
@@ -374,11 +400,82 @@ class BambuLanClient(PrinterConnection):
             return make_status(False, "offline", detail=f"non raggiungibile: {exc}")
         return normalize_report(self._report)
 
-    async def start(self, file: str) -> None:
-        # gcode_file (docs/mqtt.md): avvia il file gia' sulla stampante.
-        # La root FTPS e' la scheda SD, che la stampante vede in /sdcard.
-        path = file if file.startswith("/") else f"/sdcard/{file}"
-        await self._send_command_async(_CMD_START, path)
+    async def start(self, file: str, ams_slot: Optional[int] = None) -> None:
+        """Avvia un file gia' sulla scheda SD.
+
+        .3mf (come lo carica upload_file) -> comando project_file, lo stesso
+        di Bambu Studio/OrcaSlicer: e' l'unico che A1/P1 eseguono davvero
+        (gcode_file su un .gcode semplice viene accettato e ignorato in
+        silenzio, verificato su A1 mini reale). ams_slot = indice globale
+        della bobina AMS (ams_id*4 + slot); None = bobina esterna.
+        La root FTPS e' la scheda SD, che la stampante vede in /sdcard."""
+        name = file.lstrip("/")
+        if name.startswith("sdcard/"):
+            name = name[len("sdcard/"):]
+        if not name.lower().endswith(".3mf"):
+            await self._send_command_async(_CMD_START, f"/sdcard/{name}")
+            return
+        use_ams = ams_slot is not None and ams_slot >= 0
+        payload = {
+            "command": "project_file",
+            "param": "Metadata/plate_1.gcode",
+            "url": f"file:///sdcard/{name}",
+            "subtask_name": name[: -len(".gcode.3mf")] if name.endswith(".gcode.3mf") else name[:-4],
+            "project_id": "0",
+            "profile_id": "0",
+            "task_id": "0",
+            "subtask_id": "0",
+            "md5": "",
+            "timelapse": False,
+            "bed_type": "auto",
+            "bed_leveling": True,
+            "flow_cali": False,
+            "vibration_cali": False,
+            "layer_inspect": False,
+            "use_ams": use_ams,
+            "ams_mapping": [int(ams_slot)] if use_ams else [],
+        }
+        try:
+            await asyncio.to_thread(self._publish_print, payload)
+        except PrinterOfflineError:
+            raise
+        except Exception as exc:
+            raise PrinterOfflineError(f"bambu {self._host}: errore MQTT: {exc}") from exc
+
+    def filaments(self) -> list:
+        """Bobine caricate (AMS + supporto esterno) dall'ultimo report:
+        [{slot, label, type, color, external}] (slot None = esterna)."""
+        out = []
+        ams = (self._report.get("ams") or {}).get("ams") or []
+        for unit in ams if isinstance(ams, list) else []:
+            try:
+                unit_id = int(unit.get("id", 0))
+            except (TypeError, ValueError):
+                continue
+            for tray in unit.get("tray") or []:
+                if not isinstance(tray, dict) or not tray.get("tray_type"):
+                    continue  # slot vuoto
+                try:
+                    tray_id = int(tray.get("id", 0))
+                except (TypeError, ValueError):
+                    continue
+                out.append({
+                    "slot": unit_id * 4 + tray_id,
+                    "label": f"AMS {unit_id + 1} · slot {tray_id + 1}",
+                    "type": tray.get("tray_type"),
+                    "color": "#" + str(tray.get("tray_color") or "")[:6] if tray.get("tray_color") else None,
+                    "external": False,
+                })
+        vt = self._report.get("vt_tray")
+        if isinstance(vt, dict) and vt.get("tray_type"):
+            out.append({
+                "slot": None,
+                "label": "Supporto esterno",
+                "type": vt.get("tray_type"),
+                "color": "#" + str(vt.get("tray_color") or "")[:6] if vt.get("tray_color") else None,
+                "external": True,
+            })
+        return out
 
     async def pause(self) -> None:
         await self._send_command_async(_CMD_PAUSE)
@@ -400,7 +497,22 @@ class BambuLanClient(PrinterConnection):
             ) from exc
 
     async def upload_file(self, local_path: str, remote_name: Optional[str] = None) -> str:
-        return await asyncio.to_thread(self._ftp_upload, local_path, remote_name)
+        """Carica sulla scheda SD. Un .gcode viene impacchettato in un
+        .gcode.3mf (Metadata/plate_1.gcode + md5), il formato che la
+        stampante sa avviare (vedi start)."""
+        return await asyncio.to_thread(self._upload_as_3mf, local_path, remote_name)
+
+    def _upload_as_3mf(self, local_path: str, remote_name: Optional[str]) -> str:
+        path = Path(local_path)
+        if path.suffix.lower() != ".gcode":
+            return self._ftp_upload(local_path, remote_name)
+        stem = Path(remote_name or path.name).name
+        if stem.lower().endswith(".gcode"):
+            stem = stem[: -len(".gcode")]
+        with tempfile.TemporaryDirectory(prefix="orcaforge-3mf-") as tmp:
+            pkg = Path(tmp) / f"{stem}.gcode.3mf"
+            pkg.write_bytes(gcode_to_3mf(path.read_bytes()))
+            return self._ftp_upload(str(pkg), pkg.name)
 
     # ----------------------------------------------------------- camera
 
@@ -494,6 +606,78 @@ class BambuLanClient(PrinterConnection):
             except OSError:
                 pass
         return name
+
+
+_3MF_CONTENT_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+    '<Default Extension="gcode" ContentType="text/x.gcode"/>'
+    '</Types>'
+)
+_3MF_RELS = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Target="/3D/3dmodel.model" Id="rel-1" '
+    'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
+    '</Relationships>'
+)
+_3MF_MODEL = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<model unit="millimeter" xml:lang="en-US" '
+    'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+    '<resources/><build/></model>'
+)
+_3MF_SLICE_INFO = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<config><header><header_item key="X-BBL-Client-Type" value="slicer"/>'
+    '<header_item key="X-BBL-Client-Version" value="01.09.00.00"/></header>'
+    '<plate><metadata key="index" value="1"/></plate></config>'
+)
+
+
+# err_code 84033543 (0x05024007) + HMS 0500-0500-0001-0007 "MQTT command
+# verification failed": firmware Bambu 2025 con controllo di
+# autorizzazione; da LAN accetta solo comandi firmati, salvo Modalita'
+# sviluppatore (verificato su A1 mini reale).
+_ERR_NOT_AUTHORIZED = 0x05024007
+
+
+def _command_error(command: Any, err: Any) -> str:
+    try:
+        code = int(err)
+    except (TypeError, ValueError):
+        code = None
+    if code == _ERR_NOT_AUTHORIZED:
+        return (
+            "la stampante ha rifiutato il comando: il firmware Bambu accetta "
+            "comandi da altre app solo in Modalità sviluppatore. Sulla "
+            "stampante: Impostazioni → Rete/WLAN → attiva 'Solo LAN' e poi "
+            "'Modalità sviluppatore' (nota: così si scollega dal cloud Bambu "
+            "e dall'app Handy). In alternativa avvia il file dal display "
+            "della stampante: è già sulla scheda SD"
+        )
+    shown = f"0x{code:08X}" if code is not None else str(err)
+    return f"la stampante ha rifiutato il comando {command} (codice {shown})"
+
+
+def gcode_to_3mf(gcode: bytes) -> bytes:
+    """Pacchetto .gcode.3mf minimo per la stampa da scheda SD (stessa
+    struttura dei file "Esporta G-code a piatto" di Bambu Studio)."""
+    import hashlib
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", _3MF_CONTENT_TYPES)
+        z.writestr("_rels/.rels", _3MF_RELS)
+        z.writestr("3D/3dmodel.model", _3MF_MODEL)
+        z.writestr("Metadata/plate_1.gcode", gcode)
+        z.writestr("Metadata/plate_1.gcode.md5", hashlib.md5(gcode).hexdigest().upper())
+        z.writestr("Metadata/slice_info.config", _3MF_SLICE_INFO)
+    return buf.getvalue()
 
 
 def _stop_mqtt(client) -> None:

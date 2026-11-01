@@ -238,7 +238,7 @@ class MoonrakerClient(PrinterConnection):
         self._check_ok(resp, "upload_file")
         return name
 
-    async def start(self, file: str) -> None:
+    async def start(self, file: str, ams_slot: Optional[int] = None) -> None:
         await self._ensure_ready("start")
         try:
             resp = await self._request(

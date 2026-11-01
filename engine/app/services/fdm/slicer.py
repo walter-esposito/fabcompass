@@ -41,6 +41,8 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from . import presets
+
 # Righe finali tenute nel messaggio di errore.
 _TAIL_LINES = 20
 
@@ -488,15 +490,31 @@ def run_slicer(
 
     machine_json = work_dir / "machine.json"
     process_json = work_dir / "process.json"
-    machine_json.write_text(
-        json.dumps(_machine_preset(machine), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    process_json.write_text(
-        json.dumps(_process_preset(machine, process_overrides),
-                   ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    filament_json: Optional[Path] = None
+    system = _slicer_cfg(machine).get("system")
+    if isinstance(system, dict) and system.get("machine"):
+        # Profili ufficiali del produttore (presets.py): procedura di
+        # avvio, limiti e temperature corretti per la stampante.
+        root = presets.resources_dir(exe)
+        if root is None:
+            raise FdmSlicerError(
+                "profili ufficiali di OrcaSlicer non trovati (cartella "
+                "resources/profiles accanto a orca-slicer): reinstalla OrcaSlicer"
+            )
+        ov = process_overrides or {}
+        try:
+            m_preset, p_preset, f_preset = presets.build_system_presets(
+                root, system, ov.get("process_preset"), ov.get("filament_preset"))
+        except presets.PresetError as exc:
+            raise FdmSlicerError(str(exc)) from exc
+        _apply_support_overrides(p_preset, process_overrides)
+        filament_json = work_dir / "filament.json"
+        filament_json.write_text(json.dumps(f_preset, ensure_ascii=False, indent=2), encoding="utf-8")
+    else:
+        m_preset = _machine_preset(machine)
+        p_preset = _process_preset(machine, process_overrides)
+    machine_json.write_text(json.dumps(m_preset, ensure_ascii=False, indent=2), encoding="utf-8")
+    process_json.write_text(json.dumps(p_preset, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # STL binary -> ASCII (vedi docstring): la conversione avviene nella
     # job dir, accanto a machine.json/process.json e out/; gli altri
@@ -509,6 +527,9 @@ def run_slicer(
     cfg = _slicer_cfg(machine)
     t = float(timeout if timeout is not None else (cfg.get("timeout") or 600))
     args = build_cli_args(machine, input_path, out_dir, datadir, machine_json, process_json)
+    if filament_json is not None and "--load-settings" in args:
+        i = args.index("--load-settings") + 2
+        args[i:i] = ["--load-filaments", str(filament_json)]
     cmd = [exe] + args
 
     try:

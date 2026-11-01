@@ -1,0 +1,132 @@
+"""Profili ufficiali di OrcaSlicer (stampante, processo, filamento).
+
+OrcaSlicer installa in resources/profiles/<Vendor>/{machine,process,
+filament}/*.json i preset di sistema dei produttori: per una Bambu Lab A1
+mini contengono la procedura di avvio ufficiale (pulizia ugello,
+livellamento, linea di spurgo), i limiti della macchina e le temperature
+dei filamenti. Senza, lo slicing usa valori generici non adatti.
+
+I preset sono a catena ("inherits": nome del genitore): qui vengono
+risolti e appiattiti in un unico dict, da passare alla CLI con
+--load-settings / --load-filaments. La macchina usa questa modalita' se il
+suo profilo OrcaForge ha:
+
+    "slicer": {"system": {"vendor": "BBL",
+                          "machine": "Bambu Lab A1 mini 0.4 nozzle",
+                          "process": "0.20mm Standard @BBL A1M",
+                          "filament": "Generic PLA @BBL A1M"}}
+
+process/filament sono i default; l'utente puo' sceglierne altri tra quelli
+compatibili (list_presets).
+"""
+
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+# Libreria filamenti generici di OrcaSlicer: alcuni preset dei vendor
+# ereditano da qui (es. "Generic PLA @base").
+_SHARED_VENDORS = ("OrcaFilamentLibrary",)
+_KINDS = ("machine", "process", "filament")
+
+
+class PresetError(Exception):
+    pass
+
+
+def resources_dir(exe: Optional[str]) -> Optional[Path]:
+    """resources/profiles accanto all'eseguibile di OrcaSlicer."""
+    if not exe:
+        return None
+    d = Path(exe).resolve().parent / "resources" / "profiles"
+    return d if d.is_dir() else None
+
+
+@lru_cache(maxsize=8)
+def _index(root: str, vendor: str) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    idx: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for v in (*_SHARED_VENDORS, vendor):  # il vendor vince sui nomi uguali
+        for kind in _KINDS:
+            base = Path(root) / v / kind
+            if not base.is_dir():
+                continue
+            for f in base.rglob("*.json"):
+                try:
+                    d = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(d, dict) and d.get("name"):
+                    idx[(kind, str(d["name"]))] = d
+    return idx
+
+
+def flatten(root: Path, vendor: str, kind: str, name: str) -> Dict[str, Any]:
+    """Preset appiattito (genitori risolti; il figlio vince)."""
+    idx = _index(str(root), vendor)
+    chain: List[Dict[str, Any]] = []
+    seen = set()
+    cur: Optional[str] = name
+    while cur:
+        if cur in seen:
+            raise PresetError(f"profilo {kind} con eredità circolare: {cur}")
+        seen.add(cur)
+        d = idx.get((kind, cur))
+        if d is None:
+            raise PresetError(f"profilo {kind} non trovato in OrcaSlicer: {cur}")
+        chain.append(d)
+        cur = d.get("inherits") or None
+    out: Dict[str, Any] = {}
+    for d in reversed(chain):
+        out.update(d)
+    out.pop("inherits", None)
+    return out
+
+
+def list_presets(root: Path, vendor: str, machine_name: str) -> Dict[str, List[str]]:
+    """Processi e filamenti selezionabili e compatibili con la macchina."""
+    idx = _index(str(root), vendor)
+    out: Dict[str, List[str]] = {"process": [], "filament": []}
+    for (kind, name), d in idx.items():
+        if kind not in out or str(d.get("instantiation", "true")).lower() != "true":
+            continue
+        try:
+            compat = flatten(root, vendor, kind, name).get("compatible_printers") or []
+        except PresetError:
+            continue
+        if machine_name in compat:
+            out[kind].append(name)
+    for k in out:
+        out[k].sort()
+    return out
+
+
+def build_system_presets(
+    root: Path,
+    system: Dict[str, Any],
+    process_name: Optional[str] = None,
+    filament_name: Optional[str] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    """(machine, process, filament) pronti per la CLI.
+
+    La CLI controlla che process e filamento siano compatibili con
+    l'"inherits" della macchina: dopo l'appiattimento li si allinea
+    esplicitamente al nome della macchina. layer_change_gcode riceve
+    "G92 E0" se manca: la validazione della CLI lo richiede con
+    l'estrusione relativa (la GUI la salta per le Bambu)."""
+    vendor = str(system["vendor"])
+    mname = str(system["machine"])
+    m = flatten(root, vendor, "machine", mname)
+    p = flatten(root, vendor, "process", process_name or str(system["process"]))
+    f = flatten(root, vendor, "filament", filament_name or str(system["filament"]))
+    for d in (m, p, f):
+        d["from"] = "User"
+    m["inherits"] = mname
+    p["compatible_printers"] = [mname]
+    f["compatible_printers"] = [mname]
+    layer = str(m.get("layer_change_gcode") or "")
+    if "G92 E0" not in layer:
+        m["layer_change_gcode"] = (layer + "\n" if layer and not layer.endswith("\n") else layer) + "G92 E0\n"
+    return m, p, f

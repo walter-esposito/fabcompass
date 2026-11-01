@@ -28,6 +28,10 @@ export default function FdmPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Profili ufficiali OrcaSlicer della stampante scelta (se disponibili).
+  const [presets, setPresets] = useState<{ process: string[]; filament: string[] } | null>(null);
+  const [processPreset, setProcessPreset] = useState("");
+  const [filamentPreset, setFilamentPreset] = useState("");
 
   // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
   useIncomingFile(({ file: f, meta }) => {
@@ -65,6 +69,28 @@ export default function FdmPage() {
       });
   }, []);
 
+  useEffect(() => {
+    if (!machineId) return;
+    let cancelled = false;
+    setPresets(null);
+    setJob(null);
+    api
+      .fdmPresets(machineId)
+      .then((p) => {
+        if (cancelled || !alive.current) return;
+        if (!p.available) return;
+        setPresets({ process: p.process, filament: p.filament });
+        setProcessPreset(p.default_process ?? p.process[0] ?? "");
+        setFilamentPreset(p.default_filament ?? p.filament[0] ?? "");
+      })
+      .catch(() => {
+        /* niente profili: si usa la configurazione base della stampante */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [machineId]);
+
   async function generate() {
     if (!file || !machineId) return;
     setBusy(true);
@@ -76,7 +102,13 @@ export default function FdmPage() {
     try {
       // 202 + status "draft": lo slicing e' asincrono (worker in background).
       // Supporti: ON/OFF/AUTO + tipo (se ON) -> query param dell'engine.
-      const j = await api.createFdmJob(file, machineId, supports, supportType);
+      const j = await api.createFdmJob(
+        file,
+        machineId,
+        supports,
+        supportType,
+        presets ? { process: processPreset, filament: filamentPreset } : undefined,
+      );
       if (!alive.current) return;
       setJob(j);
       await poll(j.id, {
@@ -164,6 +196,40 @@ export default function FdmPage() {
             {machine.slicer?.env ? ` (variabile ${machine.slicer.env})` : ""}
           </div>
         )}
+        {presets && (
+          <div className="guided-presets">
+            <label>
+              Qualità di stampa
+              <select value={processPreset} onChange={(e) => setProcessPreset(e.target.value)}>
+                {presets.process.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="muted">
+              Il numero è l'altezza dello strato: 0.20 "Standard" va bene quasi sempre; valori
+              più piccoli = più dettagli ma più lento, più grandi ("Draft") = più veloce e
+              grezzo. "Strength" fa pezzi più robusti.
+            </div>
+            <label>
+              Filamento
+              <select value={filamentPreset} onChange={(e) => setFilamentPreset(e.target.value)}>
+                {presets.filament.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="muted">
+              Scegli il materiale che caricherai (PLA, PETG, TPU…): imposta temperature e
+              velocità giuste. Se non conosci la marca, usa "Generic" del materiale. Non sai
+              quale materiale? Vedi la sezione Materiali.
+            </div>
+          </div>
+        )}
         <SupportsToggle
           value={supports}
           onChange={setSupports}
@@ -218,7 +284,7 @@ export default function FdmPage() {
           </div>
           <RunPanel
             process="fdm"
-            machineId={machineId}
+            machineId={job.machine_id}
             jobId={job.id}
             gcode={gcode}
             filename={`${baseName(job.name)}.gcode`}

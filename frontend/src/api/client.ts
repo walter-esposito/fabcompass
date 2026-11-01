@@ -169,18 +169,21 @@ export const api = {
     machineId: string,
     supports?: SupportsMode,
     supportType?: SupportType,
+    presets?: { process?: string; filament?: string },
   ): Promise<FdmJob> => {
     const form = new FormData();
     form.append("file", file);
     form.append("machine_id", machineId);
-    // ?supports=... e ?support_type=... (questo solo se supports=on).
-    let query = "";
+    // ?supports=... e ?support_type=... (questo solo se supports=on);
+    // ?process_preset / ?filament_preset: profili ufficiali scelti.
+    const params = new URLSearchParams();
     if (supports) {
-      query = `?supports=${encodeURIComponent(supports)}`;
-      if (supports === "on" && supportType) {
-        query += `&support_type=${encodeURIComponent(supportType)}`;
-      }
+      params.set("supports", supports);
+      if (supports === "on" && supportType) params.set("support_type", supportType);
     }
+    if (presets?.process) params.set("process_preset", presets.process);
+    if (presets?.filament) params.set("filament_preset", presets.filament);
+    const query = params.toString() ? `?${params.toString()}` : "";
     const res = await fetch(`${BASE}/api/fdm/jobs${query}`, {
       method: "POST",
       body: form,
@@ -188,6 +191,17 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as FdmJob;
   },
+
+  // Profili ufficiali OrcaSlicer selezionabili per la stampante.
+  fdmPresets: (machineId: string) =>
+    http<{
+      available: boolean;
+      process: string[];
+      filament: string[];
+      default_process: string | null;
+      default_filament: string | null;
+      detail?: string;
+    }>(`/api/fdm/machines/${encodeURIComponent(machineId)}/presets`),
 
   sendFdm: (machineId: string, jobId: string, dryRun = true) =>
     http<Record<string, unknown>>(
@@ -379,11 +393,21 @@ export const api = {
       { method: "POST", body: JSON.stringify({ job_id: jobId }) },
     ),
 
-  printerStart: (machineId: string, file: string) =>
+  printerStart: (machineId: string, file: string, amsSlot?: number | null) =>
     http<{ machine_id: string; ok: boolean }>(
       `/api/printers/${encodeURIComponent(machineId)}/start`,
-      { method: "POST", body: JSON.stringify({ file }) },
+      {
+        method: "POST",
+        body: JSON.stringify(amsSlot != null ? { file, ams_slot: amsSlot } : { file }),
+      },
     ),
+
+  // Bobine caricate (AMS + supporto esterno; [] se la stampante non lo dice).
+  printerFilaments: (machineId: string) =>
+    http<{
+      machine_id: string;
+      filaments: { slot: number | null; label: string; type: string; color: string | null; external: boolean }[];
+    }>(`/api/printers/${encodeURIComponent(machineId)}/filaments`),
 
   printerPause: (machineId: string) =>
     http<{ machine_id: string; ok: boolean }>(

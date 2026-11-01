@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
+import { CameraView } from "../features/connections/ConnectionsPanel";
+
+type Spool = { slot: number | null; label: string; type: string; color: string | null; external: boolean };
 
 // Conteggio righe nel risultato di un invio (utile in dry run): i
 // campi possibili nell'engine si provano in ordine.
@@ -38,6 +41,10 @@ export default function SendPanel({
   // stampante; l'avvio e' un passo separato e confermato.
   const [starting, setStarting] = useState(false);
   const [startMsg, setStartMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Bobine della stampante (Bambu: AMS + supporto esterno) e scelta.
+  const [spools, setSpools] = useState<Spool[]>([]);
+  const [spool, setSpool] = useState<string>("");
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   // Guardia unmount: blocca gli update di stato dopo che il pannello
   // e' stato abbandonato (la card cambia/rimonta).
@@ -107,9 +114,12 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
     setStarting(true);
     setStartMsg(null);
     try {
-      await api.printerStart(machineId, remote);
-      if (alive.current)
-        setStartMsg({ ok: true, text: "Comando di avvio inviato: segui la stampa dallo stato qui sopra o dalla fotocamera." });
+      const chosen = spools.find((s) => String(s.slot) === spool);
+      await api.printerStart(machineId, remote, chosen ? chosen.slot ?? -1 : undefined);
+      if (alive.current) {
+        setStartMsg({ ok: true, text: "Stampa avviata: la stampante si scalda e prepara il piatto (qualche minuto), poi parte. Guarda il primo strato qui sotto." });
+        setCameraOpen(true);
+      }
     } catch (e) {
       if (alive.current) setStartMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -123,6 +133,26 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
       ? sendResult.remote_name
       : null;
   const sendMessage = sendResult && typeof sendResult.message === "string" ? sendResult.message : null;
+
+  // Dopo il caricamento: bobine disponibili per scegliere da quale stampare.
+  useEffect(() => {
+    if (!remoteName) return;
+    let cancelled = false;
+    api
+      .printerFilaments(machineId)
+      .then((r) => {
+        if (cancelled || !alive.current) return;
+        setSpools(r.filaments);
+        const first = r.filaments.find((s) => !s.external) ?? r.filaments[0];
+        setSpool(first ? String(first.slot) : "");
+      })
+      .catch(() => {
+        /* stampante che non riporta le bobine: si avvia senza scelta */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [remoteName, machineId]);
 
   return (
     <div className="panel">
@@ -161,16 +191,51 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
               : sendMessage ?? "OK"}
           </div>
           {remoteName ? (
-            <div className="send-row">
-              <button onClick={() => void startPrint(remoteName)} disabled={starting}>
-                {starting ? "Avvio…" : "Avvia stampa"}
-              </button>
-              <span className="muted">File sulla stampante: {remoteName}</span>
-            </div>
+            <>
+              {spools.length > 0 && (
+                <div className="spool-pick">
+                  <div className="muted">
+                    Da quale bobina stampo? Scegli quella con lo stesso materiale del profilo
+                    filamento usato per preparare il file.
+                  </div>
+                  {spools.map((s) => (
+                    <label key={String(s.slot)} className="guided-radio">
+                      <input
+                        type="radio"
+                        name={`spool-${jobId}`}
+                        checked={spool === String(s.slot)}
+                        onChange={() => setSpool(String(s.slot))}
+                      />
+                      <span className="spool-swatch" style={{ background: s.color ?? "transparent" }} />
+                      <span>
+                        {s.label} · {s.type}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <div className="send-row">
+                <button onClick={() => void startPrint(remoteName)} disabled={starting}>
+                  {starting ? "Avvio…" : "Avvia stampa"}
+                </button>
+                <span className="muted">File sulla stampante: {remoteName}</span>
+              </div>
+            </>
           ) : (
             <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
           )}
           {startMsg && <div className={startMsg.ok ? "conn-ok" : "error"}>{startMsg.text}</div>}
+        </div>
+      )}
+      {process === "fdm" && (
+        <div className="send-camera">
+          {cameraOpen ? (
+            <CameraView machineId={machineId} name={machineId} onClose={() => setCameraOpen(false)} />
+          ) : (
+            <button className="mini" onClick={() => setCameraOpen(true)}>
+              Mostra fotocamera
+            </button>
+          )}
         </div>
       )}
     </div>
