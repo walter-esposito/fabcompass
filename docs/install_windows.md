@@ -1,0 +1,69 @@
+# Installazione e setup su Windows (test su macchina pulita)
+
+## 1. Panoramica
+- App unificata: **engine** Python/FastAPI (REST+WebSocket) + **frontend** React+TS+Vite (three.js). I wrapper nativi (Tauri v2 / Capacitor 7) NON sono inclusi/buildati in questo ambiente (manca cargo + Android SDK); il target di validazione e' `npm run build` (web) che produce `frontend/dist/`.
+- Per fare i test su una macchina Windows pulita servono: **Python >= 3.10** + **Node >= 18**; opzionali **OrcaSlicer v2.4.2** (E2E FDM reali) e **git** (solo per commit).
+
+## 2. Prerequisiti
+| Tool | Versione minima | Obbligatorio | A cosa serve |
+|------|-----------------|--------------|--------------|
+| Python | >= 3.10 (pyproject `requires-python`) | si | engine + test |
+| Node.js | >= 18 (vincolo Vite 5.4; ambiente di riferimento v26.13.0) | si | frontend build/dev |
+| OrcaSlicer CLI | v2.4.2 | no (solo E2E FDM reali) | slicing reale; senza gli E2E FDM vengono SKIPPATI |
+| git | qualsiasi (riferimento MinGit 2.56.0.4) | no | solo commit/versioning |
+
+Nessuna variabile d'ambiente e' obbligatoria per avviare l'engine o far passare la suite offline.
+
+## 3. Setup engine (Python)
+Comandi (shell Windows, da `engine/`):
+```
+cd engine
+python -m venv .venv              # OPZIONALE (venv non committato); poi .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install pytest               # ATTENZIONE: pytest NON e' in requirements.txt/pyproject -> va installato a parte per i test
+```
+- Avvio: `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+- Test: `python -m pytest tests -q`
+- Dipendenze principali: fastapi, uvicorn[standard], pydantic, python-multipart, ezdxf (DXF), svgpathtools (SVG), pyserial, httpx, paho-mqtt; opzionali pymill/trimesh/numpy (gia' incluse in requirements.txt).
+
+## 4. Setup frontend (Node)
+Comandi (da `frontend/`):
+```
+cd frontend
+npm install
+npm run build        # = tsc && vite build -> dist/  (typecheck strict incluso)
+npm run dev          # Vite :5173, proxy /api e /health -> http://127.0.0.1:8000
+```
+- Node deve essere in PATH (>= 18). Se il winget/MSI risulta bloccato (prompt admin) o l'execution policy blocca `npm.ps1`, usare il portatile e `npm.cmd` (vedi sez. 5).
+
+## 5. Tool esterni portatili (per replicare l'ambiente noto)
+In questa macchina i tool stanno in `%LOCALAPPDATA%\orcaforge-tools\` perche' gli installer chiedono privilegi admin. Per replicare:
+- **MinGit** — zip `MinGit-2.56.0.4-64-bit.zip` → `%LOCALAPPDATA%\orcaforge-tools\git\`; exe `git\cmd\git.exe`. (serve solo per i commit)
+- **Node** — zip `node-v26.13.0-win-x64.zip` → `%LOCALAPPDATA%\orcaforge-tools\node-v26.13.0-win-x64\`; uso: `npm.cmd` (il `.ps1` e' bloccato dall'execution policy). Pattern di installazione: `cmd /c "set PATH=%LOCALAPPDATA%\orcaforge-tools\node-v26.13.0-win-x64;%PATH% && npm install && npm run build"` (fa trovare node ai postinstall).
+- **OrcaSlicer** — portatile v2.4.2 in `%LOCALAPPDATA%\orcaforge-tools\OrcaSlicer\` (exe `orca-slicer.exe`); invocato in CLI headless (AGPL come componente separato).
+
+Motivazione comune: su questa macchina non c'era git/node di sistema e gli installer/winget MSI richiedono admin → versioni portatili (zip) che non toccano il sistema.
+
+## 6. Variabili d'ambiente
+| Variabile | A cosa serve | Obbligatoria | Se assente |
+|-----------|--------------|--------------|------------|
+| ORCASLICER_PATH | Path all'exe OrcaSlicer o alla cartella che lo contiene (E2E FDM reali) | no | E2E FDM/imports vengono SKIPPATI; job FDM -> status=error con hint, MAI 500 |
+| ORCAFORGE_MO_TOKEN | Token download MakerOnline (pagina Cerca) | no | load MakerOnline -> 502 assistito "usa la pagina Importa" |
+| ORCAFORGE_THINGIVERSE_KEY | Key API Thingiverse (pagina Cerca) | no | -> 401 offline (no rete) -> 502 assistito; le altre 3 fonti restano operative |
+| VITE_ORCA_ENGINE / VITE_ORCA_ENGINE_WS | URL engine (build-time frontend, per Tauri/Capacitor) | no | default: stesso host (proxy) / ws://127.0.0.1:8000 |
+
+Nota: `CONNECTIONS_CONFIG_PATH` NON e' una variabile d'ambiente ma una costante (`~/.orcaforge/connections.json`).
+
+## 7. Validazione su macchina pulita
+- Engine (da `engine/`): `python -m pytest tests -q` -> atteso **140 passed / 0 failed / 0 skipped** in offline; con `ORCASLICER_PATH` impostata anche gli E2E FDM/imports reali girano.
+- Frontend (da `frontend/`): `npm run build` -> tsc strict + vite verdi, **73 moduli**.
+- Avvio: engine su `:8000`, frontend dev su `:5173` (proxy verso l'engine).
+
+## 8. Note e blocchi tipici Windows
+- Execution policy: se `npm.ps1` e' bloccato, usare `npm.cmd`.
+- Percorso nome-corto `C:\Users\WALTER~1\...`: problema specifico della macchina di riferimento (il nome lungo non si risolve a FS); su una macchina pulita usare il percorso reale dell'utente.
+- Se ricompare il symlink velenoso `%TEMP%\pytest-current` (WinError 5), lanciare pytest con `--basetemp` isolato.
+- I profili FDM dichiarano `search_paths` Windows-only (`profiles/machines/*.json`).
+- Wrapper nativi (Tauri v2 / Capacitor 7): fuori scope (manca cargo + Android SDK; `@tauri-apps/cli` nemmeno in devDependencies) -> sola validazione web `npm run build`.
+
+> Aggiornato 2026-11-01 (stato verificato: suite 140 passed, build 73 moduli).
