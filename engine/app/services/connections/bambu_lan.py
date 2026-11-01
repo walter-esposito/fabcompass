@@ -608,35 +608,6 @@ class BambuLanClient(PrinterConnection):
         return name
 
 
-_3MF_CONTENT_TYPES = (
-    '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-    '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
-    '<Default Extension="gcode" ContentType="text/x.gcode"/>'
-    '</Types>'
-)
-_3MF_RELS = (
-    '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-    '<Relationship Target="/3D/3dmodel.model" Id="rel-1" '
-    'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
-    '</Relationships>'
-)
-_3MF_MODEL = (
-    '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<model unit="millimeter" xml:lang="en-US" '
-    'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
-    '<resources/><build/></model>'
-)
-_3MF_SLICE_INFO = (
-    '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<config><header><header_item key="X-BBL-Client-Type" value="slicer"/>'
-    '<header_item key="X-BBL-Client-Version" value="01.09.00.00"/></header>'
-    '<plate><metadata key="index" value="1"/></plate></config>'
-)
-
-
 # err_code 84033543 (0x05024007) + HMS 0500-0500-0001-0007 "MQTT command
 # verification failed": firmware Bambu 2025 con controllo di
 # autorizzazione; da LAN accetta solo comandi firmati, salvo Modalita'
@@ -662,12 +633,148 @@ def _command_error(command: Any, err: Any) -> str:
     return f"la stampante ha rifiutato il comando {command} (codice {shown})"
 
 
+_3MF_CONTENT_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+    ' <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
+    ' <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n'
+    ' <Default Extension="png" ContentType="image/png"/>\n'
+    ' <Default Extension="gcode" ContentType="text/x.gcode"/>\n'
+    '</Types>\n'
+)
+_3MF_RELS = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+    ' <Relationship Target="/3D/3dmodel.model" Id="rel-1" '
+    'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n'
+    ' <Relationship Target="/Metadata/plate_1.png" Id="rel-2" '
+    'Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"/>\n'
+    '</Relationships>\n'
+)
+_3MF_MODEL = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<model unit="millimeter" xml:lang="en-US" '
+    'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+    'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">\n'
+    ' <metadata name="Application">BambuStudio-01.10.01.50</metadata>\n'
+    ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n'
+    ' <resources/>\n <build/>\n</model>\n'
+)
+_3MF_MODEL_SETTINGS = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<config>\n  <plate>\n'
+    '    <metadata key="plater_id" value="1"/>\n'
+    '    <metadata key="plater_name" value=""/>\n'
+    '    <metadata key="locked" value="false"/>\n'
+    '    <metadata key="gcode_file" value="Metadata/plate_1.gcode"/>\n'
+    '    <metadata key="thumbnail_file" value="Metadata/plate_1.png"/>\n'
+    '    <metadata key="top_file" value="Metadata/top_1.png"/>\n'
+    '    <metadata key="pick_file" value="Metadata/pick_1.png"/>\n'
+    '  </plate>\n</config>\n'
+)
+# printer_model (profilo OrcaSlicer/Bambu Studio) -> printer_model_id
+# che il firmware si aspetta in slice_info.config.
+_BAMBU_MODEL_IDS = {
+    "Bambu Lab A1 mini": "N1",
+    "Bambu Lab A1": "N2S",
+    "Bambu Lab P1P": "C11",
+    "Bambu Lab P1S": "C12",
+    "Bambu Lab X1 Carbon": "BL-P001",
+    "Bambu Lab X1": "BL-P002",
+    "Bambu Lab X1E": "C13",
+}
+
+
+def _gcode_config(gcode: bytes) -> Dict[str, str]:
+    """Blocco CONFIG di OrcaSlicer ("; chiave = valore") + statistiche."""
+    text = gcode.decode("utf-8", errors="ignore")
+    out: Dict[str, str] = {}
+    for line in text.splitlines():
+        if line.startswith("; ") and " = " in line:
+            key, _, value = line[2:].partition(" = ")
+            out.setdefault(key.strip(), value.strip())
+    head = text[:2000]
+    for marker in ("total estimated time:", "model printing time:"):
+        i = head.find(marker)
+        if i >= 0:
+            out.setdefault("_time", head[i + len(marker):].split(";")[0].split("\n")[0].strip())
+    return out
+
+
+def _seconds(duration: str) -> int:
+    total = 0
+    for part in duration.split():
+        try:
+            n = int(part[:-1])
+        except ValueError:
+            continue
+        total += n * {"d": 86400, "h": 3600, "m": 60, "s": 1}.get(part[-1], 0)
+    return total
+
+
+def _png(width: int, height: int, rgb=(200, 200, 200)) -> bytes:
+    """PNG a tinta unita (miniatura: la CLI di OrcaSlicer non la disegna)."""
+    import struct as st
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return st.pack(">I", len(data)) + kind + data + st.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    row = b"\x00" + bytes(rgb) * width
+    raw = zlib.compress(row * height, 9)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", st.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+
+def _first(value: str) -> str:
+    return value.split(";")[0].strip().strip('"')
+
+
 def gcode_to_3mf(gcode: bytes) -> bytes:
-    """Pacchetto .gcode.3mf minimo per la stampa da scheda SD (stessa
-    struttura dei file "Esporta G-code a piatto" di Bambu Studio)."""
+    """Pacchetto .gcode.3mf per la stampa da scheda SD, con la struttura dei
+    file che Bambu Studio/OrcaSlicer inviano alla stampante: senza
+    slice_info.config completo (modello stampante, filamenti, tempi) il
+    firmware risponde "impossibile analizzare il file" (A1 mini reale)."""
     import hashlib
     import io
     import zipfile
+    from xml.sax.saxutils import quoteattr
+
+    cfg = _gcode_config(gcode)
+    model = cfg.get("printer_model", "").strip('"')
+    model_id = _BAMBU_MODEL_IDS.get(model, "")
+    nozzle = _first(cfg.get("nozzle_diameter", "0.4")) or "0.4"
+    ftype = _first(cfg.get("filament_type", "PLA")) or "PLA"
+    fcolor = _first(cfg.get("filament_colour", "#FFFFFF")) or "#FFFFFF"
+    fid = _first(cfg.get("filament_ids", "")) or "GFL99"
+    used_mm = _first(cfg.get("filament used [mm]", "0")) or "0"
+    used_g = _first(cfg.get("filament used [g]", "0")) or "0"
+    try:
+        used_m = f"{float(used_mm) / 1000:.2f}"
+    except ValueError:
+        used_m = "0"
+    prediction = _seconds(cfg.get("_time", ""))
+    slice_info = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n'
+        '    <header_item key="X-BBL-Client-Type" value="slicer"/>\n'
+        '    <header_item key="X-BBL-Client-Version" value="01.10.01.50"/>\n'
+        '  </header>\n  <plate>\n'
+        '    <metadata key="index" value="1"/>\n'
+        f'    <metadata key="printer_model_id" value={quoteattr(model_id)}/>\n'
+        f'    <metadata key="nozzle_diameters" value={quoteattr(nozzle)}/>\n'
+        '    <metadata key="timelapse_type" value="0"/>\n'
+        f'    <metadata key="prediction" value="{prediction}"/>\n'
+        f'    <metadata key="weight" value={quoteattr(used_g)}/>\n'
+        '    <metadata key="outside" value="false"/>\n'
+        '    <metadata key="support_used" value="false"/>\n'
+        '    <metadata key="label_object_enabled" value="false"/>\n'
+        f'    <filament id="1" tray_info_idx={quoteattr(fid)} type={quoteattr(ftype)} '
+        f'color={quoteattr(fcolor)} used_m={quoteattr(used_m)} used_g={quoteattr(used_g)}/>\n'
+        '  </plate>\n</config>\n'
+    )
+    settings = {k: v for k, v in cfg.items() if not k.startswith("_")}
+    thumb = _png(512, 512)
+    small = _png(128, 128)
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -676,7 +783,13 @@ def gcode_to_3mf(gcode: bytes) -> bytes:
         z.writestr("3D/3dmodel.model", _3MF_MODEL)
         z.writestr("Metadata/plate_1.gcode", gcode)
         z.writestr("Metadata/plate_1.gcode.md5", hashlib.md5(gcode).hexdigest().upper())
-        z.writestr("Metadata/slice_info.config", _3MF_SLICE_INFO)
+        z.writestr("Metadata/slice_info.config", slice_info)
+        z.writestr("Metadata/model_settings.config", _3MF_MODEL_SETTINGS)
+        z.writestr("Metadata/project_settings.config", json.dumps(settings, indent=4))
+        z.writestr("Metadata/plate_1.png", thumb)
+        z.writestr("Metadata/plate_1_small.png", small)
+        z.writestr("Metadata/top_1.png", thumb)
+        z.writestr("Metadata/pick_1.png", thumb)
     return buf.getvalue()
 
 
