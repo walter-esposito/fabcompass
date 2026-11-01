@@ -28,11 +28,11 @@ per ridurre le sfide Cloudflare (base.py gia' ritenta su 429/5xx).
 from __future__ import annotations
 
 import json
-import os
 from urllib.parse import quote
 
 import httpx
 
+from .. import credentials
 from .base import SiteError, fetch_json, fetch_raw, _first_str
 
 BASE = "https://api.thingiverse.com"
@@ -48,17 +48,17 @@ BROWSER_UA = (
 LASER_TAG_KEYWORDS = ("laser", "svg", "vector", "engraving", "cut")
 
 
-def _headers() -> dict[str, str]:
+def _headers(key: str | None = None) -> dict[str, str]:
     """Header Authorization + UA browser.
 
     Senza ORCAFORGE_THINGIVERSE_KEY -> SiteError(status=401) OFFLINE
     (nessuna chiamata di rete): il route risponde 502 assistito.
     """
-    key = os.environ.get(KEY_ENV, "").strip()
+    key = (key if key is not None else credentials.get("thingiverse_key")).strip()
     if not key:
         raise SiteError(
-            f"Thingiverse: manca la chiave {KEY_ENV} "
-            "(imposta la variabile d'ambiente)",
+            "Thingiverse: manca la chiave API personale "
+            "(inseriscila in Account portali)",
             status=401,
         )
     return {"Authorization": f"Bearer {key}", "User-Agent": BROWSER_UA}
@@ -306,3 +306,26 @@ async def download_url(
     if not url:
         raise SiteError("download_url: URL di download assente nel file")
     return url
+
+
+async def verify_key(key: str, client: httpx.AsyncClient | None = None) -> None:
+    """Prova la chiave con una ricerca minima (1 risultato). Solleva
+    SiteError con un messaggio comprensibile se la chiave non va."""
+    own = client is None
+    if own:
+        client = httpx.AsyncClient()
+    try:
+        url = f"{BASE}/search/{quote('box')}/?type=things&per_page=1&page=1"
+        try:
+            await fetch_raw(client, "GET", url, headers=_headers(key))
+        except SiteError as exc:
+            if exc.status in (401, 403):
+                raise SiteError(
+                    "Thingiverse ha rifiutato la chiave: controlla di aver copiato "
+                    "l'App Token (non il Client ID o il Client Secret)",
+                    status=exc.status,
+                ) from None
+            raise
+    finally:
+        if own:
+            await client.aclose()

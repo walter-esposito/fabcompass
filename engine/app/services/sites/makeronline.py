@@ -17,10 +17,10 @@ download_url() richiede ORCAFORGE_MO_TOKEN; senza token l'API risponde
 
 from __future__ import annotations
 
-import os
 
 import httpx
 
+from .. import credentials
 from .base import SiteError, fetch_json, _first_str
 
 BASE = "https://www.makeronline.com/api"
@@ -38,9 +38,10 @@ LICENSE_CODES = {
 }
 
 
-def _auth_headers() -> dict[str, str] | None:
-    """Header Authorization solo se e' definito ORCAFORGE_MO_TOKEN."""
-    token = os.environ.get(TOKEN_ENV, "").strip()
+def _auth_headers(token: str | None = None) -> dict[str, str] | None:
+    """Header Authorization solo se c'e' un token (salvato nell'app o
+    ORCAFORGE_MO_TOKEN)."""
+    token = (token if token is not None else credentials.get("makeronline_token")).strip()
     if not token:
         return None
     return {"Authorization": f"Bearer {token}"}
@@ -237,6 +238,49 @@ async def download_url(
         if payload.get("code") not in (0, None):
             raise SiteError(f"download_url: {payload.get('message', 'errore API')}")
         return _extract_url(payload.get("data"))
+    finally:
+        if own:
+            await client.aclose()
+
+
+async def verify_token(token: str, client: httpx.AsyncClient | None = None) -> None:
+    """Prova il token chiedendo il link di download di un file reale (il
+    primo file del primo risultato di una ricerca): e' l'unica operazione
+    che richiede il token. Nessun file viene scaricato. SiteError con un
+    messaggio comprensibile se il token non va."""
+    own = client is None
+    if own:
+        client = httpx.AsyncClient()
+    try:
+        found = await search("box", limit=5, client=client)
+        file_id = None
+        for item in found:
+            files = (await detail(item["id"], client=client)).get("files") or []
+            ids = [str(f.get("id")) for f in files if str(f.get("id")).isdigit()]
+            if ids:
+                file_id = ids[0]
+                break
+        if file_id is None:
+            raise SiteError("MakerOnline: nessun file su cui provare il token, riprova")
+        try:
+            payload = await fetch_json(
+                client, "POST", DOWNLOAD_URL,
+                json_body={"id": int(file_id)},
+                headers=_auth_headers(token),
+            )
+        except SiteError as exc:
+            if exc.status in (401, 403):
+                raise SiteError(
+                    "MakerOnline ha rifiutato il token: probabilmente è scaduto o "
+                    "incompleto. Rientra nel sito e copialo di nuovo",
+                    status=exc.status,
+                ) from None
+            raise
+        if payload.get("code") not in (0, None):
+            raise SiteError(
+                f"MakerOnline ha rifiutato il token: {payload.get('message', 'errore')}",
+                status=401,
+            )
     finally:
         if own:
             await client.aclose()

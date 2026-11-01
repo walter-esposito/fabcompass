@@ -48,9 +48,11 @@ Motivazione comune: su questa macchina non c'era git/node di sistema e gli insta
 | Variabile | A cosa serve | Obbligatoria | Se assente |
 |-----------|--------------|--------------|------------|
 | ORCASLICER_PATH | Path all'exe OrcaSlicer o alla cartella che lo contiene (E2E FDM reali) | no | E2E FDM/imports vengono SKIPPATI; job FDM -> status=error con hint, MAI 500 |
-| ORCAFORGE_MO_TOKEN | Token download MakerOnline (pagina Cerca) | no | load MakerOnline -> 502 assistito "usa la pagina Importa" |
-| ORCAFORGE_THINGIVERSE_KEY | Key API Thingiverse (pagina Cerca) | no | -> 401 offline (no rete) -> 502 assistito; le altre 3 fonti restano operative |
+| ORCAFORGE_MO_TOKEN | Token download MakerOnline (riserva: di norma si inserisce dall'app, pagina **Account portali**) | no | load MakerOnline -> 502 assistito (scarica dal sito e scegli il file) |
+| ORCAFORGE_THINGIVERSE_KEY | Chiave API Thingiverse (riserva: di norma si inserisce dall'app, pagina **Account portali**) | no | -> 401 offline (no rete) -> 502 assistito; le altre fonti restano operative |
 | VITE_ORCA_ENGINE / VITE_ORCA_ENGINE_WS | URL engine (build-time frontend, per Tauri/Capacitor) | no | default: stesso host (proxy) / ws://127.0.0.1:8000 |
+
+Credenziali dei portali: ogni utente le recupera e inserisce dalla pagina **Account portali** (procedura guidata con verifica); sono salvate in `~/.orcaforge/credentials.json` e hanno la precedenza sulle variabili d'ambiente.
 
 Nota: `CONNECTIONS_CONFIG_PATH` NON e' una variabile d'ambiente ma una costante (`~/.orcaforge/connections.json`).
 

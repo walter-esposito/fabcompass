@@ -15,6 +15,10 @@ GCODE_DIR = DATA_DIR / "gcode"
 # {machine_id: {type, host, port?, uuid?, access_code?}}.
 CONNECTIONS_CONFIG_PATH = Path.home() / ".orcaforge" / "connections.json"
 
+# Credenziali personali dei portali (chiave Thingiverse, token MakerOnline):
+# inserite dall'utente nella pagina "Account portali" (services/credentials.py).
+CREDENTIALS_PATH = Path.home() / ".orcaforge" / "credentials.json"
+
 # Retention job: massimo job tenuti in _JOBS (oltre soglia i piu' vecchi
 # vengono evitti, con pulizia di cartella G-code e design file).
 MAX_JOBS = 50

@@ -313,3 +313,11 @@ export interface SiteFileMeta {
   license?: string | null;
   url?: string | null;
 }
+
+// Account portali: stato di una credenziale personale.
+export interface CredentialStatus {
+  name: string;
+  configured: boolean;
+  source: "app" | "env" | null;
+  masked: string | null;
+}

@@ -2,6 +2,7 @@ import type {
   ConnectionConfig,
   ConnectionInfo,
   ConnectionTestResult,
+  CredentialStatus,
   Health,
   Job,
   JobPlan,
@@ -284,6 +285,21 @@ export const api = {
     const meta = (rawMeta ? JSON.parse(decodeURIComponent(rawMeta)) : { source }) as SiteFileMeta;
     return { file: new File([await res.blob()], name), meta };
   },
+
+  // Account portali: credenziali personali (mai restituite in chiaro).
+  listCredentials: () => http<{ credentials: CredentialStatus[] }>("/api/credentials"),
+
+  saveCredential: (name: string, value: string) =>
+    http<CredentialStatus>(`/api/credentials/${encodeURIComponent(name)}`, {
+      method: "POST",
+      body: JSON.stringify({ value }),
+    }),
+
+  testCredential: (name: string, value?: string) =>
+    http<{ ok: boolean; detail: string | null }>(
+      `/api/credentials/${encodeURIComponent(name)}/test`,
+      { method: "POST", body: JSON.stringify(value ? { value } : {}) },
+    ),
 
   sitesLoad: (
     source: string,

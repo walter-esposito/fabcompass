@@ -1261,3 +1261,17 @@ button.mini.mini-active {
   background: #0b0e13;
   border-radius: 4px;
 }
+
+/* Account portali */
+.account-state {
+  margin-bottom: 6px;
+}
+
+.account-steps li {
+  margin: 4px 0;
+}
+
+.account-link {
+  color: var(--accent);
+  font-weight: 600;
+}

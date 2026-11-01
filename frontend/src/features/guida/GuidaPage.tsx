@@ -160,6 +160,16 @@ export default function GuidaPage() {
         ))}
       </div>
 
+      <div className="panel">
+        <h3>Vuoi scaricare progetti già pronti?</h3>
+        <div className="muted">
+          In <Link to="/cerca">Cerca</Link> trovi modelli e disegni da Thingiverse, MakerOnline,
+          Snapmaker Space e SVGRepo. Per scaricarli direttamente dall'app alcuni portali chiedono
+          una chiave personale gratuita: in <Link to="/account">Account portali</Link> ti
+          spieghiamo passo passo come ottenerla (5 minuti).
+        </div>
+      </div>
+
       <h2>Primo collegamento di una stampante 3D</h2>
       <p className="muted">
         Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o

@@ -43,6 +43,7 @@ from .services.sites import snapmaker as sites_snapmaker
 from .services.sites import svgrepo as sites_svgrepo
 from .services.sites import thingiverse as sites_thingiverse
 from .services.sites import SiteError, combined_search
+from .services import credentials as creds
 from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
     BambuLanClient,
@@ -1126,6 +1127,71 @@ def _site_detail_error(source: str, exc: Exception) -> HTTPException:
             return HTTPException(status_code=404, detail=exc.detail)
         return HTTPException(status_code=502, detail=exc.detail)
     return HTTPException(status_code=502, detail=f"errore {source}: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# Account portali: credenziali PERSONALI dell'utente (chiave Thingiverse,
+# token MakerOnline) inserite dalla pagina guidata "Account portali".
+# Mai restituite in chiaro: solo stato, provenienza e versione mascherata.
+# ---------------------------------------------------------------------------
+
+
+class _CredentialBody(BaseModel):
+    value: Optional[str] = None
+
+
+_CRED_VERIFY = {
+    "thingiverse_key": lambda v: sites_thingiverse.verify_key(v),
+    "makeronline_token": lambda v: sites_makeronline.verify_token(v),
+}
+
+
+def _cred_status(name: str) -> dict:
+    value = creds.get(name)
+    return {
+        "name": name,
+        "configured": bool(value),
+        "source": creds.source(name),          # "app" | "env" | None
+        "masked": creds.mask(value) if value else None,
+    }
+
+
+def _cred_name(name: str) -> str:
+    if name not in creds.CREDENTIALS:
+        raise HTTPException(status_code=404, detail="credenziale sconosciuta")
+    return name
+
+
+@app.get("/api/credentials")
+def list_credentials() -> dict:
+    return {"credentials": [_cred_status(n) for n in creds.CREDENTIALS]}
+
+
+@app.post("/api/credentials/{name}")
+def save_credential(name: str, body: _CredentialBody) -> dict:
+    """Salva la credenziale (value vuoto = rimuove quella salvata
+    dall'app; resta l'eventuale variabile d'ambiente)."""
+    creds.save(_cred_name(name), body.value or "")
+    return _cred_status(name)
+
+
+@app.post("/api/credentials/{name}/test")
+async def test_credential(name: str, body: _CredentialBody) -> dict:
+    """Verifica la credenziale sul servizio reale (value del body, o
+    quella gia' salvata se assente). Sempre 200 {ok, detail}."""
+    _cred_name(name)
+    value = (body.value or "").strip() or creds.get(name)
+    if not value:
+        return {"ok": False, "detail": "inserisci prima il valore da verificare"}
+    try:
+        await asyncio.wait_for(_CRED_VERIFY[name](value), timeout=40)
+    except asyncio.TimeoutError:
+        return {"ok": False, "detail": "il servizio non risponde, riprova più tardi"}
+    except SiteError as exc:
+        return {"ok": False, "detail": exc.detail}
+    except Exception as exc:
+        return {"ok": False, "detail": f"verifica non riuscita: {exc}"}
+    return {"ok": True, "detail": None}
 
 
 @app.get("/api/sites/search")

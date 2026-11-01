@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { compatibleProcesses, formatHint, guidedProcesses } from "../../api/formats";
 import type {
@@ -67,6 +67,9 @@ function Thumb({ src, title }: { src: string | null; title: string }) {
     />
   );
 }
+// Portali i cui download si sbloccano con una credenziale personale.
+const NEEDS_ACCOUNT = new Set(["thingiverse", "makeronline"]);
+
 const GUIDED_LABEL: Record<Process, string> = {
   fdm: "Apri nella stampa 3D guidata",
   cnc: "Apri nella CNC guidata",
@@ -428,6 +431,12 @@ export default function SitesPage() {
             {sourceErrors.map((e) => (
               <span key={e.source} className="sites-warn">
                 {sourceLabel(e.source)} non disponibile: {e.error}
+                {NEEDS_ACCOUNT.has(e.source) && (
+                  <>
+                    {" "}
+                    <Link to="/account">Configura in Account portali</Link>
+                  </>
+                )}
               </span>
             ))}
             {results !== null && results.length === 0 && (
@@ -630,6 +639,12 @@ export default function SitesPage() {
                           >
                             Apri {sourceLabel(detail.source)}
                           </button>
+                        )}
+                        {NEEDS_ACCOUNT.has(detail.source) && (
+                          <div className="muted">
+                            Per scaricare direttamente da qui la prossima volta:{" "}
+                            <Link to="/account">Account portali</Link>.
+                          </div>
                         )}
                         {openProc && (
                           <label className="sites-manual">
