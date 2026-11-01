@@ -44,21 +44,25 @@ BAMBU_UUID = "8A2B4C6D"
 
 
 def _moon_objects_response(state="printing"):
+    # Formato reale di /printer/objects/query (verificato su Snapmaker U1):
+    # oggetti sotto result.status.
+    printing = state == "printing"
     return httpx.Response(
         200,
         json={
             "result": {
-                "toolhead": {
-                    "nozzle_temp": [211.4, 220.0],
-                    "bed_temp": [59.8, 60.0],
-                    "status": "ready",
-                },
-                "print_stats": {
-                    "state": state,
-                    "filename": "cubetto.gcode",
-                    "progress": 0.42 if state == "printing" else 0.0,
-                    "estimated_time": 2400 if state == "printing" else 0,
-                    "message": "",
+                "eventtime": 96804.5,
+                "status": {
+                    "extruder": {"temperature": 211.4, "target": 220.0},
+                    "heater_bed": {"temperature": 59.8, "target": 60.0},
+                    "print_stats": {
+                        "state": state,
+                        "filename": "cubetto.gcode",
+                        "print_duration": 1600.0 if printing else 0.0,
+                        "total_duration": 1700.0 if printing else 0.0,
+                        "message": "",
+                    },
+                    "virtual_sdcard": {"progress": 0.4 if printing else 0.0},
                 },
             }
         },
@@ -69,10 +73,17 @@ def _make_moon_handler(ready=True, objects=None, record=None):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/printer":
+            # endpoint inesistente in Moonraker reale
+            return httpx.Response(404, json={"message": "Not Found"})
+        if path == "/printer/info":
             if ready:
-                return httpx.Response(200, json={"result": "ready"})
+                return httpx.Response(
+                    200,
+                    json={"result": {"state": "ready", "state_message": "Printer is ready"}},
+                )
             return httpx.Response(
-                200, json={"result": "error", "status_message": "Klipper non partito"}
+                200,
+                json={"result": {"state": "error", "state_message": "Klipper non partito"}},
             )
         if path == "/printer/objects/query":
             return objects if objects is not None else _moon_objects_response()
@@ -122,7 +133,7 @@ def test_moonraker_status_printing():
     }
     assert status["online"] is True
     assert status["state"] == "printing"
-    assert status["progress"] == pytest.approx(0.42)
+    assert status["progress"] == pytest.approx(0.4)
     assert status["file"] == "cubetto.gcode"
     assert status["nozzle_temp"] == pytest.approx(211.4)
     assert status["bed_temp"] == pytest.approx(59.8)

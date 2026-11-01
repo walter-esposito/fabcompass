@@ -1,12 +1,14 @@
 """Client Moonraker (Klipper) via HTTP.
 
 Endpoint Moonraker (API HTTP, porta default 7125):
-- GET  /printer -> {"result": "ready"} quando Klipper e' pronto;
-  altrimenti {"result": "error", "status_message": ...} (o HTTP 503).
-- GET  /printer/objects/query?toolhead&print_stats -> toolhead
-  (nozzle_temp/bed_temp = [attuale, target]) e print_stats (state
-  standby/printing/paused/..., filename, progress 0..1, estimated_time
-  in secondi, message).
+- GET  /printer/info -> {"result": {"state": "ready", "state_message": ...}}
+  quando Klipper e' pronto; state = startup/shutdown/error altrimenti
+  (o HTTP 503 se Klippy e' disconnesso). NB: GET /printer NON esiste (404).
+- GET  /printer/objects/query?extruder&heater_bed&print_stats&virtual_sdcard
+  -> {"result": {"eventtime": ..., "status": {...}}}: extruder/heater_bed
+  (temperature, target), print_stats (state standby/printing/paused/...,
+  filename, print_duration in secondi, message), virtual_sdcard
+  (progress 0..1). Verificato su Snapmaker U1 reale.
 - POST /printer/print/{pause|resume|cancel|start}: API printer di
   Moonraker; start accetta body JSON {"filename": ...}.
 - POST /server/files/upload: rotta di upload dell'API *server* di
@@ -79,17 +81,28 @@ class MoonrakerClient(PrinterConnection):
             return await http.request(method, path, **kwargs)
 
     async def _printer_info(self) -> dict:
-        """GET /printer; solleva PrinterOfflineError se irraggiungibile."""
+        """GET /printer/info -> dict "result" ({state, state_message, ...});
+        solleva PrinterOfflineError se irraggiungibile."""
         try:
-            resp = await self._request("GET", "/printer")
+            resp = await self._request("GET", "/printer/info")
             data = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise PrinterOfflineError(
                 f"moonraker {self._host}:{self._port} irraggiungibile: {exc}"
             ) from exc
         if resp.status_code >= 400:
-            raise PrinterOfflineError(f"moonraker /printer: HTTP {resp.status_code}")
-        return data if isinstance(data, dict) else {}
+            raise PrinterOfflineError(
+                f"moonraker /printer/info: HTTP {resp.status_code}"
+            )
+        result = data.get("result") if isinstance(data, dict) else None
+        return result if isinstance(result, dict) else {}
+
+    @staticmethod
+    def _not_ready_detail(info: dict) -> str:
+        return (
+            info.get("state_message")
+            or str(info.get("state") or "non pronto")
+        )
 
     @staticmethod
     def _check_ok(resp: httpx.Response, context: str) -> None:
@@ -107,12 +120,8 @@ class MoonrakerClient(PrinterConnection):
             data = await self._printer_info()
         except PrinterOfflineError as exc:
             raise PrinterOfflineError(f"{context}: {exc}") from exc
-        if data.get("result") != "ready":
-            detail = (
-                data.get("status_message")
-                or data.get("message")
-                or str(data.get("result") or "non pronto")
-            )
+        if data.get("state") != "ready":
+            detail = self._not_ready_detail(data)
             raise PrinterOfflineError(f"{context}: stampante non pronta ({detail})")
 
     # ------------------------------------------------------------- pubblico
@@ -120,7 +129,7 @@ class MoonrakerClient(PrinterConnection):
     async def health(self) -> bool:
         try:
             data = await self._printer_info()
-            return data.get("result") == "ready"
+            return data.get("state") == "ready"
         except Exception:
             return False
 
@@ -129,20 +138,21 @@ class MoonrakerClient(PrinterConnection):
             data = await self._printer_info()
         except PrinterOfflineError as exc:
             return make_status(False, "offline", detail=str(exc))
-        if data.get("result") != "ready":
-            detail = (
-                data.get("status_message")
-                or data.get("message")
-                or str(data.get("result") or "non pronto")
-            )
-            return make_status(False, "offline", detail=detail)
+        if data.get("state") != "ready":
+            return make_status(False, "offline", detail=self._not_ready_detail(data))
         try:
             resp = await self._request(
                 "GET",
                 "/printer/objects/query",
-                params={"toolhead": "", "print_stats": ""},
+                params={
+                    "extruder": "",
+                    "heater_bed": "",
+                    "print_stats": "",
+                    "virtual_sdcard": "",
+                },
             )
-            objects = resp.json().get("result", {}) or {}
+            result = resp.json().get("result", {}) or {}
+            objects = result.get("status", {}) or {}
         except (httpx.HTTPError, ValueError) as exc:
             return make_status(False, "offline", detail=f"moonraker irraggiungibile: {exc}")
         if resp.status_code >= 400:
@@ -211,9 +221,12 @@ class MoonrakerClient(PrinterConnection):
 
 
 def _status_from_objects(objects: dict) -> PrinterStatus:
-    """Mappa il body di /printer/objects/query (toolhead + print_stats)."""
-    toolhead = objects.get("toolhead") or {}
+    """Mappa result.status di /printer/objects/query (extruder, heater_bed,
+    print_stats, virtual_sdcard)."""
+    extruder = objects.get("extruder") or {}
+    bed = objects.get("heater_bed") or {}
     stats = objects.get("print_stats") or {}
+    sdcard = objects.get("virtual_sdcard") or {}
     raw_state = stats.get("state") or "standby"
     state = _STATE_MAP.get(raw_state, "idle")
     detail = stats.get("message") or None
@@ -223,20 +236,26 @@ def _status_from_objects(objects: dict) -> PrinterStatus:
         detail = detail or "riscaldamento in corso"
     elif state == "idle" and raw_state not in _STATE_MAP:
         detail = detail or f"stato non riconosciuto: {raw_state}"
-    progress = stats.get("progress")
+    progress = sdcard.get("progress")
     progress = max(0.0, min(1.0, float(progress))) if progress is not None else None
-    estimated = stats.get("estimated_time")
+    # Klipper non espone il tempo residuo: stima lineare da print_duration
+    # e progress (come fanno Mainsail/Fluidd in modalita' "file").
     try:
-        remaining = float(estimated) / 60.0 if estimated else None
-    except (TypeError, ValueError):
+        elapsed = float(stats.get("print_duration") or 0.0)
+        remaining = (
+            (elapsed / progress - elapsed) / 60.0
+            if progress and elapsed > 0
+            else None
+        )
+    except (TypeError, ValueError, ZeroDivisionError):
         remaining = None
     return make_status(
         True,
         state,
         progress=progress,
         file=stats.get("filename") or None,
-        nozzle_temp=_first_temp(toolhead.get("nozzle_temp")),
-        bed_temp=_first_temp(toolhead.get("bed_temp")),
+        nozzle_temp=_first_temp(extruder.get("temperature")),
+        bed_temp=_first_temp(bed.get("temperature")),
         time_remaining_min=remaining,
         detail=detail,
     )
