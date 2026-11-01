@@ -5,6 +5,19 @@ job OrcaForge pronto": **URL + file + istruzioni → job**, con metadati
 (sorgente/licenza/tags), dimensioni, utensili, allegati, preview 3D e invio
 alla macchina (dry-run o USB).
 
+> **Aggiornamento 2026-11-01** — verificato di nuovo: nessuna API pubblica;
+> i termini Makera (makera.com/policies/terms-of-service, sez. 13(i))
+> vietano di usare il sito per "spider, crawl, or scrape". Makerables resta
+> quindi **solo assistito**, ma ora ha un pannello dedicato in **Cerca**
+> (`frontend/src/features/sites/MakerablesPanel.tsx`): "Apri Makerables" →
+> l'utente scarica dal browser → incolla link e licenza (spesso CC BY-NC-ND
+> 4.0) → sceglie il file, che viene smistato per tipo: "File NC"
+> (.nc/.cnc/.gcode/.tap, G-code dell'autore per Carvera/Carvera Air/Z1) →
+> **Importa** precompilata (as-is, con avviso di usarlo solo se e' per la
+> propria macchina); DXF/SVG → **CNC/Laser guidati**; STL/3MF → **stampa 3D
+> guidata**; STEP/F3D → spiegazione "esporta dal CAD". Nessuna richiesta di
+> rete verso makerables.com parte dall'app.
+
 ## 1. Obiettivo e flusso utente
 
 Obiettivo: portare un progetto da Makerables (o siti analoghi) dentro OrcaForge

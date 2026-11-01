@@ -121,6 +121,11 @@ export default function AccountPage() {
             dopo l'accesso dal browser. Apri il progetto, scaricalo dal sito e in Cerca usa{" "}
             <strong>"Ho scaricato il file: sceglilo per continuare"</strong>.
           </li>
+          <li>
+            <strong>Makerables (Makera)</strong>: nessuna chiave possibile, i termini di Makera non
+            permettono l'accesso automatico. In Cerca trovi il pannello "Makerables" che ti guida:
+            scarichi dal sito e scegli il file.
+          </li>
         </ul>
       </Step>
     </section>

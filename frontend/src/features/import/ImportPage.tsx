@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { MachineProfile, Preview, Process, SupportsMode } from "../../types";
 import JobCard from "../../components/JobCard";
+import { useIncomingFile } from "../../components/Guided";
 import SupportsToggle from "../../components/SupportsToggle";
 import type { ImportJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
@@ -32,6 +33,17 @@ export default function ImportPage() {
   const [gcode, setGcode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // File arrivato da Cerca (es. "File NC" di Makerables): precompila file e
+  // metadati del progetto (link, titolo, autore, licenza).
+  useIncomingFile(({ file, meta }) => {
+    setFiles([file]);
+    if (meta?.url) setSourceUrl(meta.url);
+    if (meta?.title) setTitle(meta.title);
+    if (meta?.author) setAuthor(meta.author);
+    if (meta?.license) setLicense(meta.license);
+    setJob(null);
+  });
   // Polling + contatore secondi del draft FDM (hook condiviso, come FdmPage).
   const { poll, elapsed, resetElapsed } = useFdmPolling();
 

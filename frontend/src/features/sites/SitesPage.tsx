@@ -12,6 +12,7 @@ import type {
   SupportsMode,
 } from "../../types";
 import JobCard from "../../components/JobCard";
+import MakerablesPanel from "./MakerablesPanel";
 import SupportsToggle from "../../components/SupportsToggle";
 import type { SiteJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
@@ -396,6 +397,9 @@ export default function SitesPage() {
         {searchHint && <p className="sites-hint">{searchHint}</p>}
         {searching && <p className="muted">Ricerca in corso…</p>}
       </div>
+
+      {/* ---------------- MAKERABLES (ASSISTITO) ---------------- */}
+      <MakerablesPanel />
 
       {/* ---------------- MAKERWORLD (ASSISTITO, STATICO) ---------------- */}
       <div className="panel sites-mw">
