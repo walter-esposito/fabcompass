@@ -760,3 +760,20 @@ def test_fdm_send_rifiuta_file_di_un_altra_stampante(client, job_fdm):
     r = client.post("/api/fdm/machines/snapmaker_u1/send?job_id=job123&dry_run=false")
     assert r.status_code == 409
     assert "rigeneralo" in r.json()["detail"]
+
+
+def test_fdm_job_usa_la_stampante_del_form(client, monkeypatch):
+    """Il frontend manda machine_id nel form multipart: deve essere
+    rispettato (prima si affettava sempre con fdm_generic)."""
+    async def fake_run(job_id, dest, machine, overrides=None):
+        return None
+
+    monkeypatch.setattr(main_mod, "_run_fdm_job", fake_run)
+    r = client.post(
+        "/api/fdm/jobs",
+        files={"file": ("cubo.stl", b"solid x\nendsolid x\n", "model/stl")},
+        data={"machine_id": A1},
+    )
+    assert r.status_code == 202, r.text
+    assert r.json()["machine_id"] == A1
+    main_mod._JOBS.pop(r.json()["id"], None)

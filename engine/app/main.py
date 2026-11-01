@@ -701,12 +701,16 @@ def _with_presets(machine, overrides: Optional[dict],
 @app.post("/api/fdm/jobs", status_code=202)
 async def create_fdm_job(
     file: UploadFile = File(...),
-    machine_id: str = "fdm_generic",
+    machine_id: Optional[str] = Query(None),
     supports: Optional[str] = Query(None),
     support_type: Optional[str] = Query(None),
     process_preset: Optional[str] = Query(None),
     filament_preset: Optional[str] = Query(None),
+    machine_id_form: Optional[str] = Form(None, alias="machine_id"),
 ) -> dict:
+    # machine_id anche come campo del form multipart (il frontend lo manda
+    # li': prima veniva ignorato e si affettava sempre con fdm_generic).
+    machine_id = machine_id_form or machine_id or "fdm_generic"
     # 202 con job DRAFT: lo slicing e' in background (_run_fdm_job) e porta
     # lo stato a READY o ERROR (job.error con il messaggio; mai HTTP 500).
     # ?supports=on|off|auto (+ ?support_type=normal|tree solo con on):
