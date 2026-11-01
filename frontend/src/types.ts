@@ -158,10 +158,15 @@ export interface Health {
   service: string;
   machines: string[];
 }
-// Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline
-// (engine /api/sites/*): risultati mescolati, file del progetto e load
-// in macchina (POST /load -> 201/202 {process, job}).
-export type SiteSource = "snapmaker" | "makeronline";
+// Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline +
+// Thingiverse + SVGRepo (engine /api/sites/*): risultati mescolati,
+// file del progetto e load in macchina (POST /load -> 201/202
+// {process, job}).
+export type SiteSource =
+  | "snapmaker"
+  | "makeronline"
+  | "thingiverse"
+  | "svgrepo";
 
 export interface SiteResult {
   source: SiteSource;
@@ -170,7 +175,9 @@ export interface SiteResult {
   author: string | null;
   thumbnail: string | null;
   license: string | null;
-  kind: "3d_model";
+  // laser_vector = file vettoriale laser (SVG/cutting) da Thingiverse
+  // (tag) o SVGRepo (sempre).
+  kind: "3d_model" | "laser_vector";
   downloads: number | null;
   url: string;
 }

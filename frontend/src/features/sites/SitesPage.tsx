@@ -18,6 +18,8 @@ import { useFdmPolling } from "../fdm/useFdmPolling";
 function sourceLabel(s: string): string {
   if (s === "snapmaker") return "Snapmaker";
   if (s === "makeronline") return "MakerOnline";
+  if (s === "thingiverse") return "Thingiverse";
+  if (s === "svgrepo") return "SVGRepo";
   return s;
 }
 
@@ -310,8 +312,9 @@ export default function SitesPage() {
     <section className="page">
       <h1>Cerca</h1>
       <p className="muted">
-        Ricerca combinata su Snapmaker Space e MakerOnline. I risultati dei
-        due siti sono mescolati in una sola lista.
+        Ricerca combinata su Snapmaker Space, MakerOnline, Thingiverse e
+        SVGRepo. I risultati dei quattro siti sono mescolati in una sola
+        lista.
       </p>
 
       {/* ---------------- BARRA DI RICERCA ---------------- */}
@@ -407,6 +410,9 @@ export default function SitesPage() {
                         >
                           {sourceLabel(r.source)}
                         </span>
+                        {r.kind === "laser_vector" && (
+                          <span className="chip">Laser</span>
+                        )}
                         {r.author !== null && <span>{r.author}</span>}
                         {r.downloads !== null && (
                           <span>{r.downloads} download</span>

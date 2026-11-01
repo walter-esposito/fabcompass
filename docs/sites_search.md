@@ -1,31 +1,36 @@
-﻿# Fase 5 — Cerca sorgenti (Snapmaker Space + MakerOnline) + load in macchina
+﻿# Fase 5 — Cerca sorgenti (Snapmaker Space + MakerOnline + Thingiverse + SVGRepo) + load in macchina
 
-Aggiornato: 2026-10-31. Flusso "ricerca keyword → dettaglio progetto → load
-diretto in macchina": **q → risultati mescolati (Snapmaker + MakerOnline) →
-dettaglio (metadati + file) → POST load → job**, con la stessa pipeline di
-`/api/imports/prepare` (staging `~/.orcaforge/designs/imp_<job_id>/`,
-metadati source/notes/dimensions/tools). MakerOnline senza token = **502
-assistito** (download firmato): messaggio con la pagina del progetto e il
-punto verso la pagina Importa (import assistito, Fase 4).
+Aggiornato: 2026-11-01. Flusso "ricerca keyword → dettaglio progetto → load
+diretto in macchina": **q → risultati mescolati (Snapmaker + MakerOnline +
+Thingiverse + SVGRepo) → dettaglio (metadati + file) → POST load →
+job**, con la stessa pipeline di `/api/imports/prepare` (staging
+`~/.orcaforge/designs/imp_<job_id>/`, metadati source/notes/dimensions/tools).
+MakerOnline senza token e Thingiverse senza chiave = **502 assistito**
+(messaggio con la pagina del progetto e il punto verso la pagina Importa,
+import assistito, Fase 4). Le sorgenti laser (Thingiverse/SVGRepo)
+restituiscono `kind = laser_vector`: file vettoriali SVG, formato supportato
+sia da CNC che da LASER.
 
 ## 1. Obiettivo e flusso utente
 
-Obiettivo: portare modelli 3D da due cataloghi pubblici (Snapmaker Space,
-MakerOnline) dentro OrcaForge usando le **API pubbliche ufficiali** (nessuno
-scraping; Snapmaker espone download pubblici, MakerOnline richiede token solo
-per il download firmato).
+Obiettivo: portare modelli 3D e file laser vettoriali (SVG) da quattro
+sorgenti pubbliche (Snapmaker Space, MakerOnline, Thingiverse, SVGRepo)
+dentro OrcaForge usando le **API pubbliche ufficiali** (nessuno scraping;
+Snapmaker e Thingiverse espone download pubblici, MakerOnline richiede token
+solo per il download firmato, SVGRepo e' no-auth single-file).
 
 Flusso:
 1. Pagina **Cerca sorgenti** (route `/cerca`): query (2..100 caratteri).
-2. Engine interroga **in parallelo** i due siti con un solo client httpx e
-   restituisce i risultati **mescolati per rango** (sp1, mo1, sp2, ...),
-   al massimo `limit` (1..30, default 12). Un guasto di un sito va in
-   `errors` senza bloccare l'altro; 502 solo se tutte le sorgenti falliscono.
+2. Engine interroga **in parallelo** le quattro sorgenti con un solo client
+   httpx e restituisce i risultati **mescolati per rango** (round-robin: sp1,
+   mo1, tv1, sr1, sp2, ...), al massimo `limit` (1..30, default 12). Un
+   guasto di una sorgente va in `errors` senza bloccare le altre; 502 solo
+   se tutte le sorgenti falliscono.
 3. Il risultato espone: sorgente, titolo, autore, thumbnail, licenza,
    download (quando noto), URL della pagina progetto.
 4. Dettaglio del progetto: metadati + **files[]** (nome, dimensione, formato;
-   per Snapmaker anche l'URL di download pubblico, per MakerOnline il
-   file_id).
+   per Snapmaker l'URL di download pubblico, per MakerOnline il file_id, per
+   Thingiverse l'URL CDN diretta, per SVGRepo l'URL del file .svg).
 5. Scelta macchina + **load**: engine scarica il file (o, per MakerOnline
    senza token, risponde 502 assistito) e crea il job del processo della
    macchina scelta — cnc/laser + NC: **201 READY** (NC as-is, come Fase 4);
@@ -37,28 +42,46 @@ Flusso:
 ## 2. Cosa fa l'app
 
 - **Item normalizzato** (search e detail):
-  `{source, id, title, author, thumbnail, license, kind, downloads, url}`.
+  `{source, id, title, author, thumbnail, license, kind, downloads, url}`, con
+  `kind` = `"3d_model"` (default) o `"laser_vector"` (file vettoriale laser).
   - Snapmaker: `license`/`downloads` = `null` nella lista (l'API li espone
     solo nel detail / non li espone); `url` = `space.snapmaker.com/en/model/{id}`.
   - MakerOnline: `license` = codice int mappato (8 = "Standard Digital File
     License"; i codici non mappati sono resi "Licenza MakerOnline (codice N)"
     per non dichiarare diritti errati); `downloads` = `download_num`;
     `url` = `makeronline.com/model/{id}.html`.
+  - Thingiverse: `license`/`downloads` = `null` nella lista (esposte solo nel
+    detail); `kind` = `laser_vector` se i tag del detail contengono
+    laser/svg/vector/engraving/cut, altrimenti `3d_model` (i tag sono
+    disponibili solo nel detail); `url` = `thingiverse.com/thing:{id}`.
+  - SVGRepo: `id` = **URL diretta del file .svg** (contiene slash: la route
+    engine usa `{id:path}`, il frontend codifica con `encodeURIComponent`);
+    `kind` = `laser_vector` (sempre); formato file `svg`; `author`/`license`/
+    `downloads` = `null` (l'API non le espone per item).
 - **Detail**: metadati + `files[]`:
   - Snapmaker: file 3MF col campo `model` dell'API, **URL di download
     pubblico** nel file dict (download senza token).
   - MakerOnline: `{id: file_id, name, size, format}` — l'URL di download
     firmato viene richiesto a parte (vedi sotto).
+  - Thingiverse: files con `download_url`/`url` = **URL CDN diretta**
+    (pubblica, senza token); `size` = `null` quando ignota (l'API riporta 0).
+  - SVGRepo: single-file `{id: URL .svg, name, size: null, format: "svg",
+    url: URL .svg}`. L'API **non ha detail-by-id**: l'adapter tiene una cache
+    in-process bounded (max 200) della search corrente; id non in cache →
+    **404** "cerca prima su /cerca".
 - **Load** (`POST /api/sites/{source}/{id}/load`, body
   `{machine_id, file_id?, operations?}`):
   - **Selezione file**: `file_id` esplicito (400 se assente dal progetto),
     altrimenti primario per estensione in ordine di priorita' per processo:
-    cnc/laser `.nc > .gcode > .tap > .mpg > .cnc > .dxf`, fdm
-    `.3mf > .stl > .obj > .ply` (400 se nessun file compatibile).
+    cnc/laser `.nc > .gcode > .tap > .mpg > .cnc > .dxf > .svg`, fdm
+    `.3mf > .stl > .obj > .ply` (400 se nessun file compatibile). `svg` e' un
+    formato vettoriale supportato sia da CNC che da LASER.
   - **URL di download**: Snapmaker = url del file; MakerOnline =
     `POST /api/file/get-download-url` (serve `ORCAFORGE_MO_TOKEN`; 401 senza
     token → **502 assistito** col messaggio "download MakerOnline non
-    autorizzato (401). Scarica da <url> e usa la pagina Importa.").
+    autorizzato (401). Scarica da <url> e usa la pagina Importa.");
+    Thingiverse = `download_url` CDN diretta del file (senza token); SVGRepo =
+    URL diretta del file .svg (no auth).
   - **Job**: download in staging (nomi univoci), `source =
     {url, title, author, license, tags, imported_at}` dal detail +
     `notes.instructions = "Cercato da <source>: <title>"` + dimensioni
@@ -71,16 +94,18 @@ Flusso:
 | Endpoint | Metodo | Descrizione | Codici |
 |---|---|---|---|
 | `/api/sites/search?q=&limit=` | GET | Ricerca combinata (q 2..100, limit 1..30 default 12) → `{query, results, errors}` | 400 (q troppo breve) · 502 (tutte le sorgenti falliscono) |
-| `/api/sites/{source}/{id}` | GET | Dettaglio progetto (source: `snapmaker` \| `makeronline`) | 404 (sorgente sconosciuta / progetto inesistente) · 422 (id non valido) · 502 (errore adapter/HTTP) |
-| `/api/sites/{source}/{id}/load` | POST | Scarica il file e crea il job della macchina | 201 (cnc/laser ready) · 202 (fdm draft + worker) · 400 (file_id assente / nessun file compatibile) · 404 (sorgente/macchina/progetto ignoti) · 422 (id non valido) · 502 (download non riuscito, es. 401 MakerOnline) |
+| `/api/sites/{source}/{id:path}` | GET | Dettaglio progetto (source: `snapmaker` \| `makeronline` \| `thingiverse` \| `svgrepo`; `id` puo' contenere slash — SVGRepo usa l'URL .svg) | 404 (sorgente sconosciuta / progetto inesistente / id SVGRepo non in cache) · 422 (id non valido) · 502 (errore adapter/HTTP, es. Thingiverse senza chiave) |
+| `/api/sites/{source}/{id:path}/load` | POST | Scarica il file e crea il job della macchina (id come sopra: puo' contenere slash) | 201 (cnc/laser ready) · 202 (fdm draft + worker) · 400 (file_id assente / nessun file compatibile) · 404 (sorgente/macchina/progetto ignoti) · 422 (id non valido) · 502 (download non riuscito, es. MakerOnline 401 senza token, Thingiverse senza chiave) |
 
 Risposta load: `{"process", "job"}` SENZA preview (come gli altri POST
 job: la preview arriva dagli endpoint dedicati del processo).
 
 Gli adapter vivono in `engine/app/services/sites/` (`snapmaker.py`,
-`makeronline.py`, `search.py` con `combined_search` parallela + interleave
-round-robin, `base.py` con `fetch_json`/`download_to_file` a retry e
-`SiteError` con status).
+`makeronline.py`, `thingiverse.py`, `svgrepo.py`, `search.py` con
+`combined_search` parallela + interleave round-robin sull'ordine di `SOURCES`
+(snapmaker, makeronline, thingiverse, svgrepo), `base.py` con
+`fetch_json`/`fetch_raw`/`download_to_file` a retry e `SiteError` con
+status).
 
 ## 4. Comportamento reale delle API esterne (verificato E2E 2026-10-31)
 
@@ -114,19 +139,58 @@ round-robin, `base.py` con `fetch_json`/`download_to_file` a retry e
 - Licenza = codice int (8 = "Standard Digital File License"; in E2E osservati
   anche i codici 1 e 4 → etichetta generica "Licenza MakerOnline (codice N)").
 
+**Thingiverse** (`https://api.thingiverse.com`):
+- search: `GET /search/{query}/?type=things&sort=relevant&per_page={n}&page=1`
+  → `{total, hits[]}` (keyword server-side). **Richiede chiave**: header
+  `Authorization: Bearer <key>` da env `ORCAFORGE_THINGIVERSE_KEY` del
+  processo engine; **senza chiave nessuna chiamata di rete** (offline-safe) e
+  SiteError(401) → route **502 assistito** (non 500) col messaggio
+  "manca la chiave ORCAFORGE_THINGIVERSE_KEY (imposta la variabile
+  d'ambiente)".
+- detail: `GET /things/{id}`: `tags` → `kind` = `laser_vector` se un tag
+  contiene laser/svg/vector/engraving/cut, altrimenti `3d_model`; files:
+  `GET /things/{id}/files` con `download_url` = **URL CDN diretta** (pubblica,
+  senza token); `size` 0/assente → `null`.
+- I hit della search non espone licenza ne download_count → `null` nella
+  lista (solo nel detail).
+- UA desktop Chrome sulle richieste (riduce le sfide Cloudflare); base.py
+  ritenta su 429/5xx.
+
+**SVGRepo** (`https://www.svgrepo.com/api`):
+- search: `GET /api/search?keyword={q}` → `{data: [...], total}`
+  (pubblico, **no auth**, keyword server-side).
+- Ogni item e' **single-file**: `svg` = **URL diretta di download del .svg**,
+  `preview_url` = thumbnail; `id` = **URL del .svg** (contiene slash →
+  route `{id:path}`; il frontend usa gia' `encodeURIComponent(id)`).
+- **Niente detail-by-id**: cache in-process bounded (max 200) della search
+  corrente; id non cacheato → **404** "cerca prima su /cerca" (cache
+  persa al riavvio dell'engine).
+- `kind` = `laser_vector` sempre; formato file `svg` (CNC e LASER).
+- **Attenzione rate-limit (429)** in rete live: l'endpoint e' rate-limited da
+  molte reti; l'implementazione segue la shape documentata e i test usano
+  `httpx.MockTransport` (no rete live).
+
 ## 5. Frontend
 
 - **Pagina `/cerca`** (`src/features/sites/SitesPage.tsx`, voce di nav in
   `App.tsx`): form query (min 2 caratteri; il 400 dell'engine e' gestito),
-  lista risultati mescolata (badge sorgente, thumbnail, licenza, download,
-  link esterno), pannello dettaglio (descrizione, tag, file) con selezione
+  lista risultati mescolata (badge sorgente, badge **"Laser"** quando
+  `kind = laser_vector`, thumbnail, licenza, download, link esterno),
+  pannello dettaglio (descrizione, tag, file) con selezione
   macchina e **load**; a seguire la card job (dimensioni, utensili,
   allegati, preview 3D, G-code, invio) con lo stesso contratto di Importa.
+- `sourceLabel` (`SitesPage.tsx`): `snapmaker` → "Snapmaker",
+  `makeronline` → "MakerOnline", `thingiverse` → "Thingiverse",
+  `svgrepo` → "SVGRepo".
 - `CNC_LASER_FORMATS` (mappatura client-side per il select macchine) include
-  `cnc`: l'engine accetta `.cnc` nel load (priorita' tra `.mpg` e `.dxf`).
+  `cnc` e `svg`: l'engine accetta `.cnc` (tra `.mpg` e `.dxf`) e `.svg`
+  (ultima priorita' cnc/laser) nel load; SVG e' un formato CNC e LASER.
 - `src/api/client.ts`: `sitesSearch(q, limit)`, `sitesDetail(source, id)`,
-  `sitesLoad(source, id, body)`; `src/types.ts`: `SitesSearchResponse` +
-  shape item/dettaglio.
+  `sitesLoad(source, id, body)` — `id` sempre via `encodeURIComponent`
+  (l'URL .svg di SVGRepo contiene slash; la route engine e' `{id:path}`).
+  `src/types.ts`: `SitesSearchResponse`, `SiteSource`
+  (`snapmaker | makeronline | thingiverse | svgrepo`),
+  `SiteResult.kind` (`"3d_model" | "laser_vector"`) + shape item/dettaglio.
 
 ## 6. Risultati E2E (live, 2026-10-31; uvicorn 127.0.0.1:8012, ORCASLICER_PATH impostato)
 
@@ -187,6 +251,13 @@ round-robin, `base.py` con `fetch_json`/`download_to_file` a retry e
 - **MakerOnline**: load senza token = 502 assistito (by design). Per i
   download diretti serve `ORCAFORGE_MO_TOKEN` nel processo engine (non
   impostato di default); in alternativa import assistito via pagina Importa.
+- **Thingiverse**: search/detail/load senza chiave = **502 assistito** (by
+  design, offline-safe: nessuna chiamata di rete). Per i download diretti
+  serve `ORCAFORGE_THINGIVERSE_KEY` nel processo engine.
+- **SVGRepo**: endpoint rate-limited (429) in rete live; i test usano
+  `httpx.MockTransport`. `id` = URL .svg valido solo se visto in una search
+  nello stesso processo engine (cache bounded 200, persa al riavvio);
+  detail/load su id non in cache = 404 "cerca prima su /cerca".
 - **Dimensioni 3MF/obj/ply = None** fino al slicing (stessa limitazione di
   Fase 4): nel load FDM da Snapmaker il job non ha dimensioni fino a ready
   (e il parser FDM non le espone dal G-code).
