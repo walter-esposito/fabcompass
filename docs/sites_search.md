@@ -274,3 +274,9 @@ status).
 - **Licenze**: campi dichiarati dall'API (Snapmaker copyright / MakerOnline
   codici); verificare sempre la licenza reale sulla pagina progetto prima di
   usare/distribuire il file.
+
+**Fonti valutate e non integrate**:
+- **`tools.help3d.it`** (valutata 2026-11-01, NON integrata): e' il "Help3D Tools — catalogo indipendente" (sito di Andrea Pirazzini / `help3d.it`, blog+servizi 3D FDM). Catalogo curato di **141 tool SOFTWARE** per maker (categorie: stampa 3D, modellazione, taglio laser, CNC, reverse engineering, varie; badge prezzo e open-source) con **link esterni** a tool di terzi.
+  - **Niente file sorgente** (STL/SVG/DXF/3MF/G-code) e **niente dati utensili/feed** -> non e' una fonte per "Cerca sorgenti" (che importa/convertisce disegni) ne' per `profiles/tools/`.
+  - **No API pubblica**, ma scraping facile (HTML statico con JSON island `script#catalog-data` in homepage; 1 GET senza auth). ToS: solo Privacy/Cookie, riuso dei testi descrittivi = area grigia (link+credito = sicuro).
+  - **Verdetto:** scartata come 5a sorgente; opzione residua (basso valore) = piccolo pannello "Scopri tool" (link curati) come feature separata. URL: `https://tools.help3d.it/it/`.
