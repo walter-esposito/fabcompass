@@ -214,8 +214,8 @@ class MoonrakerClient(PrinterConnection):
             )
         return resp.content
 
-    async def upload_file(self, local_path: str) -> str:
-        name = _basename(local_path)
+    async def upload_file(self, local_path: str, remote_name: Optional[str] = None) -> str:
+        name = remote_name or _basename(local_path)
         await self._ensure_ready("upload_file")
         try:
             with open(local_path, "rb") as fh:

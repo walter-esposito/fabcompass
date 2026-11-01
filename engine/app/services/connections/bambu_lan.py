@@ -222,6 +222,25 @@ class _ImplicitFTPS(ftplib.FTP_TLS):
             conn = self.context.wrap_socket(conn, session=self.sock.session)
         return conn, size
 
+    def storbinary(self, cmd, fp, blocksize=32768, callback=None, rest=None):
+        """Come ftplib, ma chiude il canale dati SENZA unwrap() TLS: il
+        server FTP delle stampanti Bambu non risponde al close_notify e
+        unwrap() resterebbe in attesa fino al timeout (verificato su A1
+        mini: file scritto, poi "read operation timed out")."""
+        self.voidcmd("TYPE I")
+        conn = self.transfercmd(cmd, rest)
+        try:
+            while True:
+                buf = fp.read(blocksize)
+                if not buf:
+                    break
+                conn.sendall(buf)
+                if callback:
+                    callback(buf)
+        finally:
+            conn.close()
+        return self.voidresp()
+
 
 class BambuLanClient(PrinterConnection):
     """Connessione Bambu Lab LAN: MQTT TLS 8883 (stato/controlli) +
@@ -356,8 +375,10 @@ class BambuLanClient(PrinterConnection):
         return normalize_report(self._report)
 
     async def start(self, file: str) -> None:
-        # gcode_file (docs/mqtt.md): avvia il file gia' sulla stampante
-        await self._send_command_async(_CMD_START, file)
+        # gcode_file (docs/mqtt.md): avvia il file gia' sulla stampante.
+        # La root FTPS e' la scheda SD, che la stampante vede in /sdcard.
+        path = file if file.startswith("/") else f"/sdcard/{file}"
+        await self._send_command_async(_CMD_START, path)
 
     async def pause(self) -> None:
         await self._send_command_async(_CMD_PAUSE)
@@ -378,8 +399,8 @@ class BambuLanClient(PrinterConnection):
                 f"bambu {self._host}: errore MQTT: {exc}"
             ) from exc
 
-    async def upload_file(self, local_path: str) -> str:
-        return await asyncio.to_thread(self._ftp_upload, local_path)
+    async def upload_file(self, local_path: str, remote_name: Optional[str] = None) -> str:
+        return await asyncio.to_thread(self._ftp_upload, local_path, remote_name)
 
     # ----------------------------------------------------------- camera
 
@@ -440,13 +461,13 @@ class BambuLanClient(PrinterConnection):
 
     # ------------------------------------------------------------- FTP
 
-    def _ftp_upload(self, local_path: str) -> str:
+    def _ftp_upload(self, local_path: str, remote_name: Optional[str] = None) -> str:
         path = Path(local_path)
         if not path.is_file():
             raise PrinterOfflineError(
                 f"upload_file: file locale assente: {local_path}"
             )
-        name = path.name
+        name = remote_name or path.name
         # FTPS = TLS implicito su 990 (docs/ftp.md), utente bblp +
         # access code LAN; cartella remota non specificata dal doc.
         ftp = _ImplicitFTPS(

@@ -80,8 +80,9 @@ class PrinterConnection(ABC):
         """Restituisce sempre un PrinterStatus completo (anche offline)."""
 
     @abstractmethod
-    async def upload_file(self, local_path: str) -> str:
-        """Carica un file G-code sulla stampante; restituisce il nome remoto."""
+    async def upload_file(self, local_path: str, remote_name: Optional[str] = None) -> str:
+        """Carica un file G-code sulla stampante (col nome remote_name, se
+        dato, altrimenti quello locale); restituisce il nome remoto."""
 
     @abstractmethod
     async def start(self, file: str) -> None:

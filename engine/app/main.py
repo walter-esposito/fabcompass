@@ -6,6 +6,7 @@ Esecuzione:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 from __future__ import annotations
 
 import asyncio
+import re
 import json
 import logging
 import mimetypes
@@ -712,20 +713,89 @@ def get_fdm_preview(job_id: str) -> dict:
     return _get_fdm_job(job_id).preview or {}
 
 
+def _remote_gcode_name(job: Job) -> str:
+    """Nome del file sulla stampante: nome del modello + id del job (es.
+    "cubo_calibrazione_20mm_5465688d.gcode"), riconoscibile sul display e
+    senza sovrascrivere invii precedenti (lo slicer chiama tutto
+    "plate_1.gcode"). Solo caratteri sicuri per SD e FTP."""
+    stem = Path(job.name or "stampa").stem
+    # i file caricati sono salvati come "fdm_<id>_<nome>": niente id doppio
+    stem = stem.replace(f"fdm_{job.id}_", "").replace(job.id, "")
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_")[:40] or "stampa"
+    return f"{stem}_{job.id}.gcode"
+
+
 @app.post("/api/fdm/machines/{machine_id}/send")
-def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
-    # Reuse del sender CNC (porta/serial USB generici): dry_run di default.
+async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
+    """Invio del G-code alla stampante.
+
+    Stampante con connessione di rete configurata (Profili -> Connessioni:
+    Moonraker o Bambu LAN) -> il file viene CARICATO via rete
+    (client.upload_file) e la risposta riporta remote_name + can_start: la
+    stampa si avvia poi con POST /api/printers/{id}/start, su conferma
+    esplicita dell'utente. Senza rete -> invio seriale USB (se la porta e'
+    configurata). dry_run (default) non tocca la macchina."""
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
-    machine = MACHINES[machine_id]
     if not job_id:
         raise HTTPException(status_code=400, detail="job_id required")
     job = _get_fdm_job(job_id)
     if not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="job gcode not available")
-    gcode = Path(job.gcode_path).read_text(encoding="utf-8")
+    gcode_path = Path(job.gcode_path)
+
+    m = _effective_machine(machine_id)
     try:
-        out = cnc_machine.send_gcode(machine, gcode, dry_run=dry_run)
+        client = _client_for(m)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"connessione di rete incompleta: {exc}. Completala in Profili → Connessioni",
+        ) from exc
+
+    if client is not None:
+        conn_type = (m.get("connection") or {}).get("type")
+        lines = sum(
+            1
+            for line in gcode_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+            if line.strip() and not line.strip().startswith(";")
+        )
+        if dry_run:
+            return {
+                "dry_run": True,
+                "machine": machine_id,
+                "via": conn_type,
+                "gcode_lines": lines,
+                "message": "Prova: il file verrebbe caricato sulla stampante via rete.",
+            }
+        try:
+            remote = await client.upload_file(str(gcode_path), _remote_gcode_name(job))
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"invio via rete non riuscito: {exc}") from exc
+        job.status = JobStatus.SENT
+        return {
+            "dry_run": False,
+            "machine": machine_id,
+            "via": conn_type,
+            "gcode_lines": lines,
+            "remote_name": remote,
+            "can_start": True,
+            "message": "File caricato sulla stampante. Ora puoi avviare la stampa.",
+        }
+
+    conn = m.get("connection") or {}
+    if not dry_run and not conn.get("port"):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "questa stampante non ha una connessione di rete configurata: "
+                "aprila in Profili → Connessioni e inserisci indirizzo IP "
+                "(e, per Bambu Lab, numero di serie e codice di accesso)"
+            ),
+        )
+    gcode = gcode_path.read_text(encoding="utf-8")
+    try:
+        out = await asyncio.to_thread(cnc_machine.send_gcode, m, gcode, dry_run)
     except Exception as exc:  # pragma: no cover
         job.status = JobStatus.FAILED
         raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc

@@ -34,6 +34,10 @@ export default function SendPanel({
   const [sendResult, setSendResult] =
     useState<Record<string, unknown> | null>(null);
   const [sendError, setSendError] = useState("");
+  // Stampa via rete (fdm): dopo il caricamento il file e' sulla
+  // stampante; l'avvio e' un passo separato e confermato.
+  const [starting, setStarting] = useState(false);
+  const [startMsg, setStartMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Guardia unmount: blocca gli update di stato dopo che il pannello
   // e' stato abbandonato (la card cambia/rimonta).
@@ -77,6 +81,7 @@ export default function SendPanel({
     setSending(true);
     setSendResult(null);
     setSendError("");
+    setStartMsg(null);
     try {
       const data = await api.sendJob(process, machineId, jobId, dryRun);
       if (!alive.current) return;
@@ -89,7 +94,35 @@ export default function SendPanel({
     }
   }
 
+  async function startPrint(remote: string) {
+    if (starting) return;
+    if (
+      !window.confirm(
+        `Avviare la stampa di "${remote}"?
+
+Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia caricato.`,
+      )
+    )
+      return;
+    setStarting(true);
+    setStartMsg(null);
+    try {
+      await api.printerStart(machineId, remote);
+      if (alive.current)
+        setStartMsg({ ok: true, text: "Comando di avvio inviato: segui la stampa dallo stato qui sopra o dalla fotocamera." });
+    } catch (e) {
+      if (alive.current) setStartMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (alive.current) setStarting(false);
+    }
+  }
+
   const sendLines = sendResult ? extractLines(sendResult) : null;
+  const remoteName =
+    sendResult && sendResult.can_start === true && typeof sendResult.remote_name === "string"
+      ? sendResult.remote_name
+      : null;
+  const sendMessage = sendResult && typeof sendResult.message === "string" ? sendResult.message : null;
 
   return (
     <div className="panel">
@@ -107,10 +140,12 @@ export default function SendPanel({
             checked={dryRun}
             onChange={(e) => setDryRun(e.target.checked)}
           />
-          dry run (solo conteggio righe, nessuna trasmissione)
+          {process === "fdm"
+            ? "solo prova (non invia niente alla stampante)"
+            : "dry run (solo conteggio righe, nessuna trasmissione)"}
         </label>
         <button onClick={send} disabled={sending}>
-          {sending ? "Invio…" : "Invia alla macchina"}
+          {sending ? "Invio…" : process === "fdm" ? "Invia alla stampante" : "Invia alla macchina"}
         </button>
       </div>
       {sendError && (
@@ -123,9 +158,19 @@ export default function SendPanel({
           <div className="send-ok">
             {dryRun && sendLines !== null
               ? `OK — ${sendLines} righe (dry run)`
-              : "OK"}
+              : sendMessage ?? "OK"}
           </div>
-          <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
+          {remoteName ? (
+            <div className="send-row">
+              <button onClick={() => void startPrint(remoteName)} disabled={starting}>
+                {starting ? "Avvio…" : "Avvia stampa"}
+              </button>
+              <span className="muted">File sulla stampante: {remoteName}</span>
+            </div>
+          ) : (
+            <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
+          )}
+          {startMsg && <div className={startMsg.ok ? "conn-ok" : "error"}>{startMsg.text}</div>}
         </div>
       )}
     </div>

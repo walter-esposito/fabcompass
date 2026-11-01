@@ -63,11 +63,12 @@ class FakePrinter:
             raise self.status_exc
         return self.status
 
-    async def upload_file(self, local_path):
+    async def upload_file(self, local_path, remote_name=None):
         self.calls.append(("upload_file", local_path))
+        self.remote_names = getattr(self, "remote_names", []) + [remote_name]
         if self.upload_exc is not None:
             raise self.upload_exc
-        return self.upload_name or Path(local_path).name
+        return self.upload_name or remote_name or Path(local_path).name
 
     def _control(self, name, arg=None):
         self.calls.append((name, arg))
@@ -716,3 +717,38 @@ def test_camera_errori(client):
         r = client.get(f"/api/printers/{A1}/camera/{path}")
         assert r.status_code == 502
         assert r.json()["detail"] == "niente camera"
+
+
+# ------------------------------------------------------------------
+# POST /api/fdm/machines/{machine_id}/send: invio via RETE se la
+# stampante ha una connessione configurata (non piu' la porta USB).
+# ------------------------------------------------------------------
+
+
+def test_fdm_send_via_rete_carica_il_file(client, job_fdm):
+    _configure(client)
+    r = client.post(f"/api/fdm/machines/{A1}/send?job_id=job123&dry_run=false")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["via"] == "bambu_lan"
+    # nome riconoscibile: modello + id job (non "plate_1.gcode")
+    assert body["remote_name"] == "cube_job123.gcode"
+    assert body["can_start"] is True
+    fake = client.printer_fakes[A1]
+    # solo caricamento: la stampa NON parte da sola
+    assert fake.calls == [("upload_file", job_fdm.gcode_path)]
+
+
+def test_fdm_send_dry_run_via_rete_non_tocca_la_stampante(client, job_fdm):
+    _configure(client)
+    r = client.post(f"/api/fdm/machines/{A1}/send?job_id=job123&dry_run=true")
+    assert r.status_code == 200
+    assert r.json()["dry_run"] is True and r.json()["gcode_lines"] == 2
+    assert client.printer_fakes.get(A1) is None or client.printer_fakes[A1].calls == []
+
+
+def test_fdm_send_senza_rete_ne_usb_spiega_cosa_fare(client, job_fdm):
+    r = client.post(f"/api/fdm/machines/{KOBRA}/send?job_id=job123&dry_run=false")
+    assert r.status_code == 409
+    assert "Profili" in r.json()["detail"]
+    assert "connection.port" not in r.json()["detail"]

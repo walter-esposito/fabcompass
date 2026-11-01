@@ -345,7 +345,7 @@ def test_bambu_client_status_e_controlli():
         "3",
     ]
     assert fake.published[0][1]["print"]["param"] == ""
-    assert fake.published[3][1]["print"]["param"] == "happy_shark.gcode"
+    assert fake.published[3][1]["print"]["param"] == "/sdcard/happy_shark.gcode"
 
 
 def test_bambu_on_message_report():
