@@ -319,6 +319,15 @@ async def verify_key(key: str, client: httpx.AsyncClient | None = None) -> None:
         try:
             await fetch_raw(client, "GET", url, headers=_headers(key))
         except SiteError as exc:
+            if exc.blocked:
+                raise SiteError(
+                    "Thingiverse non ha potuto verificare la chiave: la sua "
+                    "protezione anti-bot (Cloudflare) blocca le richieste "
+                    "automatiche da questa rete. La chiave NON risulta "
+                    "sbagliata: salvala comunque e riprova più tardi",
+                    status=exc.status,
+                    blocked=True,
+                ) from None
             if exc.status in (401, 403):
                 raise SiteError(
                     "Thingiverse ha rifiutato la chiave: controlla di aver copiato "

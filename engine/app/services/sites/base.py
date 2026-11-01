@@ -33,12 +33,28 @@ class SiteError(Exception):
     Attributi:
     - status: status HTTP (int) o None (es. timeout, body non JSON).
     - detail: messaggio leggibile.
+    - blocked: True se la risposta e' la sfida anti-bot di Cloudflare
+      (pagina "Just a moment..."): il servizio non ha nemmeno letto la
+      richiesta, quindi NON dice nulla su chiavi o token.
     """
 
-    def __init__(self, detail: str, *, status: int | None = None) -> None:
+    def __init__(
+        self, detail: str, *, status: int | None = None, blocked: bool = False
+    ) -> None:
         super().__init__(detail)
         self.detail = detail
         self.status = status
+        self.blocked = blocked
+
+
+def _is_cloudflare_challenge(response: httpx.Response) -> bool:
+    if response.headers.get("cf-mitigated", "").lower() == "challenge":
+        return True
+    return (
+        response.status_code in (403, 503)
+        and "cloudflare" in response.headers.get("server", "").lower()
+        and "Just a moment" in response.text[:2000]
+    )
 
 
 class _Retryable(Exception):
@@ -90,6 +106,14 @@ async def fetch_raw(
     if response is None:  # difensivo (irraggiungibile)
         raise SiteError(f"richiesta interrotta su {url}")
     if response.status_code >= 400:
+        if _is_cloudflare_challenge(response):
+            raise SiteError(
+                "il sito blocca le richieste automatiche da questa rete con la "
+                "protezione anti-bot (Cloudflare); riprova più tardi o da "
+                "un'altra connessione",
+                status=response.status_code,
+                blocked=True,
+            )
         snippet = response.text[:200]
         raise SiteError(
             f"HTTP {response.status_code} su {url}: {snippet}",

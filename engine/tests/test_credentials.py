@@ -98,6 +98,27 @@ def test_thingiverse_verify_key_messaggio():
         asyncio.run(main())
 
 
+def test_thingiverse_verify_key_cloudflare_non_incolpa_la_chiave():
+    """La sfida anti-bot di Cloudflare (403 "Just a moment...") non e' un
+    rifiuto della chiave: il messaggio deve dirlo chiaramente."""
+    def handler(request):
+        return httpx.Response(
+            403,
+            headers={"server": "cloudflare", "cf-mitigated": "challenge"},
+            text="<!DOCTYPE html><html><head><title>Just a moment...</title>",
+        )
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            await sites_thingiverse.verify_key("BUONA", client=c)
+
+    with pytest.raises(SiteError) as info:
+        asyncio.run(main())
+    assert info.value.blocked is True
+    assert "Cloudflare" in info.value.detail
+    assert "App Token" not in info.value.detail
+
+
 def test_makeronline_verify_token(monkeypatch):
     async def fake_search(q, limit=20, client=None):
         return [{"id": "52003"}]
