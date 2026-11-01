@@ -1158,6 +1158,75 @@ async def sites_search(
     return {"query": q, "results": results, "errors": errors}
 
 
+_PROCESS_BY_NAME = {p.value: p for p in Process}
+
+# File apribili nelle pagine guidate (il G-code gia' pronto .nc/.gcode
+# passa invece da /load, che crea direttamente il lavoro).
+_GUIDED_EXT = {
+    Process.CNC.value: (".dxf", ".svg"),
+    Process.LASER.value: (".dxf", ".svg"),
+    Process.FDM.value: (".3mf", ".stl", ".obj", ".ply"),
+}
+_GUIDED_HINT = {
+    Process.CNC.value: ("{name} ({fmt}) non si apre nella CNC: serve un disegno 2D "
+                        "(DXF o SVG). I modelli 3D (STL/3MF) sono per la stampa 3D."),
+    Process.LASER.value: ("{name} ({fmt}) non si apre nel laser: serve un disegno 2D "
+                          "(DXF o SVG). I modelli 3D (STL/3MF) sono per la stampa 3D."),
+    Process.FDM.value: ("{name} ({fmt}) non si stampa in 3D: serve un modello 3D "
+                        "(3MF, STL, OBJ o PLY). DXF/SVG sono disegni per CNC e laser."),
+}
+
+
+@app.get("/api/sites/{source}/{id:path}/file")
+async def sites_file(
+    source: str,
+    id: str,
+    process: str = Query(...),
+    file_id: Optional[str] = Query(None),
+) -> FileResponse:
+    """Scarica il file del progetto e lo restituisce cosi' com'e', per
+    aprirlo nella pagina guidata del processo (CNC/Laser/Stampa 3D) invece
+    di generare subito un lavoro con valori predefiniti. Header
+    X-Orcaforge-Meta: metadati del progetto (titolo, autore, licenza, url)
+    in JSON. Stessi errori di /load."""
+    adapter = _SITE_ADAPTERS.get(source)
+    if adapter is None:
+        raise HTTPException(status_code=404, detail="sorgente sconosciuta")
+    proc = _PROCESS_BY_NAME.get(process)
+    if proc is None:
+        raise HTTPException(status_code=422, detail="process deve essere fdm, cnc o laser")
+    if file_id is not None:
+        # controllo PRIMA del download: messaggio comprensibile a chi non
+        # conosce il processo (es. STL scelto per la CNC)
+        try:
+            files = (await adapter.detail(id)).get("files") or []
+        except Exception as exc:
+            raise _site_detail_error(source, exc) from None
+        fname = next((str(f.get("name") or "") for f in files
+                      if isinstance(f, dict) and str(f.get("id")) == str(file_id)), "")
+        ext = Path(fname).suffix.lower()
+        if fname and ext not in _GUIDED_EXT[proc.value]:
+            raise HTTPException(status_code=400, detail=_GUIDED_HINT[proc.value].format(
+                name=fname, fmt=ext.lstrip(".").upper() or "?"))
+    detail, _chosen, _job_id, _imp_dir, name, dest = await _site_fetch_file(
+        source, adapter, id, file_id, proc
+    )
+    meta = {
+        "source": source,
+        "title": detail.get("title"),
+        "author": detail.get("author"),
+        "license": detail.get("license"),
+        "url": detail.get("url"),
+    }
+    from urllib.parse import quote as _q
+    return FileResponse(
+        dest,
+        filename=name,
+        media_type="application/octet-stream",
+        headers={"X-Orcaforge-Meta": _q(json.dumps(meta, ensure_ascii=False))},
+    )
+
+
 @app.get("/api/sites/{source}/{id:path}")
 async def sites_detail(source: str, id: str) -> dict:
     """Dettaglio di un progetto (metadati + files) da una sorgente. 404
@@ -1173,32 +1242,12 @@ async def sites_detail(source: str, id: str) -> dict:
         raise _site_detail_error(source, exc) from None
 
 
-@app.post("/api/sites/{source}/{id:path}/load", status_code=201)
-async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
-    """Scarica il file del progetto e crea il job della macchina.
-
-    Stessa pipeline di /api/imports/prepare: file in
-    DESIGNS_DIR/imp_<job_id>/, source = dict metadati del progetto
-    (url/title/author/license/tags/imported_at) + notes
-    ("Cercato da <source>: <title>"), dimensioni solo per STL, tools da
-    parse_nc per i file NC. cnc/laser: 201 job READY; fdm: 202 job DRAFT +
-    worker di slicing. Risposta {"process", "job"} SENZA preview (la preview
-    arriva dagli endpoint dedicati dei processi). Errori: 404 (sorgente/
-    macchina ignota, progetto inesistente), 400 (file_id assente dal
-    progetto / nessun file compatibile col processo), 422 (id non valido),
-    502 (detail/download non riusciti, es. MakerOnline 401 senza token)."""
-    adapter = _SITE_ADAPTERS.get(source)
-    if adapter is None:
-        raise HTTPException(status_code=404, detail="sorgente sconosciuta")
-    if body.machine_id not in MACHINES:
-        raise HTTPException(status_code=404, detail="machine not found")
-    machine = MACHINES[body.machine_id]
-    process = machine.process
-    # Supporti FDM (campo "supports" nel body): solo macchine FDM,
-    # cnc/laser ignorano il campo (contratto client wave F1).
-    overrides = (_process_overrides(body.supports)
-                 if process == Process.FDM else None)
-
+async def _site_fetch_file(source: str, adapter, id: str,
+                           file_id: Optional[str], process: Process):
+    """Dettaglio del progetto + scelta del file (file_id esplicito o primo
+    compatibile col processo) + download in DESIGNS_DIR/imp_<job_id>/.
+    Ritorna (detail, file scelto, job_id, cartella, nome, percorso).
+    Errori HTTP come /load: 400/404/422/502 con detail leggibile."""
     # --- dettaglio progetto (stessi errori di GET /api/sites/{source}/{id}) ---
     try:
         detail = await adapter.detail(id)
@@ -1210,9 +1259,9 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
     # --- selezione file: file_id esplicito, altrimenti primario per
     #      estensione (priorita' per processo) ---
     chosen: Optional[dict] = None
-    if body.file_id is not None:
+    if file_id is not None:
         for f in files:
-            if str(f.get("id")) == str(body.file_id):
+            if str(f.get("id")) == str(file_id):
                 chosen = f
                 break
         if chosen is None:
@@ -1243,9 +1292,9 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
         if exc.status == 401:
             raise HTTPException(
                 status_code=502,
-                detail=(f"download {display} non autorizzato (401). "
-                        f"Scarica da {detail.get('url') or ''} e usa la "
-                        f"pagina Importa."),
+                detail=(f"download {display} non autorizzato (401): serve "
+                        f"l'accesso al sito. Scarica da {detail.get('url') or ''} "
+                        f"e poi scegli il file qui (o usa la pagina Importa)."),
             ) from None
         raise HTTPException(status_code=502, detail=exc.detail) from None
     except Exception as exc:
@@ -1271,6 +1320,38 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
         raise HTTPException(
             status_code=502, detail=f"download fallito: {exc}"
         ) from None
+    return detail, chosen, job_id, imp_dir, name, dest
+
+
+@app.post("/api/sites/{source}/{id:path}/load", status_code=201)
+async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
+    """Scarica il file del progetto e crea il job della macchina.
+
+    Stessa pipeline di /api/imports/prepare: file in
+    DESIGNS_DIR/imp_<job_id>/, source = dict metadati del progetto
+    (url/title/author/license/tags/imported_at) + notes
+    ("Cercato da <source>: <title>"), dimensioni solo per STL, tools da
+    parse_nc per i file NC. cnc/laser: 201 job READY; fdm: 202 job DRAFT +
+    worker di slicing. Risposta {"process", "job"} SENZA preview (la preview
+    arriva dagli endpoint dedicati dei processi). Errori: 404 (sorgente/
+    macchina ignota, progetto inesistente), 400 (file_id assente dal
+    progetto / nessun file compatibile col processo), 422 (id non valido),
+    502 (detail/download non riusciti, es. MakerOnline 401 senza token)."""
+    adapter = _SITE_ADAPTERS.get(source)
+    if adapter is None:
+        raise HTTPException(status_code=404, detail="sorgente sconosciuta")
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    process = machine.process
+    # Supporti FDM (campo "supports" nel body): solo macchine FDM,
+    # cnc/laser ignorano il campo (contratto client wave F1).
+    overrides = (_process_overrides(body.supports)
+                 if process == Process.FDM else None)
+
+    detail, chosen, job_id, imp_dir, name, dest = await _site_fetch_file(
+        source, adapter, id, body.file_id, process
+    )
 
     # --- job (stessa pipeline di /api/imports/prepare) ---
     title = str(detail.get("title") or "").strip()

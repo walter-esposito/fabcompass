@@ -1,7 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
-import type { Job, JobPlan, MachineProfile, Material, Tool } from "../../types";
-import { RunPanel, Step, WarningList, Why, baseName } from "../../components/Guided";
+import type {
+  Job,
+  JobPlan,
+  MachineProfile,
+  Material,
+  SiteFileMeta,
+  Tool,
+} from "../../types";
+import {
+  RunPanel,
+  SourceBanner,
+  Step,
+  WarningList,
+  Why,
+  baseName,
+  useIncomingFile,
+} from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
 
@@ -24,6 +39,7 @@ export default function CncPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [materialId, setMaterialId] = useState("");
   const [thickness, setThickness] = useState(3);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
@@ -40,6 +56,13 @@ export default function CncPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
+  useIncomingFile(({ file: f, meta }) => {
+    setFile(f);
+    setSourceMeta(meta ?? null);
+    setJob(null);
+  });
 
   useEffect(() => {
     api
@@ -213,7 +236,16 @@ export default function CncPage() {
         title="Carica il disegno"
         help="Un disegno 2D in millimetri: DXF (da Fusion 360, LibreCAD, FreeCAD…) oppure SVG (da Inkscape, Illustrator…)."
       >
-        <input type="file" accept=".dxf,.svg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input
+          type="file"
+          accept=".dxf,.svg"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setSourceMeta(null);
+          }}
+        />
+        {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
+        {file && !sourceMeta && <div className="muted">File scelto: {file.name}</div>}
         <Why>
           Ogni forma chiusa diventa un pezzo da ritagliare; le forme dentro un'altra forma sono
           trattate come fori. Le linee aperte vengono seguite così come sono. Se il rettangolo è

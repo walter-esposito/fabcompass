@@ -1,6 +1,52 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Process } from "../types";
+import { useLocation, useNavigate } from "react-router-dom";
+import type { Process, SiteFileMeta } from "../types";
 import SendPanel from "./SendPanel";
+
+// File in arrivo da un'altra pagina (es. "Apri nella CNC" dalla Cerca):
+// passato nello state della navigazione. Letto una volta sola e poi
+// rimosso dallo state, cosi' un refresh non lo ripropone.
+export interface IncomingFile {
+  file: File;
+  meta?: SiteFileMeta;
+}
+
+export function useIncomingFile(onFile: (incoming: IncomingFile) => void) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const state = location.state as { incoming?: IncomingFile } | null;
+    if (state?.incoming?.file) {
+      onFile(state.incoming);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+}
+
+// Provenienza del file aperto da Cerca: titolo, autore, licenza, link.
+export function SourceBanner({ meta, fileName }: { meta: SiteFileMeta; fileName: string }) {
+  return (
+    <div className="guided-source">
+      <div>
+        <strong>{meta.title || fileName}</strong>
+        {meta.author ? <span className="muted"> di {meta.author}</span> : null}
+      </div>
+      <div className="muted">
+        File: {fileName} · da {meta.source}
+        {meta.license ? ` · licenza: ${meta.license}` : " · licenza non indicata: verificala sul sito"}
+        {meta.url ? (
+          <>
+            {" · "}
+            <a href={meta.url} target="_blank" rel="noreferrer">
+              pagina del progetto
+            </a>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 // Mattoni comuni delle pagine guidate (CNC / Laser / FDM): pensati per
 // chi conosce un processo ma non l'altro (es. pratico di stampa 3D ma

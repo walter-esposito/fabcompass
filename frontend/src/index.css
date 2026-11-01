@@ -1246,3 +1246,18 @@ button.mini.mini-active {
   color: var(--accent);
   font-weight: 600;
 }
+
+/* Cerca: file scaricato a mano dal sito -> pagina guidata */
+.sites-manual {
+  display: block;
+  margin-top: 8px;
+}
+
+/* Provenienza del file aperto da Cerca */
+.guided-source {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  background: #0b0e13;
+  border-radius: 4px;
+}

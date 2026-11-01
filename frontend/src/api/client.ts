@@ -11,6 +11,7 @@ import type {
   Process,
   PrinterStatus,
   SiteDetail,
+  SiteFileMeta,
   SiteLoadResponse,
   SitesSearchResponse,
   SupportType,
@@ -259,6 +260,30 @@ export const api = {
     http<SiteDetail>(
       `/api/sites/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
     ),
+
+  // Scarica il file di un progetto per aprirlo nella pagina guidata del
+  // processo (CNC/Laser/Stampa 3D): restituisce un File pronto da usare
+  // come se l'utente l'avesse scelto dal disco, piu' i metadati del
+  // progetto (titolo, autore, licenza, link) dall'header X-Orcaforge-Meta.
+  sitesFile: async (
+    source: string,
+    id: string,
+    process: Process,
+    fileId?: string,
+  ): Promise<{ file: File; meta: SiteFileMeta }> => {
+    const q = new URLSearchParams({ process });
+    if (fileId) q.set("file_id", fileId);
+    const res = await fetch(
+      `${BASE}/api/sites/${encodeURIComponent(source)}/${encodeURIComponent(id)}/file?${q}`,
+    );
+    if (!res.ok) throw new Error(await parseError(res));
+    const disp = res.headers.get("content-disposition") ?? "";
+    const m = /filename\*=utf-8''([^;]+)|filename="?([^";]+)"?/i.exec(disp);
+    const name = m ? decodeURIComponent(m[1] ?? m[2]) : "modello";
+    const rawMeta = res.headers.get("x-orcaforge-meta");
+    const meta = (rawMeta ? JSON.parse(decodeURIComponent(rawMeta)) : { source }) as SiteFileMeta;
+    return { file: new File([await res.blob()], name), meta };
+  },
 
   sitesLoad: (
     source: string,

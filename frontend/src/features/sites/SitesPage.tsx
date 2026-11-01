@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
-import { compatibleProcesses } from "../../api/formats";
+import { compatibleProcesses, formatHint, guidedProcesses } from "../../api/formats";
 import type {
   MachineProfile,
   Preview,
@@ -66,6 +67,12 @@ function Thumb({ src, title }: { src: string | null; title: string }) {
     />
   );
 }
+const GUIDED_LABEL: Record<Process, string> = {
+  fdm: "Apri nella stampa 3D guidata",
+  cnc: "Apri nella CNC guidata",
+  laser: "Apri nel laser guidato",
+};
+
 export default function SitesPage() {
   // --- Macchine (tutti i processi: il load puo' essere fdm/cnc/laser) ---
   const [machines, setMachines] = useState<MachineProfile[]>([]);
@@ -88,6 +95,11 @@ export default function SitesPage() {
   const [loadBusy, setLoadBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [descExpanded, setDescExpanded] = useState(false);
+  // Apertura nel percorso guidato (CNC/Laser/Stampa 3D)
+  const navigate = useNavigate();
+  const [openBusy, setOpenBusy] = useState<Process | null>(null);
+  const [openError, setOpenError] = useState("");
+  const [openProc, setOpenProc] = useState<Process | null>(null);
   // --- Card job (job creato dal load) ---
   const [job, setJob] = useState<SiteJob | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -255,6 +267,48 @@ export default function SitesPage() {
     }
   }
 
+  // "Apri nella ... guidata": scarica il file tramite l'engine e apre la
+  // pagina del processo con il file gia' scelto (materiale, operazioni,
+  // supporti e valori consigliati si scelgono li', come per un file
+  // proprio).
+  async function openGuided(proc: Process) {
+    if (!detail || fileId === "" || openBusy) return;
+    setOpenBusy(proc);
+    setOpenProc(proc);
+    setOpenError("");
+    try {
+      const { file, meta } = await api.sitesFile(detail.source, detail.id, proc, fileId);
+      if (!alive.current) return;
+      navigate(`/${proc}`, { state: { incoming: { file, meta } } });
+    } catch (e) {
+      if (!alive.current) return;
+      setOpenError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setOpenBusy(null);
+    }
+  }
+
+  // Download automatico non possibile (login/token sul sito): l'utente
+  // scarica il file dalla pagina del progetto e lo sceglie qui; si apre
+  // la pagina guidata con i metadati del progetto (titolo/autore/licenza).
+  function openManual(proc: Process, file: File | undefined) {
+    if (!file || !detail) return;
+    navigate(`/${proc}`, {
+      state: {
+        incoming: {
+          file,
+          meta: {
+            source: detail.source,
+            title: detail.title,
+            author: detail.author,
+            license: detail.license,
+            url: detail.url,
+          },
+        },
+      },
+    });
+  }
+
   // Ricerca combinata: vuoto/short (<2 caratteri) -> hint inline senza
   // richiesta; errori per-source -> chip di warning (risultati parziali
   // comunque mostrati); 502 con tutte le fonti fallite -> pannello
@@ -295,6 +349,9 @@ export default function SitesPage() {
       )
     : [];
   const selectedMachine = machines.find((m) => m.id === machineId);
+  const guided = selectedFile ? guidedProcesses(selectedFile.format) : [];
+  const openErrorUrl =
+    openError !== "" ? (extractUrl(openError) ?? detail?.url ?? selected?.url ?? null) : null;
   const jobError = job?.error ?? "";
   // Card job visibile solo a job pronto: il FDM draft (slicing in corso)
   // mostra solo il contatore sul pulsante del load.
@@ -312,9 +369,9 @@ export default function SitesPage() {
     <section className="page">
       <h1>Cerca</h1>
       <p className="muted">
-        Ricerca combinata su Snapmaker Space, MakerOnline, Thingiverse e
-        SVGRepo. I risultati dei quattro siti sono mescolati in una sola
-        lista.
+        Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse e SVGRepo, scegli il
+        file e aprilo nella pagina guidata giusta: i modelli 3D (STL, 3MF) vanno alla stampa
+        3D, i disegni 2D (DXF, SVG) alla CNC o al laser.
       </p>
 
       {/* ---------------- BARRA DI RICERCA ---------------- */}
@@ -539,7 +596,64 @@ export default function SitesPage() {
                   </ul>
 
                   <div className="form-section">
-                    <h3>Carica in macchina</h3>
+                    <h3>Cosa vuoi farne?</h3>
+                    {selectedFile && (
+                      <div className="muted">{formatHint(selectedFile.format)}</div>
+                    )}
+                    {guided.length > 0 && (
+                      <div className="conn-actions">
+                        {guided.map((proc) => (
+                          <button
+                            key={proc}
+                            onClick={() => void openGuided(proc)}
+                            disabled={openBusy !== null || loadBusy}
+                          >
+                            {openBusy === proc ? "Scarico il file…" : GUIDED_LABEL[proc]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {guided.length > 0 && (
+                      <div className="muted">
+                        Si apre la pagina guidata con il file già caricato: scegli lì materiale,
+                        operazioni o supporti, con i valori consigliati.
+                      </div>
+                    )}
+                    {openError && (
+                      <div className="send-box send-box-err">
+                        <div className="error">{openError}</div>
+                        {openErrorUrl !== null && (
+                          <button
+                            className="mini sites-openbtn"
+                            type="button"
+                            onClick={() => window.open(openErrorUrl, "_blank", "noopener")}
+                          >
+                            Apri {sourceLabel(detail.source)}
+                          </button>
+                        )}
+                        {openProc && (
+                          <label className="sites-manual">
+                            Ho scaricato il file dal sito: sceglilo per continuare
+                            <input
+                              type="file"
+                              accept={openProc === "fdm" ? ".3mf,.stl,.obj,.ply" : ".dxf,.svg"}
+                              onChange={(e) => openManual(openProc, e.target.files?.[0])}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <details
+                    className="form-section"
+                    open={guided.length === 0 && compatMachines.length > 0}
+                  >
+                    <summary>
+                      {guided.length > 0
+                        ? "Oppure carica subito con i valori predefiniti (per esperti)"
+                        : "Carica in macchina"}
+                    </summary>
                     <label>
                       {selectedFile
                         ? `Macchina (formato ${selectedFile.format.toUpperCase()})`
@@ -626,7 +740,7 @@ export default function SitesPage() {
                         )}
                       </div>
                     )}
-                  </div>
+                  </details>
                 </div>
               </>
             )}

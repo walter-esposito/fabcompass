@@ -305,3 +305,11 @@ export interface ConnectionTestResult {
   ok: boolean;
   detail?: string;
 }
+// Metadati di un file aperto da Cerca in una pagina guidata.
+export interface SiteFileMeta {
+  source: string;
+  title?: string | null;
+  author?: string | null;
+  license?: string | null;
+  url?: string | null;
+}

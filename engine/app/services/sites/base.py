@@ -127,6 +127,37 @@ async def fetch_json(
     return payload
 
 
+# Formati testuali: un file piccolo servito come text/* e' valido se
+# contiene il suo marcatore (altrimenti e' un messaggio d'errore del sito).
+_TEXT_MARKERS = {".svg": "<SVG", ".dxf": "SECTION", ".gcode": "G", ".nc": "G",
+                 ".tap": "G", ".stl": "SOLID", ".obj": "V "}
+
+
+def _check_real_file(dest: Path, ctype: str, written: int, url: str) -> None:
+    """Rifiuta le risposte 200 che non sono il file: messaggi brevi in
+    testo (Snapmaker: "URL expired", "Missing ..." quando il download
+    richiede il login) o un .3mf che non e' uno zip. Il file parziale
+    viene cancellato."""
+    message = None
+    if ctype.startswith("text/") and written < 1024:
+        text = dest.read_text(encoding="utf-8", errors="replace")
+        marker = _TEXT_MARKERS.get(dest.suffix.lower())
+        if marker is None or marker not in text.upper():
+            message = text.strip()[:120]
+    elif dest.suffix.lower() == ".3mf":
+        with dest.open("rb") as fh:
+            if fh.read(2) != b"PK":
+                message = "il file .3mf ricevuto non e' valido"
+    if message is not None:
+        dest.unlink(missing_ok=True)
+        raise SiteError(
+            f"il sito non ha consegnato il file ({message!r}): probabilmente il download "
+            "richiede l'accesso al sito. Scaricalo dalla pagina del progetto e poi "
+            "sceglilo qui",
+            status=403,
+        )
+
+
 async def download_to_file(
     client: httpx.AsyncClient,
     url: str,
@@ -147,7 +178,10 @@ async def download_to_file(
         response: httpx.Response | None = None
         try:
             request = client.build_request("GET", url, headers=headers, timeout=timeout)
-            response = await client.send(request, stream=True)
+            # follow_redirects: i CDN dei siti (es. Snapmaker) rispondono 301
+            # verso l'URL reale del file; senza, si salvava la pagina HTML
+            # del redirect come se fosse il modello (.3mf "rotto").
+            response = await client.send(request, stream=True, follow_redirects=True)
             if response.status_code in (401, 403, 404):
                 raise SiteError(
                     f"HTTP {response.status_code} su {url}",
@@ -155,9 +189,17 @@ async def download_to_file(
                 )
             if response.status_code >= 500:
                 raise _Retryable()
-            if response.status_code >= 400:
+            if response.status_code >= 300:
                 raise SiteError(
                     f"HTTP {response.status_code} su {url}",
+                    status=response.status_code,
+                )
+            ctype = response.headers.get("content-type", "").lower()
+            if "text/html" in ctype and dest.suffix.lower() not in (".html", ".htm"):
+                # pagina web (login, captcha, errore) al posto del file
+                raise SiteError(
+                    f"il sito ha restituito una pagina web invece del file {dest.name} "
+                    f"({url}): scaricalo dal sito e usa la pagina Importa",
                     status=response.status_code,
                 )
             written = 0
@@ -165,6 +207,7 @@ async def download_to_file(
                 async for chunk in response.aiter_bytes(CHUNK_SIZE):
                     fh.write(chunk)
                     written += len(chunk)
+            _check_real_file(dest, ctype, written, url)
             return written
         except SiteError:
             raise

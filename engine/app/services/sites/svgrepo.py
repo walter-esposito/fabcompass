@@ -141,7 +141,16 @@ async def search(
         client = httpx.AsyncClient()
     try:
         url = f"{SEARCH_URL}?keyword={quote((query or '').strip())}"
-        payload = await fetch_json(client, "GET", url)
+        try:
+            payload = await fetch_json(client, "GET", url)
+        except SiteError as exc:
+            if exc.status == 429:
+                raise SiteError(
+                    "SVGRepo sta limitando le richieste da questa rete (troppe "
+                    "richieste): riprova tra qualche minuto",
+                    status=429,
+                ) from None
+            raise
         data = payload.get("data")
         if isinstance(data, dict):  # difensivo: forma avvolta
             data = data.get("list", data.get("items", []))

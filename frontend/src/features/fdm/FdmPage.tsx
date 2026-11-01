@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
-import type { Preview, SupportType, SupportsMode } from "../../types";
+import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import ToolpathViewer from "../cnc/ToolpathViewer";
-import { RunPanel, baseName } from "../../components/Guided";
+import { RunPanel, SourceBanner, baseName, useIncomingFile } from "../../components/Guided";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
 
@@ -19,6 +19,7 @@ export default function FdmPage() {
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
   const [supportType, setSupportType] = useState<SupportType>("normal");
   const [job, setJob] = useState<FdmJob | null>(null);
@@ -27,6 +28,13 @@ export default function FdmPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
+  useIncomingFile(({ file: f, meta }) => {
+    setFile(f);
+    setSourceMeta(meta ?? null);
+    setJob(null);
+  });
   // Polling + contatore secondi condivisi (useFdmPolling).
   const { poll, elapsed, resetElapsed } = useFdmPolling();
 
@@ -168,9 +176,13 @@ export default function FdmPage() {
           <input
             type="file"
             accept=".3mf,.stl,.obj,.ply"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setSourceMeta(null);
+            }}
           />
         </label>
+        {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
         <button onClick={generate} disabled={busy || !file || !machineId}>
           {busy ? `Sto sliceando… (${elapsed}s)` : "Genera G-code (OrcaSlicer)"}
         </button>

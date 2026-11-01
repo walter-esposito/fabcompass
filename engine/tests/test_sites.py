@@ -699,3 +699,133 @@ def test_load_cnc_supports_ignored(client, monkeypatch):
     job = resp.json()["job"]
     assert job["status"] == "ready"
     assert "process_overrides" not in job
+
+
+# ---------------------------------------------------------------------------
+# 2026-11-01: download che segue i redirect + apertura nelle pagine guidate
+# ---------------------------------------------------------------------------
+
+
+def test_download_segue_redirect_e_rifiuta_html(tmp_path):
+    """Regressione: Snapmaker risponde 301 verso il CDN; senza
+    follow_redirects si salvava la pagina "301 Moved Permanently" come .3mf
+    (OrcaSlicer: "Loading of a model file failed")."""
+    real = b"PK\x03\x04 finto 3mf"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/file.3mf":
+            return httpx.Response(301, headers={"location": "https://cdn.example/real.3mf"},
+                                  text="<html>301 Moved Permanently</html>")
+        if request.url.path == "/real.3mf":
+            return httpx.Response(200, content=real,
+                                  headers={"content-type": "application/octet-stream"})
+        if request.url.path == "/login.stl":
+            return httpx.Response(200, text="<html>accedi</html>",
+                                  headers={"content-type": "text/html; charset=utf-8"})
+        return httpx.Response(404)
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            n = await sites_base.download_to_file(c, "https://site.example/file.3mf",
+                                                  tmp_path / "a.3mf")
+            with pytest.raises(SiteError, match="pagina web"):
+                await sites_base.download_to_file(c, "https://site.example/login.stl",
+                                                  tmp_path / "b.stl")
+            return n
+
+    assert asyncio.run(main()) == len(real)
+    assert (tmp_path / "a.3mf").read_bytes() == real
+
+
+def _mixed_detail():
+    return {
+        "source": "snapmaker", "id": "777", "title": "Insegna", "author": "Ada",
+        "license": "CC BY", "description": None, "tags": [],
+        "url": "https://space.snapmaker.com/en/model/777",
+        "files": [
+            {"id": "1", "name": "insegna.stl", "size": 10, "format": "stl",
+             "url": "https://cdn.example/insegna.stl"},
+            {"id": "2", "name": "insegna.dxf", "size": 10, "format": "dxf",
+             "url": "https://cdn.example/insegna.dxf"},
+        ],
+    }
+
+
+def test_sites_file_apre_nella_pagina_guidata(client, monkeypatch):
+    async def ok_detail(rid, client=None):
+        return _mixed_detail()
+
+    async def fake_download(client, url, dest, **kwargs):
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_bytes(b"contenuto di " + url.encode())
+        return 1
+
+    monkeypatch.setattr(sites_snapmaker, "detail", ok_detail)
+    monkeypatch.setattr(sites_base, "download_to_file", fake_download)
+
+    # CNC senza file_id: sceglie il DXF (non l'STL)
+    r = client.get("/api/sites/snapmaker/777/file", params={"process": "cnc"})
+    assert r.status_code == 200, r.text
+    assert r.content == b"contenuto di https://cdn.example/insegna.dxf"
+    assert 'filename="insegna.dxf"' in r.headers["content-disposition"]
+    from urllib.parse import unquote
+    import json as _json
+    meta = _json.loads(unquote(r.headers["x-orcaforge-meta"]))
+    assert meta == {"source": "snapmaker", "title": "Insegna", "author": "Ada",
+                    "license": "CC BY", "url": "https://space.snapmaker.com/en/model/777"}
+
+    # stampa 3D: l'STL
+    r = client.get("/api/sites/snapmaker/777/file", params={"process": "fdm"})
+    assert r.status_code == 200
+    assert r.content.endswith(b"insegna.stl")
+
+    # STL scelto esplicitamente per la CNC: 400 con spiegazione per principianti
+    r = client.get("/api/sites/snapmaker/777/file", params={"process": "cnc", "file_id": "1"})
+    assert r.status_code == 400
+    assert "serve un disegno 2D" in r.json()["detail"]
+
+    r = client.get("/api/sites/snapmaker/777/file", params={"process": "boh"})
+    assert r.status_code == 422
+    # il dettaglio resta raggiungibile (la rotta /file non lo cattura)
+    assert client.get("/api/sites/snapmaker/777").status_code == 200
+
+
+def test_svgrepo_429_messaggio_chiaro():
+    def handler(request):
+        return httpx.Response(429, text="<!DOCTYPE html><html>rate limited</html>")
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            await sites_svgrepo.search("gear", client=c)
+
+    with pytest.raises(SiteError, match="limitando le richieste"):
+        asyncio.run(main())
+
+
+def test_download_rifiuta_risposte_che_non_sono_il_file(tmp_path):
+    """Snapmaker Space senza login risponde 200 con "URL expired" o
+    "Missing ..." in text/plain: non va salvato come modello."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/scaduto.3mf":
+            return httpx.Response(200, text="URL expired",
+                                  headers={"content-type": "text/plain;charset=UTF-8"})
+        if request.url.path == "/finto.3mf":
+            return httpx.Response(200, content=b"not a zip at all",
+                                  headers={"content-type": "application/octet-stream"})
+        return httpx.Response(200, text="<svg xmlns='http://www.w3.org/2000/svg'/>",
+                              headers={"content-type": "text/plain"})
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            for name in ("scaduto.3mf", "finto.3mf"):
+                with pytest.raises(SiteError, match="non ha consegnato il file") as exc:
+                    await sites_base.download_to_file(c, f"https://s.example/{name}",
+                                                      tmp_path / name)
+                assert exc.value.status == 403
+                assert not (tmp_path / name).exists()
+            # un SVG piccolo servito come text/plain e' valido (contiene <svg)
+            n = await sites_base.download_to_file(c, "https://s.example/icona.svg",
+                                                  tmp_path / "icona.svg")
+            return n > 0 and (tmp_path / "icona.svg").exists()
+
+    assert asyncio.run(main())
