@@ -14,7 +14,7 @@ arrivano sul PC con le macchine, quindi tutto e' config-driven.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from ... import config
 
@@ -46,6 +46,15 @@ def save_config(machine_id: str, cfg: dict) -> dict:
         json.dumps(configs, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     return configs[str(machine_id)]
+
+
+def get_stored(machine_id: str) -> Optional[Dict[str, Any]]:
+    """Config salvata per machine_id (grezza, senza merge col profilo);
+    None se assente."""
+    stored = load_configs().get(str(machine_id))
+    if not isinstance(stored, dict):
+        return None
+    return dict(stored)
 
 
 def effective_connection(machine: dict) -> dict:

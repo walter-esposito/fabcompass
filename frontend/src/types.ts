@@ -251,6 +251,10 @@ export interface ConnectionInfo {
   type: "moonraker" | "bambu_lan" | "usb" | "none";
   configured: boolean;
   host?: string | null;
+  // Contratto 2026-11-01: port solo con type moonraker e uuid solo con
+  // type bambu_lan (altrimenti null nel JSON della lista).
+  port?: number;
+  uuid?: string;
   detail?: string | null;
 }
 
@@ -260,4 +264,14 @@ export interface ConnectionConfig {
   port?: number;
   uuid?: string;
   access_code?: string;
+}
+
+// POST /api/connections/test (contratto 2026-11-01): verifica
+// raggiungibilita' SENZA persistenza. 200 sempre {ok, detail}:
+// ok=false con detail in italiano su timeout/rifiuto. 422 con detail
+// di validazione (tipo non valido / host vuoto / bambu_lan senza
+// access_code) — l'UI lo mostra come errore inline, senza salvare.
+export interface ConnectionTestResult {
+  ok: boolean;
+  detail?: string;
 }

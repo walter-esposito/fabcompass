@@ -1,6 +1,7 @@
 import type {
   ConnectionConfig,
   ConnectionInfo,
+  ConnectionTestResult,
   Health,
   Job,
   MachineProfile,
@@ -280,6 +281,18 @@ export const api = {
       uuid?: string;
       access_code_masked?: string;
     }>(`/api/connections/${encodeURIComponent(machineId)}/config`, {
+      method: "POST",
+      body: JSON.stringify(cfg),
+    }),
+
+  // POST /api/connections/test (contratto 2026-11-01): verifica
+  // raggiungibilita' SENZA persistenza. 200 sempre {ok, detail}
+  // (ok=false con detail in italiano su timeout/rifiuto); 422 con
+  // detail di validazione (tipo non valido / host vuoto / bambu_lan
+  // senza access_code): parseError lo trasforma nel messaggio
+  // dell'Error, mostrato in UI come errore inline.
+  testConnection: (cfg: ConnectionConfig) =>
+    http<ConnectionTestResult>("/api/connections/test", {
       method: "POST",
       body: JSON.stringify(cfg),
     }),

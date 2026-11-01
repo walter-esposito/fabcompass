@@ -190,11 +190,14 @@ export default function GuidaPage() {
               <div className="panel">
                 <h2>2. Connessione</h2>
                 <p className="muted">
-                  Inserisci l'IP della stampante (e le credenziali, se
-                  richieste), poi premi "Configura" e salva. Quando la
-                  connessione funziona, il pallino di stato diventa verde =
-                  online. Se resta grigio, controlla l'IP e che la stampante
-                  sia accesa.
+                  Segui le istruzioni passo-passo nel modulo: scegli il
+                  tipo di connessione, inserisci l'IP della stampante (e
+                  UUID/codice di accesso, se richiesti), premi
+                  "Prova connessione" per verificare e poi "Salva". Quando
+                  la connessione funziona, il pallino di stato diventa
+                  verde = online. Se resta grigio, controlla l'IP e che la
+                  stampante sia accesa. In seguito le impostazioni si
+                  possono modificare col pulsante "Modifica".
                 </p>
               </div>
               <ConnectionsPanel />

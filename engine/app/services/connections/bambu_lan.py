@@ -262,6 +262,19 @@ class BambuLanClient(PrinterConnection):
         except Exception:
             return False
 
+
+    def close(self) -> None:
+        """Chiude il loop MQTT del client throwaway (best-effort, mai
+        solleva): evita loop aperti dopo un test di raggiungibilita'."""
+        mqtt_client = self._mqtt
+        if mqtt_client is None:
+            return
+        self._mqtt = None
+        try:
+            mqtt_client.loop_stop()
+        except Exception:
+            pass
+
     async def get_status(self) -> PrinterStatus:
         try:
             await asyncio.to_thread(self._ensure_connected)

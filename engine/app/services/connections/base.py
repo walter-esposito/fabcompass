@@ -97,3 +97,7 @@ class PrinterConnection(ABC):
     @abstractmethod
     async def cancel(self) -> None:
         """Annulla/ferma la stampa in corso."""
+
+
+    def close(self) -> None:
+        """Chiusura best-effort delle risorse (default: niente)."""

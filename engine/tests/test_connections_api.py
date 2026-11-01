@@ -10,6 +10,7 @@ Test offline: nessuna rete.
   mancanti) - mai client Moonraker/Bambu reali.
 """
 
+import asyncio
 import os
 import sys
 from pathlib import Path
@@ -186,6 +187,8 @@ def test_connections_list_shape(client):
             "type",
             "configured",
             "host",
+            "port",
+            "uuid",
             "detail",
         }
     # macchina usb (profilo): non configurata, host null, detail standard
@@ -194,6 +197,8 @@ def test_connections_list_shape(client):
     assert k["configured"] is False
     assert k["host"] is None
     assert k["detail"] == "non configurata per il controllo di rete"
+    assert k["port"] is None
+    assert k["uuid"] is None
     # placeholder "network" senza store -> type none
     assert conns["snapmaker_u1"]["type"] == "none"
 
@@ -433,3 +438,230 @@ def test_start_422_file_assente(client):
     r = client.post(f"/api/printers/{A1}/start", json={})
     assert r.status_code == 422
     assert "detail" in r.json()
+
+
+
+# ------------------------------------------------------------------
+# GET /api/connections: port e uuid
+# ------------------------------------------------------------------
+
+
+def test_connections_list_port_e_uuid(client):
+    # bambu_lan: uuid presente, port null
+    _configure(client, A1, BAMBU_CFG)
+    a1 = _conn_map(client)[A1]
+    assert a1["type"] == "bambu_lan"
+    assert a1["uuid"] == "8A2B4C6D"
+    assert a1["port"] is None
+    # moonraker: port (default 7125), uuid null
+    _configure(client, KOBRA, {"type": "moonraker", "host": "10.0.0.5"})
+    k = _conn_map(client)[KOBRA]
+    assert k["type"] == "moonraker"
+    assert k["port"] == 7125
+    assert k["uuid"] is None
+
+
+# ------------------------------------------------------------------
+# POST /api/connections/{machine_id}/config: edit-aware
+# ------------------------------------------------------------------
+
+
+def test_post_config_edit_bambu_host_cambia_access_code_preservato(client):
+    _configure(client, A1, BAMBU_CFG)
+    assert conn_store.load_configs()[A1]["access_code"] == "segreto123"
+    # ri-configurazione: cambia host, access_code omesso -> conservato
+    r = client.post(
+        f"/api/connections/{A1}/config",
+        json={"type": "bambu_lan", "host": "192.168.1.99", "uuid": "8A2B4C6D"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["host"] == "192.168.1.99"
+    assert body["uuid"] == "8A2B4C6D"
+    assert body["access_code_masked"] == "***"
+    assert "access_code" not in body
+    # access_code preservato dallo store
+    assert conn_store.load_configs()[A1]["access_code"] == "segreto123"
+
+
+def test_post_config_edit_moonraker_port_omessa_mantiene_salvata(client):
+    _configure(client, KOBRA, {"type": "moonraker", "host": "10.0.0.5"})
+    assert conn_store.load_configs()[KOBRA]["port"] == 7125
+    # ri-config: host cambia, port omessa -> conserva 7125
+    r = client.post(
+        f"/api/connections/{KOBRA}/config",
+        json={"type": "moonraker", "host": "10.0.0.6"},
+    )
+    assert r.status_code == 200
+    assert r.json()["host"] == "10.0.0.6"
+    assert r.json()["port"] == 7125
+    # ri-config: port esplicita -> sovrascrive
+    r = client.post(
+        f"/api/connections/{KOBRA}/config",
+        json={"type": "moonraker", "host": "10.0.0.6", "port": 8080},
+    )
+    assert r.json()["port"] == 8080
+    assert conn_store.load_configs()[KOBRA]["port"] == 8080
+
+
+def test_post_config_moonraker_port_non_valida(client):
+    for bad in (70000, 0, "abc"):
+        r = client.post(
+            f"/api/connections/{KOBRA}/config",
+            json={"type": "moonraker", "host": "10.0.0.5", "port": bad},
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"] == "porta non valida"
+
+
+def test_post_config_bambu_422_uuid_e_access_code(client):
+    # uuid vuoto
+    r = client.post(
+        f"/api/connections/{A1}/config",
+        json={"type": "bambu_lan", "host": "10.0.0.1", "uuid": "", "access_code": "x"},
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"] == "uuid e' richiesto"
+    # access_code vuoto e nessuno salvato
+    r = client.post(
+        f"/api/connections/{A1}/config",
+        json={"type": "bambu_lan", "host": "10.0.0.1", "uuid": "8A2B4C6D"},
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"] == "access_code e' richiesto (bambu_lan)"
+
+
+# ------------------------------------------------------------------
+# POST /api/connections/test
+# ------------------------------------------------------------------
+
+
+class _FakeNetClient:
+    """Client throwaway fake per POST /api/connections/test (offline):
+    health() controllabile (valore/eccezione/delay) + close() tracciato."""
+
+    def __init__(self, result=True, exc=None, delay=0.0, *args, **kwargs):
+        self._result = result
+        self._exc = exc
+        self._delay = delay
+        self.closed = False
+
+    async def health(self):
+        if self._delay:
+            await asyncio.sleep(self._delay)
+        if self._exc is not None:
+            raise self._exc
+        return self._result
+
+    def close(self):
+        self.closed = True
+
+
+def _patch_test_client(monkeypatch, result=True, exc=None, delay=0.0):
+    """Sostituisce MoonrakerClient/BambuLanClient nel main con una factory
+    che restituisce _FakeNetClient preconfigurati; restituisce l'elenco dei
+    client creati (per verificare close())."""
+    created: list = []
+
+    def _factory(*args, **kwargs):
+        c = _FakeNetClient(result=result, exc=exc, delay=delay)
+        created.append(c)
+        return c
+
+    _factory.DEFAULT_PORT = 7125  # attr esposto dal client reale (usato nel route)
+    monkeypatch.setattr(main_mod, "MoonrakerClient", _factory)
+    monkeypatch.setattr(main_mod, "BambuLanClient", _factory)
+    return created
+
+
+def test_conn_test_moonraker_ok(client, monkeypatch):
+    fakes = _patch_test_client(monkeypatch, result=True)
+    r = client.post(
+        "/api/connections/test",
+        json={"type": "moonraker", "host": "10.0.0.5", "port": 8080},
+    )
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "detail": None}
+    # client throwaway chiuso dopo il test
+    assert len(fakes) == 1 and fakes[0].closed
+
+
+def test_conn_test_moonraker_offline(client, monkeypatch):
+    _patch_test_client(monkeypatch, result=False)
+    r = client.post(
+        "/api/connections/test", json={"type": "moonraker", "host": "10.0.0.5"}
+    )
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "detail": "non raggiungibile"}
+
+
+def test_conn_test_moonraker_timeout(client, monkeypatch):
+    monkeypatch.setattr(main_mod, "_CONN_TEST_TIMEOUT_S", 0.05)
+    _patch_test_client(monkeypatch, delay=1.0)
+    r = client.post(
+        "/api/connections/test", json={"type": "moonraker", "host": "10.0.0.5"}
+    )
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+    assert "timeout" in (r.json()["detail"] or "").lower()
+
+
+def test_conn_test_bambu_ok(client, monkeypatch):
+    fakes = _patch_test_client(monkeypatch, result=True)
+    r = client.post(
+        "/api/connections/test",
+        json={
+            "type": "bambu_lan",
+            "host": "192.168.1.77",
+            "uuid": "8A2B4C6D",
+            "access_code": "segreto123",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "detail": None}
+    assert len(fakes) == 1 and fakes[0].closed
+
+
+def test_conn_test_bambu_offline(client, monkeypatch):
+    _patch_test_client(monkeypatch, result=False)
+    r = client.post(
+        "/api/connections/test",
+        json={
+            "type": "bambu_lan",
+            "host": "192.168.1.77",
+            "uuid": "8A2B4C6D",
+            "access_code": "segreto123",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "detail": "non raggiungibile"}
+
+
+def test_conn_test_422(client):
+    # type non valida
+    r = client.post(
+        "/api/connections/test", json={"type": "ethernet", "host": "10.0.0.1"}
+    )
+    assert r.status_code == 422
+    assert (
+        r.json()["detail"]
+        == "test di rete disponibile solo per moonraker o bambu_lan"
+    )
+    # host vuoto
+    r = client.post(
+        "/api/connections/test", json={"type": "moonraker", "host": ""}
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"] == "host e' richiesto"
+    # bambu_lan senza access_code
+    r = client.post(
+        "/api/connections/test",
+        json={
+            "type": "bambu_lan",
+            "host": "10.0.0.1",
+            "uuid": "8A2B4C6D",
+            "access_code": "",
+        },
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"] == "access_code e' richiesto per il test bambu_lan"

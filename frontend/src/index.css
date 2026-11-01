@@ -920,6 +920,21 @@ li {
   font-weight: 600;
 }
 
+/* Pannello istruzioni guidate del ConfigForm (contratto 2026-11-01):
+   passi in italiano sopra i campi; stesso stile di .guida-demo-note,
+   grid-column 1/-1 per spannare il form a 2 colonne. */
+.conn-form-guida {
+  grid-column: 1 / -1;
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  background: #0b0e13;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
 /* Badge stampante nel pannello invio (solo macchine FDM). */
 .send-badge {
   display: flex;

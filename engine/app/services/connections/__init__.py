@@ -17,6 +17,7 @@ from .moonraker import MoonrakerClient
 from .registry import connection_from_profile
 from .store import (
     effective_connection,
+    get_stored,
     is_network_configured,
     load_configs,
     save_config,
@@ -31,6 +32,7 @@ __all__ = [
     "PrinterStatus",
     "connection_from_profile",
     "effective_connection",
+    "get_stored",
     "is_network_configured",
     "load_configs",
     "make_status",

@@ -15,7 +15,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import httpx
 
@@ -39,6 +39,7 @@ from .services.sites import thingiverse as sites_thingiverse
 from .services.sites import SiteError, combined_search
 from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
+    BambuLanClient,
     MoonrakerClient,
     NotConfiguredError,
     PrinterOfflineError,
@@ -1321,6 +1322,27 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
 _CONN_TYPES = ("moonraker", "bambu_lan")
 _CONN_NOT_CONFIGURED_DETAIL = "non configurata per il controllo di rete"
 _CONN_LOCAL_DETAIL = "macchina locale (USB), nessun controllo di rete"
+_CONN_TEST_TIMEOUT_S = 5.0  # POST /api/connections/test: bounded health()
+
+
+def _as_port(value) -> Optional[int]:
+    """Porta int da un valore del body/store (int, float intero o stringa
+    numerica); None se assente, vuoto o non valido."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return None
+        try:
+            return int(s)
+        except ValueError:
+            return None
+    return None
 
 
 def _conn_http_error(exc: Exception) -> HTTPException:
@@ -1363,12 +1385,15 @@ def _require_client(machine_id: str):
 
 
 class _ConnConfigBody(BaseModel):
-    """Body di POST /api/connections/{machine_id}/config: campi opzionali,
-    validazione esplicita -> 422 con dettaglio leggibile."""
+    """Body di POST /api/connections/{machine_id}/config e di
+    /api/connections/test: campi opzionali, validazione esplicita nel
+    handler -> 422 con dettaglio leggibile. Il campo port e' di tipo Any
+    (int o stringa): il controllo 1..65535 e' nel handler (dettaglio
+    "porta non valida"), non nella validazione pydantic."""
 
     type: Optional[str] = None
     host: Optional[str] = None
-    port: Optional[int] = None
+    port: Any = None
     uuid: Optional[str] = None
     access_code: Optional[str] = None
 
@@ -1385,8 +1410,10 @@ class _FileBody(BaseModel):
 def list_connections() -> dict:
     """Connessioni di tutte le macchine (stessa enumerazione di
     /api/machines): type effettivo (store sul profilo: "moonraker" |
-    "bambu_lan" | "usb" | "none"), configured, host effettivo o None.
-    detail = _CONN_NOT_CONFIGURED_DETAIL se non configured, else None."""
+    "bambu_lan" | "usb" | "none"), configured, host, port (solo
+    moonraker) e uuid (solo bambu_lan) effettivi o null.
+    detail = _CONN_NOT_CONFIGURED_DETAIL se non configured, else None.
+    L'access_code non e' mai restituito."""
     out: List[dict] = []
     for machine in MACHINES.values():
         m = machine.model_dump()
@@ -1394,6 +1421,8 @@ def list_connections() -> dict:
         conn_type = conn.get("type")
         type_ = conn_type if conn_type in (*_CONN_TYPES, "usb") else "none"
         configured = conn_store.is_network_configured(conn)
+        port = _as_port(conn.get("port")) if type_ == "moonraker" else None
+        conn_uuid = (conn.get("uuid") or None) if type_ == "bambu_lan" else None
         out.append(
             {
                 "machine_id": m.get("id"),
@@ -1401,17 +1430,36 @@ def list_connections() -> dict:
                 "type": type_,
                 "configured": configured,
                 "host": conn.get("host") or None,
+                "port": port,
+                "uuid": conn_uuid,
                 "detail": None if configured else _CONN_NOT_CONFIGURED_DETAIL,
             }
         )
     return {"connections": out}
 
 
+def _close_conn_client(client) -> None:
+    """Chiude best-effort il client throwaway di un test di rete (mai
+    solleva): evita loop MQTT/connessioni aperte dopo la prova."""
+    if client is None:
+        return
+    close = getattr(client, "close", None)
+    if close is None:
+        return
+    try:
+        close()
+    except Exception:
+        pass
+
+
 @app.post("/api/connections/{machine_id}/config")
 def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
-    """Salva la config di rete nello store (overlay sul profilo). 404
-    macchina sconosciuta; 422 config non valida. L'access_code non e' mai
-    restituito in chiaro (access_code_masked="***")."""
+    """Salva/aggiorna (edit-aware) la config di rete nello store (overlay sul
+    profilo). 404 macchina sconosciuta; 422 config non valida. L'access_code
+    non e' mai restituito in chiaro (access_code_masked="***").
+
+    Edit-aware: su ri-salvataggio i campi non specificati mantengono i valori
+    gia' salvati (port moonraker, access_code bambu_lan) anziche' azzerarli."""
     _get_machine(machine_id)
     conn_type = (body.type or "").strip()
     if conn_type not in _CONN_TYPES:
@@ -1422,21 +1470,40 @@ def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
     host = (body.host or "").strip()
     if not host:
         raise HTTPException(status_code=422, detail="host e' richiesto")
+    prev = conn_store.get_stored(machine_id) or {}
     cfg: dict = {"type": conn_type, "host": host}
     if conn_type == "moonraker":
-        # port int, default 7125 se assente (la validazione int e' di
-        # pydantic sul body).
-        cfg["port"] = (
-            body.port if body.port is not None else MoonrakerClient.DEFAULT_PORT
+        # port opzionale: se esplicita deve essere int 1..65535 (altrimenti
+        # 422 "porta non valida"); se assente/vuota -> porta gia' salvata
+        # (edit) oppure default 7125.
+        raw_port = body.port
+        provided = raw_port is not None and not (
+            isinstance(raw_port, str) and raw_port.strip() == ""
         )
+        if provided:
+            port = _as_port(raw_port)
+            if port is None or not (1 <= port <= 65535):
+                raise HTTPException(status_code=422, detail="porta non valida")
+        else:
+            port = _as_port(prev.get("port"))
+            if port is None:
+                port = MoonrakerClient.DEFAULT_PORT
+        cfg["port"] = port
     else:
+        # bambu_lan: uuid obbligatorio; access_code obbligatorio alla prima
+        # configurazione, conservato se ri-usato senza specificarlo.
         conn_uuid = (body.uuid or "").strip()
+        if not conn_uuid:
+            raise HTTPException(status_code=422, detail="uuid e' richiesto")
         access_code = (body.access_code or "").strip()
-        if not conn_uuid or not access_code:
-            raise HTTPException(
-                status_code=422,
-                detail="bambu_lan richiede uuid e access_code non vuoti",
-            )
+        if not access_code:
+            prev_code = (prev.get("access_code") or "").strip()
+            if not prev_code:
+                raise HTTPException(
+                    status_code=422,
+                    detail="access_code e' richiesto (bambu_lan)",
+                )
+            access_code = prev_code
         cfg["uuid"] = conn_uuid
         cfg["access_code"] = access_code
     saved = conn_store.save_config(machine_id, cfg)
@@ -1451,6 +1518,52 @@ def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
     if saved.get("uuid") is not None:
         resp["uuid"] = saved["uuid"]
     return resp
+
+
+@app.post("/api/connections/test")
+async def test_connection(body: _ConnConfigBody) -> dict:
+    """Test di raggiungibilita' (nessuna persistenza): costruisce un client
+    throwaway dal body e chiama health() con timeout bounded. 422 solo per
+    body non valido; altrimenti SEMPRE 200 {ok, detail} (ok=false su
+    timeout/rifiuto/DNS). Mai 500."""
+    conn_type = (body.type or "").strip()
+    if conn_type not in _CONN_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="test di rete disponibile solo per moonraker o bambu_lan",
+        )
+    host = (body.host or "").strip()
+    if not host:
+        raise HTTPException(status_code=422, detail="host e' richiesto")
+    if conn_type == "bambu_lan":
+        if not (body.access_code or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="access_code e' richiesto per il test bambu_lan",
+            )
+    client = None
+    try:
+        if conn_type == "bambu_lan":
+            client = BambuLanClient(
+                host, (body.uuid or "").strip(), body.access_code.strip()
+            )
+        else:
+            port = _as_port(body.port)
+            if port is None:
+                port = MoonrakerClient.DEFAULT_PORT
+            client = MoonrakerClient(host, port)
+        ok = await asyncio.wait_for(
+            client.health(), timeout=_CONN_TEST_TIMEOUT_S
+        )
+    except asyncio.TimeoutError:
+        return {"ok": False, "detail": "timeout connessione"}
+    except Exception as exc:
+        return {"ok": False, "detail": f"non raggiungibile: {exc}"}
+    finally:
+        _close_conn_client(client)
+    if ok:
+        return {"ok": True, "detail": None}
+    return {"ok": False, "detail": "non raggiungibile"}
 
 
 @app.get("/api/printers/{machine_id}/status")

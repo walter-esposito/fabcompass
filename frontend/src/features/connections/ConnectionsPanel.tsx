@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import type {
   ConnectionConfig,
   ConnectionInfo,
+  ConnectionTestResult,
   PrinterStatus,
 } from "../../types";
 import ConnectionBadge from "./ConnectionBadge";
@@ -12,6 +13,18 @@ import ConnectionBadge from "./ConnectionBadge";
 // useFdmPolling: intervallo + guardia unmount, StrictMode-safe;
 // l'intervallo e' pulito allo unmount).
 const STATUS_POLL_MS = 5000;
+
+// Porta Moonraker di default: gia' compilata nel form guidato
+// (contratto 2026-11-01); se il campo resta vuoto l'engine usa la stessa.
+const DEFAULT_MOONRAKER_PORT = "7125";
+
+// Aiuto guidato del ConfigForm (contratto 2026-11-01): passi in
+// italiano sopra i campi, uguali per prima configurazione e modifica
+// di una macchina gia' configurata.
+const MOONRAKER_GUIDE =
+  "La stampante usa Klipper con Moonraker (server web/API). 1) Trova l'IP della stampante (touchscreen → Rete, o app del produttore, o lista dispositivi del router). 2) Moonraker usa la porta 7125 (già compilata). 3) PC e stampante devono essere sulla stessa rete Wi-Fi. 4) Premi 'Prova connessione'; in caso di errore prova ad aprire http://IP:7125 nel browser.";
+const BAMBU_LAN_GUIDE =
+  "La stampante usa Bambu-LAN (rete privata). Serve IP, UUID e codice di accesso LAN. 1) UUID e codice di accesso: touchscreen della stampante o app Bambu → Impostazioni. 2) Premi 'Prova connessione', poi 'Salva'.";
 
 export default function ConnectionsPanel() {
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
@@ -166,6 +179,13 @@ function ConnectionRow({
             >
               {busy === "cancel" ? "Annulla…" : "Annulla"}
             </button>
+            {/* Modifica (contratto 2026-11-01): apre lo stesso form
+                guidato in modalita' modifica (prefill dalla riga). */}
+            {!formOpen && (
+              <button className="mini" onClick={() => setFormOpen(true)}>
+                Modifica
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -178,92 +198,194 @@ function ConnectionRow({
           {savedNote.mask ? ` · access code: ${savedNote.mask}` : ""}
         </div>
       )}
-      {!conn.configured &&
-        (formOpen ? (
-          <ConfigForm
-            conn={conn}
-            onDone={({ host, mask }) => {
-              setFormOpen(false);
-              setSavedNote({ host, mask });
-              onReload();
-            }}
-          />
-        ) : (
-          <div className="conn-actions">
-            <button className="mini" onClick={() => setFormOpen(true)}>
-              Configura
-            </button>
-          </div>
-        ))}
+      {/* Prima configurazione (Configura) e modifica (Modifica) aprono
+          lo stesso form guidato; in modifica i campi partono gia'
+          compilati con i valori salvati (host/port/uuid). */}
+      {formOpen ? (
+        <ConfigForm
+          conn={conn}
+          editing={conn.configured}
+          onDone={({ host, mask }) => {
+            setFormOpen(false);
+            setSavedNote({ host, mask });
+            onReload();
+          }}
+          onCancel={() => {
+            if (alive.current) setFormOpen(false);
+          }}
+        />
+      ) : !conn.configured ? (
+        <div className="conn-actions">
+          <button className="mini" onClick={() => setFormOpen(true)}>
+            Configura
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-// Form locale di configurazione: tipo (moonraker/bambu_lan) + host,
-// port (solo moonraker), uuid + access_code (solo bambu_lan). Salva
-// via POST /api/connections/{id}/config; in risposta mostra
+// Form locale di configurazione GUIDATO (contratto 2026-11-01): tipo
+// (moonraker/bambu_lan) + host, port (solo moonraker), uuid +
+// access_code (solo bambu_lan), pannello di istruzioni passo-passo e
+// pulsante "Prova connessione" (POST /api/connections/test: verifica
+// raggiungibilita' senza persistenza). Stesso form per prima
+// configurazione e modifica: in modifica type/host/port/uuid partono
+// prefill dalla riga GET /api/connections e access_code resta vuoto
+// (= non cambiare; l'engine mantiene il codice salvato e non lo
+// restituisce mai in chiaro). Salva via
+// POST /api/connections/{id}/config; in risposta mostra
 // access_code_masked, su errore mostra il detail dell'engine.
 function ConfigForm({
   conn,
+  editing,
   onDone,
+  onCancel,
 }: {
   conn: ConnectionInfo;
+  editing: boolean;
   onDone: (result: { host: string; mask: string }) => void;
+  onCancel: () => void;
 }) {
-  const [type, setType] = useState<ConnectionConfig["type"]>("moonraker");
+  // Prefill in modifica: type dall'attuale, host/port/uuid dalla riga
+  // (port null/assente se non moonraker, uuid se non bambu_lan).
+  const [type, setType] = useState<ConnectionConfig["type"]>(
+    conn.type === "bambu_lan" ? "bambu_lan" : "moonraker",
+  );
   const [host, setHost] = useState(conn.host ?? "");
-  const [port, setPort] = useState("");
-  const [uuid, setUuid] = useState("");
+  const [port, setPort] = useState(
+    conn.port != null ? String(conn.port) : DEFAULT_MOONRAKER_PORT,
+  );
+  const [uuid, setUuid] = useState(conn.uuid ?? "");
+  // access_code mai prefill: l'engine non lo restituisce in chiaro;
+  // vuoto in modifica = non cambiare.
   const [accessCode, setAccessCode] = useState("");
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(
+    null,
+  );
+  const [testError, setTestError] = useState("");
   const [error, setError] = useState("");
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
-  async function save() {
-    if (saving) return;
+  // Valori correnti del form come payload di /test e /config: host
+  // sempre incluso (se vuoto l'engine risponde 422 "host e' richiesto"),
+  // port solo se presente e valida (moonraker), uuid/access_code solo
+  // se non vuoti (bambu_lan; access_code vuoto in modifica = keep).
+  function collectConfig(): ConnectionConfig | null {
     const trimmedHost = host.trim();
-    if (!trimmedHost) {
-      setError("Host mancante.");
-      return;
-    }
-    setSaving(true);
-    setError("");
+    if (trimmedHost === "") return null;
     const cfg: ConnectionConfig = { type, host: trimmedHost };
     if (type === "moonraker") {
       if (port.trim() !== "") {
         const p = Number(port);
-        if (!Number.isFinite(p)) {
-          setError("Porta non valida.");
-          setSaving(false);
-          return;
-        }
+        if (!Number.isFinite(p)) return null;
         cfg.port = p;
       }
     } else {
       if (uuid.trim() !== "") cfg.uuid = uuid.trim();
       if (accessCode.trim() !== "") cfg.access_code = accessCode.trim();
     }
+    return cfg;
+  }
+
+  async function save() {
+    if (saving || testing) return;
+    const trimmedHost = host.trim();
+    if (!trimmedHost) {
+      setError("Host mancante.");
+      return;
+    }
+    if (type === "bambu_lan" && uuid.trim() === "") {
+      setError("UUID stampante mancante.");
+      return;
+    }
+    // Prima configurazione: access_code obbligatorio per bambu_lan
+    // (l'engine risponderebbe 422 se nessun codice e' ancora salvato);
+    // in modifica vuoto = non cambiare.
+    if (type === "bambu_lan" && !editing && accessCode.trim() === "") {
+      setError("Access code mancante: inserisci il codice di accesso LAN.");
+      return;
+    }
+    const cfg = collectConfig();
+    if (cfg === null) {
+      setError("Porta non valida.");
+      return;
+    }
+    setSaving(true);
+    setError("");
     try {
       const res = await api.saveConnectionConfig(conn.machine_id, cfg);
+      if (!alive.current) return;
       onDone({ host: res.host, mask: res.access_code_masked ?? "" });
     } catch (e) {
+      if (!alive.current) return;
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
     }
   }
 
+  // Verifica connessione (POST /api/connections/test): senza
+  // persistenza, risponde SEMPRE 200 {ok, detail} (ok=false con detail
+  // in italiano su timeout/rifiuto); 422 con detail di validazione
+  // (tipo non valido / host vuoto / bambu_lan senza access_code).
+  // Prima dell'invio si bloccano solo bambu_lan senza codice
+  // (pulsante disabilitato + nota) e porta non numerica.
+  async function test() {
+    if (saving || testing) return;
+    const cfg = collectConfig();
+    if (cfg === null) {
+      setTestError(
+        host.trim() === "" ? "Host mancante." : "Porta non valida.",
+      );
+      return;
+    }
+    setTesting(true);
+    setTestError("");
+    setTestResult(null);
+    try {
+      const res = await api.testConnection(cfg);
+      if (!alive.current) return;
+      setTestResult(res);
+    } catch (e) {
+      if (!alive.current) return;
+      setTestError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setTesting(false);
+    }
+  }
+
+  // bambu_lan senza codice: l'engine risponderebbe 422 a ogni test,
+  // quindi il pulsante resta disabilitato con la nota che dice
+  // cosa inserire.
+  const testBlocked = type === "bambu_lan" && accessCode.trim() === "";
+
   return (
     <div className="conn-form">
+      {/* Istruzioni guidate passo-passo (contratto 2026-11-01). */}
+      <div className="conn-form-guida">
+        {type === "moonraker" ? MOONRAKER_GUIDE : BAMBU_LAN_GUIDE}
+      </div>
       <label>
         Tipo connessione
         <select
           value={type}
-          onChange={(e) =>
-            setType(e.target.value as ConnectionConfig["type"])
-          }
-          disabled={saving}
+          onChange={(e) => {
+            setType(e.target.value as ConnectionConfig["type"]);
+            setTestResult(null);
+            setTestError("");
+          }}
+          disabled={saving || testing}
         >
-          <option value="moonraker">moonraker (Klipper)</option>
-          <option value="bambu_lan">bambu_lan (Bambu Labs)</option>
+          <option value="moonraker">Klipper / Moonraker</option>
+          <option value="bambu_lan">Bambu-LAN</option>
         </select>
       </label>
       <label>
@@ -272,7 +394,7 @@ function ConfigForm({
           type="text"
           value={host}
           onChange={(e) => setHost(e.target.value)}
-          disabled={saving}
+          disabled={saving || testing}
           placeholder="192.168.1.50"
         />
       </label>
@@ -283,7 +405,7 @@ function ConfigForm({
             type="number"
             value={port}
             onChange={(e) => setPort(e.target.value)}
-            disabled={saving}
+            disabled={saving || testing}
             placeholder="7125"
           />
         </label>
@@ -296,7 +418,7 @@ function ConfigForm({
               type="text"
               value={uuid}
               onChange={(e) => setUuid(e.target.value)}
-              disabled={saving}
+              disabled={saving || testing}
               placeholder="uuid stampante"
             />
           </label>
@@ -306,18 +428,70 @@ function ConfigForm({
               type="text"
               value={accessCode}
               onChange={(e) => setAccessCode(e.target.value)}
-              disabled={saving}
-              placeholder="access code stampante"
+              disabled={saving || testing}
+              placeholder={
+                editing
+                  ? "(lascia vuoto per non cambiare)"
+                  : "access code stampante"
+              }
             />
           </label>
         </>
       )}
+      {testBlocked && (
+        <div className="conn-form-actions">
+          <span className="muted">
+            Inserisci il codice di accesso per testare la connessione.
+          </span>
+        </div>
+      )}
+      {testError && (
+        <div className="conn-form-actions">
+          <span className="error">{testError}</span>
+        </div>
+      )}
+      {testResult && (
+        <div className="conn-form-actions">
+          {testResult.ok ? (
+            <span className="conn-ok">
+              {testResult.detail
+                ? `Connessione riuscita — ${testResult.detail}`
+                : "Connessione riuscita"}
+            </span>
+          ) : (
+            <span className="error">
+              {testResult.detail
+                ? `Connessione non riuscita — ${testResult.detail}`
+                : "Connessione non riuscita"}
+            </span>
+          )}
+        </div>
+      )}
       <div className="conn-form-actions">
-        <button onClick={() => void save()} disabled={saving}>
+        <button
+          onClick={() => void test()}
+          disabled={saving || testing || testBlocked}
+        >
+          {testing ? "Verifica in corso…" : "Prova connessione"}
+        </button>
+        <button onClick={() => void save()} disabled={saving || testing}>
           {saving ? "Salvataggio…" : "Salva configurazione"}
         </button>
+        {editing && (
+          <button
+            className="mini"
+            onClick={onCancel}
+            disabled={saving || testing}
+          >
+            Chiudi
+          </button>
+        )}
       </div>
-      {error && <div className="error">{error}</div>}
+      {error && (
+        <div className="conn-form-actions">
+          <span className="error">{error}</span>
+        </div>
+      )}
     </div>
   );
 }
