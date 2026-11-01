@@ -376,6 +376,122 @@ def test_bambu_on_message_report():
     assert status["file"] == "happy_shark.gcode"
 
 
+def test_bambu_report_incrementali_fusi():
+    # A1/P1: dopo il pushall arrivano solo i campi cambiati -> merge
+    client = _bambu_client(FakeMqtt())
+    client.handle_report(_x1_report())
+    client.handle_report({"print": {"mc_percent": 80, "nozzle_temper": 219.5}})
+
+    status = asyncio.run(client.get_status())
+    assert status["state"] == "printing"            # dal primo report
+    assert status["file"] == "happy_shark.gcode"    # dal primo report
+    assert status["progress"] == pytest.approx(0.80)
+    assert status["nozzle_temp"] == pytest.approx(219.5)
+
+
+def test_bambu_tls_usa_ca_bambu():
+    import ssl
+    from app.services.connections import bambu_lan
+
+    client = BambuLanClient(BAMBU_HOST, BAMBU_UUID, "12345678")
+    assert client._ca_cert == bambu_lan.BAMBU_CA_CERT
+    ctx = bambu_lan._build_tls_context(client._ca_cert)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED   # verifica attiva
+    assert any(
+        dict(x[0] for x in ca["subject"]).get("commonName") == "BBL CA"
+        for ca in ctx.get_ca_certs()
+    )
+
+
+def test_bambu_camera_auth_e_frame(monkeypatch):
+    import struct
+    from app.services.connections import bambu_lan
+
+    jpeg = b"\xff\xd8fake-jpeg\xff\xd9"
+    written = []
+
+    class FakeWriter:
+        def write(self, data):
+            written.append(data)
+
+        async def drain(self):
+            pass
+
+        def close(self):
+            written.append(b"<closed>")
+
+    async def fake_open(host, port, **kwargs):
+        assert (host, port) == (BAMBU_HOST, bambu_lan.CAMERA_PORT)
+        assert kwargs["ssl"].verify_mode.name == "CERT_REQUIRED"
+        reader = asyncio.StreamReader()
+        for _ in range(2):
+            reader.feed_data(struct.pack("<IIII", len(jpeg), 0, 1, 0) + jpeg)
+        reader.feed_eof()
+        return reader, FakeWriter()
+
+    monkeypatch.setattr(bambu_lan.asyncio, "open_connection", fake_open)
+    client = BambuLanClient(BAMBU_HOST, BAMBU_UUID, "12345678")
+
+    async def main():
+        frames = []
+        try:
+            async for f in client.camera_frames():
+                frames.append(f)
+        except PrinterOfflineError as exc:
+            return frames, str(exc)
+        return frames, None
+
+    frames, err = asyncio.run(main())
+    assert frames == [jpeg, jpeg]
+    assert "access code" in err  # EOF dopo i frame -> errore leggibile
+    auth = written[0]
+    assert len(auth) == 80
+    assert struct.unpack_from("<IIII", auth) == (0x40, 0x3000, 0, 0)
+    assert auth[16:48].rstrip(b"\0") == b"bblp"
+    assert auth[48:80].rstrip(b"\0") == b"12345678"
+    assert written[-1] == b"<closed>"
+
+
+def test_moonraker_camera_snapshot():
+    jpeg = b"\xff\xd8img\xff\xd9"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/server/webcams/list":
+            return httpx.Response(
+                200,
+                json={"result": {"webcams": [
+                    {"name": "off", "enabled": False, "snapshot_url": "/no"},
+                    {"name": "cam", "enabled": True,
+                     "snapshot_url": "/webcam/?action=snapshot"},
+                ]}},
+            )
+        if request.url.host == MOON_HOST and request.url.port in (None, 80):
+            assert request.url.path == "/webcam/"
+            return httpx.Response(200, content=jpeg, headers={"content-type": "image/jpeg"})
+        return httpx.Response(404)
+
+    async def main():
+        async with _moon_http(handler) as http:
+            return await MoonrakerClient(MOON_HOST, client=http).camera_snapshot()
+
+    assert asyncio.run(main()) == jpeg
+
+
+def test_moonraker_camera_assente():
+    # come la U1 di serie: nessuna webcam e /webcam/ -> 502
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/server/webcams/list":
+            return httpx.Response(200, json={"result": {"webcams": []}})
+        return httpx.Response(502, text="Bad Gateway")
+
+    async def main():
+        async with _moon_http(handler) as http:
+            await MoonrakerClient(MOON_HOST, client=http).camera_snapshot()
+
+    with pytest.raises(PrinterOfflineError, match="nessuna fotocamera"):
+        asyncio.run(main())
+
+
 def test_bambu_client_offline():
     async def main():
         client = _bambu_client(FakeMqtt(connected=False))

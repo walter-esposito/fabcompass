@@ -331,4 +331,18 @@ export const api = {
       `/api/printers/${encodeURIComponent(machineId)}/cancel`,
       { method: "POST" },
     ),
+
+  // Fotocamera: lo stream e' MJPEG (multipart/x-mixed-replace) da usare
+  // direttamente in <img src>; un <img> non espone il motivo di un
+  // errore, quindi su onError si interroga lo snapshot per il {detail}
+  // (409 non configurata, 502 fotocamera non disponibile).
+  cameraStreamUrl: (machineId: string, nonce = 0): string =>
+    `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/stream?n=${nonce}`,
+
+  cameraError: async (machineId: string): Promise<string | null> => {
+    const res = await fetch(
+      `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/snapshot`,
+    );
+    return res.ok ? null : parseError(res);
+  },
 };

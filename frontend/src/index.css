@@ -1082,3 +1082,28 @@ li {
   border: 1px dashed var(--border);
   border-radius: 8px;
 }
+
+/* Fotocamera stampante (stream MJPEG in <img>) */
+.conn-camera {
+  margin-top: 8px;
+  padding: 10px;
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.conn-camera img {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  border-radius: 6px;
+  background: #000;
+}
+
+button.mini.mini-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}

@@ -15,12 +15,18 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 from pydantic import BaseModel
 
 from .config import DESIGNS_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
@@ -1370,13 +1376,36 @@ def _effective_machine(machine_id: str) -> dict:
     return machine
 
 
+# Client Bambu LAN persistenti per macchina: ogni client tiene aperta una
+# sessione MQTT (stato incrementale A1/P1), quindi NON va ricreato a ogni
+# polling di /status (5 s) — si riusa finche' la config non cambia.
+_BAMBU_CLIENTS: Dict[str, tuple] = {}
+
+
+def _client_for(m: dict):
+    """connection_from_profile con cache dei soli BambuLanClient (chiave =
+    config effettiva: una modifica della connessione ricrea il client)."""
+    machine_id = str(m.get("id"))
+    key = json.dumps(m.get("connection") or {}, sort_keys=True, default=str)
+    cached = _BAMBU_CLIENTS.get(machine_id)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    client = connection_from_profile(m)
+    if cached is not None:
+        _BAMBU_CLIENTS.pop(machine_id, None)
+        _close_conn_client(cached[1])
+    if isinstance(client, BambuLanClient):
+        _BAMBU_CLIENTS[machine_id] = (key, client)
+    return client
+
+
 def _require_client(machine_id: str):
     """Client di rete per la macchina: 404 machine sconosciuta, 409 se la
     macchina e' locale (usb/none) o la connessione di rete non e' completa,
     errori client mappati (mai 500)."""
     m = _effective_machine(machine_id)
     try:
-        client = connection_from_profile(m)
+        client = _client_for(m)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     if client is None:
@@ -1552,11 +1581,19 @@ async def test_connection(body: _ConnConfigBody) -> dict:
             if port is None:
                 port = MoonrakerClient.DEFAULT_PORT
             client = MoonrakerClient(host, port)
-        ok = await asyncio.wait_for(
-            client.health(), timeout=_CONN_TEST_TIMEOUT_S
-        )
+        check = getattr(client, "check", None)
+        if check is not None:
+            # check() solleva col motivo (codice errato, non pronta, ...)
+            await asyncio.wait_for(check(), timeout=_CONN_TEST_TIMEOUT_S)
+            ok = True
+        else:
+            ok = await asyncio.wait_for(
+                client.health(), timeout=_CONN_TEST_TIMEOUT_S
+            )
     except asyncio.TimeoutError:
         return {"ok": False, "detail": "timeout connessione"}
+    except PrinterOfflineError as exc:
+        return {"ok": False, "detail": str(exc)}
     except Exception as exc:
         return {"ok": False, "detail": f"non raggiungibile: {exc}"}
     finally:
@@ -1573,7 +1610,7 @@ async def printer_status(machine_id: str) -> dict:
     dict completo; offline -> state "offline" + detail)."""
     m = _effective_machine(machine_id)
     try:
-        client = connection_from_profile(m)
+        client = _client_for(m)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     if client is None:
@@ -1657,3 +1694,56 @@ async def printer_cancel(machine_id: str) -> dict:
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     return {"machine_id": machine_id, "ok": True}
+
+
+_CAMERA_BOUNDARY = "orcaforgeframe"
+
+
+@app.get("/api/printers/{machine_id}/camera/snapshot")
+async def printer_camera_snapshot(machine_id: str) -> Response:
+    """Un fotogramma JPEG della fotocamera. 404/409 come gli altri
+    controlli; 502 {detail} se la fotocamera non e' disponibile."""
+    client = _require_client(machine_id)
+    try:
+        frame = await client.camera_snapshot()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return Response(
+        content=frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/api/printers/{machine_id}/camera/stream")
+async def printer_camera_stream(machine_id: str) -> Response:
+    """Stream MJPEG (multipart/x-mixed-replace, usabile in <img src>).
+    Il primo frame e' letto prima di rispondere: se la fotocamera non e'
+    disponibile si ottiene un 502 {detail} invece di uno stream vuoto."""
+    client = _require_client(machine_id)
+    frames = client.camera_frames()
+    try:
+        first = await frames.__anext__()
+    except Exception as exc:
+        await frames.aclose()
+        raise _conn_http_error(exc) from exc
+
+    def part(jpeg: bytes) -> bytes:
+        return (
+            f"--{_CAMERA_BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
+            f"Content-Length: {len(jpeg)}\r\n\r\n"
+        ).encode("ascii") + jpeg + b"\r\n"
+
+    async def body():
+        try:
+            yield part(first)
+            async for jpeg in frames:
+                yield part(jpeg)
+        except Exception as exc:  # stream interrotto: chiude e basta
+            log.info("camera %s: stream terminato (%s)", machine_id, exc)
+        finally:
+            await frames.aclose()
+
+    return StreamingResponse(
+        body(),
+        media_type=f"multipart/x-mixed-replace; boundary={_CAMERA_BOUNDARY}",
+        headers={"Cache-Control": "no-store"},
+    )

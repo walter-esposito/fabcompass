@@ -24,7 +24,7 @@ const DEFAULT_MOONRAKER_PORT = "7125";
 const MOONRAKER_GUIDE =
   "La stampante usa Klipper con Moonraker (server web/API). 1) Trova l'IP della stampante (touchscreen → Rete, o app del produttore, o lista dispositivi del router). 2) Moonraker usa la porta 7125 (già compilata). 3) PC e stampante devono essere sulla stessa rete Wi-Fi. 4) Premi 'Prova connessione'; in caso di errore prova ad aprire http://IP:7125 nel browser.";
 const BAMBU_LAN_GUIDE =
-  "La stampante usa Bambu-LAN (rete privata). Serve IP, UUID e codice di accesso LAN. 1) UUID e codice di accesso: touchscreen della stampante o app Bambu → Impostazioni. 2) Premi 'Prova connessione', poi 'Salva'.";
+  "La stampante usa Bambu-LAN (rete privata). Serve IP, numero di serie e codice di accesso LAN. 1) IP e codice di accesso: touchscreen della stampante → Impostazioni → WLAN (A1/A1 mini) o Rete. 2) Numero di serie: touchscreen → Impostazioni → Dispositivo, o app Bambu Handy. 3) Premi 'Prova connessione', poi 'Salva'. Con firmware recenti, per comandare la stampa da qui può servire attivare 'Modalità sviluppatore' nelle impostazioni LAN.";
 
 export default function ConnectionsPanel() {
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
@@ -90,6 +90,7 @@ function ConnectionRow({
   const [actionErr, setActionErr] = useState("");
   const [savedNote, setSavedNote] = useState<{ host: string; mask: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -186,8 +187,21 @@ function ConnectionRow({
                 Modifica
               </button>
             )}
+            <button
+              className={cameraOpen ? "mini mini-active" : "mini"}
+              onClick={() => setCameraOpen((v) => !v)}
+            >
+              {cameraOpen ? "Chiudi fotocamera" : "Fotocamera"}
+            </button>
           </div>
         </div>
+      )}
+      {conn.configured && cameraOpen && (
+        <CameraView
+          machineId={conn.machine_id}
+          name={conn.name}
+          onClose={() => setCameraOpen(false)}
+        />
       )}
       {conn.detail && <div className="conn-detail">{conn.detail}</div>}
       {statusErr && <div className="error">{statusErr}</div>}
@@ -221,6 +235,77 @@ function ConnectionRow({
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// Fotocamera della stampante: <img> sullo stream MJPEG dell'engine
+// (GET /api/printers/{id}/camera/stream). Smontare l'<img> chiude la
+// connessione e l'engine rilascia la fotocamera. Su errore l'<img> non
+// dice il motivo: si legge il {detail} dallo snapshot (es. "nessuna
+// fotocamera disponibile..." o "access code errato?").
+function CameraView({
+  machineId,
+  name,
+  onClose,
+}: {
+  machineId: string;
+  name: string;
+  onClose: () => void;
+}) {
+  const [nonce, setNonce] = useState(() => Date.now());
+  const [state, setState] = useState<"loading" | "live" | "error">("loading");
+  const [error, setError] = useState("");
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  async function onImgError() {
+    setState("error");
+    let detail: string | null = null;
+    try {
+      detail = await api.cameraError(machineId);
+    } catch (e) {
+      detail = e instanceof Error ? e.message : String(e);
+    }
+    if (alive.current) {
+      setError(detail ?? "Stream della fotocamera interrotto.");
+    }
+  }
+
+  function retry() {
+    setError("");
+    setState("loading");
+    setNonce(Date.now());
+  }
+
+  return (
+    <div className="conn-camera">
+      {state !== "error" && (
+        <img
+          key={nonce}
+          src={api.cameraStreamUrl(machineId, nonce)}
+          alt={`Fotocamera ${name}`}
+          onLoad={() => setState("live")}
+          onError={() => void onImgError()}
+        />
+      )}
+      {state === "loading" && (
+        <div className="muted">Connessione alla fotocamera…</div>
+      )}
+      {state === "error" && <div className="error">{error || "Errore fotocamera."}</div>}
+      <div className="conn-actions">
+        <button className="mini" onClick={retry}>
+          Ricarica
+        </button>
+        <button className="mini" onClick={onClose}>
+          Chiudi
+        </button>
+      </div>
     </div>
   );
 }
@@ -304,7 +389,7 @@ function ConfigForm({
       return;
     }
     if (type === "bambu_lan" && uuid.trim() === "") {
-      setError("UUID stampante mancante.");
+      setError("Numero di serie mancante.");
       return;
     }
     // Prima configurazione: access_code obbligatorio per bambu_lan
@@ -413,13 +498,13 @@ function ConfigForm({
       {type === "bambu_lan" && (
         <>
           <label>
-            UUID stampante
+            Numero di serie
             <input
               type="text"
               value={uuid}
               onChange={(e) => setUuid(e.target.value)}
               disabled={saving || testing}
-              placeholder="uuid stampante"
+              placeholder="es. 0309DA542102594"
             />
           </label>
           <label>

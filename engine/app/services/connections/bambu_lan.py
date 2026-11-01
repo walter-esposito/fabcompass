@@ -16,7 +16,21 @@ Doridian/OpenBambuAPI — l'URL trysmtd/OpenBambuAPI non esiste):
   verificare su hardware reale.
 - docs/tls.md: il certificato della stampante e' emesso dalla CA Bambu
   Lab e ha CN = seriale (non IP): check_hostname e' disattivato; la CA
-  si puo' fornire per mantenere la validazione a catena.
+  si puo' fornire per mantenere la validazione a catena. Default: la CA
+  pubblica "BBL CA" inclusa in certs/bambu_lab_ca.pem (stessa di
+  OrcaSlicer resources/cert/printer.cer): con le sole CA di sistema
+  l'handshake fallisce sempre (verificato su A1 mini reale: 8883/990/6000
+  -> CERTIFICATE_VERIFY_FAILED; con BBL CA -> OK).
+- docs/mqtt.md: A1/P1 inviano nel report solo i campi cambiati: dopo la
+  subscribe si chiede {"pushing": {"command": "pushall"}} e i report
+  successivi vengono fusi (merge) sullo stato noto.
+- docs/ftp.md: FTPS con TLS *implicito* (handshake appena aperto il
+  socket), non AUTH TLS esplicito come ftplib.FTPS di default.
+- docs/video.md: fotocamera A1/P1 = stream JPEG proprietario su TLS
+  porta 6000: pacchetto di auth da 80 byte (header 16 byte + utente
+  "bblp" e access code, 32 byte ciascuno zero-padded), poi frame con
+  header 16 byte (primi 4 = lunghezza payload little-endian) + JPEG.
+  (Le X1 usano invece RTSPS su 322, non gestito qui.)
 """
 
 from __future__ import annotations
@@ -25,9 +39,11 @@ import asyncio
 import ftplib
 import json
 import ssl
+import struct
 import threading
+import uuid as uuid_mod
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, AsyncIterator, Callable, Dict, Optional
 
 import paho.mqtt.client as mqtt
 
@@ -43,7 +59,13 @@ LAN_USER = "bblp"         # docs/mqtt.md + docs/ftp.md (OpenBambuAPI)
 MQTT_PORT = 8883          # docs/mqtt.md
 FTP_PORT = 990            # docs/ftp.md (NON 21)
 DEFAULT_FTP_DIR = "/"     # docs/ftp.md non specifica la cartella remota
+CAMERA_PORT = 6000        # docs/video.md (A1/P1)
 CONNECT_TIMEOUT_S = 10
+FIRST_REPORT_WAIT_S = 3.0  # attesa del primo report dopo il pushall
+CAMERA_MAX_FRAME = 8 * 1024 * 1024  # guardia su header corrotti
+# CA pubblica Bambu Lab ("BBL CA", scade 2032): firma i certificati
+# delle stampanti (CN = seriale) su MQTT/FTPS/camera.
+BAMBU_CA_CERT = str(Path(__file__).with_name("certs") / "bambu_lab_ca.pem")
 
 # Comandi di controllo (docs/mqtt.md, payload {"print": {...}}).
 _CMD_PAUSE = "pause"       # print.pause
@@ -164,6 +186,43 @@ def _build_tls_context(ca_cert: Optional[str]) -> ssl.SSLContext:
     return ctx
 
 
+def _deep_merge(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
+    """Fonde src in dst (ricorsivo sui dict): report incrementali A1/P1."""
+    for key, value in src.items():
+        if isinstance(value, dict) and isinstance(dst.get(key), dict):
+            _deep_merge(dst[key], value)
+        else:
+            dst[key] = value
+
+
+class _ImplicitFTPS(ftplib.FTP_TLS):
+    """FTPS con TLS implicito (Bambu porta 990, docs/ftp.md): il socket di
+    controllo e' cifrato appena aperto, e la connessione dati riusa la
+    sessione TLS del canale di controllo (richiesto dal server della
+    stampante). Il context (e quindi la verifica con la CA) e' lo stesso
+    di MQTT."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._sock = None
+
+    @property
+    def sock(self):
+        return self._sock
+
+    @sock.setter
+    def sock(self, value):
+        if value is not None and not isinstance(value, ssl.SSLSocket):
+            value = self.context.wrap_socket(value)
+        self._sock = value
+
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        if self._prot_p:
+            conn = self.context.wrap_socket(conn, session=self.sock.session)
+        return conn, size
+
+
 class BambuLanClient(PrinterConnection):
     """Connessione Bambu Lab LAN: MQTT TLS 8883 (stato/controlli) +
     FTPS 990 (upload file). Nessun cloud, solo broker locale della
@@ -175,7 +234,7 @@ class BambuLanClient(PrinterConnection):
         uuid: str,
         access_code: str,
         *,
-        ca_cert: Optional[str] = None,
+        ca_cert: Optional[str] = BAMBU_CA_CERT,
         mqtt_factory: Optional[Callable[["BambuLanClient"], Any]] = None,
         ftp_upload_dir: str = DEFAULT_FTP_DIR,
     ) -> None:
@@ -192,6 +251,7 @@ class BambuLanClient(PrinterConnection):
         self._ftp_upload_dir = ftp_upload_dir
         self._mqtt: Any = None
         self._report: Dict[str, Any] = {}
+        self._first_report = threading.Event()
         self._seq = 0
 
     # ------------------------------------------------------------- MQTT
@@ -207,6 +267,7 @@ class BambuLanClient(PrinterConnection):
     def _ensure_connected(self) -> None:
         if self._mqtt is not None and self._mqtt.is_connected():
             return
+        self.close()  # sessione caduta: ferma il loop del client vecchio
         client = self._mqtt_factory(self)
         self._mqtt = client
         if not client.is_connected():
@@ -230,7 +291,12 @@ class BambuLanClient(PrinterConnection):
             return
         print_payload = payload.get("print")
         if isinstance(print_payload, dict):
-            self._report = print_payload
+            # A1/P1 inviano solo i campi cambiati: merge sullo stato noto
+            # (il primo report dopo il pushall e' completo).
+            merged = dict(self._report)
+            _deep_merge(merged, print_payload)
+            self._report = merged
+            self._first_report.set()
 
     def _send_command(self, command: str, param: str = "") -> None:
         self._ensure_connected()
@@ -262,6 +328,14 @@ class BambuLanClient(PrinterConnection):
         except Exception:
             return False
 
+
+    async def check(self) -> None:
+        try:
+            await asyncio.to_thread(self._ensure_connected)
+        except PrinterOfflineError:
+            raise
+        except Exception as exc:
+            raise PrinterOfflineError(f"bambu {self._host}: {exc}") from exc
 
     def close(self) -> None:
         """Chiude il loop MQTT del client throwaway (best-effort, mai
@@ -310,6 +384,63 @@ class BambuLanClient(PrinterConnection):
     async def upload_file(self, local_path: str) -> str:
         return await asyncio.to_thread(self._ftp_upload, local_path)
 
+    # ----------------------------------------------------------- camera
+
+    async def camera_frames(self) -> AsyncIterator[bytes]:
+        """Frame JPEG dalla fotocamera A1/P1 (TLS 6000, docs/video.md)."""
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(
+                    self._host,
+                    CAMERA_PORT,
+                    ssl=_build_tls_context(self._ca_cert),
+                    server_hostname=self._uuid,
+                ),
+                timeout=CONNECT_TIMEOUT_S,
+            )
+        except (OSError, asyncio.TimeoutError, ssl.SSLError) as exc:
+            raise PrinterOfflineError(
+                f"bambu {self._host}: fotocamera non raggiungibile: {exc}"
+            ) from exc
+        try:
+            writer.write(_camera_auth_packet(self._access_code))
+            await writer.drain()
+            while True:
+                try:
+                    header = await asyncio.wait_for(
+                        reader.readexactly(16), timeout=CONNECT_TIMEOUT_S
+                    )
+                    size = struct.unpack_from("<I", header, 0)[0]
+                    if not 0 < size <= CAMERA_MAX_FRAME:
+                        raise PrinterOfflineError(
+                            f"bambu {self._host}: frame fotocamera non valido "
+                            f"({size} byte)"
+                        )
+                    frame = await asyncio.wait_for(
+                        reader.readexactly(size), timeout=CONNECT_TIMEOUT_S
+                    )
+                except asyncio.IncompleteReadError as exc:
+                    # la stampante chiude subito il socket se l'access
+                    # code e' sbagliato
+                    raise PrinterOfflineError(
+                        f"bambu {self._host}: fotocamera chiusa dalla "
+                        "stampante (access code errato?)"
+                    ) from exc
+                except asyncio.TimeoutError as exc:
+                    raise PrinterOfflineError(
+                        f"bambu {self._host}: timeout fotocamera"
+                    ) from exc
+                yield frame
+        finally:
+            writer.close()
+
+    async def camera_snapshot(self) -> bytes:
+        frames = self.camera_frames()
+        try:
+            return await frames.__anext__()
+        finally:
+            await frames.aclose()
+
     # ------------------------------------------------------------- FTP
 
     def _ftp_upload(self, local_path: str) -> str:
@@ -321,19 +452,18 @@ class BambuLanClient(PrinterConnection):
         name = path.name
         # FTPS = TLS implicito su 990 (docs/ftp.md), utente bblp +
         # access code LAN; cartella remota non specificata dal doc.
+        ftp = _ImplicitFTPS(
+            context=_build_tls_context(self._ca_cert), timeout=CONNECT_TIMEOUT_S
+        )
         try:
-            ftp = ftplib.FTPS(
-                self._host,
-                FTP_PORT,
-                context=_build_tls_context(self._ca_cert),
-                timeout=CONNECT_TIMEOUT_S,
-            )
+            ftp.connect(self._host, FTP_PORT)
         except OSError as exc:
             raise PrinterOfflineError(
                 f"bambu {self._host}: FTPS non raggiungibile: {exc}"
             ) from exc
         try:
             ftp.login(LAN_USER, self._access_code)
+            ftp.prot_p()
             if self._ftp_upload_dir not in ("", "/"):
                 ftp.cwd(self._ftp_upload_dir)
             with path.open("rb") as fh:
@@ -348,6 +478,16 @@ class BambuLanClient(PrinterConnection):
         return name
 
 
+def _camera_auth_packet(access_code: str) -> bytes:
+    """Pacchetto di auth fotocamera (docs/video.md): 0x40 (lunghezza),
+    0x3000 (tipo), 0, 0 come uint32 LE + utente e access code a 32 byte."""
+    return (
+        struct.pack("<IIII", 0x40, 0x3000, 0, 0)
+        + LAN_USER.encode("ascii").ljust(32, b"\0")
+        + access_code.encode("ascii").ljust(32, b"\0")
+    )
+
+
 def _create_mqtt_client(owner: "BambuLanClient") -> "mqtt.Client":
     """Costruisce e avvia il client MQTT TLS (paho v2) verso la stampante.
 
@@ -355,9 +495,11 @@ def _create_mqtt_client(owner: "BambuLanClient") -> "mqtt.Client":
     `bblp`, password = access code LAN. I test iniettano un'altra
     factory (mqtt_factory) e non usano mai questa.
     """
+    # client_id univoco: il broker della stampante disconnette il client
+    # precedente con lo stesso id (es. test di connessione + polling stato).
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-        client_id="orcaforge",
+        client_id=f"orcaforge-{uuid_mod.uuid4().hex[:8]}",
     )
     client.username_pw_set(LAN_USER, owner._access_code)
     client.tls_set_context(_build_tls_context(owner._ca_cert))
@@ -386,4 +528,15 @@ def _create_mqtt_client(owner: "BambuLanClient") -> "mqtt.Client":
     if reason is None or getattr(reason, "is_failure", False):
         client.loop_stop()
         raise PrinterOfflineError(f"bambu {owner._host}: MQTT rifiutato ({reason})")
+    # Senza subscribe non arriva nessun report; A1/P1 inviano poi solo
+    # i delta, quindi si chiede subito lo stato completo (pushall).
+    client.subscribe(owner._topic_report, qos=0)
+    client.publish(
+        owner._topic_request,
+        json.dumps(
+            {"pushing": {"sequence_id": "0", "command": "pushall"}}
+        ).encode("utf-8"),
+        qos=1,
+    )
+    owner._first_report.wait(FIRST_REPORT_WAIT_S)
     return client

@@ -86,6 +86,20 @@ class FakePrinter:
     async def cancel(self):
         self._control("cancel")
 
+    camera_jpegs = (b"\xff\xd8uno\xff\xd9", b"\xff\xd8due\xff\xd9")
+    camera_exc = None
+
+    async def camera_snapshot(self):
+        if self.camera_exc is not None:
+            raise self.camera_exc
+        return self.camera_jpegs[0]
+
+    async def camera_frames(self):
+        if self.camera_exc is not None:
+            raise self.camera_exc
+        for jpeg in self.camera_jpegs:
+            yield jpeg
+
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
@@ -665,3 +679,40 @@ def test_conn_test_422(client):
     )
     assert r.status_code == 422
     assert r.json()["detail"] == "access_code e' richiesto per il test bambu_lan"
+
+
+# ------------------------------------------------------------------
+# GET /api/printers/{machine_id}/camera/snapshot|stream
+# ------------------------------------------------------------------
+
+
+def test_camera_snapshot_e_stream(client):
+    _configure(client)
+    r = client.get(f"/api/printers/{A1}/camera/snapshot")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/jpeg"
+    assert r.content == FakePrinter.camera_jpegs[0]
+
+    r = client.get(f"/api/printers/{A1}/camera/stream")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("multipart/x-mixed-replace")
+    for jpeg in FakePrinter.camera_jpegs:
+        assert b"Content-Type: image/jpeg\r\n" in r.content
+        assert jpeg in r.content
+
+
+def test_camera_errori(client):
+    # macchina locale (usb) -> 409; sconosciuta -> 404
+    r = client.get(f"/api/printers/{KOBRA}/camera/stream")
+    assert r.status_code == 409
+    r = client.get("/api/printers/machine_inesistente/camera/snapshot")
+    assert r.status_code == 404
+    # fotocamera non disponibile -> 502 {detail} (anche per lo stream:
+    # il primo frame e' letto prima di rispondere)
+    _configure(client)
+    client.get(f"/api/printers/{A1}/status")
+    client.printer_fakes[A1].camera_exc = PrinterOfflineError("niente camera")
+    for path in ("snapshot", "stream"):
+        r = client.get(f"/api/printers/{A1}/camera/{path}")
+        assert r.status_code == 502
+        assert r.json()["detail"] == "niente camera"

@@ -9,6 +9,12 @@ Endpoint Moonraker (API HTTP, porta default 7125):
   (temperature, target), print_stats (state standby/printing/paused/...,
   filename, print_duration in secondi, message), virtual_sdcard
   (progress 0..1). Verificato su Snapmaker U1 reale.
+- GET  /server/webcams/list -> {"result": {"webcams": [{name, enabled,
+  snapshot_url, stream_url, ...}]}}: gli URL sono relativi al web server
+  della stampante (porta 80, nginx davanti a crowsnest/ustreamer) o
+  assoluti. Senza webcam configurate si prova il default
+  /webcam/?action=snapshot. NB: la U1 di serie non dichiara webcam
+  (lista vuota, /webcam/ -> 502).
 - POST /printer/print/{pause|resume|cancel|start}: API printer di
   Moonraker; start accetta body JSON {"filename": ...}.
 - POST /server/files/upload: rotta di upload dell'API *server* di
@@ -34,6 +40,7 @@ from .base import (
 
 DEFAULT_PORT = 7125
 TIMEOUT_S = 2.0
+DEFAULT_SNAPSHOT_PATH = "/webcam/?action=snapshot"  # crowsnest/ustreamer
 
 # Stati print_stats di Klipper -> stato OrcaForge.
 _STATE_MAP = {
@@ -65,6 +72,7 @@ class MoonrakerClient(PrinterConnection):
         self._host = host
         self._port = int(port)
         self._client = client  # iniettabile per test (httpx.MockTransport)
+        self._snapshot_url: Optional[str] = None  # cache dopo la discovery
 
     # ------------------------------------------------------------ HTTP
 
@@ -133,6 +141,9 @@ class MoonrakerClient(PrinterConnection):
         except Exception:
             return False
 
+    async def check(self) -> None:
+        await self._ensure_ready("moonraker")
+
     async def get_status(self) -> PrinterStatus:
         try:
             data = await self._printer_info()
@@ -160,6 +171,48 @@ class MoonrakerClient(PrinterConnection):
                 False, "offline", detail=f"objects/query: HTTP {resp.status_code}"
             )
         return _status_from_objects(objects)
+
+    # ----------------------------------------------------------- camera
+
+    async def _discover_snapshot_url(self) -> str:
+        """URL assoluto dello snapshot della prima webcam abilitata."""
+        try:
+            resp = await self._request("GET", "/server/webcams/list")
+            webcams = (resp.json().get("result") or {}).get("webcams") or []
+        except (httpx.HTTPError, ValueError, AttributeError):
+            webcams = []
+        path = DEFAULT_SNAPSHOT_PATH
+        for cam in webcams:
+            if isinstance(cam, dict) and cam.get("enabled", True):
+                path = cam.get("snapshot_url") or path
+                break
+        if path.startswith(("http://", "https://")):
+            return path
+        # relativo al web server della stampante (porta 80), non a Moonraker
+        return f"http://{self._host}{path if path.startswith('/') else '/' + path}"
+
+    async def camera_snapshot(self) -> bytes:
+        if self._snapshot_url is None:
+            self._snapshot_url = await self._discover_snapshot_url()
+        url = self._snapshot_url
+        try:
+            if self._client is not None:
+                resp = await self._client.get(url)
+            else:
+                async with httpx.AsyncClient(timeout=TIMEOUT_S * 2) as http:
+                    resp = await http.get(url)
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(
+                f"fotocamera non raggiungibile ({url}): {exc}"
+            ) from exc
+        ctype = resp.headers.get("content-type", "")
+        if resp.status_code >= 400 or not ctype.startswith("image/"):
+            raise PrinterOfflineError(
+                "nessuna fotocamera disponibile su questa stampante "
+                f"({url} -> HTTP {resp.status_code}): configura una webcam "
+                "in Moonraker/Fluidd (sezione webcams)"
+            )
+        return resp.content
 
     async def upload_file(self, local_path: str) -> str:
         name = _basename(local_path)

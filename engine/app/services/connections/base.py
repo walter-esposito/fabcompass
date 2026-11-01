@@ -25,8 +25,9 @@ costruzione (lazy): i test iniettano trasporti/client stub senza rete.
 
 from __future__ import annotations
 
+import asyncio
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import Any, AsyncIterator, Dict, Optional
 
 PrinterStatus = Dict[str, Any]
 
@@ -98,6 +99,26 @@ class PrinterConnection(ABC):
     async def cancel(self) -> None:
         """Annulla/ferma la stampa in corso."""
 
+
+    async def check(self) -> None:
+        """Come health() ma solleva PrinterOfflineError col motivo (per il
+        test di connessione in UI: codice errato vs rete vs non pronta)."""
+        if not await self.health():
+            raise PrinterOfflineError("non raggiungibile")
+
+    # Fotocamera (opzionale): i client che la supportano sovrascrivono
+    # camera_snapshot (e camera_frames se hanno uno stream nativo).
+    CAMERA_POLL_S = 0.5
+
+    async def camera_snapshot(self) -> bytes:
+        """Un fotogramma JPEG; PrinterOfflineError se non disponibile."""
+        raise PrinterOfflineError("fotocamera non supportata per questa connessione")
+
+    async def camera_frames(self) -> AsyncIterator[bytes]:
+        """Sequenza infinita di JPEG (default: snapshot ripetuti)."""
+        while True:
+            yield await self.camera_snapshot()
+            await asyncio.sleep(self.CAMERA_POLL_S)
 
     def close(self) -> None:
         """Chiusura best-effort delle risorse (default: niente)."""
