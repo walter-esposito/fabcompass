@@ -3,14 +3,17 @@
 Test offline: nessun accesso di rete (adapter e download monkeypatchati;
 l'unico adapter REALE usato e' snapmaker.detail su httpx.MockTransport,
 per la regressione point A). Copre:
-- search: 200 interleave round-robin + errors vuoti / 400 query < 2
-  caratteri (contratto client: e' 400 e non 422) / 502 tutte le sorgenti
-  fallite (detail col motivo per sito);
+- search (4 sorgenti: snapmaker/makeronline/thingiverse/svgrepo):
+  200 interleave round-robin + errors vuoti / 400 query < 2 caratteri
+  (contratto client: e' 400 e non 422) / 502 tutte le sorgenti fallite
+  (detail col motivo per sito);
 - detail: 200 shape / 404 sorgente sconosciuta / 422 id non valido
   (ValueError adapter) / 404 progetto inesistente (SiteError 404) /
   502 altro SiteError;
 - load: 202 FDM (source dict da detail + notes "Cercato da <source>",
-  staging DESIGNS_DIR/imp_<job_id>/, worker READY) / 502 MakerOnline 401 /
+  staging DESIGNS_DIR/imp_<job_id>/, worker READY) / 201 laser SVG
+  (file SVGRepo/Thingiverse: download_url REALE dell'adapter, pipeline
+  laser REALE) / 502 MakerOnline 401 /
   404 macchina ignota (prima di toccare il sito) / 400 file_id assente /
   400 nessun file compatibile col processo;
 - .cnc in /api/imports/prepare: 201 ready via parse_nc (tools +
@@ -23,6 +26,7 @@ import io
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -32,6 +36,8 @@ from app import main as main_mod
 from app.services.sites import base as sites_base
 from app.services.sites import makeronline as sites_makeronline
 from app.services.sites import snapmaker as sites_snapmaker
+from app.services.sites import svgrepo as sites_svgrepo
+from app.services.sites import thingiverse as sites_thingiverse
 from app.services.sites.base import SiteError
 
 
@@ -65,6 +71,25 @@ def _mo_result(i: int) -> dict:
     }
 
 
+def _tv_result(i: int) -> dict:
+    return {
+        "source": "thingiverse", "id": str(300 + i), "title": f"TV {i}",
+        "author": None, "thumbnail": None, "license": None,
+        "kind": "laser_vector", "downloads": None,
+        "url": f"https://www.thingiverse.com/thing:{300 + i}",
+    }
+
+
+def _sr_result(i: int) -> dict:
+    return {
+        "source": "svgrepo",
+        "id": f"https://www.svgrepo.com/download/{400 + i}/clamp.svg",
+        "title": f"SR {i}", "author": None, "thumbnail": None,
+        "license": None, "kind": "laser_vector", "downloads": None,
+        "url": f"https://www.svgrepo.com/download/{400 + i}/clamp.svg",
+    }
+
+
 def test_search_200_interleaved_400_502(client, monkeypatch):
     async def sp_search(query, limit=20, client=None):
         return [_sp_result(i) for i in range(3)]
@@ -72,35 +97,55 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     async def mo_search(query, limit=20, client=None):
         return [_mo_result(i) for i in range(2)]
 
+    async def tv_search(query, limit=20, client=None):
+        return [_tv_result(0)]
+
+    async def sr_search(query, limit=20, client=None):
+        return [_sr_result(0)]
+
     monkeypatch.setattr(sites_snapmaker, "search", sp_search)
     monkeypatch.setattr(sites_makeronline, "search", mo_search)
+    monkeypatch.setattr(sites_thingiverse, "search", tv_search)
+    monkeypatch.setattr(sites_svgrepo, "search", sr_search)
 
-    # 200: risultati mescolati per rango (sp1, mo1, sp2, mo2, sp3).
+    # 200: 4 sorgenti mescolate per rango (sp1, mo1, tv1, sr1, sp2,
+    # mo2, sp3).
     resp = client.get("/api/sites/search", params={"q": "clamp"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["query"] == "clamp"
-    assert [r["source"] for r in body["results"]] == \
-        ["snapmaker", "makeronline", "snapmaker", "makeronline", "snapmaker"]
+    assert [r["source"] for r in body["results"]] == [
+        "snapmaker", "makeronline", "thingiverse", "svgrepo",
+        "snapmaker", "makeronline", "snapmaker",
+    ]
     assert body["errors"] == []
 
     # query < 2 caratteri -> 400 (contratto client, non 422).
     assert client.get("/api/sites/search", params={"q": "x"}).status_code == 400
 
-    # Entrambe le sorgenti fallite -> 502 col dettaglio per sito.
+    # Tutte e 4 le sorgenti fallite -> 502 col dettaglio per sito.
     async def fail_sp(query, limit=20, client=None):
         raise SiteError("HTTP 500 su snapmaker", status=500)
 
     async def fail_mo(query, limit=20, client=None):
         raise SiteError("timeout dopo 12s su makeronline")
 
+    async def fail_tv(query, limit=20, client=None):
+        raise SiteError("HTTP 500 su thingiverse", status=500)
+
+    async def fail_sr(query, limit=20, client=None):
+        raise SiteError("HTTP 500 su svgrepo", status=500)
+
     monkeypatch.setattr(sites_snapmaker, "search", fail_sp)
     monkeypatch.setattr(sites_makeronline, "search", fail_mo)
+    monkeypatch.setattr(sites_thingiverse, "search", fail_tv)
+    monkeypatch.setattr(sites_svgrepo, "search", fail_sr)
     resp = client.get("/api/sites/search", params={"q": "clamp"})
     assert resp.status_code == 502, resp.text
     detail = resp.json()["detail"]
     assert "nessuna sorgente raggiungibile" in detail
-    assert "snapmaker" in detail and "makeronline" in detail
+    for s in ("snapmaker", "makeronline", "thingiverse", "svgrepo"):
+        assert s in detail
 
 
 def test_detail(client, monkeypatch):
@@ -126,8 +171,8 @@ def test_detail(client, monkeypatch):
     assert body["title"] == "Clamp v7" and body["id"] == "42"
     assert body["files"][0]["name"] == "clamp.3mf"
 
-    # Sorgente sconosciuta -> 404.
-    assert client.get("/api/sites/thingiverse/1").status_code == 404
+    # Sorgente sconosciuta -> 404 (thingiverse/svgrepo sono note).
+    assert client.get("/api/sites/makersite/1").status_code == 404
 
     # id non valido per la sorgente (adapter ValueError) -> 422.
     async def bad_detail(model_id, client=None):
@@ -431,6 +476,132 @@ def test_snapmaker_detail_file_url_point_a():
     assert d["license"] == "Licenza Snapmaker"
     assert d["author"] == "Mario"
     assert d["id"] == "42"
+
+
+def _minimal_svg() -> bytes:
+    """SVG minimo con un path chiuso (quadrato 20x20 mm): svgpathtools lo
+    converte in contorni e la pipeline laser in G-code (offline)."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" '
+        'viewBox="0 0 20 20">'
+        '<path d="M0,0 L20,0 L20,20 L0,20 Z" fill="none"/>'
+        "</svg>\n"
+    ).encode("utf-8")
+
+
+def test_load_svgrepo_laser_svg_201(client, monkeypatch):
+    """SVGRepo -> laser (E2E offline): detail mockato (la cache in-process
+    dell'adapter non si popola in test), download_url REALE dell'adapter
+    (URL svg diretta, nessuna rete), download in staging finto, pipeline
+    laser REALE -> 201 READY con G-code (M3/M5)."""
+    detail = {
+        "source": "svgrepo",
+        "id": "https://www.svgrepo.com/download/1001/flower.svg",
+        "title": "Flower Outline", "author": None, "license": None,
+        "description": None, "tags": ["flower"],
+        "url": "https://www.svgrepo.com/download/1001/flower.svg",
+        "files": [
+            {"id": "https://www.svgrepo.com/download/1001/flower.svg",
+             "name": "flower.svg", "size": None, "format": "svg",
+             "svg": "https://www.svgrepo.com/download/1001/flower.svg",
+             "url": "https://www.svgrepo.com/download/1001/flower.svg"},
+        ],
+    }
+
+    async def ok_detail(rid, client=None):
+        return detail
+
+    monkeypatch.setattr(sites_svgrepo, "detail", ok_detail)
+
+    written = {}
+
+    async def fake_download(client, url, dest, **kwargs):
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        data = _minimal_svg()
+        dest.write_bytes(data)
+        written["url"] = url
+        return len(data)
+
+    monkeypatch.setattr(sites_base, "download_to_file", fake_download)
+
+    svg_id = quote(detail["id"], safe="")
+    resp = client.post(
+        f"/api/sites/svgrepo/{svg_id}/load",
+        json={"machine_id": "mecpow_x5pro"},
+    )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["process"] == "laser"
+    job = body["job"]
+    assert job["status"] == "ready"
+    assert job["machine_id"] == "mecpow_x5pro"
+    assert job["name"] == "Flower Outline"
+    # download_url REALE dell'adapter: URL svg diretta del file.
+    assert written["url"] == detail["files"][0]["svg"]
+    # Staging DESIGNS_DIR/imp_<job_id>/ con il nome file della sorgente.
+    p = Path(job["design_file"])
+    assert p.parent.name.startswith("imp_")
+    assert p.name == "flower.svg"
+    # G-code laser REALE (pipeline): laser on/off Grbl (M3/M5).
+    gcode = Path(job["gcode_path"]).read_text(encoding="utf-8")
+    assert "M3" in gcode and "M5" in gcode
+    # Metadati sorgente + note.
+    assert job["source"]["title"] == "Flower Outline"
+    assert job["notes"]["instructions"] == "Cercato da svgrepo: Flower Outline"
+
+
+def test_load_thingiverse_laser_svg_201(client, monkeypatch):
+    """Thingiverse -> laser (E2E offline): detail mockato, download_url
+    REALE dell'adapter (campo download_url del file, nessuna rete),
+    download in staging finto, pipeline laser REALE -> 201 READY."""
+    svg = "https://cdn.thingiverse.com/assets/2026/1/2/502.svg"
+    detail = {
+        "source": "thingiverse", "id": "12345",
+        "title": "Laser Cut Flower", "author": "alice", "license": "CC0",
+        "description": "Un fiore da tagliare al laser.",
+        "tags": ["laser", "cut"],
+        "url": "https://www.thingiverse.com/thing:12345",
+        "files": [
+            {"id": "502", "name": "flower.svg", "size": None,
+             "format": "svg", "download_url": svg, "url": svg},
+        ],
+    }
+
+    async def ok_detail(rid, client=None):
+        return detail
+
+    monkeypatch.setattr(sites_thingiverse, "detail", ok_detail)
+
+    written = {}
+
+    async def fake_download(client, url, dest, **kwargs):
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        data = _minimal_svg()
+        dest.write_bytes(data)
+        written["url"] = url
+        return len(data)
+
+    monkeypatch.setattr(sites_base, "download_to_file", fake_download)
+
+    resp = client.post(
+        "/api/sites/thingiverse/12345/load",
+        json={"machine_id": "mecpow_x5pro"},
+    )
+    assert resp.status_code == 201, resp.text
+    job = resp.json()["job"]
+    assert job["status"] == "ready"
+    assert job["machine_id"] == "mecpow_x5pro"
+    assert job["name"] == "Laser Cut Flower"
+    # download_url REALE dell'adapter: campo download_url del file.
+    assert written["url"] == svg
+    assert Path(job["design_file"]).name == "flower.svg"
+    gcode = Path(job["gcode_path"]).read_text(encoding="utf-8")
+    assert "M3" in gcode and "M5" in gcode
+    assert job["notes"]["instructions"] == \
+        "Cercato da thingiverse: Laser Cut Flower"
 
 
 # ---------------------------------------------------------------------------

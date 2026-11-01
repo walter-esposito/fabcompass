@@ -1,4 +1,5 @@
-"""Adapter siti 3D (Snapmaker + MakerOnline) + ricerca combinata: test OFFLINE.
+"""Adapter siti 3D (Snapmaker + MakerOnline + Thingiverse + SVGRepo) +
+ricerca combinata (4 sorgenti) + download_url uniforme: test OFFLINE.
 
 Tutti i test usano httpx.MockTransport (nessun accesso di rete) e
 funzioni sincronhe che eseguono i coroutines con asyncio.run. Coprono:
@@ -14,7 +15,11 @@ funzioni sincronhe che eseguono i coroutines con asyncio.run. Coprono:
   tag); download_url senza token (401 -> SiteError) e con token (URL
   firmata).
 - base.download_to_file: streaming 1MB + 1 retry su 5xx.
-- combined_search: interleave per rango + raccolta errori per sito.
+- combined_search (4 sorgenti): interleave round-robin sp/mo/tv/sr per
+  rango + raccolta errori per sito;
+- download_url uniforme: download_url(file dict) per tutti e 4 gli
+  adapter (snapmaker/thingiverse/svgrepo = URL gia' nel file, senza rete;
+  makeronline = campo "id" + chiamata firmata by-rid).
 """
 
 import asyncio
@@ -23,7 +28,15 @@ import json
 import httpx
 import pytest
 
-from app.services.sites import SiteError, base, combined_search, makeronline, snapmaker
+from app.services.sites import (
+    SiteError,
+    base,
+    combined_search,
+    makeronline,
+    snapmaker,
+    svgrepo,
+    thingiverse,
+)
 
 
 def _client(handler):
@@ -457,8 +470,10 @@ def test_download_to_file_streams_and_retries(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_combined_search_collects_site_errors():
-    """Snapmaker ok (NUOVA API, keyword server-side), MakerOnline 500."""
+def test_combined_search_collects_site_errors(monkeypatch):
+    """3 sorgenti ok (snapmaker/thingiverse/svgrepo), MakerOnline 500:
+    errore raccolto, risultati interleave delle sole riuscite."""
+    monkeypatch.setenv("ORCAFORGE_THINGIVERSE_KEY", "TEST_KEY")
 
     def handler(request):
         host = request.url.host
@@ -471,6 +486,28 @@ def test_combined_search_collects_site_errors():
             ])
         if host == "www.makeronline.com":
             return httpx.Response(500, text="boom")
+        if host == "api.thingiverse.com":
+            assert request.headers.get("authorization") == "Bearer TEST_KEY"
+            return httpx.Response(200, json={
+                "total": 1,
+                "hits": [
+                    {"id": 601, "name": "Clamp TV One",
+                     "creator": {"name": "tvauthor"},
+                     "thumbnail": "https://cdn.tv/601.jpg",
+                     "public_url": "https://www.thingiverse.com/thing:601"},
+                ],
+            })
+        if host == "www.svgrepo.com":
+            assert request.url.path == "/api/search"
+            assert request.url.params.get("keyword") == "clamp"
+            return httpx.Response(200, json={
+                "data": [
+                    {"svg": "https://www.svgrepo.com/download/701/clamp.svg",
+                     "preview_url": "https://www.svgrepo.com/701/p.jpg",
+                     "name": "Clamp SR"},
+                ],
+                "total": 1,
+            })
         raise AssertionError(host)
 
     async def _run():
@@ -480,12 +517,20 @@ def test_combined_search_collects_site_errors():
     results, errors = asyncio.run(_run())
     assert len(errors) == 1
     assert errors[0]["source"] == "makeronline"
-    assert [r["id"] for r in results] == ["10"]  # solo "Clamp A" (keyword)
-    assert results[0]["source"] == "snapmaker"
+    assert errors[0]["error"]
+    # Interleave 3 sorgenti riuscite: sp "Clamp A" (solo match keyword),
+    # tv, sr ("Box B" non contiene 'clamp' -> escluso dal mock server-side).
+    assert [(r["source"], r["id"]) for r in results] == [
+        ("snapmaker", "10"),
+        ("thingiverse", "601"),
+        ("svgrepo", "https://www.svgrepo.com/download/701/clamp.svg"),
+    ]
 
 
-def test_combined_search_interleaves_results():
-    """Entrambi ok: interleave round-robin sp[0], mo[0], sp[1], mo[1], sp[2]."""
+def test_combined_search_interleaves_results(monkeypatch):
+    """Tutte e 4 le sorgenti ok: interleave round-robin per rango
+    (sp0, mo0, tv0, sr0, sp1, mo1, sp2)."""
+    monkeypatch.setenv("ORCAFORGE_THINGIVERSE_KEY", "TEST_KEY")
 
     def handler(request):
         host = request.url.host
@@ -510,6 +555,28 @@ def test_combined_search_interleaves_results():
                      "download_num": 2, "target_url": "https://mo/2"},
                 ], "page": {"total": 2}},
             })
+        if host == "api.thingiverse.com":
+            assert request.headers.get("authorization") == "Bearer TEST_KEY"
+            return httpx.Response(200, json={
+                "total": 1,
+                "hits": [
+                    {"id": 601, "name": "Clamp TV One",
+                     "creator": {"name": "tvauthor"},
+                     "thumbnail": "https://cdn.tv/601.jpg",
+                     "public_url": "https://www.thingiverse.com/thing:601"},
+                ],
+            })
+        if host == "www.svgrepo.com":
+            assert request.url.path == "/api/search"
+            assert request.url.params.get("keyword") == "clamp"
+            return httpx.Response(200, json={
+                "data": [
+                    {"svg": "https://www.svgrepo.com/download/701/clamp.svg",
+                     "preview_url": "https://www.svgrepo.com/701/p.jpg",
+                     "name": "Clamp SR"},
+                ],
+                "total": 1,
+            })
         raise AssertionError(host)
 
     async def _run():
@@ -520,6 +587,83 @@ def test_combined_search_interleaves_results():
     assert errors == []
     assert [(r["source"], r["id"]) for r in results] == [
         ("snapmaker", "10"), ("makeronline", "100"),
+        ("thingiverse", "601"),
+        ("svgrepo", "https://www.svgrepo.com/download/701/clamp.svg"),
         ("snapmaker", "11"), ("makeronline", "101"),
         ("snapmaker", "12"),
     ]
+
+
+# ---------------------------------------------------------------------------
+# download_url uniforme (4 sorgenti)
+# ---------------------------------------------------------------------------
+
+
+def test_download_url_uniform_no_network_sources():
+    """Snapmaker/Thingiverse/SVGRepo: download_url(file) = URL gia' nel
+    file dict (nessuna rete, client opzionale); SiteError se il file non
+    e' dict o l'URL e' assente."""
+
+    async def _run():
+        sp = await snapmaker.download_url(
+            {"id": "1", "name": "m.3mf",
+             "url": "https://cdn.sp/models/m.3mf"})
+        tv = await thingiverse.download_url(
+            {"id": "501", "name": "f.dxf",
+             "download_url": "https://cdn.tv/files/501.dxf"})
+        sr = await svgrepo.download_url(
+            {"id": "701", "name": "f.svg",
+             "svg": "https://www.svgrepo.com/download/701/f.svg"})
+        return sp, tv, sr
+
+    sp, tv, sr = asyncio.run(_run())
+    assert sp == "https://cdn.sp/models/m.3mf"
+    assert tv == "https://cdn.tv/files/501.dxf"
+    assert sr == "https://www.svgrepo.com/download/701/f.svg"
+
+    for mod in (snapmaker, thingiverse, svgrepo):
+        async def _missing(f={"name": "senza-url.stl"}):
+            return await mod.download_url(f)
+
+        async def _not_dict():
+            return await mod.download_url("non-un-dict")
+
+        with pytest.raises(SiteError):
+            asyncio.run(_missing())
+        with pytest.raises(SiteError):
+            asyncio.run(_not_dict())
+
+
+def test_download_url_uniform_makeronline_by_file(monkeypatch):
+    """MakerOnline: download_url(file dict) legge il campo "id" e spedisce
+    la chiamata firmata by-rid (retrocompatibile col contratto by-rid)."""
+    monkeypatch.setenv("ORCAFORGE_MO_TOKEN", "TEST_TOKEN")
+
+    def handler(request):
+        assert request.headers.get("authorization") == "Bearer TEST_TOKEN"
+        body = json.loads(request.content)
+        assert body == {"id": 407518}
+        return httpx.Response(200, json={
+            "code": 0, "message": "ok",
+            "data": "https://cdn.example/signed.stl?sig=abc",
+        })
+
+    async def _run():
+        async with _client(handler) as client:
+            return await makeronline.download_url(
+                {"id": "407518", "name": "buddha.stl", "format": "stl"},
+                client=client)
+
+    url = asyncio.run(_run())
+    assert url == "https://cdn.example/signed.stl?sig=abc"
+
+
+def test_download_url_makeronline_file_dict_without_id():
+    """File dict senza "id" -> SiteError PRIMA di qualsiasi chiamata di
+    rete (niente client creato)."""
+
+    async def _run():
+        return await makeronline.download_url({"name": "x.stl"})
+
+    with pytest.raises(SiteError):
+        asyncio.run(_run())

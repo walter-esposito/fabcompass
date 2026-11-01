@@ -210,14 +210,21 @@ def _extract_url(value) -> str:
 
 
 async def download_url(
-    file_id: int | str,
+    file_id: int | str | dict,
     client: httpx.AsyncClient | None = None,
 ) -> str:
-    """URL (firmato) per scaricare un file MakerOnline (file_id di detail).
+    """URL (firmata) per scaricare un file MakerOnline.
 
-    Richiede ORCAFORGE_MO_TOKEN; senza token l'API risponde 401 ->
-    SiteError(status=401).
+    `file_id` e' l'id numerico del file (chiamata by-rid,
+    retrocompatibile) oppure il file dict del detail (da cui viene
+    letto il campo "id"): contratto uniforme adapter
+    download_url(file). Richiede ORCAFORGE_MO_TOKEN; senza token
+    l'API risponde 401 -> SiteError(status=401).
     """
+    if isinstance(file_id, dict):
+        file_id = file_id.get("id")
+    if file_id is None:
+        raise SiteError("download_url: id file assente")
     own = client is None
     if own:
         client = httpx.AsyncClient()

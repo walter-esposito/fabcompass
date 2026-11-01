@@ -34,7 +34,10 @@ from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
 from .services.sites import makeronline as sites_makeronline
 from .services.sites import snapmaker as sites_snapmaker
+from .services.sites import svgrepo as sites_svgrepo
+from .services.sites import thingiverse as sites_thingiverse
 from .services.sites import SiteError, combined_search
+from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
     MoonrakerClient,
     NotConfiguredError,
@@ -972,7 +975,8 @@ def get_import_attachment(job_id: str, index: int) -> FileResponse:
     return FileResponse(p, filename=name, media_type=media)
 
 # ---------------------------------------------------------------------------
-# Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline e load
+# Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline +
+# Thingiverse + SVGRepo e load
 # diretto in macchina. I job creati dal load seguono la STESSA pipeline di
 # /api/imports/prepare (staging DESIGNS_DIR/imp_<job_id>/, metadati
 # source/notes/dimensions/tools); la sorgente resta identificabile in notes
@@ -981,18 +985,29 @@ def get_import_attachment(job_id: str, index: int) -> FileResponse:
 # imported_at), non una stringa.
 # ---------------------------------------------------------------------------
 
-# Sorgenti note: id -> adapter (search/detail/download_url).
+# Sorgenti note: id -> adapter (search/detail/download_url uniforme).
 _SITE_ADAPTERS: dict[str, object] = {
     "snapmaker": sites_snapmaker,
     "makeronline": sites_makeronline,
+    "thingiverse": sites_thingiverse,
+    "svgrepo": sites_svgrepo,
+}
+
+# Nome display per sorgente (messaggi assistiti, es. 401 download).
+_SITE_DISPLAY: dict[str, str] = {
+    "snapmaker": "Snapmaker",
+    "makeronline": "MakerOnline",
+    "thingiverse": "Thingiverse",
+    "svgrepo": "SVGRepo",
 }
 
 # Priorita' file per il load (primario implicito se body.file_id e'
-# assente): come /api/imports/prepare, ma .cnc tra .mpg e .dxf (i siti
-# espone l'estensione reale nel nome file).
+# assente): come /api/imports/prepare, ma .cnc tra .mpg e .dxf e .svg
+# dopo .dxf per cnc/laser (fonti vettoriali SVGRepo/Thingiverse); i
+# siti espone l'estensione reale nel nome file.
 _SITES_LOAD_EXT: dict[str, tuple] = {
-    Process.CNC.value: (".nc", ".gcode", ".tap", ".mpg", ".cnc", ".dxf"),
-    Process.LASER.value: (".nc", ".gcode", ".tap", ".mpg", ".cnc", ".dxf"),
+    Process.CNC.value: (".nc", ".gcode", ".tap", ".mpg", ".cnc", ".dxf", ".svg"),
+    Process.LASER.value: (".nc", ".gcode", ".tap", ".mpg", ".cnc", ".dxf", ".svg"),
     Process.FDM.value: (".3mf", ".stl", ".obj", ".ply"),
 }
 
@@ -1027,8 +1042,9 @@ def _site_detail_error(source: str, exc: Exception) -> HTTPException:
 async def sites_search(
     q: str = Query(...), limit: int = Query(12, ge=1, le=30)
 ) -> dict:
-    """Ricerca combinata Snapmaker Space + MakerOnline (round-robin per
-    rango: sp1, mo1, sp2, mo2, ...). q: 2..100 caratteri (400 se fuori
+    """Ricerca combinata Snapmaker + MakerOnline + Thingiverse +
+    SVGRepo (round-robin per rango: sp1, mo1, tv1, sr1, ...). q: 2..100
+    caratteri (400 se fuori
     range, contratto client: e' 400 e non 422); limit 1..30. Risposta
     {"query", "results", "errors"}: un errore parziale va in "errors" (i
     risultati dell'altro sito sono comunque restituiti); 502 solo se tutte
@@ -1043,7 +1059,7 @@ async def sites_search(
             status_code=502,
             detail=f"nessuna sorgente raggiungibile: {exc}",
         ) from None
-    if not results and len(errors) >= 2:
+    if not results and len(errors) == len(SOURCE_NAMES):
         detail = "; ".join(f"{e['source']}: {e['error']}" for e in errors)
         raise HTTPException(
             status_code=502,
@@ -1052,11 +1068,12 @@ async def sites_search(
     return {"query": q, "results": results, "errors": errors}
 
 
-@app.get("/api/sites/{source}/{id}")
+@app.get("/api/sites/{source}/{id:path}")
 async def sites_detail(source: str, id: str) -> dict:
     """Dettaglio di un progetto (metadati + files) da una sorgente. 404
     sorgente sconosciuta o progetto inesistente; 422 id non valido per la
-    sorgente; 502 altro errore adapter/HTTP (detail dell'errore)."""
+    sorgente; 502 altro errore adapter/HTTP (detail dell'errore).
+    L'id usa {id:path}: puo' contenere slash (SVGRepo usa l'URL SVG)."""
     adapter = _SITE_ADAPTERS.get(source)
     if adapter is None:
         raise HTTPException(status_code=404, detail="sorgente sconosciuta")
@@ -1066,7 +1083,7 @@ async def sites_detail(source: str, id: str) -> dict:
         raise _site_detail_error(source, exc) from None
 
 
-@app.post("/api/sites/{source}/{id}/load", status_code=201)
+@app.post("/api/sites/{source}/{id:path}/load", status_code=201)
 async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
     """Scarica il file del progetto e crea il job della macchina.
 
@@ -1127,31 +1144,24 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
                         f"'{process.value}'"),
             )
 
-    # --- URL di download (Snapmaker: url esposto nel file; MakerOnline:
-    #      endpoint firmato, 401 senza token) ---
-    if source == "snapmaker":
-        url = str(chosen.get("url") or "")
-        if not url:
+    # --- URL di download (contratto uniforme: adapter.download_url(file);
+    #      MakerOnline usa l'endpoint firmato, 401 senza token) ---
+    display = _SITE_DISPLAY.get(source, source)
+    try:
+        url = await adapter.download_url(chosen)
+    except SiteError as exc:
+        if exc.status == 401:
             raise HTTPException(
                 status_code=502,
-                detail="url di download assente nel progetto Snapmaker",
-            )
-    else:
-        try:
-            url = await sites_makeronline.download_url(chosen.get("id"))
-        except SiteError as exc:
-            if exc.status == 401:
-                raise HTTPException(
-                    status_code=502,
-                    detail=(f"download MakerOnline non autorizzato (401). "
-                            f"Scarica da {detail.get('url') or ''} e usa la "
-                            f"pagina Importa."),
-                ) from None
-            raise HTTPException(status_code=502, detail=exc.detail) from None
-        except Exception as exc:
-            raise HTTPException(
-                status_code=502, detail=f"download MakerOnline: {exc}"
+                detail=(f"download {display} non autorizzato (401). "
+                        f"Scarica da {detail.get('url') or ''} e usa la "
+                        f"pagina Importa."),
             ) from None
+        raise HTTPException(status_code=502, detail=exc.detail) from None
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail=f"download {display}: {exc}"
+        ) from None
 
     # --- download in staging (stessa struttura di /api/imports/prepare:
     #      DESIGNS_DIR/imp_<job_id>/ + nome univoco dal nome file) ---

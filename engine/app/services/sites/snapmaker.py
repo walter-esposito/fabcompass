@@ -270,3 +270,21 @@ async def detail(
     finally:
         if own:
             await client.aclose()
+
+
+async def download_url(
+    file: dict,
+    client: httpx.AsyncClient | None = None,
+) -> str:
+    """URL di download di un file del detail (contratto uniforme adapter).
+
+    Niente rete: l'URL e' gia' nel file dict (campo `url` esposto da
+    _files). SiteError se il file o l'URL sono assenti. `client` e'
+    accettato per allineare la firma (non usato).
+    """
+    if not isinstance(file, dict):
+        raise SiteError("download_url: file non valido")
+    url = _first_str(file, ("url", "download_url"))
+    if not url:
+        raise SiteError("download_url: url di download assente nel file")
+    return url

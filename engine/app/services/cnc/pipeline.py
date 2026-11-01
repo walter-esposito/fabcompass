@@ -105,11 +105,12 @@ def _arc_points(cx: float, cy: float, r: float, a0: float, a1: float, n: int = 2
 def _from_svg(path: Path) -> List[List[Point]]:
     import svgpathtools
 
-    doc = svgpathtools.parse_svg(str(path))
+    paths, _ = svgpathtools.svg2paths(str(path))
     contours: List[List[Point]] = []
-    for cp in doc:
+    for cp in paths:
         pts: List[Point] = []
-        for seg in cp.segments():
+        segs = cp.segments() if hasattr(cp, "segments") else list(cp)
+        for seg in segs:
             vals = [seg.point(i / 10.0) for i in range(1, 11)]
             pts.extend((v.real, v.imag) for v in vals)
         if len(pts) >= 2:
