@@ -215,6 +215,12 @@ export default function LaserPage() {
         title="Carica il disegno"
         help="DXF (da Fusion 360, LibreCAD, FreeCAD…) o SVG (da Inkscape, Illustrator…): le misure vengono lette in millimetri."
       >
+        <Why>
+          Usa linee <span style={{ color: "#ff5555" }}>rosse</span> per ciò che va tagliato e{" "}
+          <span style={{ color: "#6f8cff" }}>blu</span> per ciò che va inciso: ogni operazione
+          lavora solo sulle sue linee. Le linee di altri colori vengono usate da entrambe.
+          L'incisione viene sempre fatta prima del taglio, così il pezzo non si sposta.
+        </Why>
         <input
           type="file"
           accept=".dxf,.svg"

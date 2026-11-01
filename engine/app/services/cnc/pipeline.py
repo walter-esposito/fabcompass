@@ -46,8 +46,33 @@ Point = Tuple[float, float]
 CLOSE_TOL = 0.01      # mm: estremi piu' vicini di cosi' = stesso punto
 MITER_LIMIT = 4.0     # offset: spigoli acuti limitati a 4x il raggio
 
-# Una forma = (punti senza il punto di chiusura duplicato, chiusa?).
-Shape = Tuple[List[Point], bool]
+class Shape(tuple):
+    """Una forma = (punti senza il punto di chiusura duplicato, chiusa?).
+
+    Si spacchetta come una coppia (pts, closed); in piu' porta `role`, il
+    ruolo indicato dal colore della linea nel disegno (convenzione dei
+    software laser, es. LightBurn): "cut" = rosso (ritaglio/taglio),
+    "engrave" = blu (incisione), None = altri colori -> tutte le operazioni.
+    """
+
+    role: Optional[str]
+
+    def __new__(cls, pts, closed, role: Optional[str] = None):
+        obj = super().__new__(cls, (pts, closed))
+        obj.role = role
+        return obj
+
+
+def role_of(shape) -> Optional[str]:
+    return getattr(shape, "role", None)
+
+
+def _role_from_rgb(r: int, g: int, b: int) -> Optional[str]:
+    if r >= 180 and g <= 90 and b <= 90:
+        return "cut"
+    if b >= 180 and r <= 90 and g <= 140:
+        return "engrave"
+    return None
 
 
 def load_contours(path: Path) -> List[List[Point]]:
@@ -60,16 +85,18 @@ def load_shapes(path: Path) -> List[Shape]:
     i segmenti aperti che si toccano (es. rettangolo esportato come 4 LINE
     separate) in forme chiuse."""
     shapes: List[Shape] = []
-    for pts, closed in _raw_shapes(path):
+    for raw in _raw_shapes(path):
+        pts, closed = raw
+        role = role_of(raw)
         pts = _dedupe(pts)
         if closed or (len(pts) > 2 and _same(pts[0], pts[-1])):
             if len(pts) > 1 and _same(pts[0], pts[-1]):
                 pts = pts[:-1]
             if len(pts) >= 3:
-                shapes.append((pts, True))
+                shapes.append(Shape(pts, True, role))
                 continue
         if len(pts) >= 2:
-            shapes.append((pts, False))
+            shapes.append(Shape(pts, False, role))
     return _join_open(shapes)
 
 
@@ -96,10 +123,17 @@ def _dedupe(pts: List[Point]) -> List[Point]:
 
 
 def _join_open(shapes: List[Shape]) -> List[Shape]:
-    """Concatena le forme aperte con estremi coincidenti (anche invertite);
-    una catena che si richiude diventa una forma chiusa."""
+    """Concatena le forme aperte con estremi coincidenti (anche invertite)
+    e dello stesso ruolo; una catena che si richiude diventa chiusa."""
     closed = [s for s in shapes if s[1]]
-    pending = [list(pts) for pts, c in shapes if not c]
+    joined: List[Shape] = []
+    for role in dict.fromkeys(role_of(s) for s in shapes if not s[1]):
+        pending = [list(s[0]) for s in shapes if not s[1] and role_of(s) == role]
+        joined.extend(_join_chains(pending, role))
+    return closed + joined
+
+
+def _join_chains(pending: List[List[Point]], role: Optional[str]) -> List[Shape]:
     joined: List[Shape] = []
     while pending:
         chain = pending.pop(0)
@@ -121,10 +155,10 @@ def _join_open(shapes: List[Shape]) -> List[Shape]:
                 grown = True
                 break
         if len(chain) > 3 and _same(chain[0], chain[-1]):
-            joined.append((chain[:-1], True))
+            joined.append(Shape(chain[:-1], True, role))
         else:
-            joined.append((chain, False))
-    return closed + joined
+            joined.append(Shape(chain, False, role))
+    return joined
 
 
 def _from_dxf(path: Path) -> List[Shape]:
@@ -136,8 +170,22 @@ def _from_dxf(path: Path) -> List[Shape]:
     for e in msp:
         pts = _entity_points(e)
         if pts:
-            shapes.append((pts, _entity_closed(e)))
+            shapes.append(Shape(pts, _entity_closed(e), _dxf_role(doc, e)))
     return shapes
+
+
+def _dxf_role(doc, e) -> Optional[str]:
+    layer_name = str(e.dxf.get("layer", "0"))
+    upper = layer_name.upper()
+    if any(k in upper for k in ("TAGLIO", "CUT")):
+        return "cut"
+    if any(k in upper for k in ("INCISIONE", "INCIDI", "ENGRAVE")):
+        return "engrave"
+    color = e.dxf.get("color", 256)
+    if color == 256:  # BYLAYER
+        layer = doc.layers.get(layer_name) if layer_name in doc.layers else None
+        color = abs(layer.color) if layer is not None else 7
+    return {1: "cut", 5: "engrave"}.get(color)
 
 
 def _entity_closed(e) -> bool:
@@ -231,17 +279,47 @@ def _svg_transform(path: Path) -> Tuple[float, float, float, float]:
     return px, px, 0.0, (h_mm / px) if h_mm else 0.0
 
 
+_NAMED_COLORS = {"red": (255, 0, 0), "blue": (0, 0, 255)}
+
+
+def _svg_role(attr: dict) -> Optional[str]:
+    """Ruolo dal colore della linea (attributo stroke o style "stroke:")."""
+    import re
+
+    stroke = attr.get("stroke")
+    style = attr.get("style") or ""
+    m = re.search(r"stroke\s*:\s*([^;]+)", style)
+    if m:
+        stroke = m.group(1)
+    if not stroke:
+        return None
+    stroke = stroke.strip().lower()
+    if stroke in _NAMED_COLORS:
+        return _role_from_rgb(*_NAMED_COLORS[stroke])
+    m = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", stroke)
+    if m:
+        h = m.group(1)
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        return _role_from_rgb(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    m = re.fullmatch(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)", stroke)
+    if m:
+        return _role_from_rgb(*(int(x) for x in m.groups()))
+    return None
+
+
 def _from_svg(path: Path) -> List[Shape]:
     import svgpathtools
 
-    paths, _ = svgpathtools.svg2paths(str(path))
+    paths, attrs = svgpathtools.svg2paths(str(path))
     try:
         sx, sy, ox, top = _svg_transform(path)
     except Exception:   # SVG senza attributi leggibili: 96 DPI, nessuna origine
         sx = sy = 25.4 / 96.0
         ox, top = 0.0, 0.0
     shapes: List[Shape] = []
-    for cp in paths:
+    for cp, attr in zip(paths, attrs or [{}] * len(paths)):
+        role = _svg_role(attr or {})
         # sottopercorsi separati (es. lettera "o" = due anelli)
         subpaths = cp.continuous_subpaths() if hasattr(cp, "continuous_subpaths") else [cp]
         for sub in subpaths:
@@ -256,7 +334,7 @@ def _from_svg(path: Path) -> List[Shape]:
                 pts.extend(((v.real - ox) * sx, (top - v.imag) * sy) for v in vals)
             if len(pts) >= 2:
                 closed = bool(getattr(sub, "isclosed", lambda: False)())
-                shapes.append((pts, closed))
+                shapes.append(Shape(pts, closed, role))
     return shapes
 
 
@@ -560,7 +638,7 @@ DEFAULT_DEPTH = {"profile": 3.0, "engrave_2d": 0.5, "drill": 3.0}
 
 
 def _translate(shapes: List[Shape], dx: float, dy: float) -> List[Shape]:
-    return [([(x + dx, y + dy) for (x, y) in pts], c) for pts, c in shapes]
+    return [Shape([(x + dx, y + dy) for (x, y) in s[0]], s[1], role_of(s)) for s in shapes]
 
 
 def _bbox(points: List[Point]) -> Optional[Dict[str, float]]:
@@ -651,8 +729,12 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         )
         shapes = align_bottom_left(shapes, max_r + 1.0)
 
-    holes = _hole_flags(shapes)
-    open_count = sum(1 for _p, c in shapes if not c)
+    # Colori delle linee: rosse = solo ritaglio/fori, blu = solo
+    # incisione, altre = tutte le operazioni (vedi Shape.role).
+    cut_shapes = [s for s in shapes if role_of(s) != "engrave"]
+    engrave_shapes = [s for s in shapes if role_of(s) != "cut"]
+    holes = _hole_flags(cut_shapes)
+    open_count = sum(1 for _p, c in cut_shapes if not c)
     max_rpm = int(m.get("spindle", {}).get("max_rpm", 10000) or 10000)
     max_feed = float((m.get("limits") or {}).get("max_feed") or 0)
     bed = m.get("bed") or {}
@@ -700,7 +782,7 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         if op.type == OperationType.PROFILE:
             radius = tool.diameter / 2.0
             skipped = 0
-            for (pts, closed), hole in zip(shapes, holes):
+            for (pts, closed), hole in zip(cut_shapes, holes):
                 if not closed:
                     op_moves.extend(_path_moves("op: profile (linea aperta)", pts, False,
                                                 levels, feed, plunge, op.clear_z, rpm))
@@ -725,11 +807,11 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
                     "saltati: usa una fresa più piccola o l'operazione 'Fori'"
                 )
         elif op.type == OperationType.ENGRAVE_2D:
-            for pts, closed in shapes:
+            for pts, closed in engrave_shapes:
                 op_moves.extend(_path_moves("op: engrave_2d", pts, closed,
                                             levels, feed, plunge, op.clear_z, rpm))
         elif op.type == OperationType.DRILL:
-            circles = [c for (pts, closed) in shapes if closed
+            circles = [c for (pts, closed) in cut_shapes if closed
                        for c in [_circle_of(pts)] if c]
             if not circles:
                 warnings.append("drill: nessun cerchio nel disegno, nessun foro generato")

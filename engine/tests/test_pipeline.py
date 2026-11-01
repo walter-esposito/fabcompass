@@ -447,3 +447,39 @@ def test_svg_in_millimetri_con_y_in_alto(tmp_path):
     # viewBox 200 unita' = 100 mm -> scala 0.5; Y ribaltata (altezza 50 mm)
     assert math.isclose(min(xs), 10) and math.isclose(max(xs), 30)
     assert math.isclose(min(ys), 30) and math.isclose(max(ys), 40)
+
+
+def test_colori_linee_separano_taglio_e_incisione(tmp_path):
+    """Convenzione dei software laser: rosso = taglio, blu = incisione,
+    altri colori = tutte le operazioni (SVG stroke/style, DXF colore o
+    nome del layer)."""
+    import ezdxf
+
+    from app.models import Operation, OperationType, Tool
+
+    svg = tmp_path / "c.svg"
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="30mm" viewBox="0 0 60 30">'
+        '<path d="M 0 0 L 60 0 L 60 30 L 0 30 Z" stroke="#ff0000" fill="none"/>'
+        '<path d="M 30 5 L 40 25 L 20 25 Z" style="fill:none;stroke:rgb(0,0,255)"/>'
+        '<path d="M 5 5 L 10 5 L 10 10 L 5 10 Z" stroke="black" fill="none"/>'
+        '</svg>', encoding="utf-8")
+    assert [pipeline.role_of(s) for s in pipeline.load_shapes(svg)] == ["cut", "engrave", None]
+
+    tools = {"e": Tool(id="e", name="Fresa", diameter=1.0), "v": Tool(id="v", name="V", type="vbit", diameter=1.0)}
+    ops = [Operation(type=OperationType.ENGRAVE_2D, tool_id="v", depth=0.5),
+           Operation(type=OperationType.PROFILE, tool_id="e", depth=3)]
+    res = pipeline.generate(svg, _grbl_machine(), ops, tools, origin="bottom_left")
+    assert len(_work_xy(res, "engrave_2d")) == 2     # triangolo blu + quadratino nero
+    assert len(_work_xy(res, "profile")) == 2        # contorno rosso + quadratino nero
+    assert res["preview"]["warnings"] == []
+
+    doc = ezdxf.new()
+    doc.layers.add("TAGLIO")
+    msp = doc.modelspace()
+    msp.add_lwpolyline([(0, 0), (10, 0), (10, 10)], close=True, dxfattribs={"layer": "TAGLIO"})
+    msp.add_lwpolyline([(20, 0), (30, 0), (30, 10)], close=True, dxfattribs={"color": 5})
+    msp.add_lwpolyline([(40, 0), (50, 0), (50, 10)], close=True)
+    p = tmp_path / "c.dxf"
+    doc.saveas(str(p))
+    assert [pipeline.role_of(s) for s in pipeline.load_shapes(p)] == ["cut", "engrave", None]

@@ -1,4 +1,5 @@
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import AcademyPage from "./features/academy/AcademyPage";
 import AccountPage from "./features/account/AccountPage";
 import CncPage from "./features/cnc/CncPage";
 import FdmPage from "./features/fdm/FdmPage";
@@ -10,6 +11,7 @@ import SitesPage from "./features/sites/SitesPage";
 
 const NAV = [
   { to: "/guida", label: "Guida" },
+  { to: "/accademia", label: "Accademia" },
   { to: "/cnc", label: "CNC" },
   { to: "/laser", label: "Laser" },
   { to: "/fdm", label: "FDM" },
@@ -40,6 +42,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/guida" replace />} />
           <Route path="/guida" element={<GuidaPage />} />
+          <Route path="/accademia" element={<AcademyPage />} />
           <Route path="/cnc" element={<CncPage />} />
           <Route path="/laser" element={<LaserPage />} />
           <Route path="/fdm" element={<FdmPage />} />

@@ -1,0 +1,34 @@
+# Accademia (percorsi per imparare)
+
+Aggiornato: 2026-11-01. Pagina `/accademia` (voce di menu "Accademia").
+
+Obiettivo: chi conosce un processo ma non gli altri impara le basi di CNC,
+laser e stampa 3D con piccoli progetti di prova, diventando autonomo.
+
+## Struttura
+- 3 percorsi: CNC (6 lezioni), Laser (4), Stampa 3D (4) —
+  `frontend/src/features/academy/lessons.ts`.
+- Ogni lezione: obiettivo, concetti, passi, **file di prova** che si apre
+  nella pagina guidata del processo (stato di navigazione `incoming`), quiz
+  con spiegazione, sfida pratica facoltativa.
+- Punti: 10 per risposta giusta al primo tentativo, 20 per lezione
+  completata (tutte le risposte giuste), 30 di bonus per il pezzo
+  realizzato davvero. Livelli: Principiante, Apprendista (100), Artigiano
+  (250), Esperto (450), Maestro (700). Medaglie per percorso. Lezioni
+  sbloccate in sequenza. Progressi in `localStorage`
+  (`orcaforge.accademia.v1`).
+
+## File di prova
+Generati dall'engine (`engine/app/services/academy.py`, endpoint
+`GET /api/academy/samples/{id}`): SVG in millimetri per CNC/laser (linee
+rosse = taglio, blu = incisione) e STL ASCII per la stampa 3D. Nessuna
+licenza di terzi. `engine/tests/test_academy.py` li fa passare dalle
+pipeline reali con le scelte chieste dalle lezioni (senza avvisi) e
+slicizza gli STL con OrcaSlicer quando `ORCASLICER_PATH` e' impostata.
+
+## Colori delle linee (CNC e laser)
+Convenzione dei software laser (es. LightBurn), valida per tutti i disegni:
+rosso = solo ritaglio/taglio (e fori), blu = solo incisione, altri colori =
+tutte le operazioni. SVG: attributo `stroke` o `style`; DXF: colore ACI
+(1 rosso, 5 blu, anche BYLAYER) o nome del layer (TAGLIO/CUT,
+INCISIONE/ENGRAVE).

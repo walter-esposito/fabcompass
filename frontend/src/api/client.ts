@@ -301,6 +301,15 @@ export const api = {
       { method: "POST", body: JSON.stringify(value ? { value } : {}) },
     ),
 
+  // Accademia: file di prova generati dall'engine, come File pronto per
+  // la pagina guidata.
+  academySample: async (sampleId: string): Promise<File> => {
+    const res = await fetch(`${BASE}/api/academy/samples/${encodeURIComponent(sampleId)}`);
+    if (!res.ok) throw new Error(await parseError(res));
+    const m = /filename="?([^";]+)"?/i.exec(res.headers.get("content-disposition") ?? "");
+    return new File([await res.blob()], m ? m[1] : `${sampleId}.svg`);
+  },
+
   sitesLoad: (
     source: string,
     id: string,

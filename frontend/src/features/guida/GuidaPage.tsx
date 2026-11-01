@@ -160,6 +160,18 @@ export default function GuidaPage() {
         ))}
       </div>
 
+      <div className="panel guided-step">
+        <h3>Prima volta? Parti dall'Accademia</h3>
+        <div className="muted">
+          Piccoli progetti di prova (un quadrato da fresare, un cerchio da incidere, un cubo da
+          stampare…) con spiegazioni, quiz e punti: impari le basi di ogni macchina un passo alla
+          volta.
+        </div>
+        <Link to="/accademia" className="guided-go">
+          Vai all'Accademia →
+        </Link>
+      </div>
+
       <div className="panel">
         <h3>Vuoi scaricare progetti già pronti?</h3>
         <div className="muted">

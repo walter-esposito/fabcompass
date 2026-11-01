@@ -26,7 +26,9 @@ import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./rec
 // e spiegati, modificabili in "Avanzate") -> origine -> genera ->
 // avvisi + anteprima -> checklist di sicurezza -> scarica / invia.
 
-const OPS: CncOp[] = ["profile", "engrave_2d", "drill"];
+// Ordine di esecuzione: il ritaglio sempre per ULTIMO, altrimenti il
+// pezzo e' gia' staccato e si muove mentre lo incidi o lo fori.
+const OPS: CncOp[] = ["engrave_2d", "drill", "profile"];
 
 interface OpState extends OpSettings {
   enabled: boolean;
@@ -250,6 +252,11 @@ export default function CncPage() {
           Ogni forma chiusa diventa un pezzo da ritagliare; le forme dentro un'altra forma sono
           trattate come fori. Le linee aperte vengono seguite così come sono. Se il rettangolo è
           fatto di 4 linee separate va bene lo stesso: vengono unite automaticamente.
+          <br />
+          <strong>Colori:</strong> se nel disegno usi linee <span style={{ color: "#ff5555" }}>rosse</span>{" "}
+          per ciò che va ritagliato e <span style={{ color: "#6f8cff" }}>blu</span> per ciò che va
+          inciso, ogni operazione lavora solo sulle sue linee (come in LightBurn). Le linee di altri
+          colori vengono usate da tutte le operazioni.
         </Why>
       </Step>
 
@@ -294,7 +301,7 @@ export default function CncPage() {
       <Step
         n={4}
         title="Cosa vuoi fare?"
-        help="Puoi sceglierne più di una: verranno eseguite in quest'ordine, con una pausa per cambiare utensile."
+        help="Puoi sceglierne più di una: vengono eseguite in quest'ordine, con una pausa per cambiare utensile. Il ritaglio è sempre l'ultimo, così il pezzo resta fermo finché non è finito."
       >
         {OPS.map((op) => {
           const st = ops[op];
@@ -428,7 +435,7 @@ export default function CncPage() {
               {preview.design_size &&
                 `Disegno ${preview.design_size.width} × ${preview.design_size.height} mm · `}
               {preview.bounds &&
-                `percorso da X${preview.bounds.min_x} Y${preview.bounds.min_y} a X${preview.bounds.max_x} Y${preview.bounds.max_y} · `}
+                `percorso utensile ${preview.bounds.width} × ${preview.bounds.height} mm (da X${preview.bounds.min_x} Y${preview.bounds.min_y} a X${preview.bounds.max_x} Y${preview.bounds.max_y}) · `}
               circa {Math.max(1, Math.round(preview.est_time_min ?? 0))} min
             </div>
             <WarningList warnings={preview.warnings} />

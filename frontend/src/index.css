@@ -1281,3 +1281,94 @@ button.mini.mini-active {
   color: var(--accent);
   font-weight: 600;
 }
+
+/* ---------- Accademia ---------- */
+.academy-score {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.academy-level {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.academy-bar {
+  width: 260px;
+  height: 8px;
+  margin-top: 6px;
+  background: #262d36;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.academy-bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+
+.academy-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.academy-tracks {
+  margin: 12px 0 4px;
+}
+
+.academy-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.academy-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.academy-locked {
+  opacity: 0.55;
+}
+
+.academy-done {
+  border-color: #2ea043;
+}
+
+.academy-body h4 {
+  margin: 14px 0 4px;
+}
+
+.academy-q {
+  margin: 10px 0;
+  padding: 8px;
+  background: #0b0e13;
+  border-radius: 6px;
+}
+
+.academy-right span {
+  color: #3fb950;
+}
+
+.academy-wrong span {
+  color: #f85149;
+}
+
+.academy-make {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}

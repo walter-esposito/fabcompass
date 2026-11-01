@@ -45,6 +45,7 @@ from .services.sites import thingiverse as sites_thingiverse
 from .services.sites import wikimedia as sites_wikimedia
 from .services.sites import SiteError, combined_search
 from .services import credentials as creds
+from .services import academy
 from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
     BambuLanClient,
@@ -1195,6 +1196,25 @@ async def test_credential(name: str, body: _CredentialBody) -> dict:
     except Exception as exc:
         return {"ok": False, "detail": f"verifica non riuscita: {exc}"}
     return {"ok": True, "detail": None}
+
+
+# ---------------------------------------------------------------------------
+# Accademia: file di prova generati da OrcaForge per le lezioni guidate.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/academy/samples/{sample_id}")
+def academy_sample(sample_id: str) -> Response:
+    try:
+        name, content = academy.sample(sample_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="file di prova sconosciuto") from None
+    media = "image/svg+xml" if name.endswith(".svg") else "model/stl"
+    return Response(
+        content=content,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @app.get("/api/sites/search")

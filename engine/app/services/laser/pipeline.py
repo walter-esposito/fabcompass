@@ -44,6 +44,7 @@ from ..cnc.pipeline import (
     _hole_flags,
     _preview_paths,
     _signed_area,
+    role_of,
     align_bottom_left,
     load_shapes,
     material_warnings,
@@ -129,7 +130,10 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
     shapes = load_shapes(design_path)
     if origin == "bottom_left":
         shapes = align_bottom_left(shapes, 1.0)   # X0 Y0 = angolo del materiale
-    holes = _hole_flags(shapes)
+    # rosso = solo taglio, blu = solo incisione, altri colori = entrambe
+    cut_shapes = [s for s in shapes if role_of(s) != "engrave"]
+    engrave_shapes = [s for s in shapes if role_of(s) != "cut"]
+    holes = _hole_flags(cut_shapes)
     warnings: List[str] = []
     material_warnings(material, warnings)
     if not shapes:
@@ -152,7 +156,7 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
             # Incisione: contorno TALE E QUALE (nessun offset; raggio laser
             # trascurabile).
             op_moves: List[Move] = []
-            for contour, closed in shapes:
+            for contour, closed in engrave_shapes:
                 pts = _close(contour) if closed else list(contour)
                 if len(pts) < 2:
                     continue
@@ -170,7 +174,7 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
             # del tool laser e' il kerf in mm, es. 0.15).
             kerf = tool.diameter / 2.0
             op_moves: List[Move] = []
-            for (contour, closed), hole in zip(shapes, holes):
+            for (contour, closed), hole in zip(cut_shapes, holes):
                 if not closed:
                     pts = list(contour)          # linea aperta: sulla linea
                 else:
