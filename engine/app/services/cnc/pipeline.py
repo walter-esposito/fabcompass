@@ -43,8 +43,37 @@ from .postprocessor import GrblPost, Move
 Point = Tuple[float, float]
 
 
+CLOSE_TOL = 0.01      # mm: estremi piu' vicini di cosi' = stesso punto
+MITER_LIMIT = 4.0     # offset: spigoli acuti limitati a 4x il raggio
+
+# Una forma = (punti senza il punto di chiusura duplicato, chiusa?).
+Shape = Tuple[List[Point], bool]
+
+
 def load_contours(path: Path) -> List[List[Point]]:
     """Estrae contorni 2D (liste di punti (x,y)) da un file DXF o SVG."""
+    return [pts for pts, _closed in _raw_shapes(path)]
+
+
+def load_shapes(path: Path) -> List[Shape]:
+    """Come load_contours ma conserva l'informazione chiuso/aperto e unisce
+    i segmenti aperti che si toccano (es. rettangolo esportato come 4 LINE
+    separate) in forme chiuse."""
+    shapes: List[Shape] = []
+    for pts, closed in _raw_shapes(path):
+        pts = _dedupe(pts)
+        if closed or (len(pts) > 2 and _same(pts[0], pts[-1])):
+            if len(pts) > 1 and _same(pts[0], pts[-1]):
+                pts = pts[:-1]
+            if len(pts) >= 3:
+                shapes.append((pts, True))
+                continue
+        if len(pts) >= 2:
+            shapes.append((pts, False))
+    return _join_open(shapes)
+
+
+def _raw_shapes(path: Path) -> List[Shape]:
     name = path.name.lower()
     if name.endswith(".dxf"):
         return _from_dxf(path)
@@ -53,17 +82,78 @@ def load_contours(path: Path) -> List[List[Point]]:
     raise ValueError(f"formato non supportato: {name} (usa .dxf o .svg)")
 
 
-def _from_dxf(path: Path) -> List[List[Point]]:
+def _same(a: Point, b: Point) -> bool:
+    return math.hypot(a[0] - b[0], a[1] - b[1]) <= CLOSE_TOL
+
+
+def _dedupe(pts: List[Point]) -> List[Point]:
+    """Rimuove i punti consecutivi coincidenti."""
+    out: List[Point] = []
+    for p in pts:
+        if not out or not _same(out[-1], p):
+            out.append(p)
+    return out
+
+
+def _join_open(shapes: List[Shape]) -> List[Shape]:
+    """Concatena le forme aperte con estremi coincidenti (anche invertite);
+    una catena che si richiude diventa una forma chiusa."""
+    closed = [s for s in shapes if s[1]]
+    pending = [list(pts) for pts, c in shapes if not c]
+    joined: List[Shape] = []
+    while pending:
+        chain = pending.pop(0)
+        grown = True
+        while grown:
+            grown = False
+            for i, seg in enumerate(pending):
+                if _same(chain[-1], seg[0]):
+                    chain.extend(seg[1:])
+                elif _same(chain[-1], seg[-1]):
+                    chain.extend(reversed(seg[:-1]))
+                elif _same(chain[0], seg[-1]):
+                    chain[:0] = seg[:-1]
+                elif _same(chain[0], seg[0]):
+                    chain[:0] = list(reversed(seg[1:]))
+                else:
+                    continue
+                pending.pop(i)
+                grown = True
+                break
+        if len(chain) > 3 and _same(chain[0], chain[-1]):
+            joined.append((chain[:-1], True))
+        else:
+            joined.append((chain, False))
+    return closed + joined
+
+
+def _from_dxf(path: Path) -> List[Shape]:
     import ezdxf
 
     doc = ezdxf.readfile(str(path))
     msp = doc.modelspace()
-    contours: List[List[Point]] = []
+    shapes: List[Shape] = []
     for e in msp:
         pts = _entity_points(e)
         if pts:
-            contours.append(pts)
-    return contours
+            shapes.append((pts, _entity_closed(e)))
+    return shapes
+
+
+def _entity_closed(e) -> bool:
+    t = e.dxftype()
+    if t == "CIRCLE":
+        return True
+    if t == "LWPOLYLINE":
+        return bool(e.closed)
+    if t == "POLYLINE":
+        return bool(e.is_closed)
+    if t == "SPLINE":
+        return bool(e.closed)
+    if t == "ELLIPSE":
+        span = (e.dxf.end_param - e.dxf.start_param) % (2 * math.pi)
+        return span < 1e-6
+    return False
 
 
 def _entity_points(e) -> List[Point]:
@@ -88,6 +178,10 @@ def _entity_points(e) -> List[Point]:
                            e.dxf.start_angle, e.dxf.end_angle)
     if t == "CIRCLE":
         return _arc_points(e.dxf.center.x, e.dxf.center.y, e.dxf.radius, 0.0, 360.0)
+    if t in ("SPLINE", "ELLIPSE"):
+        # curve libere (comuni negli export da Inkscape/Fusion): spezzate
+        # con errore massimo 0.05 mm
+        return [(p.x, p.y) for p in e.flattening(0.05)]
     return []
 
 
@@ -102,20 +196,68 @@ def _arc_points(cx: float, cy: float, r: float, a0: float, a1: float, n: int = 2
     return pts
 
 
-def _from_svg(path: Path) -> List[List[Point]]:
+_SVG_UNIT_MM = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72.0,
+                "pc": 25.4 / 6.0, "px": 25.4 / 96.0, "": 25.4 / 96.0}
+
+
+def _svg_length_mm(value: Optional[str]) -> Optional[float]:
+    import re
+
+    if not value:
+        return None
+    m = re.fullmatch(r"\s*([0-9.]+)\s*([a-z%]*)\s*", value)
+    if not m or m.group(2) == "%" or m.group(2) not in _SVG_UNIT_MM:
+        return None
+    return float(m.group(1)) * _SVG_UNIT_MM[m.group(2)]
+
+
+def _svg_transform(path: Path) -> Tuple[float, float, float, float]:
+    """(scala_x, scala_y, origine_x, altezza_mm) per portare le unita'
+    utente SVG in mm con Y verso l'alto (SVG ha Y verso il basso).
+    width/height con unita' + viewBox se presenti; altrimenti 96 DPI
+    (standard CSS/Inkscape: 1 px = 25.4/96 mm)."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(str(path)).getroot()
+    w_mm = _svg_length_mm(root.get("width"))
+    h_mm = _svg_length_mm(root.get("height"))
+    vb = root.get("viewBox") or root.get("viewbox")
+    px = 25.4 / 96.0
+    if vb:
+        vx, vy, vw, vh = (float(v) for v in vb.replace(",", " ").split())
+        sx = (w_mm / vw) if (w_mm and vw) else px
+        sy = (h_mm / vh) if (h_mm and vh) else sx
+        return sx, sy, vx, vy + vh
+    return px, px, 0.0, (h_mm / px) if h_mm else 0.0
+
+
+def _from_svg(path: Path) -> List[Shape]:
     import svgpathtools
 
     paths, _ = svgpathtools.svg2paths(str(path))
-    contours: List[List[Point]] = []
+    try:
+        sx, sy, ox, top = _svg_transform(path)
+    except Exception:   # SVG senza attributi leggibili: 96 DPI, nessuna origine
+        sx = sy = 25.4 / 96.0
+        ox, top = 0.0, 0.0
+    shapes: List[Shape] = []
     for cp in paths:
-        pts: List[Point] = []
-        segs = cp.segments() if hasattr(cp, "segments") else list(cp)
-        for seg in segs:
-            vals = [seg.point(i / 10.0) for i in range(1, 11)]
-            pts.extend((v.real, v.imag) for v in vals)
-        if len(pts) >= 2:
-            contours.append(pts)
-    return contours
+        # sottopercorsi separati (es. lettera "o" = due anelli)
+        subpaths = cp.continuous_subpaths() if hasattr(cp, "continuous_subpaths") else [cp]
+        for sub in subpaths:
+            segs = list(sub)
+            if not segs:
+                continue
+            pts: List[Point] = []
+            first = segs[0].point(0.0)
+            pts.append(((first.real - ox) * sx, (top - first.imag) * sy))
+            for seg in segs:
+                vals = [seg.point(i / 10.0) for i in range(1, 11)]
+                pts.extend(((v.real - ox) * sx, (top - v.imag) * sy) for v in vals)
+            if len(pts) >= 2:
+                closed = bool(getattr(sub, "isclosed", lambda: False)())
+                shapes.append((pts, closed))
+    return shapes
 
 
 def _signed_area(points: List[Point]) -> float:
@@ -128,60 +270,162 @@ def _signed_area(points: List[Point]) -> float:
     return s / 2.0
 
 
+def _edge_normal(a: Point, b: Point) -> Point:
+    """Normale unitaria "destra" del lato a->b (esterna per winding CCW)."""
+    tx, ty = b[0] - a[0], b[1] - a[1]
+    ln = math.hypot(tx, ty) or 1.0
+    return ty / ln, -tx / ln
+
+
 def offset_contour(points: List[Point], radius: float, direction: Optional[float] = None) -> List[Point]:
-    """Offset parallelo del contorno (approssimazione a vertice).
+    """Offset parallelo del contorno chiuso, con spigoli a spigolo vivo
+    (miter): ogni LATO si sposta esattamente di `radius` (per un quadrato
+    gli spigoli si spostano di radius*sqrt(2)). Spigoli molto acuti limitati
+    a MITER_LIMIT*radius.
 
     `direction=None` -> offset esterno rispetto al winding del contorno
-    (corretto per un taglio profilo). Per offset robusti su geometrie complesse
-    usare pymill (fase 1).
+    (taglio esterno); il segno opposto offsetta verso l'interno (fori).
     """
-    n = len(points)
+    pts = _dedupe(list(points))
+    if len(pts) > 1 and _same(pts[0], pts[-1]):
+        pts = pts[:-1]
+    n = len(pts)
     if n < 3:
         return list(points)
     if direction is None:
-        direction = 1.0 if _signed_area(points) >= 0 else -1.0
+        direction = 1.0 if _signed_area(pts) >= 0 else -1.0
     out: List[Point] = []
-    for idx, (x, y) in enumerate(points):
-        px, py = points[(idx - 1) % n]
-        nx, ny = points[(idx + 1) % n]
-        tx, ty = nx - px, ny - py
-        ln = math.hypot(tx, ty) or 1.0
-        # normale "destra" rispetto al tangente (outward per winding CCW)
-        ux, uy = ty / ln, -tx / ln
-        out.append((x + direction * radius * ux, y + direction * radius * uy))
+    for idx, (x, y) in enumerate(pts):
+        n1 = _edge_normal(pts[idx - 1], pts[idx])
+        n2 = _edge_normal(pts[idx], pts[(idx + 1) % n])
+        bx, by = n1[0] + n2[0], n1[1] + n2[1]
+        bl = math.hypot(bx, by)
+        if bl < 1e-9:                 # inversione di 180 gradi
+            bx, by, scale = n1[0], n1[1], 1.0
+        else:
+            bx, by = bx / bl, by / bl
+            cos_half = bx * n1[0] + by * n1[1]
+            scale = 1.0 / max(cos_half, 1.0 / MITER_LIMIT)
+        k = direction * radius * scale
+        out.append((x + k * bx, y + k * by))
     return out
 
 
-def _profile_moves(contour: List[Point], tool: Tool, op: Operation, rpm: int, depth: float) -> List[Move]:
-    """Sequenza di moves per un contorno di taglio (single source of truth).
+def _point_in_polygon(p: Point, poly: List[Point]) -> bool:
+    x, y = p
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i + 1) % n]
+        if (y0 > y) != (y1 > y):
+            if x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+                inside = not inside
+    return inside
 
-    G-code e preview nascono dalla STESSA lista di moves: qui si costruisce
-    solo la sequenza (G0 = a vuoto, G1 = lavoro); la preview la deriva
-    _preview_paths (vedi sotto), non dai contorni.
-    """
-    radius = tool.diameter / 2.0
-    center = offset_contour(contour, radius)
-    if len(center) < 2:
+
+def _hole_flags(shapes: List[Shape]) -> List[bool]:
+    """True per le forme chiuse contenute in un numero dispari di altre
+    forme chiuse (foro in una piastra; un'isola dentro un foro torna
+    "esterna")."""
+    closed = [(i, pts) for i, (pts, c) in enumerate(shapes) if c]
+    flags = [False] * len(shapes)
+    for i, pts in closed:
+        depth = sum(
+            1 for j, other in closed
+            if j != i and abs(_signed_area(other)) > abs(_signed_area(pts))
+            and _point_in_polygon(pts[0], other)
+        )
+        flags[i] = depth % 2 == 1
+    return flags
+
+
+def _circle_of(pts: List[Point]) -> Optional[Tuple[float, float, float]]:
+    """(cx, cy, diametro) se la forma chiusa e' (quasi) un cerchio."""
+    if len(pts) < 8:
+        return None
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    radii = [math.hypot(p[0] - cx, p[1] - cy) for p in pts]
+    r = sum(radii) / len(radii)
+    if r <= 0 or (max(radii) - min(radii)) > 0.03 * r + 0.01:
+        return None
+    return cx, cy, 2 * r
+
+
+def _seg_dist(p: Point, a: Point, b: Point) -> float:
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    ll = dx * dx + dy * dy
+    t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / ll))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
+
+
+def _collapsed(original: List[Point], offset: List[Point], radius: float) -> bool:
+    """Offset interno degenerato (fresa piu' grande del foro): un punto del
+    percorso cade fuori dal foro o piu' vicino di `radius` al suo bordo.
+    (Il segno dell'area non basta: un cerchio offsettato oltre il centro
+    torna un cerchio piu' piccolo con lo stesso verso.)"""
+    n = len(original)
+    for p in offset:
+        if not _point_in_polygon(p, original):
+            return True
+        d = min(_seg_dist(p, original[i], original[(i + 1) % n]) for i in range(n))
+        if d < radius * 0.98:
+            return True
+    return False
+
+
+def depth_levels(depth: float, stepdown: float) -> List[float]:
+    """Profondita' (positive, crescenti) delle passate: passate uguali,
+    ciascuna <= stepdown; stepdown 0 (o >= depth) = passata unica."""
+    depth = abs(depth)
+    if stepdown <= 0 or stepdown >= depth:
+        return [depth]
+    n = math.ceil(depth / stepdown - 1e-9)
+    return [round(depth * k / n, 4) for k in range(1, n + 1)]
+
+
+def _path_moves(label: str, pts: List[Point], closed: bool, levels: List[float],
+                feed: float, plunge: float, clear_z: float, rpm: int) -> List[Move]:
+    """Percorso a passate successive. Chiuso: si riscende nel punto di
+    partenza a ogni passata. Aperto: le passate vanno avanti e indietro
+    (niente risalite inutili)."""
+    if len(pts) < 2:
         return []
-    cut_z = -abs(depth)
-    clear_z = op.clear_z
-    feed = op.feed if op.feed else float(tool.feeds.get("profile", 1000.0))
-    plunge_feed = min(feed, 500.0)
-    pts = list(center)
-    if pts[0] != pts[-1]:
-        pts.append(pts[0])
+    route = list(pts) + ([pts[0]] if closed else [])
     mvs: List[Move] = [
-        Move(comment="op: profile"),
+        Move(comment=label),
         Move(m="M3", s=rpm),
-        Move(g="G0", x=pts[0][0], y=pts[0][1], z=clear_z),
-        Move(g="G1", z=cut_z, f=plunge_feed),
+        Move(g="G0", x=route[0][0], y=route[0][1], z=clear_z),
     ]
-    for (x, y) in pts[1:]:
-        mvs.append(Move(g="G1", x=x, y=y, f=feed))
+    for k, level in enumerate(levels):
+        if len(levels) > 1:
+            mvs.append(Move(comment=f"passata {k + 1}/{len(levels)} a Z-{level:g}"))
+        mvs.append(Move(g="G1", z=-level, f=plunge))
+        for (x, y) in route[1:]:
+            mvs.append(Move(g="G1", x=x, y=y, f=feed))
+        if not closed:
+            route.reverse()
     mvs.append(Move(g="G0", z=clear_z))
-    # NOTA: il mandrino off finale (M5) e' emesso dal post-processor (tail); tra
-    # operazioni generate() lo aggiunge per il cambio utensile manuale.
     return mvs
+
+
+def _drill_moves(centers: List[Point], levels: List[float], plunge: float,
+                 clear_z: float, rpm: int) -> List[Move]:
+    """Foratura a beccate (peck) portabile: scende a passi e risale a
+    Z+0.5 tra un passo e l'altro per scaricare il truciolo (niente G83:
+    non tutti i firmware lo gestiscono allo stesso modo)."""
+    mvs: List[Move] = [Move(comment="op: drill"), Move(m="M3", s=rpm)]
+    for (x, y) in centers:
+        mvs.append(Move(g="G0", x=x, y=y, z=clear_z))
+        for level in levels:
+            mvs.append(Move(g="G1", z=-level, f=plunge))
+            mvs.append(Move(g="G0", z=0.5))
+        mvs.append(Move(g="G0", z=clear_z))
+    return mvs
+
+
 
 
 def _preview_paths(moves: List[Move], op_type: str, tool_id: str,
@@ -312,21 +556,114 @@ def _select_postprocessor(m: dict):
     return GrblPost(m)
 
 
+DEFAULT_DEPTH = {"profile": 3.0, "engrave_2d": 0.5, "drill": 3.0}
+
+
+def _translate(shapes: List[Shape], dx: float, dy: float) -> List[Shape]:
+    return [([(x + dx, y + dy) for (x, y) in pts], c) for pts, c in shapes]
+
+
+def _bbox(points: List[Point]) -> Optional[Dict[str, float]]:
+    if not points:
+        return None
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    return {
+        "min_x": round(min(xs), 3), "min_y": round(min(ys), 3),
+        "max_x": round(max(xs), 3), "max_y": round(max(ys), 3),
+        "width": round(max(xs) - min(xs), 3), "height": round(max(ys) - min(ys), 3),
+    }
+
+
+def align_bottom_left(shapes: List[Shape], margin: float) -> List[Shape]:
+    """Sposta il disegno con l'angolo in basso a sinistra a (margin, margin):
+    X0 Y0 della macchina = angolo del materiale."""
+    box = _bbox([p for pts, _c in shapes for p in pts])
+    if not box:
+        return shapes
+    return _translate(shapes, margin - box["min_x"], margin - box["min_y"])
+
+
+def material_warnings(material: Optional[dict], warnings: List[str]) -> None:
+    if material and material.get("safe") is False:
+        warnings.append(
+            f"Materiale '{material.get('name')}' segnato come NON sicuro: "
+            f"{material.get('notes') or 'verifica prima di lavorarlo'}"
+        )
+
+
+def path_bounds_warnings(moves: List[Move], bed: dict,
+                         warnings: List[str]) -> Optional[Dict[str, float]]:
+    """Ingombro XY del percorso + avvisi (coordinate negative, fuori piano)."""
+    bounds = _bbox([(mv.x, mv.y) for mv in moves if mv.x is not None and mv.y is not None])
+    if bounds:
+        if bounds["min_x"] < -0.01 or bounds["min_y"] < -0.01:
+            warnings.append(
+                "Il percorso ha coordinate negative (esce a sinistra/sotto lo zero): "
+                "scegli 'Origine: angolo in basso a sinistra' o sposta il disegno nel CAD"
+            )
+        bx, by = float(bed.get("x") or 0), float(bed.get("y") or 0)
+        if (bx and bounds["max_x"] > bx) or (by and bounds["max_y"] > by):
+            warnings.append(
+                f"Il percorso ({bounds['max_x']:g} x {bounds['max_y']:g} mm) esce dall'area "
+                f"di lavoro della macchina ({bx:g} x {by:g} mm)"
+            )
+    return bounds
+
+
 def generate(design_path: Path, machine: MachineProfile, operations: List[Operation],
-             tools: Dict[str, Tool]) -> dict:
+             tools: Dict[str, Tool], *, material: Optional[dict] = None,
+             origin: str = "design") -> dict:
     """Genera G-code + preview per le operazioni CNC su un design 2D.
 
     G-code e preview derivano dalla STESSA sequenza di moves (single source
-    of truth): la preview e' additiva rispetto al contratto precedente, i
-    work paths restano con gli stessi indici/punti di prima e i rapid paths
-    (a vuoto, rapid: True) vengono dopo.
+    of truth): i work paths vengono prima, i rapid paths (a vuoto,
+    rapid: True) dopo.
+
+    - profile: taglio lungo il contorno con compensazione del raggio
+      fresa: forme esterne fuori dalla linea, fori dentro (il pezzo e i
+      fori restano della misura del disegno). Forme aperte: seguite sulla
+      linea, con avviso.
+    - engrave_2d: incisione sulla linea (nessun offset), poco profonda.
+    - drill: foratura al centro dei cerchi del disegno (a beccate).
+    - pocket: non ancora disponibile (nessun movimento + avviso).
+    Ogni operazione rispetta depth/stepdown (passate multiple) e feed.
+    origin="bottom_left": il disegno viene spostato in modo che il
+    percorso parta ~1 mm dentro l'angolo in basso a sinistra del grezzo
+    (X0 Y0 = angolo del materiale), invece delle coordinate del CAD.
+
+    preview.warnings: avvisi in italiano (fuori piano, materiale non
+    sicuro, fresa troppo grande per un foro, ...); preview.bounds:
+    ingombro XY del percorso; preview.design_size: misure del disegno.
     """
     m = machine.model_dump()
-    contours = load_contours(design_path)
-    if not contours:
+    shapes = load_shapes(design_path)
+    if not shapes:
         raise ValueError("nessun contorno 2D trovato nel file (usa DXF/SVG con contorni chiusi)")
 
+    warnings: List[str] = []
+    design_box = _bbox([p for pts, _c in shapes for p in pts])
+    if origin == "bottom_left":
+        max_r = max(
+            ((tools[op.tool_id].diameter if op.tool_id in tools else 3.0) / 2.0
+             for op in operations),
+            default=1.5,
+        )
+        shapes = align_bottom_left(shapes, max_r + 1.0)
+
+    holes = _hole_flags(shapes)
+    open_count = sum(1 for _p, c in shapes if not c)
     max_rpm = int(m.get("spindle", {}).get("max_rpm", 10000) or 10000)
+    max_feed = float((m.get("limits") or {}).get("max_feed") or 0)
+    bed = m.get("bed") or {}
+    bed_z = float(bed.get("z") or 0)
+    op_types = {op.type for op in operations}
+    drill_tool = next(
+        (tools.get(op.tool_id) for op in operations if op.type == OperationType.DRILL), None
+    )
+
+    material_warnings(material, warnings)
+
     moves: List[Move] = []
     work_paths: List[dict] = []
     rapid_paths: List[dict] = []
@@ -335,31 +672,110 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
     for idx, op in enumerate(operations):
         tool = tools.get(op.tool_id) or Tool(id=op.tool_id, name=op.tool_id, diameter=3.0)
         rpm = min(int(tool.max_rpm), max_rpm)
+        kind = op.type.value
+        depth = op.depth if (op.depth and op.depth > 0) else DEFAULT_DEPTH.get(kind, 3.0)
+        levels = depth_levels(depth, op.stepdown or 0.0)
+        feed_key = {"engrave_2d": "engrave"}.get(kind, kind)
+        feed = op.feed if op.feed else float(
+            tool.feeds.get(feed_key) or tool.feeds.get("profile") or 1000.0
+        )
+        if max_feed and feed > max_feed:
+            warnings.append(
+                f"{kind}: avanzamento {feed:g} mm/min oltre il limite della macchina, "
+                f"ridotto a {max_feed:g}"
+            )
+            feed = max_feed
+        plunge = float(tool.feeds.get("plunge") or min(feed, 300.0))
+        if bed_z and depth > bed_z:
+            warnings.append(
+                f"{kind}: profondità {depth:g} mm oltre la corsa Z della macchina ({bed_z:g} mm)"
+            )
+        if material and material.get("thickness") and depth > float(material["thickness"]) + 1.0:
+            warnings.append(
+                f"{kind}: profondità {depth:g} mm molto oltre lo spessore del materiale "
+                f"({float(material['thickness']):g} mm): rischi di fresare il piano"
+            )
+
+        op_moves: List[Move] = []
         if op.type == OperationType.PROFILE:
-            depth = op.depth if (op.depth and op.depth > 0) else 3.0
-            # Single source of truth: la preview la deriva dalla stessa
-            # sequenza di moves del G-code (rapid G0 -> rapid paths).
-            op_moves: List[Move] = []
-            for contour in contours:
-                op_moves.extend(_profile_moves(contour, tool, op, rpm, depth))
+            radius = tool.diameter / 2.0
+            skipped = 0
+            for (pts, closed), hole in zip(shapes, holes):
+                if not closed:
+                    op_moves.extend(_path_moves("op: profile (linea aperta)", pts, False,
+                                                levels, feed, plunge, op.clear_z, rpm))
+                    continue
+                circle = _circle_of(pts)
+                if (hole and circle and drill_tool is not None
+                        and circle[2] <= drill_tool.diameter + 0.5):
+                    continue    # foro piccolo: lo fa l'operazione drill
+                if hole:
+                    outward = 1.0 if _signed_area(pts) >= 0 else -1.0
+                    center = offset_contour(pts, radius, direction=-outward)
+                    if _collapsed(pts, center, radius):
+                        skipped += 1
+                        continue
+                else:
+                    center = offset_contour(pts, radius)
+                op_moves.extend(_path_moves("op: profile", center, True,
+                                            levels, feed, plunge, op.clear_z, rpm))
+            if skipped:
+                warnings.append(
+                    f"profile: {skipped} foro/i più piccoli della fresa ({tool.diameter:g} mm) "
+                    "saltati: usa una fresa più piccola o l'operazione 'Fori'"
+                )
+        elif op.type == OperationType.ENGRAVE_2D:
+            for pts, closed in shapes:
+                op_moves.extend(_path_moves("op: engrave_2d", pts, closed,
+                                            levels, feed, plunge, op.clear_z, rpm))
+        elif op.type == OperationType.DRILL:
+            circles = [c for (pts, closed) in shapes if closed
+                       for c in [_circle_of(pts)] if c]
+            if not circles:
+                warnings.append("drill: nessun cerchio nel disegno, nessun foro generato")
+            else:
+                off = [c for c in circles if abs(c[2] - tool.diameter) > 0.5]
+                if off:
+                    warnings.append(
+                        f"drill: {len(off)} cerchio/i di diametro diverso dalla punta "
+                        f"({tool.diameter:g} mm): il foro verrà del diametro della punta"
+                    )
+                op_moves.extend(_drill_moves([(c[0], c[1]) for c in circles],
+                                             levels, plunge, op.clear_z, rpm))
+        else:
+            warnings.append(
+                f"{kind}: operazione non ancora disponibile, nessun movimento generato"
+            )
+            moves.append(Move(comment=f"{kind}: non ancora disponibile"))
+            work_paths.append({"type": kind, "tool": tool.id, "points": [],
+                               "note": "not implemented"})
+
+        if op_moves:
+            if idx > 0:
+                op_moves.insert(0, Move(tool=tool.name))   # cambio utensile manuale
             moves.extend(op_moves)
-            wp, rp, pos = _preview_paths(op_moves, op.type.value, tool.id, pos0=pos)
+            wp, rp, pos = _preview_paths(op_moves, kind, tool.id, pos0=pos)
             work_paths.extend(wp)
             rapid_paths.extend(rp)
-        else:
-            moves.append(Move(comment=f"{op.type}: non implementato nello scaffold (fase 1)"))
-            work_paths.append({"type": op.type.value, "tool": tool.id, "points": [],
-                               "note": "not implemented in scaffold"})
         if idx < len(operations) - 1:
             moves.append(Move(m="M5"))   # mandrino off tra operazioni (cambio utensile manuale)
 
+    if open_count and OperationType.PROFILE in op_types:
+        warnings.append(
+            f"{open_count} linea/e aperta/e nel disegno: tagliate sulla linea senza "
+            "compensare la fresa (per ritagliare una forma il contorno deve essere chiuso)"
+        )
+
+    bounds = path_bounds_warnings(moves, bed, warnings)
+
     gcode = _select_postprocessor(m).to_gcode(moves)
-    # Contratto additivo: i work paths restano agli stessi indici di prima;
-    # i rapid paths (a vuoto, nuovi) vengono dopo.
     preview = {
         "unit": "mm",
         "machine_id": machine.id,
         "paths": work_paths + rapid_paths,
         "est_time_min": _estimate_minutes(moves),
+        "bounds": bounds,
+        "design_size": {"width": design_box["width"], "height": design_box["height"]},
+        "warnings": warnings,
     }
     return {"gcode": gcode, "preview": preview}

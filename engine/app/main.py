@@ -203,23 +203,96 @@ def _default_laser_tool(machine: MachineProfile) -> str:
     return next(iter(TOOLS), "laser_default")
 
 
+_PLAN_ORIGINS = ("design", "bottom_left")
+
+
+def _parse_plan(plan: str, default_tool: str, laser: bool = False):
+    """Piano di lavoro guidato (campo form/query "plan", JSON):
+    {"operations": [{"type", "tool_id"?, "depth"?, "stepdown"?, "feed"?,
+    "power"? (laser)}], "material_id"?, "origin"? ("design"|"bottom_left")}.
+    Ritorna (operations, material dict | None, origin); 422 leggibile se il
+    piano non e' valido."""
+    try:
+        data = json.loads(plan)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"plan non e' JSON valido: {exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("operations"), list) \
+            or not data["operations"]:
+        raise HTTPException(status_code=422, detail="plan.operations deve essere una lista non vuota")
+    ops: List[Operation] = []
+    for raw in data["operations"]:
+        if not isinstance(raw, dict):
+            raise HTTPException(status_code=422, detail="ogni operazione del plan deve essere un oggetto")
+        try:
+            op_type = OperationType(raw.get("type"))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"operazione sconosciuta: {raw.get('type')}") from exc
+        tool_id = raw.get("tool_id") or default_tool
+        if tool_id not in TOOLS:
+            raise HTTPException(status_code=422, detail=f"utensile sconosciuto: {tool_id}")
+        try:
+            ops.append(Operation(
+                type=op_type,
+                tool_id=tool_id,
+                depth=float(raw.get("depth") or 0),
+                stepdown=float(raw.get("stepdown") or 0),
+                feed=float(raw["feed"]) if raw.get("feed") else None,
+                power=(float(raw["power"]) if (laser and raw.get("power")) else None),
+            ))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"valori non validi nel plan: {exc}") from exc
+    material = None
+    material_id = data.get("material_id")
+    if material_id:
+        if material_id not in MATERIALS:
+            raise HTTPException(status_code=422, detail=f"materiale sconosciuto: {material_id}")
+        material = MATERIALS[material_id].model_dump()
+    origin = data.get("origin") or "design"
+    if origin not in _PLAN_ORIGINS:
+        raise HTTPException(status_code=422, detail=f"origin deve essere uno di: {', '.join(_PLAN_ORIGINS)}")
+    return ops, material, origin
+
+
+def _simple_ops(operations: str, default_tool: str, fallback: OperationType,
+                power: Optional[float] = None) -> List[Operation]:
+    """Operazioni dalla lista "a,b,c" (vecchio contratto); 422 se sconosciute."""
+    try:
+        types = [OperationType(o.strip()) for o in operations.split(",") if o.strip()]
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"operazione sconosciuta: {exc}") from exc
+    return [Operation(type=t, tool_id=default_tool, power=power) for t in types] or \
+        [Operation(type=fallback, tool_id=default_tool, power=power)]
+
+
 @app.post("/api/cnc/jobs", status_code=201)
 def create_cnc_job(
     file: UploadFile = File(...),
-    machine_id: str = "makera_z1pro",
-    operations: str = "profile",
+    machine_id: Optional[str] = Query(None),
+    operations: Optional[str] = Query(None),
+    plan: Optional[str] = Query(None),
+    machine_id_form: Optional[str] = Form(None, alias="machine_id"),
+    operations_form: Optional[str] = Form(None, alias="operations"),
+    plan_form: Optional[str] = Form(None, alias="plan"),
 ) -> dict:
+    """Parametri accettati sia in query sia come campi del form multipart
+    (il frontend li manda nel form: prima venivano ignorati e si generava
+    sempre per la Makera con il solo contorno). "plan" (JSON, vedi
+    _parse_plan) ha la precedenza su "operations"."""
+    machine_id = machine_id_form or machine_id or "makera_z1pro"
+    operations = operations_form or operations or "profile"
+    plan = plan_form or plan
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[machine_id]
+    material, origin = None, "design"
+    if plan:
+        ops, material, origin = _parse_plan(plan, _default_tool(machine))
+    else:
+        ops = _simple_ops(operations, _default_tool(machine), OperationType.PROFILE)
 
     design_name = Path(file.filename or "design.dxf").name
     dest = DESIGNS_DIR / design_name
     dest.write_bytes(file.file.read())
-
-    op_specs = [o.strip() for o in operations.split(",") if o.strip()]
-    ops = [Operation(type=OperationType(o), tool_id=_default_tool(machine)) for o in op_specs] or \
-          [Operation(type=OperationType.PROFILE, tool_id=_default_tool(machine))]
 
     job_id = uuid.uuid4().hex[:8]
     job = Job(
@@ -236,7 +309,8 @@ def create_cnc_job(
     _prune_jobs()
 
     try:
-        result = cnc_pipeline.generate(dest, machine, ops, TOOLS)
+        result = cnc_pipeline.generate(dest, machine, ops, TOOLS,
+                                       material=material, origin=origin)
     except Exception as exc:  # pragma: no cover
         job.status = JobStatus.FAILED
         raise HTTPException(status_code=422, detail=f"toolpath failed: {exc}") from exc
@@ -314,26 +388,34 @@ def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dic
 @app.post("/api/laser/jobs", status_code=201)
 def create_laser_job(
     file: UploadFile = File(...),
-    machine_id: str = "mecpow_x5pro",
-    operations: str = "engrave_2d",
-    power: float = 0,
+    machine_id: Optional[str] = Query(None),
+    operations: Optional[str] = Query(None),
+    power: float = Query(0),
+    plan: Optional[str] = Query(None),
+    machine_id_form: Optional[str] = Form(None, alias="machine_id"),
+    operations_form: Optional[str] = Form(None, alias="operations"),
+    plan_form: Optional[str] = Form(None, alias="plan"),
 ) -> dict:
+    """Come /api/cnc/jobs: parametri in query o nel form multipart (prima
+    quelli del form venivano ignorati: sempre Mecpow + sola incisione)."""
+    machine_id = machine_id_form or machine_id or "mecpow_x5pro"
+    operations = operations_form or operations or "engrave_2d"
+    plan = plan_form or plan
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[machine_id]
+    material, origin = None, "design"
+    if plan:
+        ops, material, origin = _parse_plan(plan, _default_laser_tool(machine), laser=True)
+    else:
+        # power (query, %): se >0 imposta Operation.power su ogni op; altrimenti
+        # ogni op cade sul default_power del profilo (laser.default_power).
+        ops = _simple_ops(operations, _default_laser_tool(machine), OperationType.ENGRAVE_2D,
+                          power=power if power > 0 else None)
 
     design_name = Path(file.filename or "design.dxf").name
     dest = DESIGNS_DIR / design_name
     dest.write_bytes(file.file.read())
-
-    # power (query, %): se >0 imposta Operation.power su ogni op; altrimenti
-    # ogni op cade sul default_power del profilo (laser.default_power).
-    op_power = power if power > 0 else None
-    op_specs = [o.strip() for o in operations.split(",") if o.strip()]
-    ops = [
-        Operation(type=OperationType(o), tool_id=_default_laser_tool(machine), power=op_power)
-        for o in op_specs
-    ] or [Operation(type=OperationType.ENGRAVE_2D, tool_id=_default_laser_tool(machine), power=op_power)]
 
     job_id = uuid.uuid4().hex[:8]
     job = Job(
@@ -350,7 +432,8 @@ def create_laser_job(
     _prune_jobs()
 
     try:
-        result = laser_pipeline.generate(dest, machine, ops, TOOLS)
+        result = laser_pipeline.generate(dest, machine, ops, TOOLS,
+                                         material=material, origin=origin)
     except Exception as exc:  # pragma: no cover
         job.status = JobStatus.FAILED
         raise HTTPException(status_code=422, detail=f"toolpath failed: {exc}") from exc

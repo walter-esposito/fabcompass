@@ -16,14 +16,21 @@ from app.services.cnc.postprocessor import GrblPost, Move
 
 
 def test_offset_contour_square_is_outward_by_radius():
+    """Ogni LATO si sposta esattamente del raggio (spigoli a spigolo vivo):
+    prima si spostava il vertice di r, cioe' i lati solo di r*cos45 = 0.7r
+    e la fresa entrava nel pezzo."""
     square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]  # winding CCW
-    cx = sum(p[0] for p in square) / 4
-    cy = sum(p[1] for p in square) / 4
     out = pipeline.offset_contour(square, 1.0)
     assert len(out) == 4
-    for (x, y), (px, py) in zip(out, square):
-        assert math.isclose(math.hypot(x - px, y - py), 1.0, abs_tol=1e-6)
-        assert math.hypot(x - cx, y - cy) > math.hypot(px - cx, py - cy)
+    expect = [(-1.0, -1.0), (11.0, -1.0), (11.0, 11.0), (-1.0, 11.0)]
+    for (x, y), (ex, ey) in zip(out, expect):
+        assert math.isclose(x, ex, abs_tol=1e-9) and math.isclose(y, ey, abs_tol=1e-9)
+    # anche con winding orario e punto di chiusura duplicato
+    cw = list(reversed(square)) + [square[-1]]
+    assert sorted(pipeline.offset_contour(cw, 1.0)) == sorted(expect)
+    # verso l'interno (fori)
+    inner = pipeline.offset_contour(square, 1.0, direction=-1.0)
+    assert sorted(inner) == sorted([(1.0, 1.0), (9.0, 1.0), (9.0, 9.0), (1.0, 9.0)])
 
 
 def test_gcode_emits_core_gcode():
@@ -213,8 +220,9 @@ def test_polyline_classica_equivalente_a_lwpolyline(tmp_path):
 
 def test_polyline_classica_aperta_coerente_comportamento(tmp_path):
     """POLYLINE classica NON chiusa: l'estrazione restituisce i vertici in
-    ordine grezzo (come per LWPOLYLINE aperte); la chiusura del loop e'
-    gestita a valle da _profile_moves (comportamento attuale invariato).
+    ordine grezzo (come per LWPOLYLINE aperte). Una linea aperta non e' una
+    forma da ritagliare: viene seguita sulla linea (niente chiusura forzata,
+    niente offset) e la preview avvisa.
     """
     import ezdxf
 
@@ -240,8 +248,8 @@ def test_polyline_classica_aperta_coerente_comportamento(tmp_path):
     work = [p for p in res["preview"]["paths"] if p.get("rapid") is False]
     assert len(work) == 1, "un work path per contorno"
     pts = work[0]["points"]
-    # _profile_moves chiude il loop: primo punto ripetuto all'ultimo.
-    assert pts[0][0] == pts[-1][0] and pts[0][1] == pts[-1][1], "loop chiuso a valle"
+    assert [p[:2] for p in pts] == [[0.0, 0.0], [5.0, 0.0], [5.0, 5.0]], "sulla linea"
+    assert any("aperta" in w for w in res["preview"]["warnings"])
 
 
 def test_polyline_bulge_stessa_semantica_di_lwp(tmp_path):
@@ -273,3 +281,169 @@ def test_polyline_bulge_stessa_semantica_di_lwp(tmp_path):
     c_pl = pipeline.load_contours(p_pl)
     assert c_pl == c_lw, "bulge ignorato su entrambi i path: contorni identici"
     assert c_pl == [[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]], c_pl
+
+
+# ---------------------------------------------------------------------------
+# CNC guidata (2026-11-01): fori, linee unite, passate, incisione, fori a
+# punta, origine, avvisi.
+# ---------------------------------------------------------------------------
+
+
+def _grbl_machine(**over):
+    from app.models import MachineProfile
+
+    data = dict(
+        id="grbl", name="Grbl", brand="T", model="T", process="cnc",
+        gcode_dialect="grbl", postprocessor="grbl_generic",
+        spindle={"max_rpm": 10000}, bed={"x": 300, "y": 180, "z": 60},
+        limits={"max_feed": 3000},
+    )
+    data.update(over)
+    return MachineProfile(**data)
+
+
+def _plate_dxf(tmp_path, hole_r=5.0, origin=(0, 0)):
+    """Piastra 60x40 con un foro tondo al centro."""
+    import ezdxf
+
+    ox, oy = origin
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    msp.add_lwpolyline([(ox, oy), (ox + 60, oy), (ox + 60, oy + 40), (ox, oy + 40)], close=True)
+    msp.add_circle((ox + 30, oy + 20), hole_r)
+    p = tmp_path / "piastra.dxf"
+    doc.saveas(str(p))
+    return p
+
+
+def _work_xy(res, kind="profile"):
+    return [p["points"] for p in res["preview"]["paths"]
+            if p.get("rapid") is False and p["type"] == kind]
+
+
+def test_profile_piastra_esterno_fuori_foro_dentro(tmp_path):
+    from app.models import Operation, OperationType, Tool
+
+    tool = Tool(id="e3", name="Fresa 3", diameter=3.0, feeds={"profile": 800})
+    op = Operation(type=OperationType.PROFILE, tool_id="e3", depth=3.0)
+    res = pipeline.generate(_plate_dxf(tmp_path), _grbl_machine(), [op], {"e3": tool})
+    outer, hole = _work_xy(res)
+    xs = [p[0] for p in outer]
+    ys = [p[1] for p in outer]
+    # contorno esterno: a 1.5 mm FUORI dal pezzo su tutti i lati
+    assert (min(xs), max(xs), min(ys), max(ys)) == (-1.5, 61.5, -1.5, 41.5)
+    # foro r=5: il centro fresa gira a r=3.5 (DENTRO), il foro resta 10 mm
+    radii = [math.hypot(p[0] - 30, p[1] - 20) for p in hole]
+    assert all(math.isclose(r, 3.5, abs_tol=0.05) for r in radii)
+    # disegno appoggiato a X0/Y0: la fresa esterna va a -1.5 -> avviso
+    assert [w for w in res["preview"]["warnings"] if "coordinate negative" not in w] == []
+    assert any("coordinate negative" in w for w in res["preview"]["warnings"])
+
+
+def test_foro_piu_piccolo_della_fresa_saltato(tmp_path):
+    from app.models import Operation, OperationType, Tool
+
+    tool = Tool(id="e3", name="Fresa 3", diameter=3.0)
+    op = Operation(type=OperationType.PROFILE, tool_id="e3", depth=3.0)
+    res = pipeline.generate(_plate_dxf(tmp_path, hole_r=1.0), _grbl_machine(), [op], {"e3": tool})
+    assert len(_work_xy(res)) == 1, "solo il contorno esterno"
+    assert any("più piccoli della fresa" in w for w in res["preview"]["warnings"])
+
+
+def test_linee_separate_unite_in_forma_chiusa(tmp_path):
+    import ezdxf
+
+    from app.models import Operation, OperationType, Tool
+
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    # ordine e verso sparsi, come capita negli export CAD
+    msp.add_line((20, 10), (20, 0))
+    msp.add_line((0, 0), (20, 0))
+    msp.add_line((0, 10), (0, 0))
+    msp.add_line((20, 10), (0, 10))
+    p = tmp_path / "linee.dxf"
+    doc.saveas(str(p))
+    shapes = pipeline.load_shapes(p)
+    assert len(shapes) == 1 and shapes[0][1] is True
+    tool = Tool(id="e3", name="Fresa 3", diameter=3.0)
+    res = pipeline.generate(p, _grbl_machine(), [Operation(tool_id="e3", depth=2)], {"e3": tool})
+    (outer,) = _work_xy(res)
+    xs = [q[0] for q in outer]
+    assert (min(xs), max(xs)) == (-1.5, 21.5)
+    assert not any("aperta" in w for w in res["preview"]["warnings"])
+
+
+def test_passate_multiple(tmp_path):
+    from app.models import Operation, OperationType, Tool
+
+    assert pipeline.depth_levels(3.0, 0) == [3.0]
+    assert pipeline.depth_levels(3.0, 1.0) == [1.0, 2.0, 3.0]
+    assert pipeline.depth_levels(3.2, 1.0) == [0.8, 1.6, 2.4, 3.2]
+    tool = Tool(id="e3", name="Fresa 3", diameter=3.0)
+    op = Operation(type=OperationType.PROFILE, tool_id="e3", depth=3.0, stepdown=1.0)
+    res = pipeline.generate(_plate_dxf(tmp_path), _grbl_machine(), [op], {"e3": tool})
+    plunges = [l for l in res["gcode"].splitlines() if l.startswith("G1 Z")]
+    assert [l.split()[1] for l in plunges] == ["Z-1", "Z-2", "Z-3"] * 2
+
+
+def test_incisione_e_fori(tmp_path):
+    from app.models import Operation, OperationType, Tool
+
+    tools = {
+        "v": Tool(id="v", name="V-bit", type="vbit", diameter=1.0, feeds={"engrave": 1200}),
+        "d": Tool(id="d", name="Punta 10", type="drill", diameter=10.0, feeds={"drill": 200}),
+    }
+    ops = [
+        Operation(type=OperationType.ENGRAVE_2D, tool_id="v", depth=0.5),
+        Operation(type=OperationType.DRILL, tool_id="d", depth=4.0, stepdown=2.0),
+    ]
+    res = pipeline.generate(_plate_dxf(tmp_path), _grbl_machine(), ops, tools)
+    engr = _work_xy(res, "engrave_2d")
+    assert len(engr) == 2 and all(p[2] == -0.5 for path in engr for p in path)
+    gc = res["gcode"]
+    assert "G0 X30 Y20 Z5" in gc                    # foro al centro del cerchio
+    assert "G1 Z-2 F200" in gc and "G1 Z-4 F200" in gc   # beccate
+    assert "CAMBIO UTENSILE MANUALE" in gc           # seconda operazione
+    assert res["preview"]["warnings"] == []
+
+
+def test_origine_angolo_e_avvisi(tmp_path):
+    from app.models import Operation, OperationType, Tool
+
+    tool = Tool(id="e3", name="Fresa 3", diameter=3.0, feeds={"profile": 5000})
+    op = Operation(type=OperationType.PROFILE, tool_id="e3", depth=3.0)
+    dxf = _plate_dxf(tmp_path, origin=(-100, -50))      # disegno in coordinate negative
+    res = pipeline.generate(dxf, _grbl_machine(), [op], {"e3": tool})
+    w = " | ".join(res["preview"]["warnings"])
+    assert "coordinate negative" in w
+    assert "ridotto a 3000" in w and "F5000" not in res["gcode"]
+
+    res = pipeline.generate(dxf, _grbl_machine(), [op], {"e3": tool}, origin="bottom_left")
+    b = res["preview"]["bounds"]
+    assert (b["min_x"], b["min_y"]) == (1.0, 1.0)      # 1 mm dentro l'angolo
+    assert res["preview"]["design_size"] == {"width": 60.0, "height": 40.0}
+    assert not any("negative" in x for x in res["preview"]["warnings"])
+
+    res = pipeline.generate(dxf, _grbl_machine(bed={"x": 50, "y": 50, "z": 60}), [op],
+                            {"e3": tool}, origin="bottom_left",
+                            material={"name": "PVC 3mm", "thickness": 1.0, "safe": False,
+                                      "notes": "vietato laser"})
+    w = " | ".join(res["preview"]["warnings"])
+    assert "esce dall'area" in w and "NON sicuro" in w and "fresare il piano" in w
+
+
+def test_svg_in_millimetri_con_y_in_alto(tmp_path):
+    svg = tmp_path / "q.svg"
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" '
+        'viewBox="0 0 200 100"><path d="M 20 20 L 60 20 L 60 40 L 20 40 Z"/></svg>',
+        encoding="utf-8",
+    )
+    (pts, closed), = pipeline.load_shapes(svg)
+    assert closed
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    # viewBox 200 unita' = 100 mm -> scala 0.5; Y ribaltata (altezza 50 mm)
+    assert math.isclose(min(xs), 10) and math.isclose(max(xs), 30)
+    assert math.isclose(min(ys), 30) and math.isclose(max(ys), 40)

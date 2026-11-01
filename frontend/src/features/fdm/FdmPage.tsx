@@ -3,8 +3,17 @@ import { api } from "../../api/client";
 import type { Preview, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import ToolpathViewer from "../cnc/ToolpathViewer";
+import { RunPanel, baseName } from "../../components/Guided";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
+
+// Checklist prima di stampare (guidata, 2026-11-01).
+const FDM_CHECKLIST = [
+  "Il piatto è pulito (niente polvere o ditate: si pulisce con alcol isopropilico) e libero da stampe precedenti.",
+  "È caricato il filamento giusto (materiale e colore) e ce n'è abbastanza per tutta la stampa.",
+  "Nulla ostacola i movimenti della testina e del piatto.",
+  "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
+];
 
 export default function FdmPage() {
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -15,6 +24,7 @@ export default function FdmPage() {
   const [job, setJob] = useState<FdmJob | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [gcode, setGcode] = useState("");
+  const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Polling + contatore secondi condivisi (useFdmPolling).
@@ -98,9 +108,34 @@ export default function FdmPage() {
     <section className="page">
       <h1>FDM</h1>
       <p className="muted">
-        Carica un modello 3D (.3mf / .stl / .obj / .ply): l'engine lo slicizza
-        con OrcaSlicer CLI in headless e genera G-code + preview 3D layer per layer.
+        Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti.
+        OrcaForge lo "affetta" in strati (slicing) con OrcaSlicer e prepara il file per la
+        stampante.
       </p>
+      <details className="panel guided-intro">
+        <summary>Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?</summary>
+        <ul>
+          <li>
+            <strong>Si aggiunge materiale invece di toglierlo:</strong> la stampante scioglie un
+            filo di plastica (filamento) e costruisce l'oggetto uno strato sopra l'altro.
+          </li>
+          <li>
+            <strong>Lo zero lo trova da sola:</strong> niente azzeramento manuale, la stampante
+            fa l'homing e (spesso) livella il piatto in automatico.
+          </li>
+          <li>
+            <strong>Il file giusto è un modello 3D</strong> (.3mf o .stl), non un disegno 2D.
+          </li>
+          <li>
+            <strong>Supporti:</strong> le parti "a sbalzo" nel vuoto hanno bisogno di
+            un'impalcatura che poi si stacca. In dubbio lascia "auto".
+          </li>
+          <li>
+            <strong>Il primo strato è tutto:</strong> se non si attacca bene al piatto la stampa
+            fallisce. Osservalo nei primi minuti.
+          </li>
+        </ul>
+      </details>
 
       <div className="panel">
         <label>
@@ -169,18 +204,22 @@ export default function FdmPage() {
               </span>
             </div>
           </div>
-          <div className="panel">
-            <h3>
-              G-code
-              <button
-                className="mini"
-                onClick={async () => setGcode(await api.fdmGcode(job.id))}
-              >
-                refresh
-              </button>
-            </h3>
-            <pre className="gcode">{gcode}</pre>
-          </div>
+          <RunPanel
+            process="fdm"
+            machineId={machineId}
+            jobId={job.id}
+            gcode={gcode}
+            filename={`${baseName(job.name)}.gcode`}
+            checklist={FDM_CHECKLIST}
+          />
+        </div>
+      )}
+      {job && !jobError && preview && (
+        <div className="panel">
+          <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+            {showGcode ? "Nascondi G-code" : "Mostra G-code (per esperti)"}
+          </button>
+          {showGcode && <pre className="gcode">{gcode}</pre>}
         </div>
       )}
     </section>

@@ -38,6 +38,50 @@ const STEP_TIPS: Record<number, string> = {
   5: "Nella scheda job il pannello 'Invio alla macchina' e' dry run di default: puoi provare l'invio senza coinvolgere la stampante.",
 };
 
+// "Da dove inizio?" (2026-11-01): un percorso per processo, scritto per
+// chi e' pratico di un processo ma non degli altri.
+const START_PATHS: {
+  to: string;
+  title: string;
+  what: string;
+  points: string[];
+  cta: string;
+}[] = [
+  {
+    to: "/cnc",
+    title: "Fresare con la CNC",
+    what: "Ricavare un pezzo da una lastra di legno, MDF o plexiglass.",
+    points: [
+      "Serve un disegno 2D (DXF o SVG in millimetri).",
+      "Il materiale va fissato al piano; lo zero (X, Y e Z) lo imposti tu.",
+      "La fresa scende a passate: profondità e velocità te le proponiamo noi.",
+    ],
+    cta: "Vai alla CNC",
+  },
+  {
+    to: "/laser",
+    title: "Incidere o tagliare al laser",
+    what: "Scritte e decori, oppure tagliare forme sottili.",
+    points: [
+      "Serve un disegno 2D (DXF o SVG in millimetri).",
+      "Potenza e velocità decidono se incidi o tagli: si parte da valori prudenti.",
+      "Occhiali specifici, aspirazione e mai incustodito. Niente PVC.",
+    ],
+    cta: "Vai al laser",
+  },
+  {
+    to: "/fdm",
+    title: "Stampare in 3D",
+    what: "Costruire un oggetto strato per strato con il filamento.",
+    points: [
+      "Serve un modello 3D (.3mf o .stl): lo trovi anche in Cerca.",
+      "La stampante si azzera da sola; tu scegli solo se servono i supporti.",
+      "Piatto pulito e occhio al primo strato.",
+    ],
+    cta: "Vai alla stampa 3D",
+  },
+];
+
 export default function GuidaPage() {
   const [step, setStep] = useState(1);
   const [machines, setMachines] = useState<MachineProfile[]>([]);
@@ -96,9 +140,30 @@ export default function GuidaPage() {
     <section className="page">
       <h1>Guida</h1>
       <p className="muted">
-        Percorso di onboarding per i primi utilizzi: 5 step, dall'avvio della
-        macchina all'invio. Muoviti con la barra in alto o con
-        Indietro/Avanti.
+        Da dove inizio? Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i
+        valori consigliati già compilati e una checklist di sicurezza prima di partire.
+      </p>
+      <div className="guided-paths">
+        {START_PATHS.map((p) => (
+          <div key={p.to} className="panel guided-path">
+            <h3>{p.title}</h3>
+            <div className="muted">{p.what}</div>
+            <ul>
+              {p.points.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+            <Link to={p.to} className="guided-go">
+              {p.cta} →
+            </Link>
+          </div>
+        ))}
+      </div>
+
+      <h2>Primo collegamento di una stampante 3D</h2>
+      <p className="muted">
+        Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o
+        con Indietro/Avanti.
       </p>
 
       {/* --------- BARRA STEP + PROGRESS + INDIETRO/AVANTI --------- */}

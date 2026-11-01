@@ -4,6 +4,7 @@ import type {
   ConnectionTestResult,
   Health,
   Job,
+  JobPlan,
   MachineProfile,
   Material,
   Preview,
@@ -68,6 +69,26 @@ export const api = {
     form.append("machine_id", machineId);
     form.append("operations", operations);
     const res = await fetch(`${BASE}/api/cnc/jobs`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as Job;
+  },
+
+  // Percorso guidato: macchina + piano (operazioni con utensile,
+  // profondita', passate, avanzamento; materiale; origine) nel form.
+  createGuidedJob: async (
+    process: "cnc" | "laser",
+    file: File,
+    machineId: string,
+    plan: JobPlan,
+  ): Promise<Job> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    form.append("plan", JSON.stringify(plan));
+    const res = await fetch(`${BASE}/api/${process}/jobs`, {
       method: "POST",
       body: form,
     });

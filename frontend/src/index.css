@@ -1107,3 +1107,142 @@ button.mini.mini-active {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* ---------- Percorso guidato (CNC / Laser / FDM / Guida) ---------- */
+.guided-step h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.guided-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0e1116;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.guided-help {
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.guided-why {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.guided-why summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.guided-why > div {
+  margin-top: 6px;
+}
+
+.guided-intro summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.guided-intro li {
+  margin: 6px 0;
+}
+
+.guided-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0 14px;
+}
+
+.guided-op {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 8px 0;
+}
+
+.guided-op-on {
+  border-color: var(--accent);
+}
+
+.guided-op-off {
+  opacity: 0.6;
+}
+
+.guided-op-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.guided-op-head input,
+.guided-radio input,
+.guided-checklist input {
+  width: auto;
+}
+
+.guided-rec {
+  margin-top: 6px;
+  padding: 8px;
+  background: #0b0e13;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.guided-radio {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+}
+
+.guided-warnings {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #b08800;
+  background: rgba(176, 136, 0, 0.12);
+  border-radius: 8px;
+}
+
+.guided-warnings ul {
+  margin: 6px 0 0;
+}
+
+.guided-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+}
+
+.guided-checklist label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+}
+
+.guided-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.guided-path ul {
+  padding-left: 18px;
+}
+
+.guided-go {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}

@@ -36,7 +36,7 @@ export default function App() {
       </header>
       <main className="content">
         <Routes>
-          <Route path="/" element={<Navigate to="/cnc" replace />} />
+          <Route path="/" element={<Navigate to="/guida" replace />} />
           <Route path="/guida" element={<GuidaPage />} />
           <Route path="/cnc" element={<CncPage />} />
           <Route path="/laser" element={<LaserPage />} />

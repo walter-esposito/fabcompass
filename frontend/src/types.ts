@@ -71,11 +71,41 @@ export interface PreviewPath {
   laser_on?: boolean | null;
 }
 
+export interface PreviewBounds {
+  min_x: number;
+  min_y: number;
+  max_x: number;
+  max_y: number;
+  width: number;
+  height: number;
+}
+
 export interface Preview {
   unit: string;
   machine_id: string;
   paths: PreviewPath[];
   est_time_min: number;
+  // CNC/laser guidati (2026-11-01): ingombro del percorso, misure del
+  // disegno e avvisi in italiano (fuori piano, materiale non sicuro...).
+  bounds?: PreviewBounds | null;
+  design_size?: { width: number; height: number } | null;
+  warnings?: string[];
+}
+
+// Piano di lavoro guidato (campo "plan" di POST /api/cnc|laser/jobs).
+export interface PlanOperation {
+  type: string;
+  tool_id?: string;
+  depth?: number;
+  stepdown?: number;
+  feed?: number;
+  power?: number;
+}
+
+export interface JobPlan {
+  operations: PlanOperation[];
+  material_id?: string;
+  origin?: "design" | "bottom_left";
 }
 
 export type JobStatus =

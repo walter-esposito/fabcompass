@@ -39,7 +39,17 @@ from ...models import MachineProfile, Operation, OperationType, Tool
 # logica distanza/feed). Stessa logica per _preview_paths: la preview (work +
 # rapid paths) deriva dalla stessa sequenza di moves del G-code (single
 # source of truth) sia in CNC che nel laser.
-from ..cnc.pipeline import _estimate_minutes, _preview_paths, load_contours, offset_contour
+from ..cnc.pipeline import (
+    _estimate_minutes,
+    _hole_flags,
+    _preview_paths,
+    _signed_area,
+    align_bottom_left,
+    load_shapes,
+    material_warnings,
+    path_bounds_warnings,
+    offset_contour,
+)
 from ..cnc.postprocessor import Move
 from .laser_post import GrblLaserPost, MakeraLaserPost
 
@@ -103,7 +113,8 @@ def _laser_path(label: str, pts: List[Point], power: int, feed: float,
 
 
 def generate(design_path: Path, machine: MachineProfile, operations: List[Operation],
-             tools: Dict[str, Tool]) -> dict:
+             tools: Dict[str, Tool], *, material: Optional[dict] = None,
+             origin: str = "design") -> dict:
     """Genera G-code + preview per le operazioni laser su un design 2D.
 
     Stesso contratto di cnc.pipeline.generate(): {"gcode", "preview"};
@@ -112,8 +123,16 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
     prima, i rapid vengono dopo).
     """
     m = machine.model_dump()
-    contours = load_contours(design_path)
-    if not contours:
+    # Forme con chiuso/aperto (linee aperte NON vengono richiuse: prima il
+    # laser incideva un tratto in piu' dall'ultimo al primo punto) e fori
+    # riconosciuti (kerf compensato verso l'interno).
+    shapes = load_shapes(design_path)
+    if origin == "bottom_left":
+        shapes = align_bottom_left(shapes, 1.0)   # X0 Y0 = angolo del materiale
+    holes = _hole_flags(shapes)
+    warnings: List[str] = []
+    material_warnings(material, warnings)
+    if not shapes:
         raise ValueError("nessun contorno 2D trovato nel file (usa DXF/SVG con contorni chiusi)")
 
     laser = m.get("laser") or {}
@@ -133,8 +152,8 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
             # Incisione: contorno TALE E QUALE (nessun offset; raggio laser
             # trascurabile).
             op_moves: List[Move] = []
-            for contour in contours:
-                pts = _close(contour)
+            for contour, closed in shapes:
+                pts = _close(contour) if closed else list(contour)
                 if len(pts) < 2:
                     continue
                 feed = op.feed if op.feed else float(tool.feeds.get("engrave", 1500.0))
@@ -151,9 +170,14 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
             # del tool laser e' il kerf in mm, es. 0.15).
             kerf = tool.diameter / 2.0
             op_moves: List[Move] = []
-            for contour in contours:
-                offset_pts = offset_contour(contour, kerf) if kerf > 0 else list(contour)
-                pts = _close(offset_pts)
+            for (contour, closed), hole in zip(shapes, holes):
+                if not closed:
+                    pts = list(contour)          # linea aperta: sulla linea
+                else:
+                    outward = 1.0 if _signed_area(contour) >= 0 else -1.0
+                    offset_pts = (offset_contour(contour, kerf, direction=-outward if hole else outward)
+                                  if kerf > 0 else list(contour))
+                    pts = _close(offset_pts)
                 if len(pts) < 2:
                     continue
                 feed = op.feed if op.feed else float(tool.feeds.get("profile", 200.0))
@@ -170,6 +194,7 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         # Nessun M5 intermedio: il laser e' unico; ogni op chiude con laser off
         # e la successiva riapre con on (vedi docstring e tail del post).
 
+    bounds = path_bounds_warnings(moves, m.get("bed") or {}, warnings)
     gcode = make_post(m).to_gcode(moves)
     # est_time_min: stessa logica del CNC (distanza/feed dei movimenti G0/G1).
     # Contratto additivo: i work paths restano agli stessi indici di prima;
@@ -179,5 +204,7 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         "machine_id": machine.id,
         "paths": work_paths + rapid_paths,
         "est_time_min": _estimate_minutes(moves),
+        "bounds": bounds,
+        "warnings": warnings,
     }
     return {"gcode": gcode, "preview": preview}
