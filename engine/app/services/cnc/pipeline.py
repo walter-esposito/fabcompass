@@ -772,6 +772,12 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
             warnings.append(
                 f"{kind}: profondità {depth:g} mm oltre la corsa Z della macchina ({bed_z:g} mm)"
             )
+        max_sd = float((material or {}).get("max_stepdown") or 0)
+        if max_sd and op.type in (OperationType.PROFILE, OperationType.POCKET) and                 max(levels[0], *(b - a for a, b in zip(levels, levels[1:]))) > max_sd + 1e-6:
+            warnings.append(
+                f"{kind}: passate più profonde di {max_sd:g} mm, il massimo consigliato per "
+                f"{material.get('name')}: rischi di rompere la fresa"
+            )
         if material and material.get("thickness") and depth > float(material["thickness"]) + 1.0:
             warnings.append(
                 f"{kind}: profondità {depth:g} mm molto oltre lo spessore del materiale "

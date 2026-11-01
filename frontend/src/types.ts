@@ -45,6 +45,10 @@ export interface Material {
   feeds: Record<string, number>;
   safe: boolean;
   notes?: string;
+  // processi con cui si lavora ("cnc" | "laser"); vuoto/assente = tutti
+  processes?: string[];
+  // CNC: profondita' massima per passata (metalli, vetroresina)
+  max_stepdown?: number | null;
 }
 
 export interface Operation {

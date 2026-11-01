@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../../api/client";
 import type {
   Job,
@@ -58,6 +59,9 @@ export default function CncPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Materiale scelto dalla guida Materiali ("Usalo nella CNC")
+  const location = useLocation();
+  const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
 
   // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
   useIncomingFile(({ file: f, meta }) => {
@@ -78,9 +82,11 @@ export default function CncPage() {
     api.tools().then((t) => setTools(t.filter((x) => x.type !== "laser"))).catch(() => undefined);
     api
       .materials()
-      .then((list) => {
+      .then((all) => {
+        const list = all.filter((m) => !m.processes?.length || m.processes.includes("cnc"));
         setMaterials(list);
-        const first = list.find((x) => x.safe) ?? list[0];
+        const first =
+          list.find((x) => x.id === wantedMaterial) ?? list.find((x) => x.safe) ?? list[0];
         if (first) {
           setMaterialId(first.id);
           setThickness(first.thickness || 3);
@@ -292,6 +298,9 @@ export default function CncPage() {
           </label>
         </div>
         {unsafe && <div className="error">⚠ {material?.notes || "Materiale non sicuro."}</div>}
+        <div className="muted">
+          Non conosci il materiale? <a href="/materiali" target="_blank" rel="noreferrer">Guida materiali ↗</a>
+        </div>
         <Why>
           Lo spessore decide la profondità del taglio passante: misuralo con un calibro, le lastre
           "da 3 mm" spesso sono 2,8 o 3,2 mm.

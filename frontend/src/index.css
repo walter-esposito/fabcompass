@@ -1372,3 +1372,52 @@ button.mini.mini-active {
   border: 1px dashed var(--border);
   border-radius: 8px;
 }
+
+/* ---------- Guida materiali ---------- */
+.mat-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.mat-stars {
+  color: var(--accent);
+  letter-spacing: 1px;
+  font-size: 11px;
+}
+
+.badge-warn {
+  color: #ffd479;
+  border-color: rgba(255, 212, 121, 0.4);
+}
+
+.badge-no {
+  color: #f85149;
+  border-color: rgba(248, 81, 73, 0.4);
+}
+
+.mat-card .academy-head {
+  flex-wrap: wrap;
+}
+
+.mat-how {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: #0b0e13;
+  border-radius: 4px;
+}
+
+.mat-how-si {
+  border-left-color: #2ea043;
+}
+
+.mat-how-limitato {
+  border-left-color: #b08800;
+}
+
+.mat-how-no {
+  border-left-color: #f85149;
+}

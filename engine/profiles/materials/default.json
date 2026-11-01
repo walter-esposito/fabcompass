@@ -4,21 +4,64 @@
     "name": "Balsa 6mm",
     "thickness": 6.0,
     "feeds": {"profile": 700, "pocket": 350},
-    "safe": true
+    "safe": true,
+    "processes": ["cnc", "laser"]
   },
   {
     "id": "mat_mdf_3",
     "name": "MDF 3mm",
     "thickness": 3.0,
     "feeds": {"profile": 600, "pocket": 300},
-    "safe": true
+    "safe": true,
+    "processes": ["cnc", "laser"],
+    "notes": "Polvere finissima e fumi della colla: aspirazione sempre accesa."
+  },
+  {
+    "id": "mat_plywood_3",
+    "name": "Compensato 3mm (pioppo/betulla)",
+    "thickness": 3.0,
+    "feeds": {"profile": 800, "pocket": 400},
+    "safe": true,
+    "processes": ["cnc", "laser"],
+    "notes": "Valori di partenza prudenti (stessa classe di MDF/legno tenero): da verificare con un taglio di prova."
   },
   {
     "id": "mat_acrylic_3",
     "name": "Plexiglass 3mm",
     "thickness": 3.0,
     "feeds": {"profile": 1000, "pocket": 500},
-    "safe": true
+    "safe": true,
+    "processes": ["cnc", "laser"],
+    "notes": "Laser a diodo (luce blu): non taglia il plexiglass trasparente o blu, solo i colori scuri e opachi."
+  },
+  {
+    "id": "mat_cardboard_3",
+    "name": "Cartone 3mm",
+    "thickness": 3.0,
+    "feeds": {},
+    "safe": true,
+    "processes": ["laser"],
+    "notes": "Si incendia facilmente: potenza bassa, aria compressa (air assist) e mai incustodito."
+  },
+  {
+    "id": "mat_aluminium_2",
+    "name": "Alluminio 2mm",
+    "thickness": 2.0,
+    "feeds": {"profile": 500},
+    "safe": true,
+    "processes": ["cnc"],
+    "max_stepdown": 0.2,
+    "notes": "Solo con macchine rigide (es. Makera) e fresa per metalli: passate da 0,2 mm, aria o lubrificante. Valori dalla tabella Makera (fresa 3,175 mm 2 taglienti: feed 500, plunge 200, DOC 0,2)."
+  },
+  {
+    "id": "mat_fr4_16",
+    "name": "Basetta PCB FR4 1,6mm",
+    "thickness": 1.6,
+    "feeds": {"profile": 300},
+    "safe": true,
+    "processes": ["cnc"],
+    "max_stepdown": 0.5,
+    "notes": "Polvere di vetroresina irritante: aspirazione e mascherina. Mai tagliare FR4 al laser (fumi tossici)."
   },
   {
     "id": "mat_pvc_3",
@@ -26,6 +69,7 @@
     "thickness": 3.0,
     "feeds": {},
     "safe": false,
+    "processes": ["cnc", "laser"],
     "notes": "PERICOLOSO al laser (rilascio HCl): vietato laser; uso CNC solo con aspirazione."
   }
 ]

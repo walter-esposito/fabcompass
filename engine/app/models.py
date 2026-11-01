@@ -71,6 +71,11 @@ class Material(BaseModel):
     feeds: dict = Field(default_factory=dict)
     safe: bool = True
     notes: str = ""
+    # processi con cui si lavora ("cnc", "laser"); vuoto = tutti
+    processes: List[str] = Field(default_factory=list)
+    # CNC: profondita' massima per passata (mm) per materiali duri (metalli,
+    # vetroresina); None = regola generale della pagina guidata
+    max_stepdown: Optional[float] = None
 
 
 class Operation(BaseModel):

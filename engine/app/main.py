@@ -250,6 +250,13 @@ def _parse_plan(plan: str, default_tool: str, laser: bool = False):
         if material_id not in MATERIALS:
             raise HTTPException(status_code=422, detail=f"materiale sconosciuto: {material_id}")
         material = MATERIALS[material_id].model_dump()
+        process = "laser" if laser else "cnc"
+        if material.get("processes") and process not in material["processes"]:
+            raise HTTPException(
+                status_code=422,
+                detail=(f"{material['name']} non si lavora con {'il laser' if laser else 'la CNC'}: "
+                        f"{material.get('notes') or 'scegli un altro materiale'}"),
+            )
     origin = data.get("origin") or "design"
     if origin not in _PLAN_ORIGINS:
         raise HTTPException(status_code=422, detail=f"origin deve essere uno di: {', '.join(_PLAN_ORIGINS)}")

@@ -83,7 +83,8 @@ export function recommend(
     };
   }
   const depth = round1(thickness > 0 ? thickness + 0.3 : 3);
-  const stepdown = round1(Math.min(dia / 3, 1));
+  const matLimit = material?.max_stepdown ?? Infinity;
+  const stepdown = Math.max(0.1, round1(Math.min(dia / 3, 1, matLimit)));
   const toolFeed = feeds.profile ?? 800;
   const matFeed = material?.feeds?.profile;
   const feed = matFeed ? Math.min(toolFeed, matFeed) : toolFeed;
@@ -95,8 +96,11 @@ export function recommend(
     feed,
     why:
       `Taglio passante: spessore ${thickness} mm + 0,3 mm per staccare il pezzo pulito. ` +
-      `${passes} passate da max ${stepdown} mm (1/3 del diametro della fresa da ${dia} mm): ` +
-      `meno sforzo, meno rischio di rompere la fresa. Avanzamento ${feed} mm/min` +
+      (matLimit < Math.min(dia / 3, 1)
+        ? `${passes} passate da max ${stepdown} mm: è il massimo consigliato per ${material?.name}. `
+        : `${passes} passate da max ${stepdown} mm (1/3 del diametro della fresa da ${dia} mm): ` +
+          "meno sforzo, meno rischio di rompere la fresa. ") +
+      `Avanzamento ${feed} mm/min` +
       (matFeed ? ` (il più prudente tra fresa e ${material?.name}).` : " (consigliato per la fresa)."),
   };
 }

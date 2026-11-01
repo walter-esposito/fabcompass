@@ -134,3 +134,29 @@ def test_laser_form_fields_e_plan(client, plate):
     job = r.json()
     assert job["operations"][0]["power"] == 40.0
     assert any("NON sicuro" in w for w in job["preview"]["warnings"])   # PVC
+
+
+def test_materiali_per_processo_e_passata_massima(client, plate):
+    # FR4 al laser: rifiutato con spiegazione (fumi tossici)
+    plan = {"operations": [{"type": "profile"}], "material_id": "mat_fr4_16"}
+    r = client.post("/api/laser/jobs", files={"file": ("p.dxf", plate)},
+                    data={"machine_id": "mecpow_x5pro", "plan": json.dumps(plan)})
+    assert r.status_code == 422 and "non si lavora con il laser" in r.json()["detail"]
+    # cartone alla CNC: rifiutato
+    plan = {"operations": [{"type": "profile"}], "material_id": "mat_cardboard_3"}
+    r = client.post("/api/cnc/jobs", files={"file": ("p.dxf", plate)},
+                    data={"machine_id": "makera_z1pro", "plan": json.dumps(plan)})
+    assert r.status_code == 422 and "non si lavora con la CNC" in r.json()["detail"]
+
+    # alluminio: passata da 1 mm -> avviso; da 0,2 mm -> nessun avviso
+    def alu(stepdown):
+        plan = {"operations": [{"type": "profile", "tool_id": "tool_endmill_3", "depth": 2.2,
+                                "stepdown": stepdown, "feed": 500}],
+                "material_id": "mat_aluminium_2", "origin": "bottom_left"}
+        r = client.post("/api/cnc/jobs", files={"file": ("p.dxf", plate)},
+                        data={"machine_id": "makera_z1pro", "plan": json.dumps(plan)})
+        assert r.status_code == 201, r.text
+        return r.json()["preview"]["warnings"]
+
+    assert any("massimo consigliato" in w for w in alu(1.0))
+    assert alu(0.2) == []

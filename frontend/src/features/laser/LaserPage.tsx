@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../../api/client";
 import type {
   Job,
@@ -71,6 +72,9 @@ export default function LaserPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Materiale scelto dalla guida Materiali ("Usalo nel laser")
+  const location = useLocation();
+  const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
 
   // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
   useIncomingFile(({ file: f, meta }) => {
@@ -93,9 +97,12 @@ export default function LaserPage() {
     api.tools().then((t) => setTools(t.filter((x) => x.type === "laser"))).catch(() => undefined);
     api
       .materials()
-      .then((list) => {
+      .then((all) => {
+        const list = all.filter((m) => !m.processes?.length || m.processes.includes("laser"));
         setMaterials(list);
-        setMaterialId((list.find((x) => x.safe) ?? list[0])?.id ?? "");
+        setMaterialId(
+          (list.find((x) => x.id === wantedMaterial) ?? list.find((x) => x.safe) ?? list[0])?.id ?? "",
+        );
       })
       .catch(() => undefined);
   }, []);
@@ -247,6 +254,10 @@ export default function LaserPage() {
             ⚠ {material?.notes || "Materiale non sicuro per il laser."} La generazione è bloccata.
           </div>
         )}
+        {!unsafe && material?.notes && <div className="muted">{material.notes}</div>}
+        <div className="muted">
+          Non conosci il materiale? <a href="/materiali" target="_blank" rel="noreferrer">Guida materiali ↗</a>
+        </div>
       </Step>
 
       <Step n={4} title="Cosa vuoi fare?">

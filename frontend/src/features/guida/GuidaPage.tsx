@@ -170,6 +170,11 @@ export default function GuidaPage() {
         <Link to="/accademia" className="guided-go">
           Vai all'Accademia →
         </Link>
+        <div className="muted">
+          Non sai quale materiale usare? La guida{" "}
+          <Link to="/materiali">Materiali</Link> spiega cosa realizzare con legni, plastiche,
+          metalli, basette PCB e filamenti, e come lavorarli.
+        </div>
       </div>
 
       <div className="panel">
