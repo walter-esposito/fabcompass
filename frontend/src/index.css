@@ -1456,3 +1456,11 @@ button.mini.mini-active {
   display: block;
   margin-top: 4px;
 }
+
+.sites-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+}

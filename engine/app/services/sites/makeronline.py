@@ -102,6 +102,7 @@ async def search(
     query: str,
     limit: int = 20,
     client: httpx.AsyncClient | None = None,
+    page: int = 1,
 ) -> list[dict]:
     """Cerca modelli MakerOnline per keyword (ricerca server-side).
 
@@ -113,7 +114,7 @@ async def search(
     try:
         body = {
             "keyword": query or "",
-            "page": 1,
+            "page": max(1, page),
             "page_size": max(1, limit),
             "print_type": PRINT_TYPE,
         }

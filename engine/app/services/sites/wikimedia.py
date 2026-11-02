@@ -105,6 +105,7 @@ async def search(
     query: str,
     limit: int = 20,
     client: httpx.AsyncClient | None = None,
+    page: int = 1,
 ) -> list[dict]:
     """Cerca disegni SVG per keyword (solo file SVG, ordine di rilevanza)."""
     own = client is None
@@ -118,6 +119,8 @@ async def search(
             # piu' risultati del limite: alcuni "drawing" non sono SVG
             gsrlimit=min(50, max(1, limit) * 2),
         )
+        if page > 1:  # finestre consecutive dei risultati grezzi
+            params["gsroffset"] = (page - 1) * params["gsrlimit"]
         payload = await fetch_json(client, "GET", f"{API_URL}?{urlencode(params)}")
         out: list[dict] = []
         for page in _pages(payload):

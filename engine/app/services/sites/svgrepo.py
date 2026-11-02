@@ -20,6 +20,7 @@ kind: "laser_vector"; format file: "svg".
 
 from __future__ import annotations
 
+import time
 from urllib.parse import quote
 
 import httpx
@@ -125,10 +126,29 @@ def _remember(details: list[dict]) -> None:
         del _CACHE[oldest]
 
 
+# Risposte grezze della search (url -> (istante, payload)): le pagine
+# successive non rifanno la richiesta (SVGRepo limita molto: 429).
+_RAW: dict[str, tuple[float, dict]] = {}
+_RAW_TTL_S = 15 * 60
+
+
+async def _fetch_cached(client: httpx.AsyncClient, url: str) -> dict:
+    now = time.time()
+    hit = _RAW.get(url)
+    if hit and now - hit[0] < _RAW_TTL_S:
+        return hit[1]
+    payload = await fetch_json(client, "GET", url)
+    if len(_RAW) >= 20:
+        _RAW.pop(next(iter(_RAW)))
+    _RAW[url] = (now, payload)
+    return payload
+
+
 async def search(
     query: str,
     limit: int = 20,
     client: httpx.AsyncClient | None = None,
+    page: int = 1,
 ) -> list[dict]:
     """Cerca SVG per keyword (no auth, ricerca server-side).
 
@@ -142,7 +162,7 @@ async def search(
     try:
         url = f"{SEARCH_URL}?keyword={quote((query or '').strip())}"
         try:
-            payload = await fetch_json(client, "GET", url)
+            payload = await _fetch_cached(client, url)
         except SiteError as exc:
             if exc.status == 429:
                 raise SiteError(
@@ -157,10 +177,12 @@ async def search(
             data = data.get("list", data.get("items", []))
         if not isinstance(data, list):
             data = []
-        items = [i for i in data if isinstance(i, dict)][: max(1, limit)]
-        details = [_norm_detail(i, n) for n, i in enumerate(items)]
+        # l'API non pagina: le pagine dell'app sono fette della stessa risposta
+        start = (max(1, page) - 1) * max(1, limit)
+        items = [i for i in data if isinstance(i, dict)][start: start + max(1, limit)]
+        details = [_norm_detail(i, n) for n, i in enumerate(items, start)]
         _remember(details)
-        return [_norm_search(i, n) for n, i in enumerate(items)]
+        return [_norm_search(i, n) for n, i in enumerate(items, start)]
     finally:
         if own:
             await client.aclose()

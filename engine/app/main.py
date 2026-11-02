@@ -49,6 +49,7 @@ from .services.sites import svgrepo as sites_svgrepo
 from .services.sites import thingiverse as sites_thingiverse
 from .services.sites import wikimedia as sites_wikimedia
 from .services.sites import SiteError, combined_search
+from .services.sites.search import paged_search
 from .services import credentials as creds
 from .services import academy
 from .services.sites.search import SOURCE_NAMES
@@ -1414,7 +1415,9 @@ def academy_sample(sample_id: str) -> Response:
 
 @app.get("/api/sites/search")
 async def sites_search(
-    q: str = Query(...), limit: int = Query(12, ge=1, le=30)
+    q: str = Query(...), limit: int = Query(12, ge=1, le=30),
+    page: Optional[int] = Query(None, ge=1, le=50),
+    per_source: int = Query(8, ge=1, le=20),
 ) -> dict:
     """Ricerca combinata Snapmaker + MakerOnline + Thingiverse +
     SVGRepo (round-robin per rango: sp1, mo1, tv1, sr1, ...). q: 2..100
@@ -1426,6 +1429,16 @@ async def sites_search(
     q = q.strip()
     if not (2 <= len(q) <= 100):
         raise HTTPException(status_code=400, detail="query troppo breve")
+    if page is not None:
+        # paginazione: pagina `page` di ogni sito (per_source ciascuno);
+        # has_more se almeno un sito ne ha probabilmente altre
+        results, errors, more = await paged_search(q, page=page, per_source=per_source)
+        if page == 1 and not results and len(errors) == len(SOURCE_NAMES):
+            detail = "; ".join(f"{e['source']}: {e['error']}" for e in errors)
+            raise HTTPException(status_code=502,
+                                detail=f"nessuna sorgente raggiungibile: {detail}")
+        return {"query": q, "page": page, "results": results, "errors": errors,
+                "has_more": bool(more), "more_sources": more}
     try:
         results, errors = await combined_search(q, limit=limit)
     except Exception as exc:

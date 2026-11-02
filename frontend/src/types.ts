@@ -250,6 +250,9 @@ export interface SitesSearchResponse {
   query: string;
   results: SiteResult[];
   errors: SiteSourceError[];
+  // solo con ?page=: pagina corrente e se ci sono altri risultati
+  page?: number;
+  has_more?: boolean;
 }
 
 // POST /api/sites/{source}/{id}/load -> 201/202: process + job.

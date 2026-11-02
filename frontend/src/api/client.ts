@@ -266,9 +266,10 @@ export const api = {
   // Supporti FDM (2026-10-31): "supports" opzionale nel body JSON
   // (solo macchine fdm).
   // ------------------------------------------------------------------
-  sitesSearch: (q: string, limit = 12) =>
+  // Ricerca a pagine: pagina `page` di ogni sito, perSource risultati ciascuno.
+  sitesSearch: (q: string, page = 1, perSource = 8) =>
     http<SitesSearchResponse>(
-      `/api/sites/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+      `/api/sites/search?q=${encodeURIComponent(q)}&page=${page}&per_source=${perSource}`,
     ),
 
   sitesDetail: (source: string, id: string) =>

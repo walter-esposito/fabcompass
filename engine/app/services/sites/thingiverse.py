@@ -167,6 +167,7 @@ async def search(
     query: str,
     limit: int = 20,
     client: httpx.AsyncClient | None = None,
+    page: int = 1,
 ) -> list[dict]:
     """Cerca cose Thingiverse (key-based, ricerca server-side).
 
@@ -185,7 +186,7 @@ async def search(
         n = max(1, limit)
         url = (
             f"{BASE}/search/{quote((query or '').strip())}/"
-            f"?type=things&sort=relevant&per_page={n}&page=1"
+            f"?type=things&sort=relevant&per_page={n}&page={max(1, page)}"
         )
         payload = await fetch_json(client, "GET", url, headers=headers)
         hits = payload.get("hits")

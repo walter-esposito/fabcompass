@@ -183,6 +183,7 @@ async def search(
     query: str,
     limit: int = 20,
     client: httpx.AsyncClient | None = None,
+    page: int = 1,
 ) -> list[dict]:
     """Cerca modelli Snapmaker (keyword server-side, nuova API).
 
@@ -196,6 +197,11 @@ async def search(
         client = httpx.AsyncClient()
     try:
         n = min(max(1, limit), PAGE_SIZE)
+        if page > 1:  # paginazione dell'app: una pagina da n
+            payload = await fetch_json(
+                client, "GET", _search_url(page, n, query), headers=HEADERS
+            )
+            return [_norm_list(m) for m in _models(payload)][:n]
         payload = await fetch_json(
             client, "GET", _search_url(1, n, query), headers=HEADERS
         )

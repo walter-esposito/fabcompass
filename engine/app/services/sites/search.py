@@ -48,7 +48,7 @@ RATE_LIMIT_PAUSE_S = 5 * 60     # 429 senza Retry-After
 RATE_LIMIT_MAX_PAUSE_S = 30 * 60
 
 # (sorgente, query, limit) -> (istante, risultati)
-_CACHE: dict[tuple[str, str, int], tuple[float, list[dict]]] = {}
+_CACHE: dict[tuple[str, str, int, int], tuple[float, list[dict]]] = {}
 # sorgente -> (fine pausa, kind, messaggio)
 _PAUSED: dict[str, tuple[float, str, str]] = {}
 
@@ -57,6 +57,7 @@ def reset_state() -> None:
     """Svuota cache e pause (test, o "riprova adesso" esplicito)."""
     _CACHE.clear()
     _PAUSED.clear()
+    svgrepo._RAW.clear()
 
 
 def _kind(exc: BaseException) -> str:
@@ -74,8 +75,9 @@ def _hhmm(ts: float) -> str:
     return time.strftime("%H:%M", time.localtime(ts))
 
 
-async def _search_one(name: str, mod, query: str, limit: int, client) -> list[dict]:
-    key = (name, query.strip().lower(), limit)
+async def _search_one(name: str, mod, query: str, limit: int, client,
+                      page: int = 1) -> list[dict]:
+    key = (name, query.strip().lower(), limit, page)
     now = time.time()
     hit = _CACHE.get(key)
     if hit and now - hit[0] < CACHE_TTL_S:
@@ -84,7 +86,8 @@ async def _search_one(name: str, mod, query: str, limit: int, client) -> list[di
     if paused and now < paused[0]:
         raise _Paused(paused[2], paused[1], paused[0])
     try:
-        res = await mod.search(query, limit=limit, client=client)
+        kwargs = {"page": page} if page > 1 else {}
+        res = await mod.search(query, limit=limit, client=client, **kwargs)
     except Exception as exc:
         kind = _kind(exc)
         if kind in ("blocked", "rate_limited"):
@@ -164,6 +167,43 @@ async def combined_search(
             i += 1
 
         return results[:limit], errors
+    finally:
+        if own:
+            await client.aclose()
+
+
+async def paged_search(
+    query: str,
+    page: int = 1,
+    per_source: int = 8,
+    client: httpx.AsyncClient | None = None,
+) -> tuple[list[dict], list[dict], list[str]]:
+    """Una pagina di risultati: la pagina `page` di OGNI sito (per_source
+    item ciascuno), mescolati per rango. Ritorna (risultati, errori,
+    siti che hanno probabilmente altre pagine)."""
+    own = client is None
+    if own:
+        client = httpx.AsyncClient()
+    try:
+        outcomes = await asyncio.gather(
+            *(_search_one(name, mod, query, per_source, client, page)
+              for name, mod in SOURCES),
+            return_exceptions=True,
+        )
+        lists: list[list[dict]] = []
+        errors: list[dict] = []
+        more: list[str] = []
+        for (name, _), res in zip(SOURCES, outcomes):
+            if isinstance(res, list):
+                lists.append(res)
+                if len(res) >= per_source:
+                    more.append(name)
+            else:
+                errors.append(_error_entry(name, res))
+        results: list[dict] = []
+        for i in range(max((len(lst) for lst in lists), default=0)):
+            results.extend(lst[i] for lst in lists if i < len(lst))
+        return results, errors, more
     finally:
         if own:
             await client.aclose()

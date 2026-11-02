@@ -97,6 +97,9 @@ export default function SitesPage() {
   // --- Ricerca ---
   const [query, setQuery] = useState("");
   const [lastQuery, setLastQuery] = useState(""); // testo dell'ultima ricerca inviata
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchHint, setSearchHint] = useState("");
   const [searchError, setSearchError] = useState("");
@@ -345,16 +348,42 @@ export default function SitesPage() {
     setResults(null);
     setSourceErrors([]);
     setSelected(null);
+    setPage(1);
+    setHasMore(false);
     try {
-      const r = await api.sitesSearch(q);
+      const r = await api.sitesSearch(q, 1);
       if (!alive.current) return;
       setResults(r.results);
       setSourceErrors(r.errors);
+      setHasMore(Boolean(r.has_more));
     } catch (e) {
       if (!alive.current) return;
       setSearchError(e instanceof Error ? e.message : String(e));
     } finally {
       if (alive.current) setSearching(false);
+    }
+  }
+
+  // Pagina successiva della stessa ricerca, aggiunta in fondo (senza doppioni).
+  async function loadMore() {
+    if (loadingMore || !lastQuery) return;
+    setLoadingMore(true);
+    try {
+      const next = page + 1;
+      const r = await api.sitesSearch(lastQuery, next);
+      if (!alive.current) return;
+      setResults((prev) => {
+        const seen = new Set((prev ?? []).map((x) => `${x.source}:${x.id}`));
+        return [...(prev ?? []), ...r.results.filter((x) => !seen.has(`${x.source}:${x.id}`))];
+      });
+      setSourceErrors(r.errors);
+      setPage(next);
+      setHasMore(Boolean(r.has_more));
+    } catch (e) {
+      if (!alive.current) return;
+      setSearchError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setLoadingMore(false);
     }
   }
 
@@ -523,6 +552,20 @@ export default function SitesPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {results !== null && results.length > 0 && (
+              <div className="sites-more">
+                <span className="muted">
+                  {results.length} risultati{page > 1 ? ` (pagina ${page})` : ""}
+                </span>
+                {hasMore ? (
+                  <button className="mini" onClick={() => void loadMore()} disabled={loadingMore}>
+                    {loadingMore ? "Carico altri…" : "Mostra altri risultati"}
+                  </button>
+                ) : (
+                  <span className="muted">Non ci sono altri risultati.</span>
+                )}
+              </div>
             )}
           </div>
 
