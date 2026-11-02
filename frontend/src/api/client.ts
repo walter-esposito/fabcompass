@@ -490,6 +490,21 @@ export const api = {
 
   spoolmanSpools: () => http<{ spools: Spool[] }>(`/api/spoolman/spools`),
 
+  // Crea una bobina su Spoolman da pochi campi (materiale, peso, colore…).
+  addSpool: (body: {
+    material: string;
+    weight_g: number;
+    color?: string;
+    vendor?: string;
+    name?: string;
+    diameter?: number;
+    location?: string;
+  }) =>
+    http<{ spool: Spool }>(`/api/spoolman/spools`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
   spoolmanUse: (spoolId: number, grams: number) =>
     http<{ spool: Spool }>(
       `/api/spoolman/spools/${spoolId}/use`,

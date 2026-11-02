@@ -1481,6 +1481,35 @@ async def save_spoolman_config(body: _SpoolmanConfigBody) -> dict:
         return {"url": url, "configured": True, "ok": False, "detail": str(exc)}
 
 
+class _SpoolCreateBody(BaseModel):
+    material: str
+    weight_g: float
+    color: Optional[str] = None
+    vendor: Optional[str] = None
+    name: Optional[str] = None
+    diameter: Optional[float] = None
+    density: Optional[float] = None
+    location: Optional[str] = None
+
+
+@app.post("/api/spoolman/spools")
+async def create_spool(body: _SpoolCreateBody) -> dict:
+    """Crea una bobina su Spoolman da pochi campi (materiale, peso, colore,
+    fornitore): OrcaForge crea per te fornitore+filamento+bobina."""
+    url = spoolman_svc.get_url()
+    if not url:
+        raise HTTPException(status_code=409, detail="Spoolman non configurato")
+    try:
+        spool = await spoolman_svc.SpoolmanClient(url).create_spool(
+            material=body.material, weight_g=body.weight_g, color=body.color,
+            vendor=body.vendor, name=body.name,
+            diameter=body.diameter or 1.75, density=body.density,
+            location=body.location)
+    except spoolman_svc.SpoolmanError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"spool": spool}
+
+
 @app.get("/api/spoolman/spools")
 async def list_spools(allow_archived: bool = False) -> dict:
     """Bobine da Spoolman (409 se non configurato; 502 se irraggiungibile)."""

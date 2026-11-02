@@ -100,3 +100,48 @@ def test_api_config_e_spools(client, monkeypatch):
     monkeypatch.setattr(sp.SpoolmanClient, "spools", fake_spools)
     sr = client.get("/api/spoolman/spools").json()
     assert sr["spools"][0]["name"] == "PLA Nero"
+
+
+def test_create_spool_crea_vendor_filament_spool():
+    calls = []
+
+    def handler(req):
+        p = req.url.path
+        calls.append((req.method, p))
+        import json as _j
+        if p == "/api/v1/vendor" and req.method == "GET":
+            return httpx.Response(200, json=[{"id": 5, "name": "Prusament"}])
+        if p == "/api/v1/vendor" and req.method == "POST":
+            return httpx.Response(200, json={"id": 9, "name": _j.loads(req.content)["name"]})
+        if p == "/api/v1/filament":
+            body = _j.loads(req.content)
+            assert body["material"] == "PETG" and body["density"] == 1.27
+            assert body["diameter"] == 1.75 and body["color_hex"] == "2D9E59"
+            assert body["vendor_id"] == 9 and body["weight"] == 1000
+            return httpx.Response(200, json={"id": 7})
+        if p == "/api/v1/spool":
+            body = _j.loads(req.content)
+            assert body == {"filament_id": 7, "initial_weight": 1000.0}
+            s = dict(SPOOL); s["id"] = 7
+            return httpx.Response(200, json=s)
+        return httpx.Response(404)
+
+    out = _run(handler, lambda c: c.create_spool(
+        material="PETG", weight_g=1000, color="#2D9E59", vendor="Esun"))
+    assert out["id"] == 7
+    assert ("POST", "/api/v1/vendor") in calls  # "Esun" non c'era -> creato
+
+
+def test_create_spool_valida():
+    import pytest as _p
+    with _p.raises(sp.SpoolmanError, match="materiale"):
+        _run(lambda req: httpx.Response(200, json={}), lambda c: c.create_spool(material="", weight_g=1000))
+    with _p.raises(sp.SpoolmanError, match="grammi"):
+        _run(lambda req: httpx.Response(200, json={}), lambda c: c.create_spool(material="PLA", weight_g=0))
+
+
+def test_densita_per_materiale():
+    assert sp._density_for("PLA Silk") == 1.24
+    assert sp._density_for("PETG") == 1.27
+    assert sp._density_for("Generic ABS") == 1.04
+    assert sp._density_for("sconosciuto") == 1.24

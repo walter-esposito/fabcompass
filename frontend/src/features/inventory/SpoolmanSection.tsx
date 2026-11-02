@@ -70,6 +70,7 @@ export default function SpoolmanSection() {
 
       {configured && !editing && (
         <div className="panel">
+          <AddSpool onAdded={loadSpools} />
           <div className="conn-actions">
             <button className="mini" onClick={() => void loadSpools()} disabled={loading}>
               {loading ? "Aggiorno…" : "Aggiorna inventario"}
@@ -248,5 +249,118 @@ function SpoolRow({ spool, onUsed }: { spool: Spool; onUsed: () => Promise<void>
         {err && <div className="error">{err}</div>}
       </td>
     </tr>
+  );
+}
+
+// Aggiungi bobina direttamente da OrcaForge (crea su Spoolman fornitore +
+// filamento + bobina). Campi minimi e guidati, pensati per chi inizia.
+const MATERIAL_OPTIONS = ["PLA", "PLA Silk", "PLA Matte", "PETG", "ABS", "ASA", "TPU", "Nylon", "PC", "Altro…"];
+
+function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [material, setMaterial] = useState("PLA");
+  const [customMaterial, setCustomMaterial] = useState("");
+  const [color, setColor] = useState("#1a9e59");
+  const [vendor, setVendor] = useState("");
+  const [name, setName] = useState("");
+  const [weight, setWeight] = useState("1000");
+  const [location, setLocation] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save() {
+    const mat = (material === "Altro…" ? customMaterial : material).trim();
+    const w = Number(weight);
+    if (!mat) {
+      setMsg({ ok: false, text: "Scegli o scrivi il materiale." });
+      return;
+    }
+    if (!Number.isFinite(w) || w <= 0) {
+      setMsg({ ok: false, text: "Scrivi il peso della bobina in grammi (es. 1000)." });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.addSpool({
+        material: mat,
+        weight_g: w,
+        color,
+        vendor: vendor.trim() || undefined,
+        name: name.trim() || undefined,
+        location: location.trim() || undefined,
+      });
+      setMsg({ ok: true, text: `Bobina aggiunta: ${r.spool.name ?? r.spool.material}.` });
+      setName("");
+      await onAdded();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="conn-actions">
+        <button onClick={() => setOpen(true)}>+ Aggiungi bobina</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="add-spool">
+      <h4>Aggiungi una bobina</h4>
+      <p className="muted">
+        La crei direttamente su Spoolman. Bastano materiale, colore e peso; il resto è facoltativo.
+      </p>
+      <div className="add-spool-grid">
+        <label>
+          Materiale
+          <select value={material} onChange={(e) => setMaterial(e.target.value)}>
+            {MATERIAL_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </label>
+        {material === "Altro…" && (
+          <label>
+            Quale?
+            <input value={customMaterial} onChange={(e) => setCustomMaterial(e.target.value)} placeholder="es. PLA-CF" />
+          </label>
+        )}
+        <label>
+          Colore
+          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+        </label>
+        <label>
+          Peso (g)
+          <input type="number" min="0" value={weight} onChange={(e) => setWeight(e.target.value)} />
+        </label>
+        <label>
+          Marca (facoltativo)
+          <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="es. Prusament" />
+        </label>
+        <label>
+          Nome (facoltativo)
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. PLA verde brillante" />
+        </label>
+        <label>
+          Posizione (facoltativo)
+          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="es. Scaffale A" />
+        </label>
+      </div>
+      <div className="conn-actions">
+        <button onClick={() => void save()} disabled={busy}>
+          {busy ? "Aggiungo…" : "Aggiungi bobina"}
+        </button>
+        <button className="mini" onClick={() => setOpen(false)} disabled={busy}>
+          Chiudi
+        </button>
+      </div>
+      {msg && <div className={msg.ok ? "conn-ok" : "error"}>{msg.text}</div>}
+    </div>
   );
 }

@@ -115,6 +115,61 @@ class SpoolmanClient:
             raise SpoolmanError("Spoolman: risposta /spool non valida") from exc
         return [_normalize_spool(s) for s in raw if isinstance(s, dict)]
 
+    async def _vendor_id(self, name: str) -> Optional[int]:
+        """id del fornitore `name` (lo crea se non c'è); None se name vuoto."""
+        name = (name or "").strip()
+        if not name:
+            return None
+        r = await self._request("GET", "/vendor")
+        if r.status_code < 400:
+            try:
+                for v in r.json() or []:
+                    if isinstance(v, dict) and str(v.get("name", "")).strip().lower() == name.lower():
+                        return int(v["id"])
+            except (ValueError, KeyError, TypeError):
+                pass
+        cr = await self._request("POST", "/vendor", json={"name": name})
+        if cr.status_code >= 400:
+            raise SpoolmanError(f"Spoolman: creazione fornitore fallita (HTTP {cr.status_code})")
+        return int(cr.json()["id"])
+
+    async def create_spool(self, *, material: str, weight_g: float,
+                           color: Optional[str] = None, vendor: Optional[str] = None,
+                           name: Optional[str] = None, diameter: float = 1.75,
+                           density: Optional[float] = None,
+                           location: Optional[str] = None) -> Dict[str, Any]:
+        """Crea una bobina su Spoolman (fornitore+filamento+bobina) da pochi
+        campi semplici. weight_g = peso netto del filamento nuovo."""
+        material = (material or "").strip()
+        if not material:
+            raise SpoolmanError("indica il materiale (es. PLA)")
+        if not weight_g or weight_g <= 0:
+            raise SpoolmanError("indica il peso della bobina in grammi (es. 1000)")
+        vendor_id = await self._vendor_id(vendor or "")
+        filament: Dict[str, Any] = {
+            "material": material,
+            "density": float(density if density is not None else _density_for(material)),
+            "diameter": float(diameter or 1.75),
+            "weight": float(weight_g),
+        }
+        if color:
+            filament["color_hex"] = str(color).lstrip("#")[:6]
+        if name and name.strip():
+            filament["name"] = name.strip()
+        if vendor_id is not None:
+            filament["vendor_id"] = vendor_id
+        fr = await self._request("POST", "/filament", json=filament)
+        if fr.status_code >= 400:
+            raise SpoolmanError(f"Spoolman: creazione filamento fallita (HTTP {fr.status_code})")
+        filament_id = int(fr.json()["id"])
+        spool: Dict[str, Any] = {"filament_id": filament_id, "initial_weight": float(weight_g)}
+        if location and location.strip():
+            spool["location"] = location.strip()
+        sr = await self._request("POST", "/spool", json=spool)
+        if sr.status_code >= 400:
+            raise SpoolmanError(f"Spoolman: creazione bobina fallita (HTTP {sr.status_code})")
+        return _normalize_spool(sr.json())
+
     async def use(self, spool_id: int, *, grams: Optional[float] = None,
                   length_mm: Optional[float] = None) -> Dict[str, Any]:
         if grams is None and length_mm is None:
@@ -129,6 +184,22 @@ class SpoolmanClient:
             return _normalize_spool(r.json())
         except ValueError as exc:
             raise SpoolmanError("Spoolman: risposta /use non valida") from exc
+
+
+# densità tipiche (g/cm3) per materiale, per precompilare la creazione bobina
+_DENSITY = {
+    "PLA": 1.24, "PETG": 1.27, "PET": 1.27, "ABS": 1.04, "ASA": 1.07,
+    "TPU": 1.21, "NYLON": 1.14, "PA": 1.14, "PC": 1.20, "PVA": 1.23,
+    "HIPS": 1.04, "PP": 0.90,
+}
+
+
+def _density_for(material: str) -> float:
+    m = (material or "").upper()
+    for key, value in _DENSITY.items():
+        if key in m:
+            return value
+    return 1.24
 
 
 def _f(value) -> Optional[float]:

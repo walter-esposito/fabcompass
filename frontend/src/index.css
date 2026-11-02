@@ -1554,3 +1554,16 @@ button.mini.mini-active {
   gap: 8px;
   margin: 6px 0;
 }
+
+.add-spool {
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.add-spool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin: 8px 0;
+}
