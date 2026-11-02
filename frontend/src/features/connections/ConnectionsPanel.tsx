@@ -7,6 +7,7 @@ import type {
   PrinterStatus,
 } from "../../types";
 import ConnectionBadge from "./ConnectionBadge";
+import { ConnectionCheck, RemoteAccessGuide } from "./RemoteAccess";
 
 // Stato live stampanti (wave 6-2): per ogni macchina configurata
 // GET /api/printers/{id}/status ogni ~5 s (pattern polling di
@@ -65,13 +66,16 @@ export default function ConnectionsPanel() {
       ) : connections.length === 0 ? (
         <div className="muted">Nessuna macchina nella lista connessioni.</div>
       ) : (
-        connections.map((c) => (
-          <ConnectionRow
-            key={c.machine_id}
-            conn={c}
-            onReload={() => void load()}
-          />
-        ))
+        <>
+          {connections.map((c) => (
+            <ConnectionRow
+              key={c.machine_id}
+              conn={c}
+              onReload={() => void load()}
+            />
+          ))}
+          <RemoteAccessGuide connections={connections} />
+        </>
       )}
     </div>
   );
@@ -205,6 +209,12 @@ function ConnectionRow({
       )}
       {conn.detail && <div className="conn-detail">{conn.detail}</div>}
       {statusErr && <div className="error">{statusErr}</div>}
+      {conn.configured && (statusErr || status?.online === false) && (
+        <div className="muted">
+          Non risponde? Premi "Controlla connessione": ti dico dove si ferma (rete, VPN, porte).
+        </div>
+      )}
+      {conn.configured && <ConnectionCheck machineId={conn.machine_id} />}
       {actionErr && <div className="error">{actionErr}</div>}
       {savedNote && (
         <div className="conn-ok">

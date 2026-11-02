@@ -60,6 +60,7 @@ from .services.connections import (
     make_status,
 )
 from .services.connections import store as conn_store
+from .services.connections import network as net_diag
 
 log = logging.getLogger(__name__)
 
@@ -1969,6 +1970,30 @@ def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
     if saved.get("uuid") is not None:
         resp["uuid"] = saved["uuid"]
     return resp
+
+
+@app.get("/api/network/info")
+def get_network_info() -> dict:
+    """Interfacce di rete di questo PC (rete di casa, Tailscale) per la
+    guida VPN."""
+    return net_diag.network_info()
+
+
+@app.get("/api/connections/{machine_id}/diagnose")
+async def diagnose_connection(machine_id: str) -> dict:
+    """Controllo guidato della connessione salvata: indirizzo, percorso
+    (rete di casa / VPN), porte del servizio, risposta della stampante.
+    Sempre 200 con i passi; 404/409 come gli altri controlli."""
+    m = _effective_machine(machine_id)
+    conn = m.get("connection") or {}
+    conn_type = conn.get("type")
+    if conn_type not in _CONN_TYPES or not conn_store.is_network_configured(conn):
+        raise HTTPException(status_code=409, detail=_CONN_LOCAL_DETAIL)
+    client = _require_client(machine_id)
+    check = getattr(client, "check", None)
+    result = await net_diag.diagnose(
+        conn_type, str(conn.get("host") or ""), _as_port(conn.get("port")), check)
+    return {"machine_id": machine_id, **result}
 
 
 @app.post("/api/connections/test")

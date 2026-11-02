@@ -411,6 +411,16 @@ export const api = {
       filaments: { index: number; type: string; color: string | null; preset: string; grams: number; used: boolean }[];
     }>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/filaments`),
 
+  // Controllo guidato della connessione (rete di casa / VPN / porte).
+  diagnoseConnection: (machineId: string) =>
+    http<{
+      machine_id: string;
+      ok: boolean;
+      via: string;
+      steps: { key: string; title: string; status: "ok" | "warn" | "error"; detail: string; hint: string }[];
+      network: { tailscale: boolean; addresses: { address: string; kind: string }[]; lan_subnets: string[] };
+    }>(`/api/connections/${encodeURIComponent(machineId)}/diagnose`),
+
   // Tutte le fotocamere della stampante (es. U1: interna + webcam USB).
   printerCameras: (machineId: string) =>
     http<{ machine_id: string; cameras: { id: string; name: string }[] }>(
