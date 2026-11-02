@@ -14,8 +14,10 @@ API: solo stato + versione mascherata.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
+import time
 from typing import Dict, Optional
 
 from .. import config
@@ -76,3 +78,29 @@ def mask(value: str) -> str:
     if len(value) <= 4:
         return "•" * len(value)
     return "•" * min(len(value) - 4, 12) + value[-4:]
+
+
+def jwt_expiry(value: str) -> Optional[int]:
+    """Scadenza (epoch s) di un token JWT, letta dal campo "exp" del
+    payload; None se il valore non e' un JWT o non ha scadenza. Nessuna
+    verifica della firma: serve solo ad avvisare prima che scada."""
+    parts = (value or "").strip().split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        data = json.loads(base64.urlsafe_b64decode(payload))
+        exp = data.get("exp") if isinstance(data, dict) else None
+        return int(exp) if isinstance(exp, (int, float)) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def expiry_info(value: str, now: Optional[float] = None) -> Dict[str, object]:
+    """{expires_at, days_left, expired} per l'interfaccia (vuoto se il
+    token non dichiara una scadenza)."""
+    exp = jwt_expiry(value)
+    if exp is None:
+        return {}
+    now = time.time() if now is None else now
+    return {"expires_at": exp, "days_left": int((exp - now) // 86400), "expired": exp <= now}

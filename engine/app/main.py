@@ -1399,6 +1399,8 @@ def _cred_status(name: str) -> dict:
         "configured": bool(value),
         "source": creds.source(name),          # "app" | "env" | None
         "masked": creds.mask(value) if value else None,
+        # token JWT (MakerOnline): scadenza per avvisare prima che smetta di andare
+        **(creds.expiry_info(value) if value else {}),
     }
 
 

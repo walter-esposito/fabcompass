@@ -335,4 +335,8 @@ export interface CredentialStatus {
   configured: boolean;
   source: "app" | "env" | null;
   masked: string | null;
+  // token JWT (MakerOnline): scadenza letta dal token
+  expires_at?: number;
+  days_left?: number;
+  expired?: boolean;
 }
