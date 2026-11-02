@@ -22,7 +22,9 @@ from pathlib import Path
 import httpx
 
 USER_AGENT = "OrcaForge/0.1 (https://github.com/walter-esposito/orcaforge; single-user desktop app)"
-RETRY_STATUS = {429, 500, 502, 503, 504}
+# 429 (troppe richieste) NON si ritenta subito: riprovare dopo mezzo secondo
+# allunga il blocco; la pausa la gestisce search.py (Retry-After).
+RETRY_STATUS = {500, 502, 503, 504}
 RETRY_BACKOFF_S = 0.5
 CHUNK_SIZE = 1024 * 1024  # 1MB
 
@@ -39,12 +41,15 @@ class SiteError(Exception):
     """
 
     def __init__(
-        self, detail: str, *, status: int | None = None, blocked: bool = False
+        self, detail: str, *, status: int | None = None, blocked: bool = False,
+        retry_after: float | None = None,
     ) -> None:
         super().__init__(detail)
         self.detail = detail
         self.status = status
         self.blocked = blocked
+        # secondi suggeriti dal sito (header Retry-After), se presenti
+        self.retry_after = retry_after
 
 
 def _is_cloudflare_challenge(response: httpx.Response) -> bool:
@@ -55,6 +60,14 @@ def _is_cloudflare_challenge(response: httpx.Response) -> bool:
         and "cloudflare" in response.headers.get("server", "").lower()
         and "Just a moment" in response.text[:2000]
     )
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    """Header Retry-After in secondi (solo la forma numerica)."""
+    try:
+        return max(0.0, float(response.headers.get("retry-after", "")))
+    except ValueError:
+        return None
 
 
 class _Retryable(Exception):
@@ -118,6 +131,7 @@ async def fetch_raw(
         raise SiteError(
             f"HTTP {response.status_code} su {url}: {snippet}",
             status=response.status_code,
+            retry_after=_retry_after(response),
         )
     return response.status_code, response.text
 

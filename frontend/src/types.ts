@@ -240,6 +240,10 @@ export interface SiteDetail {
 export interface SiteSourceError {
   source: string;
   error: string;
+  // blocked = anti-bot Cloudflare, rate_limited = troppe richieste (429),
+  // auth = chiave mancante/errata, other = altro
+  kind?: "blocked" | "rate_limited" | "auth" | "other";
+  retry_at?: number; // epoch s: l'engine riprova da solo da quest'ora
 }
 
 export interface SitesSearchResponse {

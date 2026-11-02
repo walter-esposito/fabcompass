@@ -9,3 +9,13 @@ from app import config
 @pytest.fixture(autouse=True)
 def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CREDENTIALS_PATH", tmp_path / "credentials.json")
+
+
+@pytest.fixture(autouse=True)
+def _ricerca_siti_pulita():
+    """Cache e pause della ricerca siti non passano da un test all'altro."""
+    from app.services.sites import search
+
+    search.reset_state()
+    yield
+    search.reset_state()

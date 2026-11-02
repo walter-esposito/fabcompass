@@ -72,6 +72,18 @@ function Thumb({ src, title }: { src: string | null; title: string }) {
 // Portali i cui download si sbloccano con una credenziale personale.
 const NEEDS_ACCOUNT = new Set(["thingiverse", "makeronline"]);
 
+// Ricerca sul sito nel browser, quando dall'app il sito non risponde
+// (rete bloccata dall'anti-bot o troppe richieste): si scarica il file a
+// mano e lo si apre da Importa. Le protezioni dei siti non si aggirano.
+const BROWSER_SEARCH: Record<string, (q: string) => string> = {
+  thingiverse: (q) => `https://www.thingiverse.com/search?q=${encodeURIComponent(q)}&type=things`,
+  svgrepo: (q) => `https://www.svgrepo.com/vectors/${encodeURIComponent(q.trim().replace(/\s+/g, "-"))}/`,
+  makeronline: (q) => `https://www.makeronline.com/search?keyword=${encodeURIComponent(q)}`,
+  snapmaker: (q) => `https://space.snapmaker.com/en/search?keyword=${encodeURIComponent(q)}`,
+  wikimedia: (q) =>
+    `https://commons.wikimedia.org/w/index.php?search=${encodeURIComponent(q + " filetype:svg")}`,
+};
+
 const GUIDED_LABEL: Record<Process, string> = {
   fdm: "Apri nella stampa 3D guidata",
   cnc: "Apri nella CNC guidata",
@@ -84,6 +96,7 @@ export default function SitesPage() {
   const [machinesError, setMachinesError] = useState("");
   // --- Ricerca ---
   const [query, setQuery] = useState("");
+  const [lastQuery, setLastQuery] = useState(""); // testo dell'ultima ricerca inviata
   const [searching, setSearching] = useState(false);
   const [searchHint, setSearchHint] = useState("");
   const [searchError, setSearchError] = useState("");
@@ -326,6 +339,7 @@ export default function SitesPage() {
       return;
     }
     setSearchHint("");
+    setLastQuery(q);
     setSearching(true);
     setSearchError("");
     setResults(null);
@@ -437,11 +451,23 @@ export default function SitesPage() {
             {sourceErrors.map((e) => (
               <span key={e.source} className="sites-warn">
                 {sourceLabel(e.source)} non disponibile: {e.error}
-                {NEEDS_ACCOUNT.has(e.source) && (
+                {NEEDS_ACCOUNT.has(e.source) && (e.kind === undefined || e.kind === "auth") && (
                   <>
                     {" "}
                     <Link to="/account">Configura in Account portali</Link>
                   </>
+                )}
+                {(e.kind === "blocked" || e.kind === "rate_limited") && BROWSER_SEARCH[e.source] && (
+                  <span className="muted sites-warn-help">
+                    {e.kind === "blocked"
+                      ? " Non dipende da OrcaForge né dalla chiave: il sito considera sospetta la rete da cui sei collegato (capita con reti aziendali, pubbliche o dati mobili). Da casa di solito funziona."
+                      : " Il sito accetta poche ricerche automatiche alla volta."}{" "}
+                    Intanto puoi{" "}
+                    <a href={BROWSER_SEARCH[e.source](lastQuery || query)} target="_blank" rel="noopener noreferrer">
+                      cercare "{lastQuery || query}" su {sourceLabel(e.source)} nel browser
+                    </a>
+                    , scaricare il file e aprirlo da <Link to="/importa">Importa</Link>.
+                  </span>
                 )}
               </span>
             ))}

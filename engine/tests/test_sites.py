@@ -150,6 +150,8 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     monkeypatch.setattr(sites_makeronline, "search", fail_mo)
     monkeypatch.setattr(sites_thingiverse, "search", fail_tv)
     monkeypatch.setattr(sites_svgrepo, "search", fail_sr)
+    from app.services.sites import search as sites_search
+    sites_search.reset_state()  # la ricerca "clamp" di prima e' in cache
     resp = client.get("/api/sites/search", params={"q": "clamp"})
     assert resp.status_code == 502, resp.text
     detail = resp.json()["detail"]

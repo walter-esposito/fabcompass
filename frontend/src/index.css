@@ -1451,3 +1451,8 @@ button.mini.mini-active {
 .overhang-warning h3 {
   margin-top: 0;
 }
+
+.sites-warn-help {
+  display: block;
+  margin-top: 4px;
+}

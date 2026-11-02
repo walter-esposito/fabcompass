@@ -21,8 +21,9 @@ Item normalizzato (search):
 
 kind: "3d_model" di default; sui tag del detail con laser/svg/vector/
 engraving/cut -> "laser_vector". I hit della search non espone
-download_count -> downloads = None. UA desktop Chrome sulle richieste
-per ridurre le sfide Cloudflare (base.py gia' ritenta su 429/5xx).
+download_count -> downloads = None. Se Cloudflare blocca la rete
+(sfida anti-bot) non si aggira: search.py mette Thingiverse in pausa e
+l'app propone la ricerca nel browser.
 """
 
 from __future__ import annotations
@@ -38,18 +39,13 @@ from .base import SiteError, fetch_json, fetch_raw, _first_str
 BASE = "https://api.thingiverse.com"
 SITE_THING_URL = "https://www.thingiverse.com/thing:{id}"
 KEY_ENV = "ORCAFORGE_THINGIVERSE_KEY"
-# UA desktop Chrome (fetch_raw li aggancia; User-Agent sovrascrive quello
-# di default) per ridurre le sfide Cloudflare.
-BROWSER_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
 # Tag del detail che marcano un file laser/vector.
 LASER_TAG_KEYWORDS = ("laser", "svg", "vector", "engraving", "cut")
 
 
 def _headers(key: str | None = None) -> dict[str, str]:
-    """Header Authorization + UA browser.
+    """Header Authorization (API ufficiale con chiave personale; lo
+    User-Agent resta quello onesto di OrcaForge, nessun camuffamento).
 
     Senza ORCAFORGE_THINGIVERSE_KEY -> SiteError(status=401) OFFLINE
     (nessuna chiamata di rete): il route risponde 502 assistito.
@@ -61,7 +57,7 @@ def _headers(key: str | None = None) -> dict[str, str]:
             "(inseriscila in Account portali)",
             status=401,
         )
-    return {"Authorization": f"Bearer {key}", "User-Agent": BROWSER_UA}
+    return {"Authorization": f"Bearer {key}"}
 
 
 def _ext(name) -> str:

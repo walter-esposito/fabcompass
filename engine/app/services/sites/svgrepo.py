@@ -149,6 +149,7 @@ async def search(
                     "SVGRepo sta limitando le richieste da questa rete (troppe "
                     "richieste): riprova tra qualche minuto",
                     status=429,
+                    retry_after=exc.retry_after,
                 ) from None
             raise
         data = payload.get("data")
