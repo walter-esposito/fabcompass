@@ -412,6 +412,14 @@ export const api = {
       filaments: { index: number; type: string; color: string | null; preset: string; grams: number; used: boolean }[];
     }>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/filaments`),
 
+  // Stampanti senza invio da OrcaForge (Kobra X): copia in Documenti/OrcaForge
+  // e apre lo slicer del produttore (slicer) o la cartella (folder, per la USB).
+  fdmHandoff: (jobId: string, action: "slicer" | "folder") =>
+    http<{ path: string; file: string; folder: string; app: string | null }>(
+      `/api/fdm/jobs/${encodeURIComponent(jobId)}/handoff?action=${action}`,
+      { method: "POST" },
+    ),
+
   // Controlli prima di stampare: parti sospese senza supporti.
   fdmChecks: (jobId: string) =>
     http<FdmChecks>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/checks`),

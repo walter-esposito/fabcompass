@@ -308,6 +308,11 @@ export default function FdmPage() {
             gcode={gcode}
             filename={`${baseName(job.name)}.gcode`}
             checklist={FDM_CHECKLIST}
+            handoffApp={
+              machine?.connection?.type === "handoff"
+                ? String(machine.connection.app ?? "lo slicer del produttore")
+                : undefined
+            }
           />
         </div>
       )}

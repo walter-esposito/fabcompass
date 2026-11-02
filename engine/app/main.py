@@ -12,6 +12,8 @@ import json
 import logging
 import mimetypes
 import shutil
+import subprocess
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -31,7 +33,7 @@ from fastapi.responses import (
 )
 from pydantic import BaseModel
 
-from .config import DESIGNS_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
+from .config import DESIGNS_DIR, EXPORT_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
 from .models import Job, JobStatus, MachineProfile, Material, Operation, OperationType, Process, Tool
 from .services.cnc import machine as cnc_machine
 from .services.cnc import pipeline as cnc_pipeline
@@ -830,6 +832,48 @@ def _remote_gcode_name(job: Job) -> str:
     stem = stem.replace(f"fdm_{job.id}_", "").replace(job.id, "")
     stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_")[:40] or "stampa"
     return f"{stem}_{job.id}.gcode"
+
+
+def _launch(cmd: List[str]) -> None:
+    """Avvia un programma del PC (slicer, Esplora risorse) senza attenderlo
+    e senza shell (argomenti passati cosi' come sono)."""
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True,
+                     creationflags=flags if sys.platform == "win32" else 0)
+
+
+@app.post("/api/fdm/jobs/{job_id}/handoff")
+async def fdm_handoff(job_id: str, action: str = Query(..., pattern="^(slicer|folder)$")) -> dict:
+    """Stampanti senza invio da OrcaForge (es. Kobra X: in LAN parla solo
+    con lo slicer del produttore). Il G-code viene copiato in
+    Documenti/OrcaForge con un nome leggibile, poi:
+    - action=slicer: si apre nello slicer del produttore (Anycubic Slicer
+      Next), da cui si invia alla stampante in LAN;
+    - action=folder: si apre la cartella col file selezionato, per
+      copiarlo sulla chiavetta USB."""
+    job = _get_fdm_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    machine = MACHINES.get(job.machine_id)
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    dest = EXPORT_DIR / _remote_gcode_name(job)
+    await asyncio.to_thread(shutil.copyfile, job.gcode_path, dest)
+    app_name = None
+    if action == "slicer":
+        exe = fdm_slicer.find_slicer(machine) if machine else None
+        cfg = (getattr(machine, "slicer", None) or {}) if machine else {}
+        if not exe or not cfg.get("required"):
+            raise HTTPException(status_code=409,
+                                detail="Questa stampante non usa uno slicer del produttore.")
+        app_name = cfg.get("app") or Path(exe).stem
+        try:
+            _launch([exe, str(dest)])
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"{app_name} non si apre: {exc}") from None
+    elif sys.platform == "win32":
+        _launch(["explorer", f"/select,{dest}"])
+    return {"path": str(dest), "file": dest.name, "folder": str(EXPORT_DIR), "app": app_name}
 
 
 @app.post("/api/fdm/machines/{machine_id}/send")
@@ -1788,6 +1832,13 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
 
 _CONN_TYPES = ("moonraker", "bambu_lan")
 _CONN_NOT_CONFIGURED_DETAIL = "non configurata per il controllo di rete"
+
+
+def _handoff_detail(conn: dict) -> str:
+    """Stampanti senza accesso da OrcaForge (connection.type=handoff)."""
+    app_name = conn.get("app") or "lo slicer del produttore"
+    return (f"si invia da {app_name} (LAN) o con chiavetta USB: OrcaForge "
+            "prepara il file e lo apre per te")
 _CONN_LOCAL_DETAIL = "macchina locale (USB), nessun controllo di rete"
 _CONN_TEST_TIMEOUT_S = 5.0  # POST /api/connections/test: bounded health()
 
@@ -1912,7 +1963,7 @@ def list_connections() -> dict:
         m = machine.model_dump()
         conn = conn_store.effective_connection(m)
         conn_type = conn.get("type")
-        type_ = conn_type if conn_type in (*_CONN_TYPES, "usb") else "none"
+        type_ = conn_type if conn_type in (*_CONN_TYPES, "usb", "handoff") else "none"
         configured = conn_store.is_network_configured(conn)
         port = _as_port(conn.get("port")) if type_ == "moonraker" else None
         conn_uuid = (conn.get("uuid") or None) if type_ == "bambu_lan" else None
@@ -1925,7 +1976,8 @@ def list_connections() -> dict:
                 "host": conn.get("host") or None,
                 "port": port,
                 "uuid": conn_uuid,
-                "detail": None if configured else _CONN_NOT_CONFIGURED_DETAIL,
+                "detail": None if configured else (
+                    _handoff_detail(conn) if type_ == "handoff" else _CONN_NOT_CONFIGURED_DETAIL),
             }
         )
     return {"connections": out}

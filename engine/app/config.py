@@ -10,6 +10,9 @@ PROFILES_DIR = BASE_DIR / "profiles"
 DATA_DIR = Path.home() / ".orcaforge"
 DESIGNS_DIR = DATA_DIR / "designs"
 GCODE_DIR = DATA_DIR / "gcode"
+# File pronti per la stampa da portare altrove (chiavetta USB, slicer del
+# produttore): cartella visibile all'utente in Documenti.
+EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"
 
 # Connessioni stampanti (overlay sul profilo, wave 6-2): file JSON
 # {machine_id: {type, host, port?, uuid?, access_code?}}.

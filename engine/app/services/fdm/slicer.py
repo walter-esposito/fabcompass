@@ -151,7 +151,7 @@ def _expand(p: str) -> str:
     return os.path.expandvars(os.path.expanduser(p))
 
 
-def _exe_candidates(base: str, exe: str) -> List[str]:
+def _exe_candidates(base: str, exe: str, only_exe: bool = False) -> List[str]:
     """Candidati eseguibile in `base`, deduplicati nello stesso ordine.
 
     Oltre a `exe` (+ variante .exe su Windows) include i nomi noti di
@@ -162,9 +162,10 @@ def _exe_candidates(base: str, exe: str) -> List[str]:
     names = [exe]
     if win and not exe.lower().endswith(".exe"):
         names.append(exe + ".exe")
-    names.append("orca-slicer")
-    if win:
-        names += ["orca-slicer.exe", "OrcaSlicer.exe"]
+    if not only_exe:
+        names.append("orca-slicer")
+        if win:
+            names += ["orca-slicer.exe", "OrcaSlicer.exe"]
     cands: List[str] = []
     seen = set()
     for n in names:
@@ -185,9 +186,14 @@ def find_slicer(machine) -> Optional[str]:
     machine.slicer.search_paths (con espansione %ENV%) -> PATH (shutil.which
     su exe, poi orca-slicer, poi OrcaSlicer). Ritorna il percorso completo
     oppure None.
+
+    slicer.required=true (es. Kobra X -> Anycubic Slicer Next): solo
+    quell'eseguibile, niente ripiego su OrcaSlicer (i profili della
+    macchina esistono solo nello slicer del produttore).
     """
     cfg = _slicer_cfg(machine)
     exe = cfg.get("executable") or "OrcaSlicer"
+    only = bool(cfg.get("required"))
 
     env_val = os.environ.get(cfg.get("env") or "ORCASLICER_PATH")
     if env_val:
@@ -196,17 +202,17 @@ def find_slicer(machine) -> Optional[str]:
             # L'env punta direttamente all'eseguibile: restituirlo subito
             # (semantica "path all'exe", la piu' usata).
             return val
-        for cand in _exe_candidates(val, exe):
+        for cand in _exe_candidates(val, exe, only):
             if Path(cand).is_file():
                 return cand
 
     for sp in cfg.get("search_paths") or []:
-        for cand in _exe_candidates(_expand(str(sp)), exe):
+        for cand in _exe_candidates(_expand(str(sp)), exe, only):
             if Path(cand).is_file():
                 return cand
 
     # Fallback PATH, deduplicato se exe e' gia' uno dei nomi noti.
-    names = [exe, "orca-slicer", "OrcaSlicer"]
+    names = [exe] if only else [exe, "orca-slicer", "OrcaSlicer"]
     win = platform.system() == "Windows"
     seen = set()
     for n in names:
@@ -560,6 +566,13 @@ def run_slicer(
     """
     exe = find_slicer(machine)
     if exe is None:
+        cfg = _slicer_cfg(machine)
+        if cfg.get("required"):
+            app = cfg.get("app") or cfg.get("executable")
+            raise FdmSlicerError(
+                f"Per {_name(machine)} serve {app} (contiene il profilo ufficiale "
+                f"della stampante): installalo da {cfg.get('download_url') or 'sito del produttore'} "
+                "e riprova.")
         raise FdmSlicerError(NOT_FOUND_MSG)
 
     work_dir = Path(work_dir)
@@ -623,6 +636,13 @@ def run_slicer(
     if filament_json is not None and "--load-settings" in args:
         i = args.index("--load-settings") + 2
         args[i:i] = ["--load-filaments", ";".join(str(f) for f in filament_files)]
+    # Modelli singoli (STL/OBJ/PLY): al centro del piatto. OrcaSlicer lo fa
+    # da solo, Anycubic Slicer Next no (il cubo finiva nell'angolo 0,0).
+    # I progetti .3mf restano dove li ha messi l'utente.
+    if Path(input_path).suffix.lower() != ".3mf" and "--arrange" not in args \
+            and str(input_path) in args:
+        i = args.index(str(input_path))
+        args[i:i] = ["--arrange", "1"]
     cmd = [exe] + args
 
     try:

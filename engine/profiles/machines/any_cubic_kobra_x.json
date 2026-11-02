@@ -11,13 +11,17 @@
   "spindle": {},
   "nozzle": {"diameter": 0.4},
   "slicer": {
-    "executable": "OrcaSlicer",
-    "env": "ORCASLICER_PATH",
-    "search_paths": ["%LOCALAPPDATA%\\Programs\\OrcaSlicer", "C:\\Program Files\\OrcaSlicer", "%LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer"],
+    "executable": "AnycubicSlicerNext",
+    "env": "ANYCUBIC_SLICER_PATH",
+    "search_paths": ["C:\\Program Files\\AnycubicSlicerNext", "%LOCALAPPDATA%\\Programs\\AnycubicSlicerNext"],
+    "required": true,
+    "app": "Anycubic Slicer Next",
+    "download_url": "https://www.anycubic.com/pages/anycubic-slicer-next",
     "timeout": 600,
+    "system": {"vendor": "Anycubic", "machine": "Anycubic Kobra X 0.4 nozzle", "process": "0.20mm Standard @Anycubic Kobra X 0.4 nozzle", "filament": "Anycubic PLA @Anycubic Kobra X 0.4 nozzle"},
     "process": {}
   },
-  "connection": {"type": "usb", "port": null, "app": "Anycubic APP (WiFi)"},
+  "connection": {"type": "handoff", "port": null, "app": "Anycubic Slicer Next", "usb": "chiavetta USB"},
   "file_extension": ".gcode",
   "limits": {},
   "calibration": {

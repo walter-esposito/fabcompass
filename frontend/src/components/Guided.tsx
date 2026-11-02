@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Process, SiteFileMeta } from "../types";
 import SendPanel from "./SendPanel";
+import HandoffPanel from "./HandoffPanel";
 
 // File in arrivo da un'altra pagina (es. "Apri nella CNC" dalla Cerca):
 // passato nello state della navigazione. Letto una volta sola e poi
@@ -158,6 +159,7 @@ export function RunPanel({
   gcode,
   filename,
   checklist,
+  handoffApp,
 }: {
   process: Process;
   machineId: string;
@@ -165,6 +167,8 @@ export function RunPanel({
   gcode: string;
   filename: string;
   checklist: string[];
+  // stampante senza invio da OrcaForge: nome dello slicer del produttore
+  handoffApp?: string;
 }) {
   const [ready, setReady] = useState(false);
   return (
@@ -183,7 +187,9 @@ export function RunPanel({
         </button>
       </div>
       <Checklist items={checklist} onComplete={setReady} />
-      {ready ? (
+      {ready && handoffApp ? (
+        <HandoffPanel jobId={jobId} app={handoffApp} />
+      ) : ready ? (
         <SendPanel process={process} machineId={machineId} jobId={jobId} />
       ) : (
         <div className="muted">Completa la checklist per inviare alla macchina.</div>

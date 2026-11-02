@@ -212,12 +212,12 @@ def test_connections_list_shape(client):
             "uuid",
             "detail",
         }
-    # macchina usb (profilo): non configurata, host null, detail standard
+    # Kobra X: nessun accesso da OrcaForge -> handoff (slicer Anycubic / USB)
     k = conns[KOBRA]
-    assert k["type"] == "usb"
+    assert k["type"] == "handoff"
     assert k["configured"] is False
     assert k["host"] is None
-    assert k["detail"] == "non configurata per il controllo di rete"
+    assert "Anycubic Slicer Next" in k["detail"]
     assert k["port"] is None
     assert k["uuid"] is None
     # placeholder "network" senza store -> type none
