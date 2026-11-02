@@ -129,4 +129,23 @@ def build_system_presets(
     layer = str(m.get("layer_change_gcode") or "")
     if "G92 E0" not in layer:
         m["layer_change_gcode"] = (layer + "\n" if layer and not layer.endswith("\n") else layer) + "G92 E0\n"
+    _fill_textured_plate(f)
     return m, p, f
+
+
+def _fill_textured_plate(f: Dict[str, Any]) -> None:
+    """Piatto texturizzato a 0 gradi -> temperatura del piatto liscio.
+
+    Alcuni vendor (Snapmaker U1 in OrcaSlicer 2.x) definiscono solo
+    hot_plate_temp: textured_plate_temp resta lo 0 della base generica,
+    ma i progetti e la CLI usano "Textured PEI Plate" e il G-code esce
+    con M140 S0 / M190 S0 (piatto freddo, pezzo che si stacca; visto su
+    U1 reale). Lo slicer di Snapmaker usa lo stesso valore per i due."""
+    for key, hot_key in (
+        ("textured_plate_temp", "hot_plate_temp"),
+        ("textured_plate_temp_initial_layer", "hot_plate_temp_initial_layer"),
+    ):
+        cur, hot = f.get(key), f.get(hot_key)
+        if not isinstance(cur, list) or not isinstance(hot, list) or len(cur) != len(hot):
+            continue
+        f[key] = [h if str(c).strip() in ("", "0") else c for c, h in zip(cur, hot)]
