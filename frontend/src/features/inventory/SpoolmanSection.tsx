@@ -8,7 +8,7 @@ import { Step } from "../../components/Guided";
 
 const LOW_G = 150; // sotto questa soglia: avviso "quasi finita"
 
-export default function SpoolmanPage() {
+export default function SpoolmanSection() {
   const [url, setUrl] = useState("");
   const [configured, setConfigured] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -48,8 +48,7 @@ export default function SpoolmanPage() {
   }, [loadSpools]);
 
   return (
-    <section className="page">
-      <h1>Bobine (Spoolman)</h1>
+    <>
       <p className="muted">
         Collega il tuo server <strong>Spoolman</strong>: OrcaForge mostra l'inventario delle bobine
         (materiale, colore, grammi rimasti) e può scalare il filamento usato dopo una stampa.
@@ -80,7 +79,7 @@ export default function SpoolmanPage() {
           {spools && <SpoolTable spools={spools} onUsed={loadSpools} />}
         </div>
       )}
-    </section>
+    </>
   );
 }
 

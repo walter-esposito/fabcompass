@@ -496,6 +496,24 @@ export const api = {
       { method: "POST", body: JSON.stringify({ grams }) },
     ),
 
+  // Magazzino: scorte dell'utente (materiali, utensili) con quantità.
+  inventory: () => http<Record<InventoryCategory, InventoryItem[]>>(`/api/inventory`),
+
+  addInventory: (category: InventoryCategory, item: Record<string, unknown>) =>
+    http<InventoryItem>(`/api/inventory/${category}`, {
+      method: "POST",
+      body: JSON.stringify(item),
+    }),
+
+  updateInventory: (category: InventoryCategory, id: string, fields: Record<string, unknown>) =>
+    http<InventoryItem>(`/api/inventory/${category}/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(fields),
+    }),
+
+  deleteInventory: (category: InventoryCategory, id: string) =>
+    http<{ ok: boolean }>(`/api/inventory/${category}/${id}`, { method: "DELETE" }),
+
   // Fotocamera: lo stream e' MJPEG (multipart/x-mixed-replace) da usare
   // direttamente in <img src>; un <img> non espone il motivo di un
   // errore, quindi su onError si interroga lo snapshot per il {detail}
@@ -539,4 +557,13 @@ export type Spool = {
   location: string | null;
   archived: boolean;
   comment: string | null;
+};
+
+export type InventoryCategory = "materials" | "tools";
+export type InventoryItem = {
+  id: string;
+  name?: string;
+  quantity?: number | null;
+  low_at?: number | null;
+  [k: string]: unknown;
 };

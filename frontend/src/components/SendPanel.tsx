@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
 import { CameraView } from "../features/connections/ConnectionsPanel";
+import SpoolmanDeduct from "./SpoolmanDeduct";
 import SpoolMapping, {
   assignmentProblems,
   suggestAssignment,
@@ -230,6 +231,9 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
             <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
           )}
           {startMsg && <div className={startMsg.ok ? "conn-ok" : "error"}>{startMsg.text}</div>}
+          {process === "fdm" && startMsg?.ok && (
+            <SpoolmanDeduct filaments={fileFilaments} />
+          )}
         </div>
       )}
       {process === "fdm" && (

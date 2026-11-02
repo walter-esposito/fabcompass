@@ -26,6 +26,10 @@ CREDENTIALS_PATH = Path.home() / ".orcaforge" / "credentials.json"
 # {"url": "http://host:7912"} (services/spoolman.py).
 SPOOLMAN_CONFIG_PATH = Path.home() / ".orcaforge" / "spoolman.json"
 
+# Magazzino dell'utente: scorte di materiali e utensili con quantità
+# (services/inventory.py).
+INVENTORY_PATH = Path.home() / ".orcaforge" / "inventory.json"
+
 # Retention job: massimo job tenuti in _JOBS (oltre soglia i piu' vecchi
 # vengono evitti, con pulizia di cartella G-code e design file).
 MAX_JOBS = 50

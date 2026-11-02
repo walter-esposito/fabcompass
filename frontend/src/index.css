@@ -1517,3 +1517,40 @@ button.mini.mini-active {
 .spool-use input {
   width: 80px;
 }
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.tab {
+  padding: 6px 14px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+.tab-active {
+  border-bottom-color: transparent;
+  font-weight: 600;
+  background: rgba(128, 128, 128, 0.12);
+}
+.inv-table input,
+.inv-table select {
+  width: 100%;
+  min-width: 70px;
+}
+.inv-low td {
+  background: rgba(224, 160, 0, 0.12);
+}
+
+.spoolman-deduct {
+  margin-top: 12px;
+  border-left: 4px solid #2d9e59;
+}
+.spoolman-deduct .spool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}

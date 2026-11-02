@@ -53,6 +53,7 @@ from .services.sites import wikimedia as sites_wikimedia
 from .services.sites import SiteError, combined_search
 from .services.sites.search import paged_search
 from .services import credentials as creds
+from .services import inventory as inventory_svc
 from .services import spoolman as spoolman_svc
 from .services import academy
 from .services.sites.search import SOURCE_NAMES
@@ -1505,6 +1506,44 @@ async def use_spool(spool_id: int, body: _SpoolmanUseBody) -> dict:
     except spoolman_svc.SpoolmanError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return {"spool": spool}
+
+
+# ---------------------------------------------------------------------------
+# Magazzino: scorte dell'utente (materiali, utensili) con quantità. Dati
+# locali (services/inventory.py); campi liberi definiti dal frontend.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/inventory")
+def get_inventory() -> dict:
+    return inventory_svc.all_items()
+
+
+@app.post("/api/inventory/{category}")
+def add_inventory_item(category: str, body: Dict[str, Any]) -> dict:
+    try:
+        return inventory_svc.add(category, body)
+    except inventory_svc.InventoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@app.patch("/api/inventory/{category}/{item_id}")
+def update_inventory_item(category: str, item_id: str, body: Dict[str, Any]) -> dict:
+    try:
+        return inventory_svc.update(category, item_id, body)
+    except inventory_svc.InventoryError as exc:
+        code = 404 if "non trovato" in str(exc) else 422
+        raise HTTPException(status_code=code, detail=str(exc)) from None
+
+
+@app.delete("/api/inventory/{category}/{item_id}")
+def delete_inventory_item(category: str, item_id: str) -> dict:
+    try:
+        inventory_svc.remove(category, item_id)
+    except inventory_svc.InventoryError as exc:
+        code = 404 if "non trovato" in str(exc) else 422
+        raise HTTPException(status_code=code, detail=str(exc)) from None
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
