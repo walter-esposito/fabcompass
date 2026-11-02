@@ -2272,6 +2272,34 @@ async def printer_filaments(machine_id: str) -> dict:
     return {"machine_id": machine_id, "filaments": filaments}
 
 
+@app.get("/api/printers/{machine_id}/light")
+async def printer_light(machine_id: str) -> dict:
+    """Stato della luce: {supported, on}. supported=false se la stampante
+    non ha una luce comandabile; on=null se lo stato non è noto."""
+    client = _require_client(machine_id)
+    try:
+        supported = await client.has_light()
+        on = await client.light_is_on() if supported else None
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "supported": bool(supported), "on": on}
+
+
+class _LightBody(BaseModel):
+    on: bool
+
+
+@app.post("/api/printers/{machine_id}/light")
+async def set_printer_light(machine_id: str, body: _LightBody) -> dict:
+    """Accende (on=true) o spegne (on=false) la luce della stampante."""
+    client = _require_client(machine_id)
+    try:
+        await client.set_light(body.on)
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "on": body.on}
+
+
 @app.post("/api/printers/{machine_id}/pause")
 async def printer_pause(machine_id: str) -> dict:
     """Mette in pausa la stampa in corso (client.pause)."""

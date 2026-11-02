@@ -132,5 +132,19 @@ class PrinterConnection(ABC):
             yield await self.camera_snapshot(camera)
             await asyncio.sleep(self.CAMERA_POLL_S)
 
+    # Luce della stampante (opzionale): i client che la supportano
+    # sovrascrivono has_light, set_light e light_is_on.
+    async def has_light(self) -> bool:
+        """True se la stampante ha una luce comandabile. Non solleva."""
+        return False
+
+    async def set_light(self, on: bool) -> None:
+        """Accende/spegne la luce; PrinterOfflineError se non supportata."""
+        raise PrinterOfflineError("controllo luce non supportato per questa connessione")
+
+    async def light_is_on(self) -> Optional[bool]:
+        """True/False se la luce e' accesa, None se sconosciuto. Non solleva."""
+        return None
+
     def close(self) -> None:
         """Chiusura best-effort delle risorse (default: niente)."""

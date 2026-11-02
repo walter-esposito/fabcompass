@@ -116,6 +116,8 @@ function ConnectionRow({
   const [savedNote, setSavedNote] = useState<{ host: string; mask: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [light, setLight] = useState<{ supported: boolean; on: boolean | null } | null>(null);
+  const [lightBusy, setLightBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -148,6 +150,36 @@ function ConnectionRow({
     const id = window.setInterval(() => void loadStatus(), STATUS_POLL_MS);
     return () => window.clearInterval(id);
   }, [loadStatus, conn.configured]);
+
+  // Stato luce (una volta, quando la connessione è configurata).
+  useEffect(() => {
+    if (!conn.configured) {
+      setLight(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .printerLight(conn.machine_id)
+      .then((l) => !cancelled && setLight({ supported: l.supported, on: l.on }))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [conn.configured, conn.machine_id]);
+
+  async function toggleLight() {
+    if (lightBusy || !light) return;
+    setLightBusy(true);
+    const next = !(light.on ?? false);
+    try {
+      await api.setPrinterLight(conn.machine_id, next);
+      if (alive.current) setLight({ supported: true, on: next });
+    } catch (e) {
+      if (alive.current) setActionErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setLightBusy(false);
+    }
+  }
 
   async function runAction(kind: "pause" | "resume" | "cancel") {
     if (busy) return;
@@ -218,6 +250,20 @@ function ConnectionRow({
             >
               {cameraOpen ? "Chiudi fotocamera" : "Fotocamera"}
             </button>
+            {light?.supported && (
+              <button
+                className={light.on ? "mini mini-active" : "mini"}
+                onClick={() => void toggleLight()}
+                disabled={lightBusy}
+                title="Accende o spegne la luce della stampante"
+              >
+                {lightBusy
+                  ? "Luce…"
+                  : light.on
+                    ? "💡 Luce accesa"
+                    : "💡 Luce spenta"}
+              </button>
+            )}
           </div>
         </div>
       )}

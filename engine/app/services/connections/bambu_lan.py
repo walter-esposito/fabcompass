@@ -365,6 +365,54 @@ class BambuLanClient(PrinterConnection):
         if err:
             raise PrinterOfflineError(_command_error(fields.get("command"), err))
 
+    def _publish_system(self, fields: Dict[str, Any]) -> None:
+        """Comando nel namespace "system" (es. luce: ledctrl). La risposta
+        arriva sotto "system", non "print": si pubblica e basta (QoS 1),
+        lo stato si rilegge dal report (lights_report)."""
+        self._ensure_connected()
+        payload = {"system": {"sequence_id": str(self._seq), **fields}}
+        self._seq += 1
+        info = self._mqtt.publish(
+            self._topic_request, json.dumps(payload).encode("utf-8"), qos=1)
+        if getattr(info, "rc", 1) != 0:
+            raise PrinterOfflineError(
+                f"bambu {self._host}: publish MQTT fallito (rc={getattr(info, 'rc', '?')})")
+
+    def _chamber_light_mode(self) -> Optional[str]:
+        for entry in self._report.get("lights_report") or []:
+            if isinstance(entry, dict) and entry.get("node") == "chamber_light":
+                return entry.get("mode")
+        return None
+
+    async def has_light(self) -> bool:
+        try:
+            await asyncio.to_thread(self._ensure_connected)
+            self._first_report.wait(3)
+        except Exception:
+            return True  # Bambu A1/P1/X1 hanno chamber_light; assume di si
+        return self._chamber_light_mode() is not None or not self._report
+
+    async def set_light(self, on: bool) -> None:
+        fields = {"command": "ledctrl", "led_node": "chamber_light",
+                  "led_mode": "on" if on else "off",
+                  "led_on_time": 500, "led_off_time": 500,
+                  "loop_times": 0, "interval_time": 0}
+        try:
+            await asyncio.to_thread(self._publish_system, fields)
+        except PrinterOfflineError:
+            raise
+        except Exception as exc:
+            raise PrinterOfflineError(f"bambu {self._host}: errore luce: {exc}") from exc
+
+    async def light_is_on(self) -> Optional[bool]:
+        try:
+            await asyncio.to_thread(self._ensure_connected)
+            self._first_report.wait(3)
+        except Exception:
+            return None
+        mode = self._chamber_light_mode()
+        return None if mode is None else mode == "on"
+
     # ------------------------------------------------------------- pubblico
 
     async def health(self) -> bool:

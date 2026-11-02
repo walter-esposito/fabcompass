@@ -465,6 +465,19 @@ export const api = {
       { method: "POST" },
     ),
 
+  // Luce stampante (U1: LED cavità; Bambu: chamber_light). supported=false
+  // se la stampante non ha una luce comandabile; on=null se sconosciuto.
+  printerLight: (machineId: string) =>
+    http<{ machine_id: string; supported: boolean; on: boolean | null }>(
+      `/api/printers/${encodeURIComponent(machineId)}/light`,
+    ),
+
+  setPrinterLight: (machineId: string, on: boolean) =>
+    http<{ machine_id: string; on: boolean }>(
+      `/api/printers/${encodeURIComponent(machineId)}/light`,
+      { method: "POST", body: JSON.stringify({ on }) },
+    ),
+
   // Fotocamera: lo stream e' MJPEG (multipart/x-mixed-replace) da usare
   // direttamente in <img src>; un <img> non espone il motivo di un
   // errore, quindi su onError si interroga lo snapshot per il {detail}

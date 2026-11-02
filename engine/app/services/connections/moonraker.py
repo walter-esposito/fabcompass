@@ -368,6 +368,48 @@ class MoonrakerClient(PrinterConnection):
                 return False
         return name in self._objects
 
+    async def _light_led(self) -> Optional[str]:
+        """Nome dell'oggetto [led] che fa da luce (Snapmaker U1:
+        "cavity_led"); None se la stampante non ne ha. Preferisce i nomi
+        che richiamano camera/cassa/luce, altrimenti il primo [led]."""
+        if self._objects is None:
+            await self._has_object("")  # popola la cache
+        leds = [o[4:] for o in (self._objects or set()) if o.startswith("led ")]
+        if not leds:
+            return None
+        pref = ("cavity", "chamber", "case", "light", "frame", "box")
+        for name in sorted(leds):
+            if any(k in name.lower() for k in pref):
+                return name
+        return sorted(leds)[0]
+
+    async def has_light(self) -> bool:
+        try:
+            return await self._light_led() is not None
+        except Exception:
+            return False
+
+    async def set_light(self, on: bool) -> None:
+        led = await self._light_led()
+        if led is None:
+            raise PrinterOfflineError("questa stampante non ha una luce comandabile")
+        v = 1 if on else 0
+        script = f"SET_LED LED={led} RED={v} GREEN={v} BLUE={v} WHITE={v} SYNC=0 TRANSMIT=1"
+        resp = await self._request("POST", "/printer/gcode/script", json={"script": script})
+        self._check_ok(resp, "luce")
+
+    async def light_is_on(self) -> Optional[bool]:
+        try:
+            led = await self._light_led()
+            if led is None:
+                return None
+            status = await self._query(f"led {led}")
+            data = (status.get(f"led {led}") or {}).get("color_data") or []
+            # color_data = [[R,G,B,W]]: accesa se un canale e' > 0
+            return any(ch > 0 for row in data for ch in row)
+        except Exception:
+            return None
+
     async def _query(self, *objects: str) -> dict:
         try:
             resp = await self._request(
