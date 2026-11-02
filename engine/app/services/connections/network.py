@@ -32,7 +32,13 @@ TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
 SERVICE_PORTS: Dict[str, List[Tuple[int, str]]] = {
     "moonraker": [(7125, "Moonraker (comandi e file)")],
     "bambu_lan": [(8883, "MQTT (stato e comandi)"), (990, "FTPS (invio file)")],
+    "prusalink": [(80, "PrusaLink (comandi e file)")],
+    "octoprint": [(80, "OctoPrint (comandi e file)")],
 }
+# tipi con porta HTTP configurabile dall'utente
+_HTTP_PORT_TYPES = {"moonraker": "Moonraker (comandi e file)",
+                    "prusalink": "PrusaLink (comandi e file)",
+                    "octoprint": "OctoPrint (comandi e file)"}
 
 
 def local_ipv4() -> List[str]:
@@ -175,8 +181,8 @@ async def diagnose(conn_type: str, host: str, port: Optional[int], check=None) -
 
     # 3. porte
     ports = list(SERVICE_PORTS.get(conn_type, []))
-    if port and conn_type == "moonraker":
-        ports = [(int(port), "Moonraker (comandi e file)")]
+    if port and conn_type in _HTTP_PORT_TYPES:
+        ports = [(int(port), _HTTP_PORT_TYPES[conn_type])]
     port_ok = True
     for p, what in ports:
         r = await tcp_probe(ip, p)
@@ -188,7 +194,9 @@ async def diagnose(conn_type: str, host: str, port: Optional[int], check=None) -
             hint = ("La stampante è raggiungibile ma il servizio non ascolta: "
                     + ("attiva 'Solo LAN' nel menu Rete della stampante."
                        if conn_type == "bambu_lan" else
-                       "controlla la porta nel profilo (Moonraker usa di solito 7125)."))
+                       "controlla la porta nel profilo (Moonraker usa di solito 7125)."
+                       if conn_type == "moonraker" else
+                       "controlla la porta (di solito 80) e che il servizio sia attivo."))
             detail = "connessione rifiutata"
         else:
             if via == "lan":

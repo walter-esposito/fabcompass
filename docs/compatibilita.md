@@ -1,0 +1,52 @@
+# Compatibilità macchine (stampa 3D, CNC, laser)
+
+OrcaForge prepara il file (slicing con OrcaSlicer, o con lo slicer del
+produttore quando il profilo ufficiale esiste solo lì) per qualsiasi
+stampante FDM. Quanto può fare **dopo** (inviare, avviare, seguire la
+stampa) dipende da cosa permette la stampante.
+
+Regola del progetto: solo interfacce **ufficiali o aperte**. Niente chiavi o
+certificati estratti dai programmi dei produttori, niente aggiramento delle
+protezioni.
+
+| Stampanti | Collegamento | Livello | Cosa fa OrcaForge |
+|---|---|---|---|
+| Snapmaker U1, Qidi, Voron, RatRig, Sovol SV08, Elegoo Neptune 4, Creality K1/K2 (con root) | Klipper / Moonraker | Controllo completo | Invio, avvio, pausa, stato, fotocamere. U1: scelta testine, fotocamera interna. **Verificato su U1.** |
+| Bambu Lab A1, A1 mini, P1S, P1P, X1C, H2D | Bambu LAN (solo LAN + modalità sviluppatore) | Controllo completo | Invio, avvio con bobine AMS, pausa, stato, fotocamera. **Verificato su A1 mini.** |
+| Prusa MK4/MK4S, Core One, XL, Mini, MK3.9 | PrusaLink (API ufficiale, digest `maker` + password) | Controllo completo | Invio sulla chiavetta della stampante, avvio, pausa, stato, fotocamera. Da verificare su macchina reale. |
+| Qualsiasi stampante con OctoPrint | OctoPrint (API REST, chiave API) | Controllo completo | Invio, avvio, pausa, stato, webcam. Da verificare su macchina reale. |
+| Anycubic Kobra 3 (+Max, V2), Kobra S1 (+Max), Kobra 2 Pro | Moonraker con il firmware open [Rinkhals](https://github.com/rinkhals-community/Rinkhals) | Completo con add-on | Come Klipper, dopo aver installato Rinkhals. Di serie: solo preparazione del file. |
+| Anycubic Kobra X, Anycubic di serie | nessuna interfaccia per altri programmi | Prepara il file | Slicing con Anycubic Slicer Next (profilo ufficiale), apertura del file nello slicer Anycubic per l'invio in LAN, oppure salvataggio per chiavetta USB. |
+| Altre stampanti FDM | — | Prepara il file | G-code da scaricare su chiavetta/scheda SD. |
+
+## CNC
+
+| Macchine | Collegamento | Livello | Cosa fa OrcaForge |
+|---|---|---|---|
+| CNC Grbl (Genmitsu 3018 e simili) | G-code Grbl, USB seriale | G-code + invio USB base | Percorsi utensile e G-code Grbl; invio USB di base con prova a vuoto, oppure Candle / UGS / chiavetta. Invio non ancora provato su macchina reale. |
+| Makera Z1 Pro / Carvera | G-code Smoothieware (post Makera) | G-code + invio USB base | G-code formato Makera; invio con Makera Controller (Wi-Fi) o chiavetta. |
+| FluidNC, grblHAL | G-code Grbl | Prepara il file | G-code compatibile; collegamento di rete diretto da aggiungere. |
+
+## Laser
+
+| Macchine | Collegamento | Livello | Cosa fa OrcaForge |
+|---|---|---|---|
+| Laser a diodo Grbl (Mecpow X5 Pro, Ortur, Sculpfun, Atomstack, Two Trees, Neje) | G-code Grbl laser, USB seriale | G-code + invio USB base | Taglio/incisione con potenza e velocità dai profili materiale; invio USB di base, oppure LaserGRBL / LightBurn / scheda TF. Invio non ancora provato su macchina reale. |
+| Makera Z1 Pro modulo laser | G-code laser Makera | G-code + invio USB base | G-code formato modulo laser Makera; invio con Makera Controller o chiavetta. |
+| xTool, Glowforge e laser proprietari | nessuna interfaccia aperta | Prepara il file | Esporta SVG/DXF da aprire nel programma del produttore. |
+
+## Configurazione
+
+In app: **Profili → Connessioni**. Ogni tipo ha una guida passo passo,
+"Prova connessione" e "Controlla connessione" (diagnosi rete / VPN / porte).
+Le credenziali (codice Bambu, password PrusaLink, chiave API OctoPrint)
+restano solo in `~/.orcaforge/connections.json` e non vengono mai
+restituite dalle API.
+
+## Aggiungere un collegamento
+
+I client sono moduli in `engine/app/services/connections/` che implementano
+`PrinterConnection` (`base.py`): `health`, `get_status`, `upload_file`,
+`start`, `pause`, `resume`, `cancel` e, se c'è, la fotocamera. Si
+registrano in `registry.py` e `store.py`; i test usano
+`httpx.MockTransport` (vedi `tests/test_prusalink_octoprint.py`).

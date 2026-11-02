@@ -18,12 +18,33 @@ const STATUS_POLL_MS = 5000;
 // Porta Moonraker di default: gia' compilata nel form guidato
 // (contratto 2026-11-01); se il campo resta vuoto l'engine usa la stessa.
 const DEFAULT_MOONRAKER_PORT = "7125";
+const DEFAULT_HTTP_PORT = "80";
+type FormType = ConnectionConfig["type"];
+const HTTP_SECRET: Partial<Record<FormType, string>> = {
+  prusalink: "Password PrusaLink",
+  octoprint: "Chiave API",
+};
+const TYPE_LABEL: Record<string, string> = {
+  moonraker: "Klipper / Moonraker",
+  bambu_lan: "Bambu LAN",
+  prusalink: "PrusaLink",
+  octoprint: "OctoPrint",
+  usb: "USB",
+  handoff: "slicer del produttore",
+  none: "nessuna",
+};
 
 // Aiuto guidato del ConfigForm (contratto 2026-11-01): passi in
 // italiano sopra i campi, uguali per prima configurazione e modifica
 // di una macchina gia' configurata.
 const MOONRAKER_GUIDE =
   "La stampante usa Klipper con Moonraker (server web/API). 1) Trova l'IP della stampante (touchscreen → Rete, o app del produttore, o lista dispositivi del router). 2) Moonraker usa la porta 7125 (già compilata). 3) PC e stampante devono essere sulla stessa rete Wi-Fi. 4) Premi 'Prova connessione'; in caso di errore prova ad aprire http://IP:7125 nel browser.";
+const PRUSALINK_GUIDE =
+  "Stampanti Prusa recenti (MK4/MK4S, Core One, XL, Mini, MK3.9) con PrusaLink. 1) Sul display: Impostazioni → Rete → collega il Wi-Fi (o il cavo) e attiva PrusaLink. 2) Nella stessa schermata trovi l'indirizzo IP, l'utente (di solito 'maker') e la password: copiali qui. 3) Porta 80 (già compilata). 4) Per stampare serve la chiavetta USB inserita nella stampante (MK4/Core One/XL): i file vengono caricati lì. 5) Premi 'Prova connessione'.";
+const OCTOPRINT_GUIDE =
+  "Qualsiasi stampante collegata a OctoPrint (di solito un Raspberry Pi con OctoPi). 1) Indirizzo: quello che usi nel browser per aprire OctoPrint (es. 192.168.1.30 o octopi.local); porta 80 se non l'hai cambiata (5000 se OctoPrint gira su un PC). 2) Chiave API: in OctoPrint apri Impostazioni (chiave inglese) → Application Keys → scrivi 'OrcaForge' e premi Generate, poi copiala qui. 3) La stampante deve risultare collegata in OctoPrint (Connection → Connect). 4) Premi 'Prova connessione'.";
+const RINKHALS_GUIDE =
+  "Anycubic Kobra 3 / S1: di serie accettano solo Anycubic Slicer Next. Con il firmware open Rinkhals (github.com/rinkhals-community/Rinkhals) diventano stampanti Moonraker e OrcaForge le comanda come le altre. Installazione: 1) scarica dalla pagina Releases il file per la tua stampante e rinominalo update.swu; 2) copialo in una cartella chiamata aGVscF9zb3Nf su una chiavetta USB FAT32; 3) inserisci la chiavetta nella stampante e attendi. Poi qui: IP della stampante e porta 7125. Rinkhals è un progetto della community, non di Anycubic: leggi le istruzioni del progetto prima di installarlo.";
 const BAMBU_LAN_GUIDE =
   "La stampante usa Bambu-LAN (rete privata). Serve IP, numero di serie e codice di accesso LAN. 1) IP e codice di accesso: touchscreen della stampante → Impostazioni → WLAN (A1/A1 mini) o Rete. 2) Numero di serie: touchscreen → Impostazioni → Dispositivo, o app Bambu Handy. 3) Premi 'Prova connessione', poi 'Salva'. Con firmware recenti, per comandare la stampa da qui può servire attivare 'Modalità sviluppatore' nelle impostazioni LAN.";
 
@@ -152,7 +173,7 @@ function ConnectionRow({
     <div className="conn-row">
       <div className="conn-row-head">
         <strong>{conn.name}</strong>{" "}
-        <span className="badge">{conn.type}</span>{" "}
+        <span className="badge">{TYPE_LABEL[conn.type] ?? conn.type}</span>{" "}
         {conn.configured ? (
           <span className="badge badge-ok">Configurata</span>
         ) : (
@@ -389,9 +410,12 @@ function ConfigForm({
 }) {
   // Prefill in modifica: type dall'attuale, host/port/uuid dalla riga
   // (port null/assente se non moonraker, uuid se non bambu_lan).
-  const [type, setType] = useState<ConnectionConfig["type"]>(
-    conn.type === "bambu_lan" ? "bambu_lan" : "moonraker",
+  const [type, setType] = useState<FormType>(
+    conn.type === "bambu_lan" || conn.type === "prusalink" || conn.type === "octoprint"
+      ? conn.type
+      : "moonraker",
   );
+  const [username, setUsername] = useState("maker");
   const [host, setHost] = useState(conn.host ?? "");
   const [port, setPort] = useState(
     conn.port != null ? String(conn.port) : DEFAULT_MOONRAKER_PORT,
@@ -429,6 +453,14 @@ function ConfigForm({
         if (!Number.isFinite(p)) return null;
         cfg.port = p;
       }
+    } else if (HTTP_SECRET[type]) {
+      if (port.trim() !== "") {
+        const p = Number(port);
+        if (!Number.isFinite(p)) return null;
+        cfg.port = p;
+      }
+      if (accessCode.trim() !== "") cfg.access_code = accessCode.trim();
+      if (type === "prusalink" && username.trim() !== "") cfg.username = username.trim();
     } else {
       if (uuid.trim() !== "") cfg.uuid = uuid.trim();
       if (accessCode.trim() !== "") cfg.access_code = accessCode.trim();
@@ -452,6 +484,10 @@ function ConfigForm({
     // in modifica vuoto = non cambiare.
     if (type === "bambu_lan" && !editing && accessCode.trim() === "") {
       setError("Access code mancante: inserisci il codice di accesso LAN.");
+      return;
+    }
+    if (HTTP_SECRET[type] && !(editing && conn.type === type) && accessCode.trim() === "") {
+      setError(`${HTTP_SECRET[type]} mancante.`);
       return;
     }
     const cfg = collectConfig();
@@ -505,20 +541,34 @@ function ConfigForm({
   // bambu_lan senza codice: l'engine risponderebbe 422 a ogni test,
   // quindi il pulsante resta disabilitato con la nota che dice
   // cosa inserire.
-  const testBlocked = type === "bambu_lan" && accessCode.trim() === "";
+  const testBlocked = (type === "bambu_lan" || !!HTTP_SECRET[type]) && accessCode.trim() === "";
 
   return (
     <div className="conn-form">
       {/* Istruzioni guidate passo-passo (contratto 2026-11-01). */}
       <div className="conn-form-guida">
-        {type === "moonraker" ? MOONRAKER_GUIDE : BAMBU_LAN_GUIDE}
+        {conn.requires === "rinkhals" && type === "moonraker" && (
+          <p className="conn-requires">{RINKHALS_GUIDE}</p>
+        )}
+        {type === "moonraker"
+          ? MOONRAKER_GUIDE
+          : type === "prusalink"
+            ? PRUSALINK_GUIDE
+            : type === "octoprint"
+              ? OCTOPRINT_GUIDE
+              : BAMBU_LAN_GUIDE}
       </div>
       <label>
         Tipo connessione
         <select
           value={type}
           onChange={(e) => {
-            setType(e.target.value as ConnectionConfig["type"]);
+            const next = e.target.value as FormType;
+            setType(next);
+            // porta di default del nuovo tipo, se l'utente non l'aveva cambiata
+            if (port === DEFAULT_MOONRAKER_PORT || port === DEFAULT_HTTP_PORT || port === "") {
+              setPort(next === "moonraker" ? DEFAULT_MOONRAKER_PORT : DEFAULT_HTTP_PORT);
+            }
             setTestResult(null);
             setTestError("");
           }}
@@ -526,6 +576,8 @@ function ConfigForm({
         >
           <option value="moonraker">Klipper / Moonraker</option>
           <option value="bambu_lan">Bambu-LAN</option>
+          <option value="prusalink">PrusaLink (Prusa)</option>
+          <option value="octoprint">OctoPrint</option>
         </select>
       </label>
       <label>
@@ -538,7 +590,7 @@ function ConfigForm({
           placeholder="192.168.1.50"
         />
       </label>
-      {type === "moonraker" && (
+      {(type === "moonraker" || HTTP_SECRET[type]) && (
         <label>
           Porta
           <input
@@ -546,7 +598,33 @@ function ConfigForm({
             value={port}
             onChange={(e) => setPort(e.target.value)}
             disabled={saving || testing}
-            placeholder="7125"
+            placeholder={type === "moonraker" ? "7125" : "80"}
+          />
+        </label>
+      )}
+      {type === "prusalink" && (
+        <label>
+          Utente
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            disabled={saving || testing}
+            placeholder="maker"
+          />
+        </label>
+      )}
+      {HTTP_SECRET[type] && (
+        <label>
+          {HTTP_SECRET[type]}
+          <input
+            type="password"
+            value={accessCode}
+            onChange={(e) => setAccessCode(e.target.value)}
+            disabled={saving || testing}
+            placeholder={
+              editing && conn.type === type ? "(lascia vuoto per non cambiare)" : ""
+            }
           />
         </label>
       )}

@@ -103,6 +103,9 @@ def list_presets(root: Path, vendor: str, machine_name: str) -> Dict[str, List[s
     return out
 
 
+DEFAULT_BED_TYPE = "Textured PEI Plate"
+
+
 def build_system_presets(
     root: Path,
     system: Dict[str, Any],
@@ -129,8 +132,47 @@ def build_system_presets(
     layer = str(m.get("layer_change_gcode") or "")
     if "G92 E0" not in layer:
         m["layer_change_gcode"] = (layer + "\n" if layer and not layer.endswith("\n") else layer) + "G92 E0\n"
+    # Piatto montato di serie: senza indicazione la CLI usa "Cool Plate"
+    # (35 C, o 0 C se il vendor non lo definisce: U1 con un STL usciva con
+    # M140 S0). Le stampanti supportate montano PEI texturizzato; il
+    # profilo OrcaForge puo' indicarne un altro con slicer.system.bed_type.
+    p["curr_bed_type"] = str(system.get("bed_type") or DEFAULT_BED_TYPE)
     _fill_textured_plate(f)
+    _drop_border_exclusion(m)
     return m, p, f
+
+
+def _points(values) -> list:
+    out = []
+    for v in values or []:
+        try:
+            x, y = str(v).lower().split("x")
+            out.append((float(x), float(y)))
+        except ValueError:
+            return []
+    return out
+
+
+def _drop_border_exclusion(m: Dict[str, Any]) -> None:
+    """Esclusione "a cornice" -> nessuna esclusione.
+
+    Alcuni profili ufficiali (Anycubic Kobra 3) descrivono un bordo di
+    2 mm come UN poligono (quadrato esterno + quadrato interno). La CLI lo
+    tratta come un'area che copre tutto il piatto: "too close to exclusion
+    area" / "Nothing to be sliced" anche per un cubo al centro (verificato
+    su OrcaSlicer 2.3.1). Se l'esclusione racchiude l'intero piatto non e'
+    una zona vera ma una cornice: la si toglie (il pezzo resta comunque
+    dentro l'area stampabile)."""
+    excl = _points(m.get("bed_exclude_area"))
+    bed = _points(m.get("printable_area"))
+    if len(excl) < 3 or len(bed) < 3:
+        return
+    ex0, ex1 = min(p[0] for p in excl), max(p[0] for p in excl)
+    ey0, ey1 = min(p[1] for p in excl), max(p[1] for p in excl)
+    bx0, bx1 = min(p[0] for p in bed), max(p[0] for p in bed)
+    by0, by1 = min(p[1] for p in bed), max(p[1] for p in bed)
+    if ex0 <= bx0 and ey0 <= by0 and ex1 >= bx1 and ey1 >= by1:
+        m["bed_exclude_area"] = []
 
 
 def _fill_textured_plate(f: Dict[str, Any]) -> None:

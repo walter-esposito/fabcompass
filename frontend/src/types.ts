@@ -289,8 +289,10 @@ export interface PrinterStatus {
 export interface ConnectionInfo {
   machine_id: string;
   name: string;
-  type: "moonraker" | "bambu_lan" | "usb" | "none";
+  type: "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "usb" | "handoff" | "none";
   configured: boolean;
+  // requisito per il controllo da OrcaForge (es. "rinkhals" per Kobra 3/S1)
+  requires?: string | null;
   host?: string | null;
   // Contratto 2026-11-01: port solo con type moonraker e uuid solo con
   // type bambu_lan (altrimenti null nel JSON della lista).
@@ -300,11 +302,13 @@ export interface ConnectionInfo {
 }
 
 export interface ConnectionConfig {
-  type: "moonraker" | "bambu_lan";
+  type: "moonraker" | "bambu_lan" | "prusalink" | "octoprint";
   host: string;
   port?: number;
   uuid?: string;
+  // segreto: codice Bambu, password PrusaLink, chiave API OctoPrint
   access_code?: string;
+  username?: string; // PrusaLink (default "maker")
 }
 
 // POST /api/connections/test (contratto 2026-11-01): verifica

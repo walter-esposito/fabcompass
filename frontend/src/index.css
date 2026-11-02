@@ -1464,3 +1464,28 @@ button.mini.mini-active {
   gap: 12px;
   margin: 12px 0;
 }
+
+.conn-requires {
+  border-left: 4px solid #e0a100;
+  padding-left: 8px;
+  margin: 0 0 8px;
+}
+
+.compat-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.compat-table th,
+.compat-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+}
+.compat-mine {
+  list-style: none;
+  padding: 0;
+}
+.compat-mine li {
+  margin: 4px 0;
+}

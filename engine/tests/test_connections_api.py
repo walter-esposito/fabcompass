@@ -211,6 +211,7 @@ def test_connections_list_shape(client):
             "port",
             "uuid",
             "detail",
+            "requires",
         }
     # Kobra X: nessun accesso da OrcaForge -> handoff (slicer Anycubic / USB)
     k = conns[KOBRA]
@@ -666,7 +667,7 @@ def test_conn_test_422(client):
     assert r.status_code == 422
     assert (
         r.json()["detail"]
-        == "test di rete disponibile solo per moonraker o bambu_lan"
+        == "test di rete disponibile solo per: moonraker, bambu_lan, prusalink, octoprint"
     )
     # host vuoto
     r = client.post(

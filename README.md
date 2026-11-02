@@ -72,6 +72,17 @@ Endpoint di prova:
 > non sono installati** → il frontend/desktop/mobile e il versioning si attivano
 > quando avrai Node + Rust + Git installati.
 
+## Macchine compatibili
+
+Slicing per qualsiasi stampante FDM; controllo diretto (invio, avvio, stato,
+fotocamera) per Klipper/Moonraker, Bambu Lab (LAN), Prusa (PrusaLink),
+OctoPrint e Anycubic con firmware Rinkhals. Per le stampanti chiuse (es.
+Anycubic Kobra X) OrcaForge prepara il file e lo passa allo slicer del
+produttore o alla chiavetta USB. CNC e laser: G-code Grbl, Smoothieware/Makera e
+Grbl laser, con invio USB seriale di base. Tabella completa:
+[docs/compatibilita.md](docs/compatibilita.md) (anche in app: menu
+**Compatibilità**).
+
 ## Licenza
 
 - Motore FDM (deriva da OrcaSlicer): **AGPL-3.0** (obbligo di copyleft).

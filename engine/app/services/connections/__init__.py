@@ -1,4 +1,5 @@
-"""Client di connessione alle stampanti reali (Moonraker, Bambu Lab LAN).
+"""Client di connessione alle stampanti reali (Moonraker, Bambu Lab LAN,
+PrusaLink, OctoPrint).
 
 Contract: PrinterStatus (dict, vedi base.py) + eccezioni NotConfiguredError
 e PrinterOfflineError. Factory: connection_from_profile(machine) -> client
@@ -14,6 +15,8 @@ from .base import (
     make_status,
 )
 from .moonraker import MoonrakerClient
+from .octoprint import OctoPrintClient
+from .prusalink import PrusaLinkClient
 from .registry import connection_from_profile
 from .store import (
     effective_connection,
@@ -26,6 +29,8 @@ from .store import (
 __all__ = [
     "BambuLanClient",
     "MoonrakerClient",
+    "OctoPrintClient",
+    "PrusaLinkClient",
     "NotConfiguredError",
     "PrinterConnection",
     "PrinterOfflineError",

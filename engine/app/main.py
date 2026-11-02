@@ -59,6 +59,8 @@ from .services.connections import (
     BambuLanClient,
     MoonrakerClient,
     NotConfiguredError,
+    OctoPrintClient,
+    PrusaLinkClient,
     PrinterOfflineError,
     connection_from_profile,
     make_status,
@@ -1830,7 +1832,10 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 
-_CONN_TYPES = ("moonraker", "bambu_lan")
+_CONN_TYPES = ("moonraker", "bambu_lan", "prusalink", "octoprint")
+# tipi HTTP con porta configurabile e un segreto (access_code): password
+# PrusaLink (utente "maker"), chiave API OctoPrint
+_HTTP_SECRET_TYPES = {"prusalink": "password", "octoprint": "chiave API"}
 _CONN_NOT_CONFIGURED_DETAIL = "non configurata per il controllo di rete"
 
 
@@ -1839,6 +1844,11 @@ def _handoff_detail(conn: dict) -> str:
     app_name = conn.get("app") or "lo slicer del produttore"
     return (f"si invia da {app_name} (LAN) o con chiavetta USB: OrcaForge "
             "prepara il file e lo apre per te")
+def _image_type(data: bytes) -> str:
+    """Tipo dell'immagine della fotocamera (PrusaLink restituisce PNG)."""
+    return "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+
+
 _CONN_LOCAL_DETAIL = "macchina locale (USB), nessun controllo di rete"
 _CONN_TEST_TIMEOUT_S = 5.0  # POST /api/connections/test: bounded health()
 
@@ -1937,6 +1947,7 @@ class _ConnConfigBody(BaseModel):
     port: Any = None
     uuid: Optional[str] = None
     access_code: Optional[str] = None
+    username: Optional[str] = None  # PrusaLink (default "maker")
 
 
 class _JobIdBody(BaseModel):
@@ -1965,7 +1976,7 @@ def list_connections() -> dict:
         conn_type = conn.get("type")
         type_ = conn_type if conn_type in (*_CONN_TYPES, "usb", "handoff") else "none"
         configured = conn_store.is_network_configured(conn)
-        port = _as_port(conn.get("port")) if type_ == "moonraker" else None
+        port = _as_port(conn.get("port")) if type_ in ("moonraker", *_HTTP_SECRET_TYPES) else None
         conn_uuid = (conn.get("uuid") or None) if type_ == "bambu_lan" else None
         out.append(
             {
@@ -1977,7 +1988,10 @@ def list_connections() -> dict:
                 "port": port,
                 "uuid": conn_uuid,
                 "detail": None if configured else (
-                    _handoff_detail(conn) if type_ == "handoff" else _CONN_NOT_CONFIGURED_DETAIL),
+                    _handoff_detail(conn) if type_ == "handoff"
+                    else conn.get("note") or _CONN_NOT_CONFIGURED_DETAIL),
+                # requisito per il controllo da OrcaForge (es. "rinkhals")
+                "requires": conn.get("requires"),
             }
         )
     return {"connections": out}
@@ -2034,6 +2048,25 @@ def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
             if port is None:
                 port = MoonrakerClient.DEFAULT_PORT
         cfg["port"] = port
+    elif conn_type in _HTTP_SECRET_TYPES:
+        # PrusaLink / OctoPrint: porta (default 80) + segreto obbligatorio
+        # alla prima configurazione, conservato se non ripetuto.
+        raw_port = body.port
+        if raw_port is not None and not (isinstance(raw_port, str) and raw_port.strip() == ""):
+            port = _as_port(raw_port)
+            if port is None or not (1 <= port <= 65535):
+                raise HTTPException(status_code=422, detail="porta non valida")
+        else:
+            port = _as_port(prev.get("port")) or 80
+        secret = (body.access_code or "").strip() or (
+            (prev.get("access_code") or "").strip() if prev.get("type") == conn_type else "")
+        if not secret:
+            raise HTTPException(status_code=422,
+                                detail=f"{_HTTP_SECRET_TYPES[conn_type]} richiesta ({conn_type})")
+        cfg["port"] = port
+        cfg["access_code"] = secret
+        if conn_type == "prusalink":
+            cfg["username"] = (body.username or "").strip() or prev.get("username") or "maker"
     else:
         # bambu_lan: uuid obbligatorio; access_code obbligatorio alla prima
         # configurazione, conservato se ri-usato senza specificarlo.
@@ -2099,7 +2132,7 @@ async def test_connection(body: _ConnConfigBody) -> dict:
     if conn_type not in _CONN_TYPES:
         raise HTTPException(
             status_code=422,
-            detail="test di rete disponibile solo per moonraker o bambu_lan",
+            detail="test di rete disponibile solo per: " + ", ".join(_CONN_TYPES),
         )
     host = (body.host or "").strip()
     if not host:
@@ -2110,9 +2143,21 @@ async def test_connection(body: _ConnConfigBody) -> dict:
                 status_code=422,
                 detail="access_code e' richiesto per il test bambu_lan",
             )
+    if conn_type in _HTTP_SECRET_TYPES and not (body.access_code or "").strip():
+        raise HTTPException(
+            status_code=422,
+            detail=f"{_HTTP_SECRET_TYPES[conn_type]} richiesta per il test {conn_type}",
+        )
     client = None
     try:
-        if conn_type == "bambu_lan":
+        if conn_type in _HTTP_SECRET_TYPES:
+            port = _as_port(body.port) or 80
+            if conn_type == "prusalink":
+                client = PrusaLinkClient(host, body.access_code.strip(), port,
+                                         (body.username or "").strip() or "maker")
+            else:
+                client = OctoPrintClient(host, body.access_code.strip(), port)
+        elif conn_type == "bambu_lan":
             client = BambuLanClient(
                 host, (body.uuid or "").strip(), body.access_code.strip()
             )
@@ -2284,7 +2329,7 @@ async def printer_camera_snapshot(machine_id: str, camera: Optional[str] = None)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     return Response(
-        content=frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"}
+        content=frame, media_type=_image_type(frame), headers={"Cache-Control": "no-store"}
     )
 
 
@@ -2303,7 +2348,7 @@ async def printer_camera_stream(machine_id: str, camera: Optional[str] = None) -
 
     def part(jpeg: bytes) -> bytes:
         return (
-            f"--{_CAMERA_BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
+            f"--{_CAMERA_BOUNDARY}\r\nContent-Type: {_image_type(jpeg)}\r\n"
             f"Content-Length: {len(jpeg)}\r\n\r\n"
         ).encode("ascii") + jpeg + b"\r\n"
 

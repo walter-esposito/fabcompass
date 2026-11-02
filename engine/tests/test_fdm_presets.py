@@ -37,3 +37,26 @@ def test_piatto_texturizzato_a_zero_prende_la_temperatura_del_liscio(tmp_path):
     _, _, f = presets.build_system_presets(tmp_path, system, filament_name="PETG")
     assert f["textured_plate_temp"] == ["70"]
     presets._index.cache_clear()
+
+
+def test_cornice_di_esclusione_kobra_3_rimossa():
+    from app.services.fdm.presets import _drop_border_exclusion
+
+    m = {"printable_area": ["0x0", "255x0", "255x255", "0x255"],
+         "bed_exclude_area": ["0x0", "255x0", "255x255", "0x255", "0x0",
+                              "2x2", "2x253", "253x253", "253x2", "2x2"]}
+    _drop_border_exclusion(m)
+    assert m["bed_exclude_area"] == []
+    # zona vera (es. angolo del cestino) resta
+    m = {"printable_area": ["0x0", "255x0", "255x255", "0x255"],
+         "bed_exclude_area": ["0x0", "20x0", "20x20", "0x20"]}
+    _drop_border_exclusion(m)
+    assert m["bed_exclude_area"] == ["0x0", "20x0", "20x20", "0x20"]
+
+
+def test_piatto_di_serie_nel_process():
+    import inspect
+    from app.services.fdm import presets
+
+    src = inspect.getsource(presets.build_system_presets)
+    assert 'p["curr_bed_type"]' in src and presets.DEFAULT_BED_TYPE == "Textured PEI Plate"

@@ -88,4 +88,6 @@ def is_network_configured(conn: dict) -> bool:
             and bool(conn.get("uuid"))
             and bool(conn.get("access_code"))
         )
+    if conn_type in ("prusalink", "octoprint"):
+        return bool(conn.get("host")) and bool(conn.get("access_code"))
     return False

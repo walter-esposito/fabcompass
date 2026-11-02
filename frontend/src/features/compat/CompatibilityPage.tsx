@@ -1,0 +1,246 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../../api/client";
+import type { ConnectionInfo } from "../../types";
+
+// Compatibilità stampanti: cosa può fare OrcaForge con ogni famiglia di
+// macchine e perché. Stessi contenuti di docs/compatibilita.md (tenerli
+// allineati). In alto le macchine configurate dall'utente con lo stato reale.
+
+type Level = "full" | "addon" | "handoff" | "gcode";
+
+const LEVEL: Record<Level, { label: string; cls: string }> = {
+  full: { label: "Controllo completo", cls: "badge-ok" },
+  addon: { label: "Completo con add-on", cls: "badge-warn" },
+  handoff: { label: "Prepara il file", cls: "badge-muted" },
+  gcode: { label: "G-code + invio USB base", cls: "badge-warn" },
+};
+
+type Row = {
+  printers: string;
+  protocol: string;
+  level: Level;
+  what: string;
+  verified?: string;
+};
+
+const CNC_ROWS: Row[] = [
+  {
+    printers: "CNC con Grbl: Genmitsu 3018 e simili, Sainsmart, CNC hobbistiche cinesi",
+    protocol: "G-code Grbl, USB seriale",
+    level: "gcode",
+    what: "Percorsi utensile e G-code Grbl. Invio via USB seriale di base (con prova a vuoto) oppure con Candle / Universal G-code Sender / chiavetta.",
+    verified: "G-code verificato nei test; invio non ancora provato su macchina reale",
+  },
+  {
+    printers: "Makera Z1 Pro / Carvera",
+    protocol: "G-code Smoothieware (post-processor Makera)",
+    level: "gcode",
+    what: "G-code nel formato Makera. Invio consigliato con Makera Controller (Wi-Fi) o chiavetta; USB seriale di base.",
+    verified: "invio non ancora provato su macchina reale",
+  },
+  {
+    printers: "FluidNC, grblHAL (Wi-Fi/rete)",
+    protocol: "G-code Grbl",
+    level: "handoff",
+    what: "G-code compatibile; il collegamento di rete diretto non c'è ancora (da aggiungere).",
+  },
+];
+
+const LASER_ROWS: Row[] = [
+  {
+    printers: "Laser a diodo Grbl: Mecpow X5 Pro, Ortur, Sculpfun, Atomstack, Two Trees, Neje",
+    protocol: "G-code Grbl laser (M3/M4 + S), USB seriale",
+    level: "gcode",
+    what: "Taglio e incisione con potenza e velocità dai profili materiale. Invio USB di base, oppure con LaserGRBL / LightBurn / scheda TF.",
+    verified: "G-code verificato nei test; invio non ancora provato su macchina reale",
+  },
+  {
+    printers: "Makera Z1 Pro modulo laser",
+    protocol: "G-code laser Makera",
+    level: "gcode",
+    what: "G-code nel formato del modulo laser Makera; invio con Makera Controller o chiavetta.",
+  },
+  {
+    printers: "xTool, Glowforge e laser con software proprietario",
+    protocol: "nessuna interfaccia aperta (Glowforge: solo cloud)",
+    level: "handoff",
+    what: "Esporta SVG/DXF da OrcaForge e aprili nel programma del produttore (xTool Creative Space, ecc.).",
+  },
+];
+
+const ROWS: Row[] = [
+  {
+    printers: "Snapmaker U1, Qidi, Voron, RatRig, Sovol SV08, Elegoo Neptune 4, Creality K1/K2 (con root)",
+    protocol: "Klipper / Moonraker",
+    level: "full",
+    what: "Invio, avvio, pausa, stato, fotocamere; U1: scelta delle testine e fotocamera interna.",
+    verified: "verificato su Snapmaker U1",
+  },
+  {
+    printers: "Bambu Lab A1, A1 mini, P1S, P1P, X1C, H2D",
+    protocol: "Bambu LAN (modalità solo LAN + sviluppatore)",
+    level: "full",
+    what: "Invio, avvio con scelta bobine AMS, pausa, stato, fotocamera. Il cloud Bambu non è usato.",
+    verified: "verificato su A1 mini",
+  },
+  {
+    printers: "Prusa MK4/MK4S, Core One, XL, Mini, MK3.9",
+    protocol: "PrusaLink (API ufficiale)",
+    level: "full",
+    what: "Invio (sulla chiavetta USB della stampante), avvio, pausa, stato, fotocamera se collegata.",
+  },
+  {
+    printers: "Qualsiasi stampante collegata a OctoPrint",
+    protocol: "OctoPrint (API REST)",
+    level: "full",
+    what: "Invio, avvio, pausa, stato, webcam.",
+  },
+  {
+    printers: "Anycubic Kobra 3, Kobra 3 Max, Kobra 3 V2, Kobra S1, S1 Max, Kobra 2 Pro",
+    protocol: "Moonraker tramite firmware open Rinkhals",
+    level: "addon",
+    what: "Come Klipper dopo aver installato Rinkhals (progetto della community). Di serie: solo preparazione del file.",
+  },
+  {
+    printers: "Anycubic Kobra X e Anycubic di serie",
+    protocol: "nessuna interfaccia per altri programmi",
+    level: "handoff",
+    what: "File affettato con il profilo ufficiale (Anycubic Slicer Next) e aperto nello slicer Anycubic per l'invio in LAN, oppure salvato per la chiavetta USB.",
+  },
+  {
+    printers: "Tutte le altre stampanti FDM",
+    protocol: "—",
+    level: "handoff",
+    what: "G-code da scaricare e copiare su chiavetta/scheda SD.",
+  },
+];
+
+export default function CompatibilityPage() {
+  const [mine, setMine] = useState<ConnectionInfo[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listConnections()
+      .then(({ connections }) => !cancelled && setMine(connections))
+      .catch(() => !cancelled && setMine([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <section className="page">
+      <h1>Compatibilità macchine</h1>
+      <p className="muted">
+        OrcaForge prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare
+        <em> dopo</em> — inviare, avviare, seguire la stampa — dipende da cosa permette la
+        stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei
+        produttori.
+      </p>
+
+      {mine && mine.length > 0 && (
+        <div className="panel">
+          <h3>Le tue macchine</h3>
+          <ul className="compat-mine">
+            {mine.map((c) => (
+              <li key={c.machine_id}>
+                <strong>{c.name}</strong>{" "}
+                {c.configured ? (
+                  <span className="badge badge-ok">collegata</span>
+                ) : (
+                  <span className="badge badge-muted">non collegata</span>
+                )}
+                {c.detail && <span className="muted"> — {c.detail}</span>}
+              </li>
+            ))}
+          </ul>
+          <Link to="/profiles">Configura le connessioni in Profili → Connessioni</Link>
+        </div>
+      )}
+
+      <h2>Stampa 3D (FDM)</h2>
+      <div className="panel">
+        <table className="compat-table">
+          <thead>
+            <tr>
+              <th>Stampanti</th>
+              <th>Collegamento</th>
+              <th>Livello</th>
+              <th>Cosa puoi fare da OrcaForge</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ROWS.map((r) => (
+              <tr key={r.printers}>
+                <td>{r.printers}</td>
+                <td>{r.protocol}</td>
+                <td>
+                  <span className={`badge ${LEVEL[r.level].cls}`}>{LEVEL[r.level].label}</span>
+                </td>
+                <td>
+                  {r.what}
+                  {r.verified && <div className="muted">✔ {r.verified}</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>CNC</h2>
+      <CompatTable rows={CNC_ROWS} first="Macchine" />
+
+      <h2>Laser</h2>
+      <CompatTable rows={LASER_ROWS} first="Macchine" />
+
+      <div className="panel">
+        <h3>Perché alcune stampanti sono limitate?</h3>
+        <p>
+          Alcuni produttori permettono di comandare la stampante solo dal loro programma o dal
+          loro cloud. Esistono metodi non ufficiali che si spacciano per il programma del
+          produttore usando chiavi estratte: OrcaForge non li usa, perché aggirano le protezioni
+          e possono smettere di funzionare a ogni aggiornamento. Dove esiste un firmware aperto
+          installabile dall'utente (es. Rinkhals per Anycubic) lo indichiamo.
+        </p>
+        <p className="muted">
+          Hai una stampante con un'interfaccia aperta non ancora supportata? I collegamenti sono
+          moduli separati (engine/app/services/connections): contributi benvenuti.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function CompatTable({ rows, first }: { rows: Row[]; first: string }) {
+  return (
+    <div className="panel">
+      <table className="compat-table">
+        <thead>
+          <tr>
+            <th>{first}</th>
+            <th>Collegamento</th>
+            <th>Livello</th>
+            <th>Cosa puoi fare da OrcaForge</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.printers}>
+              <td>{r.printers}</td>
+              <td>{r.protocol}</td>
+              <td>
+                <span className={`badge ${LEVEL[r.level].cls}`}>{LEVEL[r.level].label}</span>
+              </td>
+              <td>
+                {r.what}
+                {r.verified && <div className="muted">{r.verified}</div>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -2,8 +2,10 @@
 
 Il blocco "connection" del profilo macchina (engine/profiles/machines/*.json)
 ha la forma:
-    {"type": "moonraker" | "bambu_lan" | "usb", "host": ..., "port"?: ...,
-     "uuid"?: ..., "access_code"?: ...}
+    {"type": "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "usb",
+     "host": ..., "port"?: ..., "uuid"?: ..., "username"?: ...,
+     "access_code"?: ...}  (access_code = codice Bambu, password PrusaLink,
+     chiave API OctoPrint: il segreto non viene mai restituito dalle API)
 
 - type assente, "usb" o non gestita -> None: la macchina e' locale
   (OrcaSlicer/seriale) e non parla col engine via rete.
@@ -17,6 +19,8 @@ from typing import Optional
 from .bambu_lan import BambuLanClient
 from .base import NotConfiguredError, PrinterConnection
 from .moonraker import MoonrakerClient
+from .octoprint import OctoPrintClient
+from .prusalink import PrusaLinkClient
 
 
 def connection_from_profile(machine: dict) -> Optional[PrinterConnection]:
@@ -43,5 +47,15 @@ def connection_from_profile(machine: dict) -> Optional[PrinterConnection]:
                 "bambu_lan: connection richiede host, uuid e access_code"
             )
         return BambuLanClient(host, uuid, access_code)
+    if conn_type in ("prusalink", "octoprint"):
+        secret = conn.get("access_code")
+        if not host or not secret:
+            raise NotConfiguredError(
+                f"{conn_type}: connection richiede host e "
+                + ("password" if conn_type == "prusalink" else "chiave API"))
+        port = int(conn.get("port") or 80)
+        if conn_type == "prusalink":
+            return PrusaLinkClient(host, secret, port, conn.get("username") or "maker")
+        return OctoPrintClient(host, secret, port)
     # type assente, "usb", "network" o altro -> gestione locale, no rete
     return None

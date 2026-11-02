@@ -1,0 +1,45 @@
+{
+  "id": "anycubic_kobra_3",
+  "name": "Anycubic Kobra 3",
+  "brand": "Anycubic",
+  "model": "Kobra 3",
+  "process": "fdm",
+  "bed": {
+    "x": 255.0,
+    "y": 255.0,
+    "z": 260.0
+  },
+  "home_origin": "min",
+  "gcode_dialect": "klipper",
+  "postprocessor": "orca_slicer_cli",
+  "spindle": {},
+  "nozzle": {
+    "diameter": 0.4
+  },
+  "slicer": {
+    "executable": "OrcaSlicer",
+    "env": "ORCASLICER_PATH",
+    "search_paths": [
+      "%LOCALAPPDATA%\\Programs\\OrcaSlicer",
+      "C:\\Program Files\\OrcaSlicer",
+      "%LOCALAPPDATA%\\orcaforge-tools\\OrcaSlicer"
+    ],
+    "timeout": 600,
+    "system": {
+      "vendor": "Anycubic",
+      "machine": "Anycubic Kobra 3 0.4 nozzle",
+      "process": "0.20mm Standard @Anycubic Kobra 3 0.4 nozzle",
+      "filament": "Anycubic PLA @Anycubic Kobra 3 0.4 nozzle"
+    },
+    "process": {}
+  },
+  "connection": {
+    "type": "moonraker",
+    "port": 7125,
+    "requires": "rinkhals",
+    "note": "Serve il firmware open Rinkhals (aggiunge Moonraker, mantiene le funzioni Anycubic): github.com/rinkhals-community/Rinkhals. Senza Rinkhals la stampante accetta solo Anycubic Slicer Next."
+  },
+  "file_extension": ".gcode",
+  "limits": {},
+  "notes": "Volume e profili dal profilo ufficiale OrcaSlicer 'Anycubic Kobra 3 0.4 nozzle' (255x255x260, letto 2026-11-02). Controllo da OrcaForge con Rinkhals (Moonraker, porta 7125): firmware Kobra 3 2.4.5 / 2.4.6.7 testati dal progetto Rinkhals. Da verificare su macchina reale."
+}
