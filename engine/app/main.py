@@ -53,6 +53,7 @@ from .services.sites import wikimedia as sites_wikimedia
 from .services.sites import SiteError, combined_search
 from .services.sites.search import paged_search
 from .services import credentials as creds
+from .services import spoolman as spoolman_svc
 from .services import academy
 from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
@@ -1440,6 +1441,70 @@ async def test_credential(name: str, body: _CredentialBody) -> dict:
     except Exception as exc:
         return {"ok": False, "detail": f"verifica non riuscita: {exc}"}
     return {"ok": True, "detail": None}
+
+
+# ---------------------------------------------------------------------------
+# Spoolman (gestore bobine open-source): l'utente indica l'URL del proprio
+# server; OrcaForge legge l'inventario e scala il filamento usato. API senza
+# autenticazione (services/spoolman.py), errori mappati (mai HTTP 500).
+# ---------------------------------------------------------------------------
+
+
+class _SpoolmanConfigBody(BaseModel):
+    url: Optional[str] = None
+
+
+class _SpoolmanUseBody(BaseModel):
+    grams: Optional[float] = None
+    length_mm: Optional[float] = None
+
+
+@app.get("/api/spoolman/config")
+def get_spoolman_config() -> dict:
+    url = spoolman_svc.get_url()
+    return {"url": url, "configured": bool(url)}
+
+
+@app.post("/api/spoolman/config")
+async def save_spoolman_config(body: _SpoolmanConfigBody) -> dict:
+    """Salva l'URL di Spoolman e prova subito la connessione.
+    url vuoto = rimuove la configurazione."""
+    url = spoolman_svc.save_url(body.url or "")
+    if not url:
+        return {"url": "", "configured": False, "ok": False, "detail": None}
+    try:
+        info = await spoolman_svc.SpoolmanClient(url).info()
+        return {"url": url, "configured": True, "ok": True,
+                "version": info.get("version"), "detail": None}
+    except spoolman_svc.SpoolmanError as exc:
+        return {"url": url, "configured": True, "ok": False, "detail": str(exc)}
+
+
+@app.get("/api/spoolman/spools")
+async def list_spools(allow_archived: bool = False) -> dict:
+    """Bobine da Spoolman (409 se non configurato; 502 se irraggiungibile)."""
+    url = spoolman_svc.get_url()
+    if not url:
+        raise HTTPException(status_code=409, detail="Spoolman non configurato")
+    try:
+        spools = await spoolman_svc.SpoolmanClient(url).spools(allow_archived=allow_archived)
+    except spoolman_svc.SpoolmanError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return {"spools": spools}
+
+
+@app.post("/api/spoolman/spools/{spool_id}/use")
+async def use_spool(spool_id: int, body: _SpoolmanUseBody) -> dict:
+    """Scala filamento usato da una bobina (grams o length_mm)."""
+    url = spoolman_svc.get_url()
+    if not url:
+        raise HTTPException(status_code=409, detail="Spoolman non configurato")
+    try:
+        spool = await spoolman_svc.SpoolmanClient(url).use(
+            spool_id, grams=body.grams, length_mm=body.length_mm)
+    except spoolman_svc.SpoolmanError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return {"spool": spool}
 
 
 # ---------------------------------------------------------------------------

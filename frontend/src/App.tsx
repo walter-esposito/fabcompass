@@ -10,6 +10,7 @@ import ImportPage from "./features/import/ImportPage";
 import LaserPage from "./features/laser/LaserPage";
 import ProfilesPage from "./features/profiles/ProfilesPage";
 import SitesPage from "./features/sites/SitesPage";
+import SpoolmanPage from "./features/spoolman/SpoolmanPage";
 
 const NAV = [
   { to: "/guida", label: "Guida" },
@@ -21,6 +22,7 @@ const NAV = [
   { to: "/importa", label: "Importa" },
   { to: "/cerca", label: "Cerca" },
   { to: "/profiles", label: "Profili" },
+  { to: "/bobine", label: "Bobine" },
   { to: "/compatibilita", label: "Compatibilità" },
   { to: "/account", label: "Account portali" },
 ];
@@ -54,6 +56,7 @@ export default function App() {
           <Route path="/importa" element={<ImportPage />} />
           <Route path="/cerca" element={<SitesPage />} />
           <Route path="/profiles" element={<ProfilesPage />} />
+          <Route path="/bobine" element={<SpoolmanPage />} />
           <Route path="/compatibilita" element={<CompatibilityPage />} />
           <Route path="/account" element={<AccountPage />} />
         </Routes>

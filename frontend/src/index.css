@@ -1499,3 +1499,21 @@ button.mini.mini-active {
   text-decoration: none;
   font-weight: 600;
 }
+
+.spool-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.spool-use {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.spool-use input {
+  width: 80px;
+}

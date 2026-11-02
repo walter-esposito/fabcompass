@@ -22,6 +22,10 @@ CONNECTIONS_CONFIG_PATH = Path.home() / ".orcaforge" / "connections.json"
 # inserite dall'utente nella pagina "Account portali" (services/credentials.py).
 CREDENTIALS_PATH = Path.home() / ".orcaforge" / "credentials.json"
 
+# Spoolman (gestore bobine open-source): URL del server dell'utente,
+# {"url": "http://host:7912"} (services/spoolman.py).
+SPOOLMAN_CONFIG_PATH = Path.home() / ".orcaforge" / "spoolman.json"
+
 # Retention job: massimo job tenuti in _JOBS (oltre soglia i piu' vecchi
 # vengono evitti, con pulizia di cartella G-code e design file).
 MAX_JOBS = 50

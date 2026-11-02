@@ -478,6 +478,24 @@ export const api = {
       { method: "POST", body: JSON.stringify({ on }) },
     ),
 
+  // Spoolman (gestore bobine): URL del server dell'utente + inventario.
+  spoolmanConfig: () =>
+    http<{ url: string; configured: boolean }>(`/api/spoolman/config`),
+
+  saveSpoolmanConfig: (url: string) =>
+    http<{ url: string; configured: boolean; ok?: boolean; version?: string; detail?: string | null }>(
+      `/api/spoolman/config`,
+      { method: "POST", body: JSON.stringify({ url }) },
+    ),
+
+  spoolmanSpools: () => http<{ spools: Spool[] }>(`/api/spoolman/spools`),
+
+  spoolmanUse: (spoolId: number, grams: number) =>
+    http<{ spool: Spool }>(
+      `/api/spoolman/spools/${spoolId}/use`,
+      { method: "POST", body: JSON.stringify({ grams }) },
+    ),
+
   // Fotocamera: lo stream e' MJPEG (multipart/x-mixed-replace) da usare
   // direttamente in <img src>; un <img> non espone il motivo di un
   // errore, quindi su onError si interroga lo snapshot per il {detail}
@@ -507,4 +525,18 @@ export type FdmChecks = {
     height_mm: number;
     threshold_deg: number;
   } | null;
+};
+
+export type Spool = {
+  id: number;
+  name: string | null;
+  material: string | null;
+  color: string | null;
+  vendor: string | null;
+  remaining_g: number | null;
+  used_g: number | null;
+  remaining_mm: number | null;
+  location: string | null;
+  archived: boolean;
+  comment: string | null;
 };
