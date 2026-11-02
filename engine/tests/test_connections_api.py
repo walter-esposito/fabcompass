@@ -75,8 +75,9 @@ class FakePrinter:
         if self.control_exc is not None:
             raise self.control_exc
 
-    async def start(self, file):
+    async def start(self, file, ams_slot=None, mapping=None):
         self._control("start", file)
+        self.start_mapping = mapping
 
     async def pause(self):
         self._control("pause")
@@ -90,12 +91,17 @@ class FakePrinter:
     camera_jpegs = (b"\xff\xd8uno\xff\xd9", b"\xff\xd8due\xff\xd9")
     camera_exc = None
 
-    async def camera_snapshot(self):
+    async def cameras(self):
+        return [{"id": "internal", "name": "Fotocamera interna"}, {"id": "webcam:usb", "name": "Webcam usb"}]
+
+    async def camera_snapshot(self, camera=None):
+        self.last_camera = camera
         if self.camera_exc is not None:
             raise self.camera_exc
         return self.camera_jpegs[0]
 
-    async def camera_frames(self):
+    async def camera_frames(self, camera=None):
+        self.last_camera = camera
         if self.camera_exc is not None:
             raise self.camera_exc
         for jpeg in self.camera_jpegs:

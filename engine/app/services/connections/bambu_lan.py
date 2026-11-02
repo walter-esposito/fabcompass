@@ -38,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import ftplib
 import json
+import re
 import ssl
 import struct
 import tempfile
@@ -45,7 +46,7 @@ import threading
 import time
 import uuid as uuid_mod
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Dict, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 
 import paho.mqtt.client as mqtt
 
@@ -400,7 +401,12 @@ class BambuLanClient(PrinterConnection):
             return make_status(False, "offline", detail=f"non raggiungibile: {exc}")
         return normalize_report(self._report)
 
-    async def start(self, file: str, ams_slot: Optional[int] = None) -> None:
+    async def start(
+        self,
+        file: str,
+        ams_slot: Optional[int] = None,
+        mapping: Optional[List[Optional[int]]] = None,
+    ) -> None:
         """Avvia un file gia' sulla scheda SD.
 
         .3mf (come lo carica upload_file) -> comando project_file, lo stesso
@@ -408,6 +414,9 @@ class BambuLanClient(PrinterConnection):
         (gcode_file su un .gcode semplice viene accettato e ignorato in
         silenzio, verificato su A1 mini reale). ams_slot = indice globale
         della bobina AMS (ams_id*4 + slot); None = bobina esterna.
+        mapping (multicolore): bobina per ogni filamento del file, nello
+        stesso formato -> ams_mapping (-1 = filamento non usato). Bobine
+        AMS ed esterna non si mescolano nella stessa stampa.
         La root FTPS e' la scheda SD, che la stampante vede in /sdcard."""
         name = file.lstrip("/")
         if name.startswith("sdcard/"):
@@ -415,7 +424,15 @@ class BambuLanClient(PrinterConnection):
         if not name.lower().endswith(".3mf"):
             await self._send_command_async(_CMD_START, f"/sdcard/{name}")
             return
-        use_ams = ams_slot is not None and ams_slot >= 0
+        if mapping is None:
+            mapping = [ams_slot]
+        used = [m for m in mapping if m is not None]
+        use_ams = any(m >= 0 for m in used)
+        if use_ams and any(m < 0 for m in used):
+            raise PrinterOfflineError(
+                "non si possono usare insieme bobine dell'AMS e il supporto "
+                "esterno: carica tutti i colori nell'AMS")
+        ams_mapping = [int(m) if m is not None and m >= 0 else -1 for m in mapping]
         payload = {
             "command": "project_file",
             "param": "Metadata/plate_1.gcode",
@@ -433,7 +450,7 @@ class BambuLanClient(PrinterConnection):
             "vibration_cali": False,
             "layer_inspect": False,
             "use_ams": use_ams,
-            "ams_mapping": [int(ams_slot)] if use_ams else [],
+            "ams_mapping": ams_mapping if use_ams else [],
         }
         try:
             await asyncio.to_thread(self._publish_print, payload)
@@ -516,7 +533,7 @@ class BambuLanClient(PrinterConnection):
 
     # ----------------------------------------------------------- camera
 
-    async def camera_frames(self) -> AsyncIterator[bytes]:
+    async def camera_frames(self, camera: Optional[str] = None) -> AsyncIterator[bytes]:
         """Frame JPEG dalla fotocamera A1/P1 (TLS 6000, docs/video.md)."""
         try:
             reader, writer = await asyncio.wait_for(
@@ -564,7 +581,7 @@ class BambuLanClient(PrinterConnection):
         finally:
             writer.close()
 
-    async def camera_snapshot(self) -> bytes:
+    async def camera_snapshot(self, camera: Optional[str] = None) -> bytes:
         frames = self.camera_frames()
         try:
             return await frames.__anext__()
@@ -744,15 +761,34 @@ def gcode_to_3mf(gcode: bytes) -> bytes:
     model = cfg.get("printer_model", "").strip('"')
     model_id = _BAMBU_MODEL_IDS.get(model, "")
     nozzle = _first(cfg.get("nozzle_diameter", "0.4")) or "0.4"
-    ftype = _first(cfg.get("filament_type", "PLA")) or "PLA"
-    fcolor = _first(cfg.get("filament_colour", "#FFFFFF")) or "#FFFFFF"
-    fid = _first(cfg.get("filament_ids", "")) or "GFL99"
-    used_mm = _first(cfg.get("filament used [mm]", "0")) or "0"
-    used_g = _first(cfg.get("filament used [g]", "0")) or "0"
-    try:
-        used_m = f"{float(used_mm) / 1000:.2f}"
-    except ValueError:
-        used_m = "0"
+    # un <filament> per ogni filamento usato (multicolore: id = T+1)
+    def field(key: str, sep: str = ";") -> List[str]:
+        raw = cfg.get(key, "")
+        return [v.strip().strip('"') for v in re.split(sep, raw)] if raw else []
+
+    def num(vals: List[str], i: int) -> float:
+        try:
+            return float(vals[i]) if i < len(vals) else 0.0
+        except ValueError:
+            return 0.0
+
+    types, colors, ids = field("filament_type"), field("filament_colour"), field("filament_ids")
+    # quantita' separate da virgole ("filament used [g] = 1.20, 3.40")
+    mms, gs = field("filament used [mm]", "[;,]"), field("filament used [g]", "[;,]")
+    filaments = []
+    total_g = 0.0
+    for i in range(max(len(types), 1)):
+        g, mm = num(gs, i), num(mms, i)
+        if g <= 0 and mm <= 0 and len(types) > 1:
+            continue  # filamento del progetto non usato
+        total_g += g
+        filaments.append(
+            f'    <filament id="{i + 1}" '
+            f'tray_info_idx={quoteattr((ids[i] if i < len(ids) else "") or "GFL99")} '
+            f'type={quoteattr((types[i] if i < len(types) else "") or "PLA")} '
+            f'color={quoteattr((colors[i] if i < len(colors) else "")[:7] or "#FFFFFF")} '
+            f'used_m={quoteattr(f"{mm / 1000:.2f}")} used_g={quoteattr(f"{g:.2f}")}/>\n')
+    used_g = f"{total_g:.2f}"
     prediction = _seconds(cfg.get("_time", ""))
     slice_info = (
         '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n'
@@ -768,9 +804,8 @@ def gcode_to_3mf(gcode: bytes) -> bytes:
         '    <metadata key="outside" value="false"/>\n'
         '    <metadata key="support_used" value="false"/>\n'
         '    <metadata key="label_object_enabled" value="false"/>\n'
-        f'    <filament id="1" tray_info_idx={quoteattr(fid)} type={quoteattr(ftype)} '
-        f'color={quoteattr(fcolor)} used_m={quoteattr(used_m)} used_g={quoteattr(used_g)}/>\n'
-        '  </plate>\n</config>\n'
+        + "".join(filaments)
+        + '  </plate>\n</config>\n'
     )
     settings = {k: v for k, v in cfg.items() if not k.startswith("_")}
     thumb = _png(512, 512)

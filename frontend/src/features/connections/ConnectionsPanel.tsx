@@ -244,6 +244,8 @@ function ConnectionRow({
 // connessione e l'engine rilascia la fotocamera. Su errore l'<img> non
 // dice il motivo: si legge il {detail} dallo snapshot (es. "nessuna
 // fotocamera disponibile..." o "access code errato?").
+// Tutte le fotocamere della stampante (es. Snapmaker U1: interna + webcam
+// USB), una accanto all'altra.
 export function CameraView({
   machineId,
   name,
@@ -252,6 +254,51 @@ export function CameraView({
   machineId: string;
   name: string;
   onClose: () => void;
+}) {
+  const [cameras, setCameras] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .printerCameras(machineId)
+      .then((r) => !cancelled && setCameras(r.cameras))
+      .catch(() => !cancelled && setCameras([{ id: "", name: "Fotocamera" }]));
+    return () => {
+      cancelled = true;
+    };
+  }, [machineId]);
+  if (cameras === null) return <div className="muted">Cerco le fotocamere…</div>;
+  return (
+    <div>
+      <div className="camera-grid">
+        {cameras.map((c) => (
+          <CameraFeed
+            key={c.id}
+            machineId={machineId}
+            camera={c.id || undefined}
+            title={cameras.length > 1 ? c.name : ""}
+            name={name}
+          />
+        ))}
+      </div>
+      <div className="conn-actions">
+        <button className="mini" onClick={onClose}>
+          Chiudi
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CameraFeed({
+  machineId,
+  camera,
+  title,
+  name,
+}: {
+  machineId: string;
+  camera?: string;
+  title: string;
+  name: string;
 }) {
   const [nonce, setNonce] = useState(() => Date.now());
   const [state, setState] = useState<"loading" | "live" | "error">("loading");
@@ -268,7 +315,7 @@ export function CameraView({
     setState("error");
     let detail: string | null = null;
     try {
-      detail = await api.cameraError(machineId);
+      detail = await api.cameraError(machineId, camera);
     } catch (e) {
       detail = e instanceof Error ? e.message : String(e);
     }
@@ -285,11 +332,12 @@ export function CameraView({
 
   return (
     <div className="conn-camera">
+      {title && <div className="muted">{title}</div>}
       {state !== "error" && (
         <img
           key={nonce}
-          src={api.cameraStreamUrl(machineId, nonce)}
-          alt={`Fotocamera ${name}`}
+          src={api.cameraStreamUrl(machineId, nonce, camera)}
+          alt={`${title || "Fotocamera"} ${name}`}
           onLoad={() => setState("live")}
           onError={() => void onImgError()}
         />
@@ -301,9 +349,6 @@ export function CameraView({
       <div className="conn-actions">
         <button className="mini" onClick={retry}>
           Ricarica
-        </button>
-        <button className="mini" onClick={onClose}>
-          Chiudi
         </button>
       </div>
     </div>

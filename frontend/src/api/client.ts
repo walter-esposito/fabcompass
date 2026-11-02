@@ -393,13 +393,28 @@ export const api = {
       { method: "POST", body: JSON.stringify({ job_id: jobId }) },
     ),
 
-  printerStart: (machineId: string, file: string, amsSlot?: number | null) =>
+  // mapping[i] = bobina/testina per il filamento i del file (null = non
+  // usato; supporto esterno Bambu = -1).
+  printerStart: (machineId: string, file: string, mapping?: (number | null)[] | null) =>
     http<{ machine_id: string; ok: boolean }>(
       `/api/printers/${encodeURIComponent(machineId)}/start`,
       {
         method: "POST",
-        body: JSON.stringify(amsSlot != null ? { file, ams_slot: amsSlot } : { file }),
+        body: JSON.stringify(mapping ? { file, mapping } : { file }),
       },
+    ),
+
+  // Filamenti usati dal G-code del job (uno per colore).
+  fdmFilaments: (jobId: string) =>
+    http<{
+      job_id: string;
+      filaments: { index: number; type: string; color: string | null; preset: string; grams: number; used: boolean }[];
+    }>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/filaments`),
+
+  // Tutte le fotocamere della stampante (es. U1: interna + webcam USB).
+  printerCameras: (machineId: string) =>
+    http<{ machine_id: string; cameras: { id: string; name: string }[] }>(
+      `/api/printers/${encodeURIComponent(machineId)}/cameras`,
     ),
 
   // Bobine caricate (AMS + supporto esterno; [] se la stampante non lo dice).
@@ -431,12 +446,14 @@ export const api = {
   // direttamente in <img src>; un <img> non espone il motivo di un
   // errore, quindi su onError si interroga lo snapshot per il {detail}
   // (409 non configurata, 502 fotocamera non disponibile).
-  cameraStreamUrl: (machineId: string, nonce = 0): string =>
-    `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/stream?n=${nonce}`,
+  cameraStreamUrl: (machineId: string, nonce = 0, camera?: string): string =>
+    `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/stream?n=${nonce}` +
+    (camera ? `&camera=${encodeURIComponent(camera)}` : ""),
 
-  cameraError: async (machineId: string): Promise<string | null> => {
+  cameraError: async (machineId: string, camera?: string): Promise<string | null> => {
     const res = await fetch(
-      `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/snapshot`,
+      `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/snapshot` +
+        (camera ? `?camera=${encodeURIComponent(camera)}` : ""),
     );
     return res.ok ? null : parseError(res);
   },

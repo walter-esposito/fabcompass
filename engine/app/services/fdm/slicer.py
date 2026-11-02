@@ -447,6 +447,79 @@ def convert_binary_stl_to_ascii(src: Union[str, Path],
     return dst
 
 
+def project_filaments(path: Union[str, Path]) -> List[Dict[str, str]]:
+    """Filamenti di un progetto .3mf (OrcaSlicer/Bambu Studio/Snapmaker
+    Orca): [{color, type}] da Metadata/project_settings.config, almeno
+    quanti ne usano gli oggetti (metadata "extruder" in
+    model_settings.config). [] per STL/OBJ o 3mf senza impostazioni."""
+    import zipfile
+
+    path = Path(path)
+    if path.suffix.lower() != ".3mf":
+        return []
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            cfg = (json.loads(z.read("Metadata/project_settings.config"))
+                   if "Metadata/project_settings.config" in names else {})
+            ms = (z.read("Metadata/model_settings.config").decode("utf-8", "ignore")
+                  if "Metadata/model_settings.config" in names else "")
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return []
+    colors = cfg.get("filament_colour") if isinstance(cfg, dict) else None
+    types = cfg.get("filament_type") if isinstance(cfg, dict) else None
+    colors = colors if isinstance(colors, list) else []
+    types = types if isinstance(types, list) else []
+    used = [int(n) for n in re.findall(r'key="extruder" value="(\d+)"', ms)]
+    count = max([len(colors), max(used, default=0)])
+    return [
+        {"color": str(colors[i]) if i < len(colors) else "#FFFFFF",
+         "type": str(types[i]) if i < len(types) else ""}
+        for i in range(count)
+    ]
+
+
+def _list_field(cfg: Dict[str, str], key: str, numbers: bool = False) -> List[str]:
+    """Valori per filamento: separati da ";" (stringhe) o "," (quantita',
+    es. "filament used [g] = 1.20, 3.40")."""
+    raw = cfg.get(key, "")
+    sep = r"[;,]" if numbers else ";"
+    return [v.strip().strip('"') for v in re.split(sep, raw)] if raw else []
+
+
+def gcode_filaments(gcode_path: Union[str, Path]) -> List[Dict[str, Any]]:
+    """Filamenti del G-code (blocco CONFIG di OrcaSlicer): uno per indice
+    T, con materiale, colore, profilo e grammi; used=False se il file non
+    lo usa (grammi 0) -> da non abbinare a nessuna bobina."""
+    cfg: Dict[str, str] = {}
+    with open(gcode_path, encoding="utf-8", errors="ignore") as fh:
+        for line in fh:
+            if line.startswith("; ") and " = " in line:
+                key, _, value = line[2:].partition(" = ")
+                cfg.setdefault(key.strip(), value.strip())
+    types = _list_field(cfg, "filament_type")
+    colors = _list_field(cfg, "filament_colour")
+    names = _list_field(cfg, "filament_settings_id")
+    grams = _list_field(cfg, "filament used [g]", numbers=True)
+    out: List[Dict[str, Any]] = []
+    for i in range(max(len(types), len(colors))):
+        try:
+            g = float(grams[i]) if i < len(grams) else 0.0
+        except ValueError:
+            g = 0.0
+        color = colors[i] if i < len(colors) else ""
+        out.append({
+            "index": i,
+            "type": types[i] if i < len(types) else "",
+            "color": color[:7] if color.startswith("#") else None,
+            "preset": names[i] if i < len(names) else "",
+            "grams": round(g, 2),
+            # un solo filamento: e' quello usato anche se il conteggio manca
+            "used": g > 0 or len(types) == 1,
+        })
+    return out
+
+
 def run_slicer(
     machine,
     input_path: Union[str, Path],
@@ -491,6 +564,7 @@ def run_slicer(
     machine_json = work_dir / "machine.json"
     process_json = work_dir / "process.json"
     filament_json: Optional[Path] = None
+    filament_files: List[Path] = []
     system = _slicer_cfg(machine).get("system")
     if isinstance(system, dict) and system.get("machine"):
         # Profili ufficiali del produttore (presets.py): procedura di
@@ -508,8 +582,20 @@ def run_slicer(
         except presets.PresetError as exc:
             raise FdmSlicerError(str(exc)) from exc
         _apply_support_overrides(p_preset, process_overrides)
-        filament_json = work_dir / "filament.json"
-        filament_json.write_text(json.dumps(f_preset, ensure_ascii=False, indent=2), encoding="utf-8")
+        # Progetto multicolore: la CLI vuole un profilo filamento per ogni
+        # filamento del progetto ("filament_is_support's count 1 not equal
+        # to filament_colour's size 2", exit -5): stesso profilo scelto,
+        # col colore del progetto.
+        mc = project_filaments(input_path)
+        filament_files = []
+        for i, pf in enumerate(mc or [{}]):
+            fp = dict(f_preset)
+            if pf.get("color"):
+                fp["filament_colour"] = [pf["color"]]
+            fpath = work_dir / (f"filament_{i + 1}.json" if mc else "filament.json")
+            fpath.write_text(json.dumps(fp, ensure_ascii=False, indent=2), encoding="utf-8")
+            filament_files.append(fpath)
+        filament_json = filament_files[0]
     else:
         m_preset = _machine_preset(machine)
         p_preset = _process_preset(machine, process_overrides)
@@ -529,7 +615,7 @@ def run_slicer(
     args = build_cli_args(machine, input_path, out_dir, datadir, machine_json, process_json)
     if filament_json is not None and "--load-settings" in args:
         i = args.index("--load-settings") + 2
-        args[i:i] = ["--load-filaments", str(filament_json)]
+        args[i:i] = ["--load-filaments", ";".join(str(f) for f in filament_files)]
     cmd = [exe] + args
 
     try:

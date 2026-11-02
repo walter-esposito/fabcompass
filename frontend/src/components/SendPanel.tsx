@@ -3,8 +3,14 @@ import { api } from "../api/client";
 import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
 import { CameraView } from "../features/connections/ConnectionsPanel";
-
-type Spool = { slot: number | null; label: string; type: string; color: string | null; external: boolean };
+import SpoolMapping, {
+  assignmentProblems,
+  suggestAssignment,
+  toMapping,
+  type Assignment,
+  type FileFilament,
+  type Spool,
+} from "../features/fdm/SpoolMapping";
 
 // Conteggio righe nel risultato di un invio (utile in dry run): i
 // campi possibili nell'engine si provano in ordine.
@@ -43,7 +49,9 @@ export default function SendPanel({
   const [startMsg, setStartMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // Bobine della stampante (Bambu: AMS + supporto esterno) e scelta.
   const [spools, setSpools] = useState<Spool[]>([]);
-  const [spool, setSpool] = useState<string>("");
+  // Filamenti del file (uno per colore) e abbinamento alle bobine.
+  const [fileFilaments, setFileFilaments] = useState<FileFilament[]>([]);
+  const [assign, setAssign] = useState<Assignment>({});
   const [cameraOpen, setCameraOpen] = useState(false);
 
   // Guardia unmount: blocca gli update di stato dopo che il pannello
@@ -114,8 +122,11 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
     setStarting(true);
     setStartMsg(null);
     try {
-      const chosen = spools.find((s) => String(s.slot) === spool);
-      await api.printerStart(machineId, remote, chosen ? chosen.slot ?? -1 : undefined);
+      await api.printerStart(
+        machineId,
+        remote,
+        spools.length > 0 ? toMapping(fileFilaments, spools, assign) : undefined,
+      );
       if (alive.current) {
         setStartMsg({ ok: true, text: "Stampa avviata: la stampante si scalda e prepara il piatto (qualche minuto), poi parte. Guarda il primo strato qui sotto." });
         setCameraOpen(true);
@@ -138,13 +149,18 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
   useEffect(() => {
     if (!remoteName) return;
     let cancelled = false;
-    api
-      .printerFilaments(machineId)
-      .then((r) => {
+    // senza info dal G-code: un solo filamento di materiale sconosciuto
+    const fallback: FileFilament[] = [{ index: 0, type: "", color: null, preset: "", grams: 0, used: true }];
+    Promise.all([
+      api.printerFilaments(machineId),
+      api.fdmFilaments(jobId).then((r) => r.filaments).catch(() => fallback),
+    ])
+      .then(([r, ff]) => {
         if (cancelled || !alive.current) return;
+        const files = ff.some((f) => f.used) ? ff : fallback;
         setSpools(r.filaments);
-        const first = r.filaments.find((s) => !s.external) ?? r.filaments[0];
-        setSpool(first ? String(first.slot) : "");
+        setFileFilaments(files);
+        setAssign(suggestAssignment(files, r.filaments));
       })
       .catch(() => {
         /* stampante che non riporta le bobine: si avvia senza scelta */
@@ -152,7 +168,9 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
     return () => {
       cancelled = true;
     };
-  }, [remoteName, machineId]);
+  }, [remoteName, machineId, jobId]);
+  const blocked =
+    spools.length > 0 && assignmentProblems(fileFilaments, spools, assign).blocking.length > 0;
 
   return (
     <div className="panel">
@@ -192,30 +210,17 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
           </div>
           {remoteName ? (
             <>
-              {spools.length > 0 && (
-                <div className="spool-pick">
-                  <div className="muted">
-                    Da quale bobina stampo? Scegli quella con lo stesso materiale del profilo
-                    filamento usato per preparare il file.
-                  </div>
-                  {spools.map((s) => (
-                    <label key={String(s.slot)} className="guided-radio">
-                      <input
-                        type="radio"
-                        name={`spool-${jobId}`}
-                        checked={spool === String(s.slot)}
-                        onChange={() => setSpool(String(s.slot))}
-                      />
-                      <span className="spool-swatch" style={{ background: s.color ?? "transparent" }} />
-                      <span>
-                        {s.label} · {s.type}
-                      </span>
-                    </label>
-                  ))}
-                </div>
+              {spools.length > 0 && fileFilaments.length > 0 && (
+                <SpoolMapping
+                  filaments={fileFilaments}
+                  spools={spools}
+                  assign={assign}
+                  onChange={setAssign}
+                  name={`spool-${jobId}`}
+                />
               )}
               <div className="send-row">
-                <button onClick={() => void startPrint(remoteName)} disabled={starting}>
+                <button onClick={() => void startPrint(remoteName)} disabled={starting || blocked}>
                   {starting ? "Avvio…" : "Avvia stampa"}
                 </button>
                 <span className="muted">File sulla stampante: {remoteName}</span>

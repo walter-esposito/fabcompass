@@ -6,6 +6,7 @@ Esecuzione:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 import json
 import logging
@@ -772,6 +773,16 @@ def get_fdm_gcode(job_id: str) -> str:
     if not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="gcode not available")
     return Path(job.gcode_path).read_text(encoding="utf-8")
+
+
+@app.get("/api/fdm/jobs/{job_id}/filaments")
+def get_fdm_filaments(job_id: str) -> dict:
+    """Filamenti usati dal G-code (indice T, materiale, colore, grammi):
+    per abbinarli alle bobine/testine della stampante."""
+    job = _get_fdm_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    return {"job_id": job_id, "filaments": fdm_slicer.gcode_filaments(job.gcode_path)}
 
 
 @app.get("/api/fdm/jobs/{job_id}/preview")
@@ -1842,6 +1853,8 @@ class _JobIdBody(BaseModel):
 class _FileBody(BaseModel):
     file: Optional[str] = None
     ams_slot: Optional[int] = None
+    # multicolore: bobina/testina per ogni filamento del file (None = non usato)
+    mapping: Optional[List[Optional[int]]] = None
 
 
 @app.get("/api/connections")
@@ -2066,7 +2079,9 @@ async def printer_start(machine_id: str, body: _FileBody) -> dict:
         raise HTTPException(status_code=422, detail="file e' richiesto")
     client = _require_client(machine_id)
     try:
-        if body.ams_slot is not None:
+        if body.mapping is not None:
+            await client.start(file, mapping=body.mapping)
+        elif body.ams_slot is not None:
             await client.start(file, ams_slot=body.ams_slot)
         else:
             await client.start(file)
@@ -2084,9 +2099,12 @@ async def printer_filaments(machine_id: str) -> dict:
         return {"machine_id": machine_id, "filaments": []}
     try:
         await client.get_status()  # aggiorna il report (A1/P1: merge MQTT)
+        filaments = client.filaments()
+        if inspect.isawaitable(filaments):  # Moonraker: query HTTP
+            filaments = await filaments
     except Exception as exc:
         raise _conn_http_error(exc) from exc
-    return {"machine_id": machine_id, "filaments": client.filaments()}
+    return {"machine_id": machine_id, "filaments": filaments}
 
 
 @app.post("/api/printers/{machine_id}/pause")
@@ -2125,13 +2143,26 @@ async def printer_cancel(machine_id: str) -> dict:
 _CAMERA_BOUNDARY = "orcaforgeframe"
 
 
-@app.get("/api/printers/{machine_id}/camera/snapshot")
-async def printer_camera_snapshot(machine_id: str) -> Response:
-    """Un fotogramma JPEG della fotocamera. 404/409 come gli altri
-    controlli; 502 {detail} se la fotocamera non e' disponibile."""
+@app.get("/api/printers/{machine_id}/cameras")
+async def printer_cameras(machine_id: str) -> dict:
+    """Tutte le fotocamere della stampante [{id, name}] (es. U1: interna
+    + webcam USB configurate)."""
     client = _require_client(machine_id)
     try:
-        frame = await client.camera_snapshot()
+        cams = await client.cameras()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    return {"machine_id": machine_id, "cameras": cams}
+
+
+@app.get("/api/printers/{machine_id}/camera/snapshot")
+async def printer_camera_snapshot(machine_id: str, camera: Optional[str] = None) -> Response:
+    """Un fotogramma JPEG della fotocamera (?camera=<id> da /cameras;
+    default la prima). 404/409 come gli altri controlli; 502 {detail} se
+    la fotocamera non e' disponibile."""
+    client = _require_client(machine_id)
+    try:
+        frame = await client.camera_snapshot(camera)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     return Response(
@@ -2140,12 +2171,12 @@ async def printer_camera_snapshot(machine_id: str) -> Response:
 
 
 @app.get("/api/printers/{machine_id}/camera/stream")
-async def printer_camera_stream(machine_id: str) -> Response:
+async def printer_camera_stream(machine_id: str, camera: Optional[str] = None) -> Response:
     """Stream MJPEG (multipart/x-mixed-replace, usabile in <img src>).
     Il primo frame e' letto prima di rispondere: se la fotocamera non e'
     disponibile si ottiene un 502 {detail} invece di uno stream vuoto."""
     client = _require_client(machine_id)
-    frames = client.camera_frames()
+    frames = client.camera_frames(camera)
     try:
         first = await frames.__anext__()
     except Exception as exc:

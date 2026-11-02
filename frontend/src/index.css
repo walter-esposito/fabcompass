@@ -1424,6 +1424,11 @@ button.mini.mini-active {
 
 /* Stampa 3D: scelta bobina + fotocamera nel pannello di invio */
 .spool-pick { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.spool-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.spool-row select { max-width: 100%; }
+.spool-file { min-width: 9em; }
+.warn { color: #b26a00; }
+.camera-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
 .spool-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #8888; margin: 0 6px; vertical-align: middle; }
 .send-camera { margin-top: 10px; }
 .send-camera img { max-width: 100%; border-radius: 6px; }

@@ -14,7 +14,10 @@ Endpoint Moonraker (API HTTP, porta default 7125):
   della stampante (porta 80, nginx davanti a crowsnest/ustreamer) o
   assoluti. Senza webcam configurate si prova il default
   /webcam/?action=snapshot. NB: la U1 di serie non dichiara webcam
-  (lista vuota, /webcam/ -> 502).
+  (lista vuota, /webcam/ -> 502): la sua fotocamera interna si legge
+  con camera.take_a_photo via MQTT (vedi _internal_snapshot).
+- GET  /printer/objects/query?print_task_config (Snapmaker U1): filamento
+  per testina (filament_type, filament_color_rgba, filament_exist).
 - POST /printer/print/{pause|resume|cancel|start}: API printer di
   Moonraker; start accetta body JSON {"filename": ...}.
 - POST /server/files/upload: rotta di upload dell'API *server* di
@@ -26,7 +29,10 @@ Endpoint Moonraker (API HTTP, porta default 7125):
 
 from __future__ import annotations
 
-from typing import Optional
+import asyncio
+import json
+import time
+from typing import Dict, List, Optional
 
 import httpx
 
@@ -41,6 +47,12 @@ from .base import (
 DEFAULT_PORT = 7125
 TIMEOUT_S = 2.0
 DEFAULT_SNAPSHOT_PATH = "/webcam/?action=snapshot"  # crowsnest/ustreamer
+START_TIMEOUT_S = 30.0  # SDCARD_PRINT_FILE_WITH_PARAMETERS fa i controlli pre-stampa
+U1_EXTRUDERS = 4
+INTERNAL_CAMERA = "internal"
+INTERNAL_SNAPSHOT_NAME = "orcaforge_live.jpg"
+INTERNAL_MIN_INTERVAL_S = 1.1
+INTERNAL_SNAPSHOT_TIMEOUT_S = 6.0
 
 # Stati print_stats di Klipper -> stato OrcaForge.
 _STATE_MAP = {
@@ -72,7 +84,11 @@ class MoonrakerClient(PrinterConnection):
         self._host = host
         self._port = int(port)
         self._client = client  # iniettabile per test (httpx.MockTransport)
-        self._snapshot_url: Optional[str] = None  # cache dopo la discovery
+        self._webcam_urls: Dict[str, str] = {}  # id fotocamera -> URL snapshot
+        self._objects: Optional[set] = None  # oggetti Klipper (cache)
+        self._camera_dir: Optional[str] = None  # cartella "camera" (U1)
+        self._snap_lock: Optional[asyncio.Lock] = None
+        self._last_snap = 0.0
 
     # ------------------------------------------------------------ HTTP
 
@@ -174,27 +190,129 @@ class MoonrakerClient(PrinterConnection):
 
     # ----------------------------------------------------------- camera
 
-    async def _discover_snapshot_url(self) -> str:
-        """URL assoluto dello snapshot della prima webcam abilitata."""
-        try:
-            resp = await self._request("GET", "/server/webcams/list")
-            webcams = (resp.json().get("result") or {}).get("webcams") or []
-        except (httpx.HTTPError, ValueError, AttributeError):
-            webcams = []
-        path = DEFAULT_SNAPSHOT_PATH
-        for cam in webcams:
-            if isinstance(cam, dict) and cam.get("enabled", True):
-                path = cam.get("snapshot_url") or path
-                break
+    def _abs_url(self, path: str) -> str:
         if path.startswith(("http://", "https://")):
             return path
         # relativo al web server della stampante (porta 80), non a Moonraker
         return f"http://{self._host}{path if path.startswith('/') else '/' + path}"
 
-    async def camera_snapshot(self) -> bytes:
-        if self._snapshot_url is None:
-            self._snapshot_url = await self._discover_snapshot_url()
-        url = self._snapshot_url
+    async def _webcams(self) -> List[dict]:
+        try:
+            resp = await self._request("GET", "/server/webcams/list")
+            webcams = (resp.json().get("result") or {}).get("webcams") or []
+        except (httpx.HTTPError, ValueError, AttributeError):
+            webcams = []
+        return [c for c in webcams if isinstance(c, dict) and c.get("enabled", True)]
+
+    async def cameras(self) -> List[dict]:
+        """Tutte le fotocamere: interna Snapmaker (se c'e') + webcam
+        configurate in Moonraker; nessuna -> il default crowsnest."""
+        out: List[dict] = []
+        if await self._has_object("timelapse") and await self._camera_root():
+            out.append({"id": INTERNAL_CAMERA, "name": "Fotocamera interna"})
+        for cam in await self._webcams():
+            name = str(cam.get("name") or "webcam")
+            self._webcam_urls[f"webcam:{name}"] = self._abs_url(
+                cam.get("snapshot_url") or DEFAULT_SNAPSHOT_PATH)
+            out.append({"id": f"webcam:{name}", "name": f"Webcam {name}"})
+        if not out:
+            self._webcam_urls["default"] = self._abs_url(DEFAULT_SNAPSHOT_PATH)
+            out.append({"id": "default", "name": "Fotocamera"})
+        return out
+
+    # ---- fotocamera interna Snapmaker U1
+    # Nessuno stream HTTP di serie (/webcam/ -> 502): il servizio camera
+    # della stampante riceve JSON-RPC su MQTT locale (topic camera/request,
+    # come TIMELAPSE_TAKE_FRAME in u1-klipper timelapse.py). Lo scatto si
+    # chiede via API Moonraker /server/mqtt/publish salvandolo nella
+    # cartella "camera" che Moonraker serve in /server/files/camera/.
+    # Verificato su U1 reale (JPEG 1920x1080).
+
+    async def _camera_root(self) -> Optional[str]:
+        if self._camera_dir is None:
+            try:
+                resp = await self._request("GET", "/server/files/roots")
+                roots = resp.json().get("result") or []
+            except (httpx.HTTPError, ValueError, AttributeError):
+                return None
+            self._camera_dir = next(
+                (str(r.get("path")) for r in roots
+                 if isinstance(r, dict) and r.get("name") == "camera" and r.get("path")), "")
+        return self._camera_dir or None
+
+    async def _snap_version(self, path: str):
+        try:
+            resp = await self._request("HEAD", path)
+        except httpx.HTTPError:
+            return None
+        if resp.status_code >= 400:
+            return None
+        return (resp.headers.get("last-modified"), resp.headers.get("content-length"))
+
+    async def _internal_snapshot(self) -> bytes:
+        root = await self._camera_root()
+        if not root:
+            raise PrinterOfflineError("fotocamera interna non disponibile")
+        if self._snap_lock is None:
+            self._snap_lock = asyncio.Lock()
+        async with self._snap_lock:
+            path = f"/server/files/camera/{INTERNAL_SNAPSHOT_NAME}"
+            # Last-Modified ha risoluzione di 1 s: scatti piu' distanziati
+            wait = self._last_snap + INTERNAL_MIN_INTERVAL_S - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            before = await self._snap_version(path)
+            request = {
+                "jsonrpc": "2.0",
+                "method": "camera.take_a_photo",
+                "params": {"reason": "debug", "timestamp": False,
+                           "filepath": f"{root.rstrip('/')}/{INTERNAL_SNAPSHOT_NAME}"},
+                "id": int(time.time() * 1000) % 1_000_000_000,
+            }
+            try:
+                resp = await self._request(
+                    "POST", "/server/mqtt/publish",
+                    json={"topic": "camera/request", "qos": 0, "payload": request})
+            except httpx.HTTPError as exc:
+                raise PrinterOfflineError(f"fotocamera interna: errore di rete: {exc}") from exc
+            self._check_ok(resp, "fotocamera interna")
+            self._last_snap = time.monotonic()
+            deadline = time.monotonic() + INTERNAL_SNAPSHOT_TIMEOUT_S
+            while time.monotonic() < deadline:
+                await asyncio.sleep(0.25)
+                now = await self._snap_version(path)
+                if now is not None and now != before:
+                    break
+            else:
+                raise PrinterOfflineError(
+                    "la fotocamera interna non ha risposto (riprova tra poco)")
+            try:
+                resp = await self._request("GET", path)
+            except httpx.HTTPError as exc:
+                raise PrinterOfflineError(f"fotocamera interna: {exc}") from exc
+            if resp.status_code >= 400:
+                raise PrinterOfflineError(f"fotocamera interna: HTTP {resp.status_code}")
+            return resp.content
+
+    async def camera_frames(self, camera: Optional[str] = None):
+        if camera is None:
+            camera = (await self.cameras())[0]["id"]
+        # l'interna si autoregola (_internal_snapshot attende l'intervallo)
+        poll = 0.0 if camera == INTERNAL_CAMERA else self.CAMERA_POLL_S
+        while True:
+            yield await self.camera_snapshot(camera)
+            await asyncio.sleep(poll)
+
+    async def camera_snapshot(self, camera: Optional[str] = None) -> bytes:
+        if camera is None:
+            camera = (await self.cameras())[0]["id"]
+        if camera == INTERNAL_CAMERA:
+            return await self._internal_snapshot()
+        if camera not in self._webcam_urls:
+            await self.cameras()
+        url = self._webcam_urls.get(camera)
+        if url is None:
+            raise PrinterOfflineError(f"fotocamera sconosciuta: {camera}")
         try:
             if self._client is not None:
                 resp = await self._client.get(url)
@@ -238,12 +356,111 @@ class MoonrakerClient(PrinterConnection):
         self._check_ok(resp, "upload_file")
         return name
 
-    async def start(self, file: str, ams_slot: Optional[int] = None) -> None:
+    async def _has_object(self, name: str) -> bool:
+        if self._objects is None:
+            try:
+                resp = await self._request("GET", "/printer/objects/list")
+                self._objects = set((resp.json().get("result") or {}).get("objects") or [])
+            except (httpx.HTTPError, ValueError, AttributeError):
+                return False
+        return name in self._objects
+
+    async def _query(self, *objects: str) -> dict:
+        try:
+            resp = await self._request(
+                "GET", "/printer/objects/query", params={o: "" for o in objects})
+            return (resp.json().get("result") or {}).get("status") or {}
+        except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            raise PrinterOfflineError(f"moonraker irraggiungibile: {exc}") from exc
+
+    async def filaments(self) -> list:
+        """Bobine sulle testine (Snapmaker U1: print_task_config):
+        [{slot, label, type, color, external}], slot = indice testina 0..3.
+        Klipper senza print_task_config -> []."""
+        if not await self._has_object("print_task_config"):
+            return []
+        cfg = (await self._query("print_task_config")).get("print_task_config") or {}
+        types = cfg.get("filament_type") or []
+        colors = cfg.get("filament_color_rgba") or []
+        exist = cfg.get("filament_exist") or []
+        vendors = cfg.get("filament_vendor") or []
+        out = []
+        for i, ftype in enumerate(types):
+            if i < len(exist) and not exist[i]:
+                continue  # testina senza filamento
+            rgba = str(colors[i]) if i < len(colors) else ""
+            vendor = str(vendors[i]) if i < len(vendors) and vendors[i] not in ("", "NONE") else ""
+            out.append({
+                "slot": i,
+                "label": f"Testina {i + 1}" + (f" · {vendor}" if vendor else ""),
+                "type": ftype,
+                "color": f"#{rgba[:6]}" if len(rgba) >= 6 else None,
+                "external": False,
+            })
+        return out
+
+    async def start(
+        self,
+        file: str,
+        ams_slot: Optional[int] = None,
+        mapping: Optional[List[Optional[int]]] = None,
+    ) -> None:
+        """Avvia un file. mapping[i] = testina fisica per il filamento i del
+        file (T<i> nel G-code); None = filamento non usato. Sulla Snapmaker
+        U1 va con SDCARD_PRINT_FILE_WITH_PARAMETERS MAP_TABLE=[[i, testina]]:
+        lo stesso comando dell'app Snapmaker (u1-klipper,
+        virtual_sdcard.py / print_task_config.py); la mappa si azzera a
+        fine stampa, quindi si passa a ogni avvio. ams_slot (un solo
+        colore) equivale a mapping=[ams_slot]."""
         await self._ensure_ready("start")
+        if mapping is None and ams_slot is not None:
+            mapping = [ams_slot]
+        if mapping and await self._has_object("print_task_config"):
+            await self._start_with_map(file, mapping)
+            return
         try:
             resp = await self._request(
                 "POST", "/printer/print/start", json={"filename": file}
             )
+        except httpx.HTTPError as exc:
+            raise PrinterOfflineError(f"start: errore di rete: {exc}") from exc
+        self._check_ok(resp, "start")
+
+    async def _start_with_map(self, file: str, mapping: List[Optional[int]]) -> None:
+        pairs = []
+        for logical, physical in enumerate(mapping):
+            if physical is None:
+                continue
+            if not 0 <= int(physical) < U1_EXTRUDERS:
+                raise PrinterOfflineError(f"start: testina {int(physical) + 1} inesistente")
+            pairs.append([logical, int(physical)])
+        if not pairs:
+            raise PrinterOfflineError("start: nessuna testina scelta")
+        # " chiude la stringa, # ; * aprono un commento G-code (gcode.py)
+        if any(c in file for c in '"\r\n#;*'):
+            raise PrinterOfflineError("start: nome file non valido")
+        name = file.lstrip("/")
+        compact = {"separators": (",", ":")}
+        script = (
+            f'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="{name}" '
+            f"MAP_TABLE={json.dumps(pairs, **compact)}"
+        )
+        # quantita' per filamento: la stampante ne ricava le testine usate
+        # (senza, extruders_used resta tutto False)
+        try:
+            resp = await self._request(
+                "GET", "/server/files/metadata", params={"filename": name})
+            meta = resp.json().get("result") or {}
+        except (httpx.HTTPError, ValueError, AttributeError):
+            meta = {}
+        for key, param in (("filament_weight", "FILAMENT_USED_G"), ("filament_used_mm", "FILAMENT_USED_MM")):
+            vals = meta.get(key)
+            if isinstance(vals, list) and vals and all(isinstance(v, (int, float)) for v in vals):
+                script += f" {param}={json.dumps([float(v) for v in vals[:32]], **compact)}"
+        try:
+            resp = await self._request(
+                "POST", "/printer/gcode/script", json={"script": script},
+                timeout=START_TIMEOUT_S)
         except httpx.HTTPError as exc:
             raise PrinterOfflineError(f"start: errore di rete: {exc}") from exc
         self._check_ok(resp, "start")

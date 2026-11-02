@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
-from typing import Any, AsyncIterator, Dict, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 PrinterStatus = Dict[str, Any]
 
@@ -85,8 +85,15 @@ class PrinterConnection(ABC):
         dato, altrimenti quello locale); restituisce il nome remoto."""
 
     @abstractmethod
-    async def start(self, file: str, ams_slot: Optional[int] = None) -> None:
-        """Avvia la stampa del file remoto indicato (nome come da upload)."""
+    async def start(
+        self,
+        file: str,
+        ams_slot: Optional[int] = None,
+        mapping: Optional[List[Optional[int]]] = None,
+    ) -> None:
+        """Avvia la stampa del file remoto indicato (nome come da upload).
+        mapping[i] = bobina/testina fisica per il filamento i del file
+        (None = non usato); ams_slot = scorciatoia per un solo colore."""
 
     @abstractmethod
     async def pause(self) -> None:
@@ -111,14 +118,18 @@ class PrinterConnection(ABC):
     # camera_snapshot (e camera_frames se hanno uno stream nativo).
     CAMERA_POLL_S = 0.5
 
-    async def camera_snapshot(self) -> bytes:
+    async def cameras(self) -> List[Dict[str, str]]:
+        """Fotocamere disponibili [{id, name}] (default: una sola)."""
+        return [{"id": "default", "name": "Fotocamera"}]
+
+    async def camera_snapshot(self, camera: Optional[str] = None) -> bytes:
         """Un fotogramma JPEG; PrinterOfflineError se non disponibile."""
         raise PrinterOfflineError("fotocamera non supportata per questa connessione")
 
-    async def camera_frames(self) -> AsyncIterator[bytes]:
+    async def camera_frames(self, camera: Optional[str] = None) -> AsyncIterator[bytes]:
         """Sequenza infinita di JPEG (default: snapshot ripetuti)."""
         while True:
-            yield await self.camera_snapshot()
+            yield await self.camera_snapshot(camera)
             await asyncio.sleep(self.CAMERA_POLL_S)
 
     def close(self) -> None:
