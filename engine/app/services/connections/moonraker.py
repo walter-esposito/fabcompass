@@ -133,7 +133,10 @@ class MoonrakerClient(PrinterConnection):
         if resp.status_code < 400:
             return
         try:
-            msg = resp.json().get("message")
+            data = resp.json()
+            # Moonraker: {"error": {"code", "message"}}; altri: {"message"}
+            err = data.get("error")
+            msg = (err.get("message") if isinstance(err, dict) else None) or data.get("message")
         except (ValueError, AttributeError):
             msg = None
         detail = f"HTTP {resp.status_code}" + (f": {msg}" if msg else "")
@@ -457,6 +460,15 @@ class MoonrakerClient(PrinterConnection):
             vals = meta.get(key)
             if isinstance(vals, list) and vals and all(isinstance(v, (int, float)) for v in vals):
                 script += f" {param}={json.dumps([float(v) for v in vals[:32]], **compact)}"
+        # Il firmware U1 installato confronta sempre il diametro ugello
+        # delle testine usate col file: senza -> "nozzle diameter
+        # mismatch: f_0 != e_0.4" (U1 reale; il sorgente pubblico lo
+        # controlla solo se passato).
+        nozzles = meta.get("nozzle_diameter_list")
+        if not (isinstance(nozzles, list) and nozzles):
+            nozzles = [meta.get("nozzle_diameter") or 0.4]
+        if all(isinstance(v, (int, float)) for v in nozzles):
+            script += f" NOZZLE_DIAMETER_LIST={json.dumps([float(v) for v in nozzles[:32]], **compact)}"
         try:
             resp = await self._request(
                 "POST", "/printer/gcode/script", json={"script": script},

@@ -38,7 +38,8 @@ def _u1_handler(record, objects=("print_task_config", "timelapse"), photo=None):
             return httpx.Response(200, json={"result": {"status": {"print_task_config": PRINT_TASK_CONFIG}}})
         if path == "/server/files/metadata":
             return httpx.Response(200, json={"result": {"filament_weight": [1.5, 0.0, 2.25],
-                                                        "filament_used_mm": [500, 0, 750]}})
+                                                        "filament_used_mm": [500, 0, 750],
+                                                        "nozzle_diameter_list": [0.4, 0.4, 0.4, 0.4]}})
         if path == "/printer/print/start":
             return httpx.Response(200, json={"result": "ok"})
         if path == "/printer/gcode/script":
@@ -86,7 +87,8 @@ def test_u1_avvio_con_mappa_testine():
     scripts = [json.loads(body)["script"] for m, p, body, _ in rec if p == "/printer/gcode/script"]
     assert scripts == [
         'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="pezzo_ab12.gcode" MAP_TABLE=[[0,3],[2,1]] '
-        "FILAMENT_USED_G=[1.5,0.0,2.25] FILAMENT_USED_MM=[500.0,0.0,750.0]"
+        "FILAMENT_USED_G=[1.5,0.0,2.25] FILAMENT_USED_MM=[500.0,0.0,750.0] "
+        "NOZZLE_DIAMETER_LIST=[0.4,0.4,0.4,0.4]"
     ]
     assert not any(p == "/printer/print/start" for _, p, _, _ in rec)
 
