@@ -118,8 +118,12 @@ async def search(
             "page_size": max(1, limit),
             "print_type": PRINT_TYPE,
         }
+        # Ricerca ANONIMA: funziona senza token. NON inviare il token: se
+        # e' scaduto o errato l'API risponde 401 e MakerOnline sparirebbe
+        # dai risultati (prima funzionava, "ora no" dopo aver salvato un
+        # token non valido). Il token serve solo al download diretto.
         payload = await fetch_json(
-            client, "POST", SEARCH_URL, json_body=body, headers=_auth_headers()
+            client, "POST", SEARCH_URL, json_body=body
         )
         items = _items(payload)
         return [_norm_list(i) for i in items[: max(1, limit)]]
@@ -141,8 +145,10 @@ async def detail(
     if own:
         client = httpx.AsyncClient()
     try:
+        # Dettaglio ANONIMO (come la ricerca): niente token, cosi' un token
+        # scaduto non blocca la navigazione. Il token serve solo al download.
         payload = await fetch_json(
-            client, "GET", f"{DETAIL_URL}?id={model_id}", headers=_auth_headers()
+            client, "GET", f"{DETAIL_URL}?id={model_id}"
         )
         data = payload.get("data")
         if not isinstance(data, dict):
