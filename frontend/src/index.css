@@ -1444,3 +1444,10 @@ button.mini.mini-active {
 .send-camera { margin-top: 10px; }
 .send-camera img { max-width: 100%; border-radius: 6px; }
 .guided-presets { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+
+.overhang-warning {
+  border-left: 4px solid #e0a100;
+}
+.overhang-warning h3 {
+  margin-top: 0;
+}

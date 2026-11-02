@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../../api/client";
+import { api, type FdmChecks } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import ToolpathViewer from "../cnc/ToolpathViewer";
@@ -28,6 +28,7 @@ export default function FdmPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [checks, setChecks] = useState<FdmChecks | null>(null);
   // Profili ufficiali OrcaSlicer della stampante scelta (se disponibili).
   const [presets, setPresets] = useState<{ process: string[]; filament: string[] } | null>(null);
   const [processPreset, setProcessPreset] = useState("");
@@ -91,10 +92,11 @@ export default function FdmPage() {
     };
   }, [machineId]);
 
-  async function generate() {
+  async function generate(sup: { mode: SupportsMode; type: SupportType } = { mode: supports, type: supportType }) {
     if (!file || !machineId) return;
     setBusy(true);
     setError("");
+    setChecks(null);
     setJob(null);
     setPreview(null);
     setGcode("");
@@ -105,8 +107,8 @@ export default function FdmPage() {
       const j = await api.createFdmJob(
         file,
         machineId,
-        supports,
-        supportType,
+        sup.mode,
+        sup.type,
         presets ? { process: processPreset, filament: filamentPreset } : undefined,
       );
       if (!alive.current) return;
@@ -128,6 +130,11 @@ export default function FdmPage() {
             if (!alive.current) return;
             setPreview(pv);
             setGcode(gc);
+            // controllo in secondo piano: non blocca la preview
+            api
+              .fdmChecks(jd.id)
+              .then((c) => alive.current && setChecks(c))
+              .catch(() => undefined);
           }
         },
       });
@@ -249,7 +256,7 @@ export default function FdmPage() {
           />
         </label>
         {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
-        <button onClick={generate} disabled={busy || !file || !machineId}>
+        <button onClick={() => void generate()} disabled={busy || !file || !machineId}>
           {busy ? `Sto sliceando… (${elapsed}s)` : "Genera G-code (OrcaSlicer)"}
         </button>
         {error && <div className="error">{error}</div>}
@@ -260,6 +267,18 @@ export default function FdmPage() {
           <h3>Errore OrcaSlicer</h3>
           <div className="error">{jobError}</div>
         </div>
+      )}
+
+      {job && !jobError && preview && checks?.overhangs?.needs_support && (
+        <OverhangWarning
+          info={checks.overhangs}
+          busy={busy}
+          onFix={() => {
+            setSupports("on");
+            setSupportType("tree");
+            void generate({ mode: "on", type: "tree" });
+          }}
+        />
       )}
 
       {job && !jobError && preview && (
@@ -301,5 +320,44 @@ export default function FdmPage() {
         </div>
       )}
     </section>
+  );
+}
+
+// Avviso "parti sospese senza supporti" (GET /api/fdm/jobs/{id}/checks):
+// con i supporti spenti le superfici rivolte in basso vengono stampate
+// nel vuoto e il pezzo esce a meta' o pieno di fili.
+function OverhangWarning({
+  info,
+  busy,
+  onFix,
+}: {
+  info: NonNullable<FdmChecks["overhangs"]>;
+  busy: boolean;
+  onFix: () => void;
+}) {
+  const where =
+    info.from_mm !== null && info.to_mm !== null
+      ? info.from_mm === info.to_mm
+        ? `a ${info.from_mm} mm d'altezza`
+        : `tra ${info.from_mm} e ${info.to_mm} mm d'altezza`
+      : "";
+  return (
+    <div className="panel overhang-warning">
+      <h3>⚠ Ci sono parti sospese senza supporti</h3>
+      <p>
+        Circa <strong>{Math.round(info.area_mm2)} mm²</strong> del pezzo ({info.percent}% della
+        superficie) sono rivolti verso il basso e poggiano sul vuoto {where} (pezzo alto{" "}
+        {info.height_mm} mm). I supporti sono spenti: la stampante le stamperebbe in aria e
+        verrebbero fuori fili, un pezzo a metà o un groviglio.
+      </p>
+      <p className="muted">
+        I supporti ad albero (tree) sono un'impalcatura sottile che sorregge quelle parti e
+        poi si stacca a mano: un po' di materiale e tempo in più. Se invece sono solo ponti
+        corti tra due pareti, spesso si stampano bene anche senza.
+      </p>
+      <button onClick={onFix} disabled={busy}>
+        {busy ? "Sto rifacendo lo slicing…" : "Rifai con i supporti (ad albero)"}
+      </button>
+    </div>
   );
 }

@@ -411,6 +411,10 @@ export const api = {
       filaments: { index: number; type: string; color: string | null; preset: string; grams: number; used: boolean }[];
     }>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/filaments`),
 
+  // Controlli prima di stampare: parti sospese senza supporti.
+  fdmChecks: (jobId: string) =>
+    http<FdmChecks>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/checks`),
+
   // Controllo guidato della connessione (rete di casa / VPN / porte).
   diagnoseConnection: (machineId: string) =>
     http<{
@@ -467,4 +471,18 @@ export const api = {
     );
     return res.ok ? null : parseError(res);
   },
+};
+
+export type FdmChecks = {
+  job_id: string;
+  supports_enabled: boolean;
+  overhangs: {
+    needs_support: boolean;
+    area_mm2: number;
+    percent: number;
+    from_mm: number | null;
+    to_mm: number | null;
+    height_mm: number;
+    threshold_deg: number;
+  } | null;
 };

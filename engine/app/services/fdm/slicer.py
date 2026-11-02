@@ -487,16 +487,23 @@ def _list_field(cfg: Dict[str, str], key: str, numbers: bool = False) -> List[st
     return [v.strip().strip('"') for v in re.split(sep, raw)] if raw else []
 
 
-def gcode_filaments(gcode_path: Union[str, Path]) -> List[Dict[str, Any]]:
-    """Filamenti del G-code (blocco CONFIG di OrcaSlicer): uno per indice
-    T, con materiale, colore, profilo e grammi; used=False se il file non
-    lo usa (grammi 0) -> da non abbinare a nessuna bobina."""
+def gcode_config(gcode_path: Union[str, Path]) -> Dict[str, str]:
+    """Commenti "; chiave = valore" del G-code OrcaSlicer (blocco CONFIG e
+    riepilogo): impostazioni effettive usate per lo slicing."""
     cfg: Dict[str, str] = {}
     with open(gcode_path, encoding="utf-8", errors="ignore") as fh:
         for line in fh:
             if line.startswith("; ") and " = " in line:
                 key, _, value = line[2:].partition(" = ")
                 cfg.setdefault(key.strip(), value.strip())
+    return cfg
+
+
+def gcode_filaments(gcode_path: Union[str, Path]) -> List[Dict[str, Any]]:
+    """Filamenti del G-code (blocco CONFIG di OrcaSlicer): uno per indice
+    T, con materiale, colore, profilo e grammi; used=False se il file non
+    lo usa (grammi 0) -> da non abbinare a nessuna bobina."""
+    cfg = gcode_config(gcode_path)
     types = _list_field(cfg, "filament_type")
     colors = _list_field(cfg, "filament_colour")
     names = _list_field(cfg, "filament_settings_id")

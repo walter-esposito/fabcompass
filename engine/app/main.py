@@ -39,6 +39,7 @@ from .services.laser import machine as laser_machine
 from .services.laser import pipeline as laser_pipeline
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
+from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
@@ -784,6 +785,33 @@ def get_fdm_filaments(job_id: str) -> dict:
     if not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="gcode not available")
     return {"job_id": job_id, "filaments": fdm_slicer.gcode_filaments(job.gcode_path)}
+
+
+# Controlli prima della stampa, per id job (il G-code di un job non cambia).
+_FDM_CHECKS: Dict[str, dict] = {}
+
+
+@app.get("/api/fdm/jobs/{job_id}/checks")
+async def get_fdm_checks(job_id: str) -> dict:
+    """Controlli sul pezzo affettato, per chi non e' esperto: parti sospese
+    senza supporti (overhangs: area, quota, needs_support)."""
+    job = _get_fdm_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    if job_id not in _FDM_CHECKS:
+        def run() -> dict:
+            cfg = fdm_slicer.gcode_config(job.gcode_path)
+            try:
+                return fdm_overhangs.check_supports(job.design_file, cfg)
+            except Exception as exc:  # modello illeggibile: il controllo si salta
+                return {"supports_enabled": cfg.get("enable_support") == "1",
+                        "overhangs": None, "error": str(exc)}
+
+        result = await asyncio.to_thread(run)
+        for old in [k for k in _FDM_CHECKS if k not in _JOBS]:
+            del _FDM_CHECKS[old]  # job eliminati dal retention
+        _FDM_CHECKS[job_id] = result
+    return {"job_id": job_id, **_FDM_CHECKS[job_id]}
 
 
 @app.get("/api/fdm/jobs/{job_id}/preview")
