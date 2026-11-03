@@ -232,7 +232,7 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
           )}
           {startMsg && <div className={startMsg.ok ? "conn-ok" : "error"}>{startMsg.text}</div>}
           {process === "fdm" && startMsg?.ok && (
-            <SpoolmanDeduct filaments={fileFilaments} />
+            <SpoolmanDeduct filaments={fileFilaments} printerStatus={printerStatus} />
           )}
         </div>
       )}

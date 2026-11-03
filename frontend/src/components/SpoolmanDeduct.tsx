@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Spool } from "../api/client";
+import type { PrinterStatus } from "../types";
 import type { FileFilament } from "../features/fdm/SpoolMapping";
 
-// Dopo l'avvio di una stampa: propone di scalare dalle bobine Spoolman i
-// grammi stimati dallo slicing. È un passo CONFERMATO (non automatico):
-// abbini ogni colore a una bobina e premi "Scala". Compare solo se Spoolman
-// è configurato. I grammi sono la stima dello slicer (purge inclusa).
+// Scala il filamento usato dalle bobine Spoolman. È SEMPRE un passo
+// CONFERMATO (mai automatico): quando la stampa finisce compare l'avviso,
+// tu controlli i grammi (modificabili, perché una stampa potrebbe essersi
+// fermata prima) e premi "Scala". I grammi partono dalla stima dello
+// slicer (purge inclusa). Compare solo se Spoolman è configurato.
 
 function hexDist(a: string | null, b: string | null): number {
   if (!a || !b) return 1e9;
@@ -19,7 +21,13 @@ function hexDist(a: string | null, b: string | null): number {
   return (r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2;
 }
 
-export default function SpoolmanDeduct({ filaments }: { filaments: FileFilament[] }) {
+export default function SpoolmanDeduct({
+  filaments,
+  printerStatus,
+}: {
+  filaments: FileFilament[];
+  printerStatus?: PrinterStatus | null;
+}) {
   const used = useMemo(
     () => filaments.filter((f) => f.used && (f.grams ?? 0) > 0),
     [filaments],
@@ -27,9 +35,30 @@ export default function SpoolmanDeduct({ filaments }: { filaments: FileFilament[
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [spools, setSpools] = useState<Spool[]>([]);
   const [assign, setAssign] = useState<Record<number, string>>({});
+  // Grammi da scalare per colore (modificabili): stringa per l'input.
+  const [grams, setGrams] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [doneIds, setDoneIds] = useState(false);
+
+  // Rileva la fine stampa: abbiamo visto lo stato "printing" e ora è
+  // tornato "idle" (stampante online). Teniamo anche l'ultima percentuale
+  // vista mentre stampava, per il caso "fermata prima".
+  const sawPrinting = useRef(false);
+  const lastProgress = useRef<number | null>(null);
+  const [finished, setFinished] = useState(false);
+  useEffect(() => {
+    const st = printerStatus;
+    if (!st) return;
+    if (st.state === "printing") {
+      sawPrinting.current = true;
+      if (typeof st.progress === "number") lastProgress.current = st.progress;
+    } else if (st.state === "cancelling" || st.state === "paused") {
+      if (typeof st.progress === "number") lastProgress.current = st.progress;
+    } else if (sawPrinting.current && st.online && st.state === "idle") {
+      setFinished(true);
+    }
+  }, [printerStatus]);
 
   async function loadSpools() {
     const { spools } = await api.spoolmanSpools();
@@ -65,7 +94,34 @@ export default function SpoolmanDeduct({ filaments }: { filaments: FileFilament[
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Prefill dei grammi con la stima dello slicer (una volta per colore).
+  useEffect(() => {
+    setGrams((prev) => {
+      const next = { ...prev };
+      for (const f of used) {
+        if (next[f.index] === undefined) {
+          next[f.index] = String(Math.round((f.grams ?? 0) * 10) / 10);
+        }
+      }
+      return next;
+    });
+  }, [used]);
+
   if (configured === null || !configured || used.length === 0) return null;
+
+  // Scala tutti i grammi alla percentuale completata (per stampe fermate
+  // prima): utile solo se conosciamo la percentuale.
+  function scaleToProgress() {
+    const pct = lastProgress.current;
+    if (pct === null || pct <= 0 || pct >= 1) return;
+    setGrams((prev) => {
+      const next = { ...prev };
+      for (const f of used) {
+        next[f.index] = String(Math.round((f.grams ?? 0) * pct * 10) / 10);
+      }
+      return next;
+    });
+  }
 
   async function deduct() {
     setBusy(true);
@@ -74,8 +130,9 @@ export default function SpoolmanDeduct({ filaments }: { filaments: FileFilament[
       const lines: string[] = [];
       for (const f of used) {
         const id = assign[f.index];
-        if (!id) continue;
-        const spool = await api.spoolmanUse(Number(id), Math.round((f.grams ?? 0) * 100) / 100);
+        const g = Number(grams[f.index]);
+        if (!id || !Number.isFinite(g) || g <= 0) continue;
+        const spool = await api.spoolmanUse(Number(id), Math.round(g * 100) / 100);
         lines.push(
           `${spool.spool.name ?? `bobina ${spool.spool.id}`}: restano ${Math.round(
             spool.spool.remaining_g ?? 0,
@@ -96,24 +153,59 @@ export default function SpoolmanDeduct({ filaments }: { filaments: FileFilament[
   }
 
   const active = spools.filter((s) => !s.archived);
+  const printing = printerStatus?.state === "printing";
+  // Percentuale completata mostrabile (per l'aiuto "fermata prima").
+  const pct = lastProgress.current;
+  const canScalePartial = pct !== null && pct > 0 && pct < 1;
 
   return (
-    <div className="panel spoolman-deduct">
+    <div className={`panel spoolman-deduct${finished ? " spoolman-deduct-ready" : ""}`}>
       <h4>Scala il filamento usato (Spoolman)</h4>
-      <p className="muted">
-        Abbina ogni colore alla bobina reale e premi "Scala": i grammi stimati vengono tolti da{" "}
-        <Link to="/magazzino">Spoolman</Link>. Facoltativo.
-      </p>
+      {finished ? (
+        <p className="deduct-banner">
+          ✅ La stampa è finita. Controlla i grammi e premi "Scala" per aggiornare le bobine.
+        </p>
+      ) : printing ? (
+        <p className="muted">
+          La stampa è in corso. Quando finisce, controlla i grammi e premi "Scala". Se si ferma
+          prima, abbassa i grammi (o usa il pulsante della percentuale completata).
+        </p>
+      ) : (
+        <p className="muted">
+          Abbina ogni colore alla bobina reale, controlla i grammi e premi "Scala": vengono tolti da{" "}
+          <Link to="/magazzino">Spoolman</Link>. Facoltativo, confermato da te.
+        </p>
+      )}
+      {canScalePartial && !doneIds && (
+        <div className="conn-actions">
+          <button className="mini" onClick={scaleToProgress}>
+            La stampa si è fermata al {Math.round(pct * 100)}% — usa questi grammi
+          </button>
+        </div>
+      )}
       {used.map((f) => (
         <div key={f.index} className="spool-row">
           <span className="spool-dot" style={{ background: f.color ?? "#bbb" }} />
           <span>
             Colore {f.index + 1}
-            {f.type ? ` · ${f.type}` : ""} · <strong>{Math.round((f.grams ?? 0) * 10) / 10} g</strong>
+            {f.type ? ` · ${f.type}` : ""}
+            <span className="muted"> · stima {Math.round((f.grams ?? 0) * 10) / 10} g</span>
           </span>
+          <label className="deduct-grams">
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              value={grams[f.index] ?? ""}
+              onChange={(e) => setGrams((g) => ({ ...g, [f.index]: e.target.value }))}
+              disabled={doneIds}
+            />{" "}
+            g
+          </label>
           <select
             value={assign[f.index] ?? ""}
             onChange={(e) => setAssign((a) => ({ ...a, [f.index]: e.target.value }))}
+            disabled={doneIds}
           >
             <option value="">— non scalare —</option>
             {active.map((s) => (

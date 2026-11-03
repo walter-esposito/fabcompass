@@ -1584,6 +1584,24 @@ button.mini.mini-active {
   gap: 8px;
   margin: 6px 0;
 }
+.spoolman-deduct-ready {
+  border-left-color: #2d9e59;
+  box-shadow: 0 0 0 2px rgba(45, 158, 89, 0.25);
+}
+.deduct-banner {
+  font-weight: 600;
+  color: #2d9e59;
+  margin: 4px 0 10px;
+}
+.deduct-grams {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.deduct-grams input {
+  width: 72px;
+}
 
 .add-spool {
   border: 1px solid rgba(128, 128, 128, 0.3);
