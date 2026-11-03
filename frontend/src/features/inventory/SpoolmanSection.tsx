@@ -173,11 +173,48 @@ function SpoolmanConfig({
   );
 }
 
+// Raggruppa le bobine per colore + materiale, così tante bobine uguali non
+// riempiono la lista una sotto l'altra (come fa Spoolman). Un gruppo con più
+// di una bobina si apre con un clic per vedere e usare le singole bobine.
+type SpoolGroup = {
+  key: string;
+  color: string | null;
+  material: string | null;
+  spools: Spool[];
+  remaining_g: number | null;
+};
+
+function groupSpools(spools: Spool[]): SpoolGroup[] {
+  const map = new Map<string, SpoolGroup>();
+  for (const s of spools) {
+    const color = (s.color ?? "").toLowerCase() || null;
+    const material = s.material ?? null;
+    const key = `${material ?? ""}|${color ?? ""}`;
+    let g = map.get(key);
+    if (!g) {
+      g = { key, color: s.color ?? null, material, spools: [], remaining_g: null };
+      map.set(key, g);
+    }
+    g.spools.push(s);
+    if (s.remaining_g !== null) g.remaining_g = (g.remaining_g ?? 0) + s.remaining_g;
+  }
+  return [...map.values()];
+}
+
 function SpoolTable({ spools, onUsed }: { spools: Spool[]; onUsed: () => Promise<void> }) {
   const active = spools.filter((s) => !s.archived);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   if (active.length === 0) {
-    return <div className="muted">Nessuna bobina su Spoolman. Aggiungile dal suo sito.</div>;
+    return <div className="muted">Nessuna bobina su Spoolman. Aggiungile da qui o dal suo sito.</div>;
   }
+  const groups = groupSpools(active);
+  const toggle = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   return (
     <table className="compat-table spool-table">
       <thead>
@@ -190,15 +227,87 @@ function SpoolTable({ spools, onUsed }: { spools: Spool[]; onUsed: () => Promise
         </tr>
       </thead>
       <tbody>
-        {active.map((s) => (
-          <SpoolRow key={s.id} spool={s} onUsed={onUsed} />
-        ))}
+        {groups.map((g) =>
+          g.spools.length === 1 ? (
+            <SpoolRow key={g.spools[0].id} spool={g.spools[0]} onUsed={onUsed} />
+          ) : (
+            <SpoolGroupRows
+              key={g.key}
+              group={g}
+              open={expanded.has(g.key)}
+              onToggle={() => toggle(g.key)}
+              onUsed={onUsed}
+            />
+          )
+        )}
       </tbody>
     </table>
   );
 }
 
-function SpoolRow({ spool, onUsed }: { spool: Spool; onUsed: () => Promise<void> }) {
+function SpoolGroupRows({
+  group,
+  open,
+  onToggle,
+  onUsed,
+}: {
+  group: SpoolGroup;
+  open: boolean;
+  onToggle: () => void;
+  onUsed: () => Promise<void>;
+}) {
+  const low = group.remaining_g !== null && group.remaining_g <= LOW_G;
+  return (
+    <>
+      <tr className="spool-group" onClick={onToggle}>
+        <td>
+          <button
+            className="spool-group-toggle"
+            aria-expanded={open}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+          >
+            {open ? "▾" : "▸"}
+          </button>
+          <span className="spool-dot" style={{ background: group.color ?? "#bbb" }} />
+          <strong>{group.material ?? "Bobine"}</strong>
+          <span className="spool-count">{group.spools.length} bobine</span>
+        </td>
+        <td>{group.material ?? "—"}</td>
+        <td className={low ? "error" : ""}>
+          {group.remaining_g !== null ? `${Math.round(group.remaining_g)} g` : "—"}
+          <div className="muted">totale</div>
+        </td>
+        <td>—</td>
+        <td>
+          <button
+            className="mini"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+          >
+            {open ? "Nascondi" : "Mostra"}
+          </button>
+        </td>
+      </tr>
+      {open &&
+        group.spools.map((s) => <SpoolRow key={s.id} spool={s} onUsed={onUsed} child />)}
+    </>
+  );
+}
+
+function SpoolRow({
+  spool,
+  onUsed,
+  child = false,
+}: {
+  spool: Spool;
+  onUsed: () => Promise<void>;
+  child?: boolean;
+}) {
   const [grams, setGrams] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -221,7 +330,7 @@ function SpoolRow({ spool, onUsed }: { spool: Spool; onUsed: () => Promise<void>
   }
 
   return (
-    <tr>
+    <tr className={child ? "spool-child" : ""}>
       <td>
         <span className="spool-dot" style={{ background: spool.color ?? "#bbb" }} />
         <strong>{spool.name ?? `Bobina ${spool.id}`}</strong>

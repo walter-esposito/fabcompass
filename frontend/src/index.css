@@ -1518,6 +1518,36 @@ button.mini.mini-active {
   width: 80px;
 }
 
+/* Gruppi di bobine (stesso colore + materiale) */
+.spool-group {
+  cursor: pointer;
+}
+.spool-group:hover {
+  background: rgba(128, 128, 128, 0.08);
+}
+.spool-group-toggle {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.9em;
+  padding: 0 4px 0 0;
+  color: inherit;
+}
+.spool-count {
+  margin-left: 8px;
+  font-size: 0.8em;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.18);
+  vertical-align: middle;
+}
+.spool-child > td:first-child {
+  padding-left: 28px;
+}
+.spool-child {
+  background: rgba(128, 128, 128, 0.04);
+}
+
 .tabs {
   display: flex;
   gap: 6px;

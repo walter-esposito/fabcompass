@@ -7,3 +7,5 @@ Thumbs.db
 .DS_Store
 .orcaforge/
 *.log
+
+engine/.venv/
