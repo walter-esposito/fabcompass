@@ -85,6 +85,11 @@ Grbl laser, con invio USB seriale di base. Tabella completa:
 
 ## Licenza
 
-- Motore FDM (deriva da OrcaSlicer): **AGPL-3.0** (obbligo di copyleft).
-- Codice nuovo (frontend, engine CNC/laser, layer comune): **MIT**.
-- I due mondi sono **separati** (processo distinto + REST) → nessun conflitto di licenza.
+OrcaForge è software libero rilasciato con licenza **GNU AGPL-3.0** (vedi
+[LICENSE](LICENSE)). Copyright © 2026 Walter Esposito.
+
+OrcaForge **non incorpora** il codice di OrcaSlicer, Spoolman o degli altri
+strumenti: li usa "a distanza" — OrcaSlicer come **programma esterno** (riga di
+comando), Spoolman e le stampanti via **REST/HTTP**. Restano quindi programmi
+separati, ciascuno con la propria licenza; non c'è linking né codice copiato.
+Crediti e licenze dei progetti usati: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,0 +1,47 @@
+# Crediti e licenze di terze parti
+
+OrcaForge è rilasciato con licenza **AGPL-3.0** (vedi [LICENSE](LICENSE)).
+
+OrcaForge **non include né ridistribuisce** il codice dei progetti elencati qui
+sotto: li usa "a distanza" come programmi separati — OrcaSlicer (o Anycubic
+Slicer Next) viene invocato come eseguibile esterno via riga di comando;
+Spoolman, Moonraker, PrusaLink, OctoPrint e le stampanti vengono contattati via
+REST/HTTP o protocolli di rete. Non c'è linking a queste librerie né copia del
+loro codice sorgente, quindi restano opere distinte con le proprie licenze.
+
+Questo file serve a dare credito e a indicare dove trovare ciascun progetto e la
+sua licenza. Va installato dall'utente separatamente dove indicato.
+
+## Strumenti di slicing (invocati come programma esterno)
+
+| Progetto | Uso in OrcaForge | Licenza |
+| --- | --- | --- |
+| [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) | Motore di slicing FDM (CLI) | AGPL-3.0 |
+| Anycubic Slicer Next | Slicing per stampanti Anycubic chiuse (fork di OrcaSlicer) | AGPL-3.0 |
+
+> I profili macchina in `engine/profiles/` sono scritti da OrcaForge e si
+> limitano a **richiamare per nome** i preset forniti dallo slicer installato;
+> non contengono preset copiati da OrcaSlicer.
+
+## Controllo stampanti e firmware (contattati via rete)
+
+| Progetto | Uso in OrcaForge | Licenza |
+| --- | --- | --- |
+| [Spoolman](https://github.com/Donkie/Spoolman) | Gestione bobine (REST API) | MIT |
+| [Rinkhals](https://github.com/rinkhals-community/Rinkhals) | Firmware open per Anycubic Kobra 3/S1 (abilita Moonraker) | MIT |
+| [Moonraker](https://github.com/Arksine/moonraker) / [Klipper](https://github.com/Klipper3d/klipper) | API per stampanti Klipper (es. Snapmaker U1) | GPL-3.0 |
+| [PrusaLink](https://github.com/prusa3d/Prusa-Link) | API stampanti Prusa | GPL-3.0 |
+| [OctoPrint](https://github.com/OctoPrint/OctoPrint) | API server OctoPrint | AGPL-3.0 |
+
+## Principali librerie software
+
+Il backend e il frontend usano librerie open con licenze permissive; ognuna
+mantiene la propria licenza, consultabile nei rispettivi pacchetti.
+
+- **Backend (Python):** FastAPI, Starlette, Uvicorn, Pydantic, httpx,
+  paho-mqtt, ezdxf — licenze MIT/BSD/Apache-2.0.
+- **Frontend (JavaScript/TypeScript):** React, Vite, React Router — licenza MIT.
+- **Desktop:** Tauri — licenza MIT / Apache-2.0.
+
+L'elenco completo e aggiornato delle dipendenze dirette è in
+`engine/requirements*.txt` e `frontend/package.json`.
