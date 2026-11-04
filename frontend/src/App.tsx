@@ -1,4 +1,6 @@
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import LanguageSwitcher from "./components/LanguageSwitcher";
 import AcademyPage from "./features/academy/AcademyPage";
 import AccountPage from "./features/account/AccountPage";
 import MaterialsPage from "./features/materials/MaterialsPage";
@@ -28,6 +30,7 @@ const NAV = [
 ];
 
 export default function App() {
+  const { t } = useTranslation();
   return (
     <div className="app">
       <header className="topbar">
@@ -39,10 +42,11 @@ export default function App() {
               to={n.to}
               className={({ isActive }) => (isActive ? "active" : "")}
             >
-              {n.label}
+              {t(n.label)}
             </NavLink>
           ))}
         </nav>
+        <LanguageSwitcher />
       </header>
       <main className="content">
         <Routes>

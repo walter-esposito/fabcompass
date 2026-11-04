@@ -1,5 +1,6 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type {
   ConnectionInfo,
@@ -83,6 +84,7 @@ const START_PATHS: {
 ];
 
 export default function GuidaPage() {
+  const { t } = useTranslation();
   const [step, setStep] = useState(1);
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
@@ -138,59 +140,59 @@ export default function GuidaPage() {
 
   return (
     <section className="page">
-      <h1>Guida</h1>
+      <h1>{t("Guida")}</h1>
       <p className="muted">
-        Da dove inizio? Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i
-        valori consigliati già compilati e una checklist di sicurezza prima di partire.
+        {t("Da dove inizio? Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i valori consigliati già compilati e una checklist di sicurezza prima di partire.")}
       </p>
       <div className="guided-paths">
         {START_PATHS.map((p) => (
           <div key={p.to} className="panel guided-path">
-            <h3>{p.title}</h3>
-            <div className="muted">{p.what}</div>
+            <h3>{t(p.title)}</h3>
+            <div className="muted">{t(p.what)}</div>
             <ul>
               {p.points.map((x) => (
-                <li key={x}>{x}</li>
+                <li key={x}>{t(x)}</li>
               ))}
             </ul>
             <Link to={p.to} className="guided-go">
-              {p.cta} →
+              {t(p.cta)} →
             </Link>
           </div>
         ))}
       </div>
 
       <div className="panel guided-step">
-        <h3>Prima volta? Parti dall'Accademia</h3>
+        <h3>{t("Prima volta? Parti dall'Accademia")}</h3>
         <div className="muted">
-          Piccoli progetti di prova (un quadrato da fresare, un cerchio da incidere, un cubo da
-          stampare…) con spiegazioni, quiz e punti: impari le basi di ogni macchina un passo alla
-          volta.
+          {t("Piccoli progetti di prova (un quadrato da fresare, un cerchio da incidere, un cubo da stampare…) con spiegazioni, quiz e punti: impari le basi di ogni macchina un passo alla volta.")}
         </div>
         <Link to="/accademia" className="guided-go">
-          Vai all'Accademia →
+          {t("Vai all'Accademia")} →
         </Link>
         <div className="muted">
-          Non sai quale materiale usare? La guida{" "}
-          <Link to="/materiali">Materiali</Link> spiega cosa realizzare con legni, plastiche,
-          metalli, basette PCB e filamenti, e come lavorarli.
+          {t("Non sai quale materiale usare?")}{" "}
+          <Link to="/materiali">{t("Materiali")}</Link>{" "}
+          {t("spiega cosa realizzare con legni, plastiche, metalli, basette PCB e filamenti, e come lavorarli.")}
         </div>
       </div>
 
       <div className="panel">
-        <h3>Vuoi scaricare progetti già pronti?</h3>
+        <h3>{t("Vuoi scaricare progetti già pronti?")}</h3>
         <div className="muted">
-          In <Link to="/cerca">Cerca</Link> trovi modelli e disegni da Thingiverse, MakerOnline,
-          Snapmaker Space e SVGRepo. Per scaricarli direttamente dall'app alcuni portali chiedono
-          una chiave personale gratuita: in <Link to="/account">Account portali</Link> ti
-          spieghiamo passo passo come ottenerla (5 minuti).
+          <Trans
+            i18nKey="guida.scarica"
+            defaults="In <search>Cerca</search> trovi modelli e disegni da Thingiverse, MakerOnline, Snapmaker Space e SVGRepo. Per scaricarli direttamente dall'app alcuni portali chiedono una chiave personale gratuita: in <account>Account portali</account> ti spieghiamo passo passo come ottenerla (5 minuti)."
+            components={{
+              search: <Link to="/cerca" />,
+              account: <Link to="/account" />,
+            }}
+          />
         </div>
       </div>
 
-      <h2>Primo collegamento di una stampante 3D</h2>
+      <h2>{t("Primo collegamento di una stampante 3D")}</h2>
       <p className="muted">
-        Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o
-        con Indietro/Avanti.
+        {t("Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o con Indietro/Avanti.")}
       </p>
 
       {/* --------- BARRA STEP + PROGRESS + INDIETRO/AVANTI --------- */}
@@ -198,7 +200,7 @@ export default function GuidaPage() {
         <div
           className="seg guida-steps"
           role="group"
-          aria-label="Step della guida"
+          aria-label={t("Step della guida")}
         >
           {STEPS.map((s) => (
             <button
@@ -207,7 +209,7 @@ export default function GuidaPage() {
               className={`seg-btn${step === s.id ? " seg-btn-on" : ""}`}
               onClick={() => setStep(s.id)}
             >
-              {s.id}. {s.label}
+              {s.id}. {t(s.label)}
             </button>
           ))}
         </div>
@@ -223,13 +225,13 @@ export default function GuidaPage() {
             onClick={() => go(-1)}
             disabled={step === 1}
           >
-            Indietro
+            {t("Indietro")}
           </button>
           <span className="guida-step-count">
-            Passo {step} di {STEPS.length}
+            {t("Passo {{step}} di {{total}}", { step, total: STEPS.length })}
           </span>
           <button onClick={() => go(1)} disabled={step === STEPS.length}>
-            Avanti
+            {t("Avanti")}
           </button>
         </div>
       </div>
@@ -239,20 +241,16 @@ export default function GuidaPage() {
         <div className="guida-main">
           {step === 1 && (
             <div className="panel">
-              <h2>1. Macchina</h2>
+              <h2>{t("1. Macchina")}</h2>
               <p className="muted">
-                Una macchina e' il profilo di una stampante reale: dice a
-                OrcaForge che bed ha e come preparare i file per lei. I profili
-                FDM sono gia' inclusi; il badge mostra se la macchina e'
-                "Configurata" (ha i dettagli di comunicazione) o "Non
-                configurata" (si aggiungono al passo 2).
+                {t("Una macchina è il profilo di una stampante reale: dice a OrcaForge che bed ha e come preparare i file per lei. I profili FDM sono già inclusi; il badge mostra se la macchina è \"Configurata\" (ha i dettagli di comunicazione) o \"Non configurata\" (si aggiungono al passo 2).")}
               </p>
               {error && <div className="error">{error}</div>}
               {loading && !error && (
-                <div className="muted">Caricamento macchine…</div>
+                <div className="muted">{t("Caricamento macchine…")}</div>
               )}
               {!loading && !error && rows.length === 0 && (
-                <div className="muted">Nessuna macchina FDM nei profili.</div>
+                <div className="muted">{t("Nessuna macchina FDM nei profili.")}</div>
               )}
               {!loading && !error && rows.length > 0 && (
                 <ul className="guida-machines">
@@ -264,10 +262,10 @@ export default function GuidaPage() {
                       </span>
                       <span className="badge">{conn?.type ?? "none"}</span>
                       {conn?.configured ? (
-                        <span className="badge badge-ok">Configurata</span>
+                        <span className="badge badge-ok">{t("Configurata")}</span>
                       ) : (
                         <span className="badge badge-muted">
-                          Non configurata
+                          {t("Non configurata")}
                         </span>
                       )}
                     </li>
@@ -280,22 +278,15 @@ export default function GuidaPage() {
           {step === 2 && (
             <>
               <div className="panel">
-                <h2>2. Connessione</h2>
+                <h2>{t("2. Connessione")}</h2>
                 <p className="muted">
-                  Segui le istruzioni passo-passo nel modulo: scegli il
-                  tipo di connessione, inserisci l'IP della stampante (e
-                  UUID/codice di accesso, se richiesti), premi
-                  "Prova connessione" per verificare e poi "Salva". Quando
-                  la connessione funziona, il pallino di stato diventa
-                  verde = online. Se resta grigio, controlla l'IP e che la
-                  stampante sia accesa. In seguito le impostazioni si
-                  possono modificare col pulsante "Modifica".
+                  {t("Segui le istruzioni passo-passo nel modulo: scegli il tipo di connessione, inserisci l'IP della stampante (e UUID/codice di accesso, se richiesti), premi \"Prova connessione\" per verificare e poi \"Salva\". Quando la connessione funziona, il pallino di stato diventa verde = online. Se resta grigio, controlla l'IP e che la stampante sia accesa. In seguito le impostazioni si possono modificare col pulsante \"Modifica\".")}
                 </p>
               </div>
               <ConnectionsPanel />
               {configured.length > 0 && (
                 <div className="panel">
-                  <h3>Stato live (macchine configurate)</h3>
+                  <h3>{t("Stato live (macchine configurate)")}</h3>
                   {configured.map((c) => (
                     <LivePrinterBadge
                       key={c.machine_id}
@@ -310,20 +301,16 @@ export default function GuidaPage() {
 
           {step === 3 && (
             <div className="panel">
-              <h2>3. Modello</h2>
+              <h2>{t("3. Modello")}</h2>
               <p className="muted">
-                Il programma ha bisogno di un file da stampare. I file si
-                trovano nei cataloghi online ("Cerca un modello") o sul tuo
-                computer ("Importa un progetto"). Per FDM il formato preferito
-                e' .3mf (contiene gia' le impostazioni di stampa); gli altri
-                formati (.stl, .obj, .ply) usano il profilo della macchina.
+                {t("Il programma ha bisogno di un file da stampare. I file si trovano nei cataloghi online (\"Cerca un modello\") o sul tuo computer (\"Importa un progetto\"). Per FDM il formato preferito è .3mf (contiene già le impostazioni di stampa); gli altri formati (.stl, .obj, .ply) usano il profilo della macchina.")}
               </p>
               <div className="guida-links">
                 <Link to="/cerca" className="guida-link">
-                  Cerca un modello →
+                  {t("Cerca un modello")} →
                 </Link>
                 <Link to="/importa" className="guida-link">
-                  Importa un progetto →
+                  {t("Importa un progetto")} →
                 </Link>
               </div>
             </div>
@@ -331,14 +318,9 @@ export default function GuidaPage() {
 
           {step === 4 && (
             <div className="panel">
-              <h2>4. Preparazione</h2>
+              <h2>{t("4. Preparazione")}</h2>
               <p className="muted">
-                I supporti sono strutture temporanee che il programma aggiunge
-                sotto i punti che sporgono, affinche' non stampino a vuoto.
-                OFF = nessun supporto (pezzi semplici), ON = genera sempre i
-                supporti, AUTO = affida la scelta al profilo della stampante.
-                Con ON scegli tra "Normali" (griglia compatta) e "Ad albero"
-                (piu' sottili, piu' facili da rimuovere).
+                {t("I supporti sono strutture temporanee che il programma aggiunge sotto i punti che sporgono, affinché non stampino a vuoto. OFF = nessun supporto (pezzi semplici), ON = genera sempre i supporti, AUTO = affida la scelta al profilo della stampante. Con ON scegli tra \"Normali\" (griglia compatta) e \"Ad albero\" (più sottili, più facili da rimuovere).")}
               </p>
               <SupportsDemo />
             </div>
@@ -346,21 +328,16 @@ export default function GuidaPage() {
 
           {step === 5 && (
             <div className="panel">
-              <h2>5. Invio</h2>
+              <h2>{t("5. Invio")}</h2>
               <p className="muted">
-                L'invio passa il G-code gia' pronto alla macchina. Il "dry
-                run" e' un invio simulato: conta le righe del G-code senza
-                trasmettere nulla e senza coinvolgere la macchina, quindi e'
-                sicuro provarlo. Nella scheda job (da Cerca o Importa) il
-                pannello "Invio alla macchina" e' dry run di default; se la
-                porta USB e' configurata e' possibile anche l'invio reale.
+                {t("L'invio passa il G-code già pronto alla macchina. Il \"dry run\" è un invio simulato: conta le righe del G-code senza trasmettere nulla e senza coinvolgere la macchina, quindi è sicuro provarlo. Nella scheda job (da Cerca o Importa) il pannello \"Invio alla macchina\" è dry run di default; se la porta USB è configurata è possibile anche l'invio reale.")}
               </p>
               <div className="guida-links">
                 <Link to="/cerca" className="guida-link">
-                  Vai a Cerca
+                  {t("Vai a Cerca")}
                 </Link>
                 <Link to="/importa" className="guida-link">
-                  Vai a Importa
+                  {t("Vai a Importa")}
                 </Link>
               </div>
             </div>
@@ -369,8 +346,8 @@ export default function GuidaPage() {
 
         <aside className="guida-side">
           <div className="panel">
-            <h3>Nota</h3>
-            <p className="muted">{STEP_TIPS[step]}</p>
+            <h3>{t("Nota")}</h3>
+            <p className="muted">{t(STEP_TIPS[step])}</p>
           </div>
         </aside>
       </div>
@@ -382,6 +359,7 @@ export default function GuidaPage() {
 // showTree per vedere anche la scelta del tipo. Non incide su alcun
 // job: la scelta vera avviene alla creazione (FDM/Cerca/Importa).
 function SupportsDemo() {
+  const { t } = useTranslation();
   const [value, setValue] = useState<SupportsMode>("auto");
   const [supportType, setSupportType] = useState<SupportType>("normal");
   return (
@@ -394,9 +372,7 @@ function SupportsDemo() {
         onSupportTypeChange={setSupportType}
       />
       <div className="guida-demo-note">
-        Solo demo: questo toggle e' locale a questa pagina e non influenza
-        alcun job. Il reale slice e la scelta dei supporti avvengono in FDM,
-        Importa o Cerca, alla creazione del job.
+        {t("Solo demo: questo toggle è locale a questa pagina e non influenza alcun job. Il reale slice e la scelta dei supporti avvengono in FDM, Importa o Cerca, alla creazione del job.")}
       </div>
     </>
   );

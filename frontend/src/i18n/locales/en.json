@@ -1,0 +1,91 @@
+{
+  "Guida": "Guide",
+  "Accademia": "Academy",
+  "Materiali": "Materials",
+  "CNC": "CNC",
+  "Laser": "Laser",
+  "FDM": "FDM",
+  "Importa": "Import",
+  "Cerca": "Search",
+  "Profili": "Profiles",
+  "Magazzino": "Inventory",
+  "Compatibilità": "Compatibility",
+  "Account portali": "Portal accounts",
+  "Lingua": "Language",
+
+  "Da dove inizio? Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i valori consigliati già compilati e una checklist di sicurezza prima di partire.": "Where do I start? Pick what you want to do: each page walks you through it step by step, with the recommended values already filled in and a safety checklist before you begin.",
+
+  "Fresare con la CNC": "Milling with the CNC",
+  "Ricavare un pezzo da una lastra di legno, MDF o plexiglass.": "Cut a part out of a sheet of wood, MDF or acrylic.",
+  "Serve un disegno 2D (DXF o SVG in millimetri).": "You need a 2D drawing (DXF or SVG, in millimetres).",
+  "Il materiale va fissato al piano; lo zero (X, Y e Z) lo imposti tu.": "The stock must be clamped to the bed; you set the zero (X, Y and Z).",
+  "La fresa scende a passate: profondità e velocità te le proponiamo noi.": "The bit cuts in passes: we suggest the depth and speed for you.",
+  "Vai alla CNC": "Go to CNC",
+
+  "Incidere o tagliare al laser": "Engraving or cutting with the laser",
+  "Scritte e decori, oppure tagliare forme sottili.": "Lettering and decorations, or cutting thin shapes.",
+  "Potenza e velocità decidono se incidi o tagli: si parte da valori prudenti.": "Power and speed decide whether you engrave or cut: we start from cautious values.",
+  "Occhiali specifici, aspirazione e mai incustodito. Niente PVC.": "Proper goggles, fume extraction, never leave it unattended. No PVC.",
+  "Vai al laser": "Go to laser",
+
+  "Stampare in 3D": "3D printing",
+  "Costruire un oggetto strato per strato con il filamento.": "Build an object layer by layer with filament.",
+  "Serve un modello 3D (.3mf o .stl): lo trovi anche in Cerca.": "You need a 3D model (.3mf or .stl): you can also find one in Search.",
+  "La stampante si azzera da sola; tu scegli solo se servono i supporti.": "The printer homes itself; you only choose whether supports are needed.",
+  "Piatto pulito e occhio al primo strato.": "Clean plate, and keep an eye on the first layer.",
+  "Vai alla stampa 3D": "Go to 3D printing",
+
+  "Prima volta? Parti dall'Accademia": "First time? Start with the Academy",
+  "Piccoli progetti di prova (un quadrato da fresare, un cerchio da incidere, un cubo da stampare…) con spiegazioni, quiz e punti: impari le basi di ogni macchina un passo alla volta.": "Small practice projects (a square to mill, a circle to engrave, a cube to print…) with explanations, quizzes and points: you learn the basics of each machine one step at a time.",
+  "Vai all'Accademia": "Go to the Academy",
+  "Non sai quale materiale usare?": "Not sure which material to use?",
+  "spiega cosa realizzare con legni, plastiche, metalli, basette PCB e filamenti, e come lavorarli.": "explains what you can make with wood, plastics, metals, PCB boards and filaments, and how to work them.",
+
+  "Vuoi scaricare progetti già pronti?": "Want to download ready-made projects?",
+  "guida.scarica": "In <search>Search</search> you'll find models and drawings from Thingiverse, MakerOnline, Snapmaker Space and SVGRepo. To download them straight from the app, some portals require a free personal key: in <account>Portal accounts</account> we explain step by step how to get one (5 minutes).",
+
+  "Primo collegamento di una stampante 3D": "First time connecting a 3D printer",
+  "Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o con Indietro/Avanti.": "A 5-step path, from turning the machine on to sending the job. Move with the bar at the top or with Back/Next.",
+
+  "Macchina": "Machine",
+  "Connessione": "Connection",
+  "Modello": "Model",
+  "Preparazione": "Preparation",
+  "Invio": "Sending",
+  "Step della guida": "Guide steps",
+  "Indietro": "Back",
+  "Passo {{step}} di {{total}}": "Step {{step}} of {{total}}",
+  "Avanti": "Next",
+
+  "1. Macchina": "1. Machine",
+  "Una macchina è il profilo di una stampante reale: dice a OrcaForge che bed ha e come preparare i file per lei. I profili FDM sono già inclusi; il badge mostra se la macchina è \"Configurata\" (ha i dettagli di comunicazione) o \"Non configurata\" (si aggiungono al passo 2).": "A machine is the profile of a real printer: it tells OrcaForge what bed it has and how to prepare files for it. FDM profiles are already included; the badge shows whether the machine is \"Configured\" (it has the communication details) or \"Not configured\" (you add them in step 2).",
+  "Caricamento macchine…": "Loading machines…",
+  "Nessuna macchina FDM nei profili.": "No FDM machines in the profiles.",
+  "Configurata": "Configured",
+  "Non configurata": "Not configured",
+
+  "2. Connessione": "2. Connection",
+  "Segui le istruzioni passo-passo nel modulo: scegli il tipo di connessione, inserisci l'IP della stampante (e UUID/codice di accesso, se richiesti), premi \"Prova connessione\" per verificare e poi \"Salva\". Quando la connessione funziona, il pallino di stato diventa verde = online. Se resta grigio, controlla l'IP e che la stampante sia accesa. In seguito le impostazioni si possono modificare col pulsante \"Modifica\".": "Follow the step-by-step instructions in the form: choose the connection type, enter the printer's IP (and UUID/access code, if required), press \"Test connection\" to check it, then \"Save\". When the connection works, the status dot turns green = online. If it stays grey, check the IP and that the printer is on. You can change the settings later with the \"Edit\" button.",
+  "Stato live (macchine configurate)": "Live status (configured machines)",
+
+  "3. Modello": "3. Model",
+  "Il programma ha bisogno di un file da stampare. I file si trovano nei cataloghi online (\"Cerca un modello\") o sul tuo computer (\"Importa un progetto\"). Per FDM il formato preferito è .3mf (contiene già le impostazioni di stampa); gli altri formati (.stl, .obj, .ply) usano il profilo della macchina.": "The program needs a file to print. You can get files from the online catalogues (\"Search for a model\") or from your computer (\"Import a project\"). For FDM the preferred format is .3mf (it already contains the print settings); the other formats (.stl, .obj, .ply) use the machine profile.",
+  "Cerca un modello": "Search for a model",
+  "Importa un progetto": "Import a project",
+
+  "4. Preparazione": "4. Preparation",
+  "I supporti sono strutture temporanee che il programma aggiunge sotto i punti che sporgono, affinché non stampino a vuoto. OFF = nessun supporto (pezzi semplici), ON = genera sempre i supporti, AUTO = affida la scelta al profilo della stampante. Con ON scegli tra \"Normali\" (griglia compatta) e \"Ad albero\" (più sottili, più facili da rimuovere).": "Supports are temporary structures the program adds under overhanging areas, so they don't print into thin air. OFF = no supports (simple parts), ON = always generate supports, AUTO = let the printer profile decide. With ON you choose between \"Normal\" (a compact grid) and \"Tree\" (thinner, easier to remove).",
+
+  "5. Invio": "5. Sending",
+  "L'invio passa il G-code già pronto alla macchina. Il \"dry run\" è un invio simulato: conta le righe del G-code senza trasmettere nulla e senza coinvolgere la macchina, quindi è sicuro provarlo. Nella scheda job (da Cerca o Importa) il pannello \"Invio alla macchina\" è dry run di default; se la porta USB è configurata è possibile anche l'invio reale.": "Sending hands the ready G-code to the machine. The \"dry run\" is a simulated send: it counts the G-code lines without transmitting anything and without involving the machine, so it's safe to try. In the job card (from Search or Import) the \"Send to machine\" panel is dry run by default; if the USB port is configured, a real send is also possible.",
+  "Vai a Cerca": "Go to Search",
+  "Vai a Importa": "Go to Import",
+
+  "Nota": "Note",
+  "Le macchine sono profili gia' inclusi in OrcaForge: qui non serve fare nulla. La prima azione vera e' nel passo 2.": "The machines are profiles already included in OrcaForge: there's nothing to do here. The first real action is in step 2.",
+  "Pallino verde = stampante online. E' normale che resti grigio mentre provi, se la stampante e' spenta o l'IP e' sbagliato.": "Green dot = printer online. It's normal for it to stay grey while you test, if the printer is off or the IP is wrong.",
+  "File preferito per FDM: .3mf (contiene gia' le impostazioni di stampa). .stl/.obj/.ply funzionano, ma usano il profilo della macchina.": "Preferred file for FDM: .3mf (it already contains the print settings). .stl/.obj/.ply work too, but they use the machine profile.",
+  "Il toggle qui sotto e' una demo: non incide su alcun job. La scelta vera si fa alla creazione del job in FDM, Cerca o Importa.": "The toggle below is a demo: it doesn't affect any job. The real choice is made when you create the job in FDM, Search or Import.",
+  "Nella scheda job il pannello 'Invio alla macchina' e' dry run di default: puoi provare l'invio senza coinvolgere la stampante.": "In the job card the 'Send to machine' panel is dry run by default: you can try sending without involving the printer.",
+  "Solo demo: questo toggle è locale a questa pagina e non influenza alcun job. Il reale slice e la scelta dei supporti avvengono in FDM, Importa o Cerca, alla creazione del job.": "Demo only: this toggle is local to this page and does not affect any job. The real slicing and support choice happen in FDM, Import or Search, when you create the job."
+}

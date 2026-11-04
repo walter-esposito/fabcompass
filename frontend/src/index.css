@@ -51,6 +51,25 @@ body {
   gap: 16px;
 }
 
+.lang-switch {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lang-switch-icon {
+  font-size: 14px;
+  opacity: 0.8;
+}
+.lang-switch select {
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
 .nav a {
   color: var(--muted);
   text-decoration: none;
