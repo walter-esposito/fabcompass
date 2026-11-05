@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type {
   Job,
@@ -37,6 +38,7 @@ interface OpState extends OpSettings {
 }
 
 export default function CncPage() {
+  const { t } = useTranslation();
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [tools, setTools] = useState<Tool[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
@@ -78,8 +80,8 @@ export default function CncPage() {
         setMachines(cnc);
         setMachineId((cur) => cur || cnc[0]?.id || "");
       })
-      .catch(() => setError("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."));
-    api.tools().then((t) => setTools(t.filter((x) => x.type !== "laser"))).catch(() => undefined);
+      .catch(() => setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.")));
+    api.tools().then((tl) => setTools(tl.filter((x) => x.type !== "laser"))).catch(() => undefined);
     api
       .materials()
       .then((all) => {
@@ -93,6 +95,7 @@ export default function CncPage() {
         }
       })
       .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const machine = machines.find((m) => m.id === machineId);
@@ -107,32 +110,32 @@ export default function CncPage() {
       for (const op of OPS) {
         if (cur[op].custom) continue;
         const choices = toolsFor(op, tools);
-        const tool = choices.find((t) => t.id === cur[op].toolId) ?? choices[0];
-        const rec = recommend(op, tool, material, thickness);
+        const tool = choices.find((tl) => tl.id === cur[op].toolId) ?? choices[0];
+        const rec = recommend(op, tool, material, thickness, t);
         next[op] = { ...cur[op], ...rec };
       }
       return next;
     });
-  }, [tools, material, thickness]);
+  }, [tools, material, thickness, t]);
 
   function patchOp(op: CncOp, patch: Partial<OpState>, custom = true) {
     setOps((cur) => ({ ...cur, [op]: { ...cur[op], ...patch, custom: cur[op].custom || custom } }));
   }
 
   function resetOp(op: CncOp) {
-    const tool = tools.find((t) => t.id === ops[op].toolId);
+    const tool = tools.find((tl) => tl.id === ops[op].toolId);
     setOps((cur) => ({
       ...cur,
-      [op]: { ...cur[op], ...recommend(op, tool, material, thickness), custom: false },
+      [op]: { ...cur[op], ...recommend(op, tool, material, thickness, t), custom: false },
     }));
   }
 
   function chooseTool(op: CncOp, toolId: string) {
-    const tool = tools.find((t) => t.id === toolId);
+    const tool = tools.find((tl) => tl.id === toolId);
     // cambiare utensile ricalcola i consigliati (velocita'/passate dipendono dalla fresa)
     setOps((cur) => ({
       ...cur,
-      [op]: { ...cur[op], ...recommend(op, tool, material, thickness), toolId, custom: false },
+      [op]: { ...cur[op], ...recommend(op, tool, material, thickness, t), toolId, custom: false },
     }));
   }
 
@@ -169,22 +172,22 @@ export default function CncPage() {
 
   const checklist = useMemo(() => {
     const toolNames = enabledOps
-      .map((op) => tools.find((t) => t.id === ops[op].toolId)?.name)
+      .map((op) => tools.find((tl) => tl.id === ops[op].toolId)?.name)
       .filter(Boolean);
     return [
-      "Il materiale è fissato bene al piano (morsetti, viti o biadesivo) e i morsetti sono lontani dal percorso della fresa.",
-      `Ho montato l'utensile giusto (${toolNames.join(", ") || "fresa"}) ben serrato nella pinza.` +
+      t("Il materiale è fissato bene al piano (morsetti, viti o biadesivo) e i morsetti sono lontani dal percorso della fresa."),
+      t("Ho montato l'utensile giusto ({{tools}}) ben serrato nella pinza.", { tools: toolNames.join(", ") || t("fresa") }) +
         (enabledOps.length > 1
-          ? " Tra un'operazione e l'altra la macchina si ferma per il cambio utensile."
+          ? t(" Tra un'operazione e l'altra la macchina si ferma per il cambio utensile.")
           : ""),
       origin === "bottom_left"
-        ? "Ho azzerato X e Y sull'angolo in basso a sinistra del materiale."
-        : "Ho azzerato X e Y nel punto che corrisponde allo zero del disegno.",
-      "Ho azzerato Z sulla superficie del materiale (sonda, oppure foglio di carta tra fresa e materiale).",
-      "Ho occhiali di protezione, aspirazione/aria accesa, capelli e maniche raccolti, mani lontane dalla fresa.",
-      "So dov'è il pulsante di arresto e resto vicino alla macchina durante il lavoro.",
+        ? t("Ho azzerato X e Y sull'angolo in basso a sinistra del materiale.")
+        : t("Ho azzerato X e Y nel punto che corrisponde allo zero del disegno."),
+      t("Ho azzerato Z sulla superficie del materiale (sonda, oppure foglio di carta tra fresa e materiale)."),
+      t("Ho occhiali di protezione, aspirazione/aria accesa, capelli e maniche raccolti, mani lontane dalla fresa."),
+      t("So dov'è il pulsante di arresto e resto vicino alla macchina durante il lavoro."),
     ];
-  }, [enabledOps, ops, tools, origin]);
+  }, [enabledOps, ops, tools, origin, t]);
 
   const preview = job?.preview ?? null;
 
@@ -192,37 +195,30 @@ export default function CncPage() {
     <section className="page">
       <h1>CNC</h1>
       <p className="muted">
-        Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D.
-        Segui i passi: i valori consigliati sono già compilati e spiegati.
+        {t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
       </p>
       <details className="panel guided-intro">
-        <summary>Vengo dalla stampa 3D: cosa cambia con la CNC?</summary>
+        <summary>{t("Vengo dalla stampa 3D: cosa cambia con la CNC?")}</summary>
         <ul>
           <li>
-            <strong>Si toglie materiale invece di aggiungerlo:</strong> la fresa (una punta che
-            gira veloce) scava una lastra fissata al piano.
+            <Trans i18nKey="cnc.intro1" defaults="<b>Si toglie materiale invece di aggiungerlo:</b> la fresa (una punta che gira veloce) scava una lastra fissata al piano." components={{ b: <strong /> }} />
           </li>
           <li>
-            <strong>Lo zero lo decidi tu:</strong> prima di partire porti la fresa sull'angolo
-            del materiale (X/Y) e sulla sua superficie (Z) e lo "azzeri". Sulla stampante 3D lo
-            fa l'homing da solo.
+            <Trans i18nKey="cnc.intro2" defaults="<b>Lo zero lo decidi tu:</b> prima di partire porti la fresa sull'angolo del materiale (X/Y) e sulla sua superficie (Z) e lo &quot;azzeri&quot;. Sulla stampante 3D lo fa l'homing da solo." components={{ b: <strong /> }} />
           </li>
           <li>
-            <strong>Profondità e passate:</strong> la fresa non scende tutta in una volta, ma a
-            strati (come i layer, al contrario).
+            <Trans i18nKey="cnc.intro3" defaults="<b>Profondità e passate:</b> la fresa non scende tutta in una volta, ma a strati (come i layer, al contrario)." components={{ b: <strong /> }} />
           </li>
           <li>
-            <strong>Il pezzo va bloccato:</strong> se si muove si rovina il lavoro o si rompe la
-            fresa. Non c'è un piatto che "tiene" come il primo layer.
+            <Trans i18nKey="cnc.intro4" defaults="<b>Il pezzo va bloccato:</b> se si muove si rovina il lavoro o si rompe la fresa. Non c'è un piatto che &quot;tiene&quot; come il primo layer." components={{ b: <strong /> }} />
           </li>
           <li>
-            <strong>Il file giusto è un disegno 2D</strong> (DXF o SVG in millimetri), non un
-            modello 3D (STL).
+            <Trans i18nKey="cnc.intro5" defaults="<b>Il file giusto è un disegno 2D</b> (DXF o SVG in millimetri), non un modello 3D (STL)." components={{ b: <strong /> }} />
           </li>
         </ul>
       </details>
 
-      <Step n={1} title="Scegli la macchina">
+      <Step n={1} title={t("Scegli la macchina")}>
         <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
           {machines.map((m) => (
             <option key={m.id} value={m.id}>
@@ -232,17 +228,21 @@ export default function CncPage() {
         </select>
         {machine && (
           <div className="muted">
-            Area di lavoro {machine.bed.x} × {machine.bed.y} mm, corsa Z {machine.bed.z} mm ·
-            mandrino max {machine.spindle?.max_rpm ?? "?"} giri/min
-            {typeof machine.work_origin === "string" ? ` · origine: ${machine.work_origin}` : ""}
+            {t("Area di lavoro {{x}} × {{y}} mm, corsa Z {{z}} mm · mandrino max {{rpm}} giri/min", {
+              x: machine.bed.x,
+              y: machine.bed.y,
+              z: machine.bed.z,
+              rpm: machine.spindle?.max_rpm ?? "?",
+            })}
+            {typeof machine.work_origin === "string" ? t(" · origine: {{o}}", { o: machine.work_origin }) : ""}
           </div>
         )}
       </Step>
 
       <Step
         n={2}
-        title="Carica il disegno"
-        help="Un disegno 2D in millimetri: DXF (da Fusion 360, LibreCAD, FreeCAD…) oppure SVG (da Inkscape, Illustrator…)."
+        title={t("Carica il disegno")}
+        help={t("Un disegno 2D in millimetri: DXF (da Fusion 360, LibreCAD, FreeCAD…) oppure SVG (da Inkscape, Illustrator…).")}
       >
         <input
           type="file"
@@ -253,23 +253,20 @@ export default function CncPage() {
           }}
         />
         {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
-        {file && !sourceMeta && <div className="muted">File scelto: {file.name}</div>}
+        {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
         <Why>
-          Ogni forma chiusa diventa un pezzo da ritagliare; le forme dentro un'altra forma sono
-          trattate come fori. Le linee aperte vengono seguite così come sono. Se il rettangolo è
-          fatto di 4 linee separate va bene lo stesso: vengono unite automaticamente.
-          <br />
-          <strong>Colori:</strong> se nel disegno usi linee <span style={{ color: "#ff5555" }}>rosse</span>{" "}
-          per ciò che va ritagliato e <span style={{ color: "#6f8cff" }}>blu</span> per ciò che va
-          inciso, ogni operazione lavora solo sulle sue linee (come in LightBurn). Le linee di altri
-          colori vengono usate da tutte le operazioni.
+          <Trans
+            i18nKey="cnc.whyDesign"
+            defaults="Ogni forma chiusa diventa un pezzo da ritagliare; le forme dentro un'altra forma sono trattate come fori. Le linee aperte vengono seguite così come sono. Se il rettangolo è fatto di 4 linee separate va bene lo stesso: vengono unite automaticamente.<br/><b>Colori:</b> se nel disegno usi linee <red>rosse</red> per ciò che va ritagliato e <blu>blu</blu> per ciò che va inciso, ogni operazione lavora solo sulle sue linee (come in LightBurn). Le linee di altri colori vengono usate da tutte le operazioni."
+            components={{ b: <strong />, br: <br />, red: <span style={{ color: "#ff5555" }} />, blu: <span style={{ color: "#6f8cff" }} /> }}
+          />
         </Why>
       </Step>
 
-      <Step n={3} title="Materiale">
+      <Step n={3} title={t("Materiale")}>
         <div className="guided-row">
           <label>
-            Materiale
+            {t("Materiale")}
             <select
               value={materialId}
               onChange={(e) => {
@@ -287,7 +284,7 @@ export default function CncPage() {
             </select>
           </label>
           <label>
-            Spessore reale (mm)
+            {t("Spessore reale (mm)")}
             <input
               type="number"
               min={0.5}
@@ -297,26 +294,26 @@ export default function CncPage() {
             />
           </label>
         </div>
-        {unsafe && <div className="error">⚠ {material?.notes || "Materiale non sicuro."}</div>}
+        {unsafe && <div className="error">⚠ {material?.notes || t("Materiale non sicuro.")}</div>}
         <div className="muted">
-          Non conosci il materiale? <a href="/materiali" target="_blank" rel="noreferrer">Guida materiali ↗</a>
+          {t("Non conosci il materiale?")}{" "}
+          <a href="/materiali" target="_blank" rel="noreferrer">{t("Guida materiali ↗")}</a>
         </div>
         <Why>
-          Lo spessore decide la profondità del taglio passante: misuralo con un calibro, le lastre
-          "da 3 mm" spesso sono 2,8 o 3,2 mm.
+          {t("Lo spessore decide la profondità del taglio passante: misuralo con un calibro, le lastre \"da 3 mm\" spesso sono 2,8 o 3,2 mm.")}
         </Why>
       </Step>
 
       <Step
         n={4}
-        title="Cosa vuoi fare?"
-        help="Puoi sceglierne più di una: vengono eseguite in quest'ordine, con una pausa per cambiare utensile. Il ritaglio è sempre l'ultimo, così il pezzo resta fermo finché non è finito."
+        title={t("Cosa vuoi fare?")}
+        help={t("Puoi sceglierne più di una: vengono eseguite in quest'ordine, con una pausa per cambiare utensile. Il ritaglio è sempre l'ultimo, così il pezzo resta fermo finché non è finito.")}
       >
         {OPS.map((op) => {
           const st = ops[op];
           const choices = toolsFor(op, tools);
-          const tool = tools.find((t) => t.id === st.toolId);
-          const rec = recommend(op, tool, material, thickness);
+          const tool = tools.find((tl) => tl.id === st.toolId);
+          const rec = recommend(op, tool, material, thickness, t);
           return (
             <div key={op} className={st.enabled ? "guided-op guided-op-on" : "guided-op"}>
               <label className="guided-op-head">
@@ -325,17 +322,17 @@ export default function CncPage() {
                   checked={st.enabled}
                   onChange={(e) => patchOp(op, { enabled: e.target.checked }, false)}
                 />
-                <strong>{OP_INFO[op].title}</strong>
+                <strong>{t(OP_INFO[op].title)}</strong>
               </label>
-              <div className="muted">{OP_INFO[op].what}</div>
+              <div className="muted">{t(OP_INFO[op].what)}</div>
               {st.enabled && (
                 <>
                   <label>
-                    Utensile
+                    {t("Utensile")}
                     <select value={st.toolId} onChange={(e) => chooseTool(op, e.target.value)}>
-                      {choices.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} (⌀ {t.diameter} mm)
+                      {choices.map((tl) => (
+                        <option key={tl.id} value={tl.id}>
+                          {tl.name} (⌀ {tl.diameter} mm)
                         </option>
                       ))}
                     </select>
@@ -343,9 +340,9 @@ export default function CncPage() {
                   <div className="guided-rec">
                     {st.custom ? (
                       <>
-                        Valori personalizzati.{" "}
+                        {t("Valori personalizzati.")}{" "}
                         <button className="mini" onClick={() => resetOp(op)}>
-                          Torna ai consigliati
+                          {t("Torna ai consigliati")}
                         </button>
                       </>
                     ) : (
@@ -353,10 +350,10 @@ export default function CncPage() {
                     )}
                   </div>
                   <details className="guided-why">
-                    <summary>Avanzate</summary>
+                    <summary>{t("Avanzate")}</summary>
                     <div className="guided-row">
                       <label>
-                        Profondità totale (mm)
+                        {t("Profondità totale (mm)")}
                         <input
                           type="number"
                           step={0.1}
@@ -366,7 +363,7 @@ export default function CncPage() {
                         />
                       </label>
                       <label>
-                        {op === "drill" ? "Beccata (mm)" : "Per passata (mm, 0 = una sola)"}
+                        {op === "drill" ? t("Beccata (mm)") : t("Per passata (mm, 0 = una sola)")}
                         <input
                           type="number"
                           step={0.1}
@@ -376,7 +373,7 @@ export default function CncPage() {
                         />
                       </label>
                       <label>
-                        {op === "drill" ? "Velocità discesa (mm/min)" : "Avanzamento (mm/min)"}
+                        {op === "drill" ? t("Velocità discesa (mm/min)") : t("Avanzamento (mm/min)")}
                         <input
                           type="number"
                           step={50}
@@ -393,15 +390,15 @@ export default function CncPage() {
           );
         })}
         <div className="guided-op guided-op-off">
-          <strong>Svuota un'area (tasca)</strong>{" "}
-          <span className="badge badge-muted">presto disponibile</span>
+          <strong>{t("Svuota un'area (tasca)")}</strong>{" "}
+          <span className="badge badge-muted">{t("presto disponibile")}</span>
           <div className="muted">
-            Per ora non è supportata: per ribassare un'area usa un altro CAM.
+            {t("Per ora non è supportata: per ribassare un'area usa un altro CAM.")}
           </div>
         </div>
       </Step>
 
-      <Step n={5} title="Dove si trova lo zero?">
+      <Step n={5} title={t("Dove si trova lo zero?")}>
         <label className="guided-radio">
           <input
             type="radio"
@@ -409,15 +406,13 @@ export default function CncPage() {
             onChange={() => setOrigin("bottom_left")}
           />
           <span>
-            <strong>Angolo in basso a sinistra del materiale</strong> (consigliato): il disegno
-            viene spostato in modo che il lavoro parta poco dentro quell'angolo.
+            <Trans i18nKey="cnc.origin1" defaults="<b>Angolo in basso a sinistra del materiale</b> (consigliato): il disegno viene spostato in modo che il lavoro parta poco dentro quell'angolo." components={{ b: <strong /> }} />
           </span>
         </label>
         <label className="guided-radio">
           <input type="radio" checked={origin === "design"} onChange={() => setOrigin("design")} />
           <span>
-            <strong>Coordinate del disegno</strong>: usa lo zero così come è nel file CAD (per chi
-            ha già posizionato il disegno).
+            <Trans i18nKey="cnc.origin2" defaults="<b>Coordinate del disegno</b>: usa lo zero così come è nel file CAD (per chi ha già posizionato il disegno)." components={{ b: <strong /> }} />
           </span>
         </label>
       </Step>
@@ -427,11 +422,11 @@ export default function CncPage() {
           onClick={generate}
           disabled={busy || !file || !machineId || enabledOps.length === 0}
         >
-          {busy ? "Calcolo del percorso…" : "Genera il percorso utensile"}
+          {busy ? t("Calcolo del percorso…") : t("Genera il percorso utensile")}
         </button>
-        {!file && <span className="muted"> Carica prima un disegno (passo 2).</span>}
+        {!file && <span className="muted"> {t("Carica prima un disegno (passo 2).")}</span>}
         {file && enabledOps.length === 0 && (
-          <span className="muted"> Scegli almeno un'operazione (passo 4).</span>
+          <span className="muted"> {t("Scegli almeno un'operazione (passo 4).")}</span>
         )}
         {error && <div className="error">{error}</div>}
       </div>
@@ -439,26 +434,33 @@ export default function CncPage() {
       {job && preview && (
         <>
           <div className="panel">
-            <h3>Risultato</h3>
+            <h3>{t("Risultato")}</h3>
             <div className="muted">
               {preview.design_size &&
-                `Disegno ${preview.design_size.width} × ${preview.design_size.height} mm · `}
+                t("Disegno {{w}} × {{h}} mm · ", { w: preview.design_size.width, h: preview.design_size.height })}
               {preview.bounds &&
-                `percorso utensile ${preview.bounds.width} × ${preview.bounds.height} mm (da X${preview.bounds.min_x} Y${preview.bounds.min_y} a X${preview.bounds.max_x} Y${preview.bounds.max_y}) · `}
-              circa {Math.max(1, Math.round(preview.est_time_min ?? 0))} min
+                t("percorso utensile {{w}} × {{h}} mm (da X{{minx}} Y{{miny}} a X{{maxx}} Y{{maxy}}) · ", {
+                  w: preview.bounds.width,
+                  h: preview.bounds.height,
+                  minx: preview.bounds.min_x,
+                  miny: preview.bounds.min_y,
+                  maxx: preview.bounds.max_x,
+                  maxy: preview.bounds.max_y,
+                })}
+              {t("circa {{min}} min", { min: Math.max(1, Math.round(preview.est_time_min ?? 0)) })}
             </div>
             <WarningList warnings={preview.warnings} />
           </div>
           <div className="grid2">
             <div className="panel">
-              <h3>Anteprima 3D</h3>
+              <h3>{t("Anteprima 3D")}</h3>
               <ToolpathViewer preview={preview} mode="cnc" />
               <div className="legend">
                 <span className="legend-item">
-                  <span className="legend-swatch legend-swatch-rapid" /> spostamento a vuoto
+                  <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
                 </span>
                 <span className="legend-item">
-                  <span className="legend-swatch legend-swatch-cut" /> taglio
+                  <span className="legend-swatch legend-swatch-cut" /> {t("taglio")}
                 </span>
               </div>
             </div>
@@ -473,7 +475,7 @@ export default function CncPage() {
           </div>
           <div className="panel">
             <button className="mini" onClick={() => setShowGcode((v) => !v)}>
-              {showGcode ? "Nascondi G-code" : "Mostra G-code (per esperti)"}
+              {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
             </button>
             {showGcode && <pre className="gcode">{gcode}</pre>}
           </div>

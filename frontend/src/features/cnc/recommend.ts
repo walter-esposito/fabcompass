@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { Material, Tool } from "../../types";
 
 // Valori consigliati per chi non e' pratico di CNC: prudenti (meglio
@@ -58,6 +59,7 @@ export function recommend(
   tool: Tool | undefined,
   material: Material | undefined,
   thickness: number,
+  t: TFunction,
 ): OpSettings & { why: string } {
   const dia = tool?.diameter ?? 3;
   const feeds = tool?.feeds ?? {};
@@ -68,7 +70,7 @@ export function recommend(
       depth,
       stepdown: 0,
       feed: feeds.engrave ?? feeds.profile ?? 800,
-      why: `Incisione leggera di ${depth} mm in una sola passata, alla velocità consigliata per l'utensile.`,
+      why: t("Incisione leggera di {{depth}} mm in una sola passata, alla velocità consigliata per l'utensile.", { depth }),
     };
   }
   if (op === "drill") {
@@ -79,7 +81,7 @@ export function recommend(
       depth,
       stepdown: peck,
       feed: feeds.drill ?? 300,
-      why: `Foro passante (spessore ${thickness} mm + 0,5 mm) a beccate di ${peck} mm: la punta risale per scaricare il truciolo e non si surriscalda.`,
+      why: t("Foro passante (spessore {{th}} mm + 0,5 mm) a beccate di {{peck}} mm: la punta risale per scaricare il truciolo e non si surriscalda.", { th: thickness, peck }),
     };
   }
   const depth = round1(thickness > 0 ? thickness + 0.3 : 3);
@@ -89,18 +91,22 @@ export function recommend(
   const matFeed = material?.feeds?.profile;
   const feed = matFeed ? Math.min(toolFeed, matFeed) : toolFeed;
   const passes = Math.ceil(depth / stepdown - 1e-9);
+  const middle =
+    matLimit < Math.min(dia / 3, 1)
+      ? t("{{passes}} passate da max {{stepdown}} mm: è il massimo consigliato per {{material}}. ", { passes, stepdown, material: material?.name })
+      : t("{{passes}} passate da max {{stepdown}} mm (1/3 del diametro della fresa da {{dia}} mm): meno sforzo, meno rischio di rompere la fresa. ", { passes, stepdown, dia });
+  const suffix = matFeed
+    ? t(" (il più prudente tra fresa e {{material}}).", { material: material?.name })
+    : t(" (consigliato per la fresa).");
   return {
     toolId: tool?.id ?? "",
     depth,
     stepdown,
     feed,
     why:
-      `Taglio passante: spessore ${thickness} mm + 0,3 mm per staccare il pezzo pulito. ` +
-      (matLimit < Math.min(dia / 3, 1)
-        ? `${passes} passate da max ${stepdown} mm: è il massimo consigliato per ${material?.name}. `
-        : `${passes} passate da max ${stepdown} mm (1/3 del diametro della fresa da ${dia} mm): ` +
-          "meno sforzo, meno rischio di rompere la fresa. ") +
-      `Avanzamento ${feed} mm/min` +
-      (matFeed ? ` (il più prudente tra fresa e ${material?.name}).` : " (consigliato per la fresa)."),
+      t("Taglio passante: spessore {{th}} mm + 0,3 mm per staccare il pezzo pulito. ", { th: thickness }) +
+      middle +
+      t("Avanzamento {{feed}} mm/min", { feed }) +
+      suffix,
   };
 }
