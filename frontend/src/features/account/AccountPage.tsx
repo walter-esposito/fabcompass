@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { CredentialStatus } from "../../types";
 import { Step } from "../../components/Guided";
+
+// Componenti inline usati nei testi tradotti (Trans).
+const INLINE = { s: <strong />, em: <em />, c: <code /> };
 
 // Account portali (2026-11-01): ogni utente recupera e inserisce le
 // PROPRIE credenziali per scaricare dai portali direttamente dall'app.
 // Le credenziali restano sul suo PC (~/.orcaforge/credentials.json) e
 // non vengono mai mostrate in chiaro.
 
+interface TransText {
+  k: string; // chiave i18n
+  d: string; // testo italiano di default (con tag <s>/<em>/<c>/…)
+}
+
 interface PortalGuide {
   name: string;
   title: string;
   what: string;
   link: { href: string; label: string };
-  steps: ReactNode[];
-  note?: ReactNode;
+  steps: TransText[];
+  note?: TransText;
+  // componenti extra per la nota (oltre a s/em/c)
+  noteComponents?: Record<string, ReactNode>;
   placeholder: string;
   // pulsante da trascinare nei preferiti che copia il token dal sito
   bookmarklet?: boolean;
@@ -52,6 +63,7 @@ const MO_BOOKMARKLET = `(() => {
 })();`;
 
 function Bookmarklet() {
+  const { t } = useTranslation();
   // href impostato a mano: React non accetta URL javascript: nel JSX
   const ref = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -63,29 +75,31 @@ function Bookmarklet() {
       className="bookmarklet"
       onClick={(e) => {
         e.preventDefault();
-        alert("Non cliccarlo qui: trascinalo nella barra dei preferiti, poi usalo su makeronline.com.");
+        alert(t("Non cliccarlo qui: trascinalo nella barra dei preferiti, poi usalo su makeronline.com."));
       }}
     >
-      📋 Copia token MakerOnline
+      📋 {t("Copia token MakerOnline")}
     </a>
   );
 }
 
 function Expiry({ status }: { status?: CredentialStatus }) {
+  const { t, i18n } = useTranslation();
   if (!status?.configured || status.expires_at == null) return null;
-  const date = new Date(status.expires_at * 1000).toLocaleDateString("it-IT");
+  const date = new Date(status.expires_at * 1000).toLocaleDateString(i18n.language);
   if (status.expired) {
     return (
       <div className="error">
-        Il token è scaduto il {date}: recuperane uno nuovo con i passi qui sotto.
+        {t("Il token è scaduto il {{date}}: recuperane uno nuovo con i passi qui sotto.", { date })}
       </div>
     );
   }
   const days = status.days_left ?? 0;
   return (
     <div className={days <= 7 ? "error" : "muted"}>
-      Scade il {date}
-      {days <= 7 ? ` (tra ${days} giorni): rinnovalo presto con i passi qui sotto.` : ` (tra ${days} giorni).`}
+      {days <= 7
+        ? t("Scade il {{date}} (tra {{days}} giorni): rinnovalo presto con i passi qui sotto.", { date, days })
+        : t("Scade il {{date}} (tra {{days}} giorni).", { date, days })}
     </div>
   );
 }
@@ -98,22 +112,13 @@ const PORTALS: PortalGuide[] = [
       "Sblocca ricerca e download da Thingiverse, la raccolta più ampia di modelli 3D e di disegni SVG/DXF per CNC e laser.",
     link: { href: "https://www.thingiverse.com/developers", label: "Apri Thingiverse Developers" },
     steps: [
-      <>Accedi a thingiverse.com con il tuo account (o registrati, è gratis).</>,
-      <>
-        Apri la pagina per sviluppatori (pulsante qui sotto) e scegli <strong>Create an App</strong>{" "}
-        (crea un'app).
-      </>,
-      <>
-        Dai un nome qualsiasi (es. "OrcaForge personale"), una breve descrizione e accetta le
-        condizioni d'uso.
-      </>,
-      <>
-        Nella pagina dell'app copia l'<strong>App Token</strong>. Attenzione: non il Client ID e
-        non il Client Secret.
-      </>,
-      <>Incollalo qui sotto, premi <strong>Verifica</strong> e poi <strong>Salva</strong>.</>,
+      { k: "acct.tv1", d: "Accedi a thingiverse.com con il tuo account (o registrati, è gratis)." },
+      { k: "acct.tv2", d: "Apri la pagina per sviluppatori (pulsante qui sotto) e scegli <s>Create an App</s> (crea un'app)." },
+      { k: "acct.tv3", d: "Dai un nome qualsiasi (es. \"OrcaForge personale\"), una breve descrizione e accetta le condizioni d'uso." },
+      { k: "acct.tv4", d: "Nella pagina dell'app copia l'<s>App Token</s>. Attenzione: non il Client ID e non il Client Secret." },
+      { k: "acct.tv5", d: "Incollalo qui sotto, premi <s>Verifica</s> e poi <s>Salva</s>." },
     ],
-    note: <>Le voci del sito possono cambiare leggermente nel tempo: cerca sempre "App Token".</>,
+    note: { k: "acct.tvNote", d: "Le voci del sito possono cambiare leggermente nel tempo: cerca sempre \"App Token\"." },
     placeholder: "App Token di Thingiverse",
   },
   {
@@ -123,50 +128,23 @@ const PORTALS: PortalGuide[] = [
       "Sblocca il download da MakerOnline (la ricerca funziona anche senza). Ha molti modelli 3D e anche disegni DXF.",
     link: { href: "https://www.makeronline.com", label: "Apri MakerOnline" },
     steps: [
-      <>
-        <strong>Solo la prima volta:</strong> trascina il pulsante <em>Copia token MakerOnline</em>{" "}
-        (qui sotto) nella barra dei preferiti del browser. Se la barra non si vede, premi{" "}
-        <strong>Ctrl+Maiusc+B</strong>.
-      </>,
-      <>Apri makeronline.com e accedi con il tuo account.</>,
-      <>
-        Sulla pagina di MakerOnline premi il preferito <em>Copia token MakerOnline</em>: il token
-        viene copiato negli appunti.
-      </>,
-      <>
-        Torna qui e premi <strong>Incolla e verifica</strong>, poi <strong>Salva</strong>.
-      </>,
+      { k: "acct.mo1", d: "<s>Solo la prima volta:</s> trascina il pulsante <em>Copia token MakerOnline</em> (qui sotto) nella barra dei preferiti del browser. Se la barra non si vede, premi <s>Ctrl+Maiusc+B</s>." },
+      { k: "acct.mo2", d: "Apri makeronline.com e accedi con il tuo account." },
+      { k: "acct.mo3", d: "Sulla pagina di MakerOnline premi il preferito <em>Copia token MakerOnline</em>: il token viene copiato negli appunti." },
+      { k: "acct.mo4", d: "Torna qui e premi <s>Incolla e verifica</s>, poi <s>Salva</s>." },
     ],
-    note: (
-      <>
-        MakerOnline non offre chiavi per sviluppatori e il login non si può automatizzare (è
-        protetto da captcha): questo è il token della tua sessione. È personale (non
-        condividerlo) e <strong>scade</strong>: OrcaForge ti avvisa qualche giorno prima.
-        <details>
-          <summary>Il preferito dice "Token non trovato"? Metodo manuale</summary>
-          <ol>
-            <li>
-              Su makeronline.com premi <strong>F12</strong> e scegli la scheda <strong>Rete</strong>{" "}
-              (Network).
-            </li>
-            <li>
-              Apri un modello e premi <strong>Scarica</strong>: compare la richiesta{" "}
-              <code>get-download-url</code>.
-            </li>
-            <li>
-              Cliccala e in <strong>Intestazioni richiesta</strong> copia il testo dopo{" "}
-              <code>Authorization: Bearer </code>, poi incollalo qui sotto.
-            </li>
-          </ol>
-        </details>
-      </>
-    ),
+    note: {
+      k: "acct.moNote",
+      d: "MakerOnline non offre chiavi per sviluppatori e il login non si può automatizzare (è protetto da captcha): questo è il token della tua sessione. È personale (non condividerlo) e <s>scade</s>: OrcaForge ti avvisa qualche giorno prima.<details><summary>Il preferito dice \"Token non trovato\"? Metodo manuale</summary><ol><li>Su makeronline.com premi <s>F12</s> e scegli la scheda <s>Rete</s> (Network).</li><li>Apri un modello e premi <s>Scarica</s>: compare la richiesta <c>get-download-url</c>.</li><li>Cliccala e in <s>Intestazioni richiesta</s> copia il testo dopo <c>Authorization: Bearer </c>, poi incollalo qui sotto.</li></ol></details>",
+    },
+    noteComponents: { details: <details />, summary: <summary />, ol: <ol />, li: <li /> },
     placeholder: "token MakerOnline (senza la parola Bearer)",
     bookmarklet: true,
   },
 ];
 
 export default function AccountPage() {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<Record<string, CredentialStatus>>({});
   const [error, setError] = useState("");
 
@@ -186,11 +164,9 @@ export default function AccountPage() {
 
   return (
     <section className="page">
-      <h1>Account portali</h1>
+      <h1>{t("Account portali")}</h1>
       <p className="muted">
-        Per scaricare i progetti direttamente dall'app, alcuni portali chiedono una chiave o un
-        token personale. Ognuno usa i propri: segui i passi qui sotto. Le credenziali restano solo
-        su questo computer e non vengono mai mostrate per intero.
+        {t("Per scaricare i progetti direttamente dall'app, alcuni portali chiedono una chiave o un token personale. Ognuno usa i propri: segui i passi qui sotto. Le credenziali restano solo su questo computer e non vengono mai mostrate per intero.")}
       </p>
       {error && <div className="error">{error}</div>}
 
@@ -198,21 +174,16 @@ export default function AccountPage() {
         <PortalCard key={p.name} n={i + 1} guide={p} status={status[p.name]} onSaved={load} />
       ))}
 
-      <Step n={PORTALS.length + 1} title="Gli altri portali">
+      <Step n={PORTALS.length + 1} title={t("Gli altri portali")}>
         <ul>
           <li>
-            <strong>SVGRepo</strong>: non serve nessun account. Se dice che sta "limitando le
-            richieste", riprova dopo qualche minuto.
+            <Trans i18nKey="acct.other1" defaults="<s>SVGRepo</s>: non serve nessun account. Se dice che sta &quot;limitando le richieste&quot;, riprova dopo qualche minuto." components={INLINE} />
           </li>
           <li>
-            <strong>Snapmaker Space</strong>: la ricerca funziona, ma il sito consegna i file solo
-            dopo l'accesso dal browser. Apri il progetto, scaricalo dal sito e in Cerca usa{" "}
-            <strong>"Ho scaricato il file: sceglilo per continuare"</strong>.
+            <Trans i18nKey="acct.other2" defaults="<s>Snapmaker Space</s>: la ricerca funziona, ma il sito consegna i file solo dopo l'accesso dal browser. Apri il progetto, scaricalo dal sito e in Cerca usa <s>&quot;Ho scaricato il file: sceglilo per continuare&quot;</s>." components={INLINE} />
           </li>
           <li>
-            <strong>Makerables (Makera)</strong>: nessuna chiave possibile, i termini di Makera non
-            permettono l'accesso automatico. In Cerca trovi il pannello "Makerables" che ti guida:
-            scarichi dal sito e scegli il file.
+            <Trans i18nKey="acct.other3" defaults="<s>Makerables (Makera)</s>: nessuna chiave possibile, i termini di Makera non permettono l'accesso automatico. In Cerca trovi il pannello &quot;Makerables&quot; che ti guida: scarichi dal sito e scegli il file." components={INLINE} />
           </li>
         </ul>
       </Step>
@@ -231,6 +202,7 @@ function PortalCard({
   status?: CredentialStatus;
   onSaved: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState<"test" | "save" | "remove" | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -244,11 +216,11 @@ function PortalCard({
     try {
       text = (await navigator.clipboard.readText()).trim().replace(/^Bearer\s+/i, "");
     } catch {
-      setResult({ ok: false, text: "Il browser non permette di leggere gli appunti: incolla con Ctrl+V nel campo qui sotto." });
+      setResult({ ok: false, text: t("Il browser non permette di leggere gli appunti: incolla con Ctrl+V nel campo qui sotto.") });
       return;
     }
     if (!text) {
-      setResult({ ok: false, text: "Gli appunti sono vuoti: premi prima il preferito su makeronline.com." });
+      setResult({ ok: false, text: t("Gli appunti sono vuoti: premi prima il preferito su makeronline.com.") });
       return;
     }
     setValue(text);
@@ -263,13 +235,13 @@ function PortalCard({
         const r = await api.testCredential(guide.name, (override ?? clean) || undefined);
         setResult(
           r.ok
-            ? { ok: true, text: "Funziona! Ora premi Salva." }
-            : { ok: false, text: r.detail ?? "Verifica non riuscita." },
+            ? { ok: true, text: t("Funziona! Ora premi Salva.") }
+            : { ok: false, text: r.detail ?? t("Verifica non riuscita.") },
         );
       } else {
         await api.saveCredential(guide.name, kind === "save" ? clean : "");
         setValue("");
-        setResult({ ok: true, text: kind === "save" ? "Salvato." : "Rimosso." });
+        setResult({ ok: true, text: kind === "save" ? t("Salvato.") : t("Rimosso.") });
         await onSaved();
       }
     } catch (e) {
@@ -280,33 +252,43 @@ function PortalCard({
   }
 
   return (
-    <Step n={n} title={guide.title} help={guide.what}>
+    <Step n={n} title={t(guide.title)} help={t(guide.what)}>
       <div className="account-state">
         {status?.configured ? (
           <span className="badge badge-ok">
-            Configurato {status.masked}
-            {status.source === "env" ? " (da variabile d'ambiente)" : ""}
+            {t("Configurato {{masked}}", { masked: status.masked })}
+            {status.source === "env" ? t(" (da variabile d'ambiente)") : ""}
           </span>
         ) : (
-          <span className="badge badge-muted">Non configurato</span>
+          <span className="badge badge-muted">{t("Non configurato")}</span>
         )}
         <Expiry status={status} />
       </div>
       <ol className="account-steps">
-        {guide.steps.map((s, i) => (
-          <li key={i}>{s}</li>
+        {guide.steps.map((s) => (
+          <li key={s.k}>
+            <Trans i18nKey={s.k} defaults={s.d} components={INLINE} />
+          </li>
         ))}
       </ol>
       {guide.bookmarklet && (
         <div className="conn-actions">
           <Bookmarklet />
-          <span className="muted">← trascinami nella barra dei preferiti</span>
+          <span className="muted">← {t("trascinami nella barra dei preferiti")}</span>
         </div>
       )}
-      {guide.note && <div className="guided-help">{guide.note}</div>}
+      {guide.note && (
+        <div className="guided-help">
+          <Trans
+            i18nKey={guide.note.k}
+            defaults={guide.note.d}
+            components={{ ...INLINE, ...(guide.noteComponents ?? {}) }}
+          />
+        </div>
+      )}
       <div className="conn-actions">
         <a className="account-link" href={guide.link.href} target="_blank" rel="noreferrer">
-          {guide.link.label} ↗
+          {t(guide.link.label)} ↗
         </a>
       </div>
       <input
@@ -314,23 +296,23 @@ function PortalCard({
         autoComplete="off"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder={guide.placeholder}
+        placeholder={t(guide.placeholder)}
       />
       <div className="conn-actions">
         {guide.bookmarklet && (
           <button onClick={() => void pasteAndTest()} disabled={busy !== null}>
-            Incolla e verifica
+            {t("Incolla e verifica")}
           </button>
         )}
         <button onClick={() => void run("test")} disabled={busy !== null || (!clean && !status?.configured)}>
-          {busy === "test" ? "Verifica in corso…" : clean ? "Verifica" : "Verifica quello salvato"}
+          {busy === "test" ? t("Verifica in corso…") : clean ? t("Verifica") : t("Verifica quello salvato")}
         </button>
         <button onClick={() => void run("save")} disabled={busy !== null || !clean}>
-          {busy === "save" ? "Salvataggio…" : "Salva"}
+          {busy === "save" ? t("Salvataggio…") : t("Salva")}
         </button>
         {status?.source === "app" && (
           <button className="mini" onClick={() => void run("remove")} disabled={busy !== null}>
-            Rimuovi
+            {t("Rimuovi")}
           </button>
         )}
       </div>

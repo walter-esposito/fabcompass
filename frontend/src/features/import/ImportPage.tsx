@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { MachineProfile, Preview, Process, SupportsMode } from "../../types";
 import JobCard from "../../components/JobCard";
@@ -14,6 +15,7 @@ function fmtSize(bytes: number): string {
 }
 
 export default function ImportPage() {
+  const { t } = useTranslation();
   // --- Form (stato senza job) ---
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [machineId, setMachineId] = useState("");
@@ -70,8 +72,9 @@ export default function ImportPage() {
       })
       .catch(() => {
         if (!alive.current) return;
-        setError("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.");
+        setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."));
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // CNC/laser (201): pronto subito. Qui si riprendono detail + preview +
@@ -124,7 +127,7 @@ export default function ImportPage() {
         // FDM: 202, slicing in background.
         await poll(j.id, {
           onTimeout: () =>
-            setError("Timeout nello slicing (lavorazione non completata)."),
+            setError(t("Timeout nello slicing (lavorazione non completata).")),
           onError: (message) => setError(message),
           onDone: async (jd) => {
             if (!alive.current) return;
@@ -162,25 +165,26 @@ export default function ImportPage() {
 
   return (
     <section className="page">
-      <h1>Importa</h1>
+      <h1>{t("Importa")}</h1>
       <p className="muted">
-        Importa un progetto (es. Makerables) con file, istruzioni e allegati:
-        l'engine crea il job per il processo della macchina scelta e genera
-        G-code + preview 3D; da qui si invia alla macchina in dry run o in
-        trasmissione reale.
+        {t("Importa un progetto (es. Makerables) con file, istruzioni e allegati: l'engine crea il job per il processo della macchina scelta e genera G-code + preview 3D; da qui si invia alla macchina in dry run o in trasmissione reale.")}
       </p>
       {job && (
         <p className="muted">
-          Job: {job.name} · processo {job.process} · stato {job.status}
+          {t("Job: {{name}} · processo {{process}} · stato {{status}}", {
+            name: job.name,
+            process: job.process,
+            status: job.status,
+          })}
         </p>
       )}
 
       {/* ---------------- FORM (nessun job pronto) ---------------- */}
       <div className="panel">
-        <h3>Fonte progetto (Makerables)</h3>
+        <h3>{t("Fonte progetto (Makerables)")}</h3>
         <div className="form-grid">
           <label>
-            URL del progetto
+            {t("URL del progetto")}
             <input
               value={sourceUrl}
               onChange={(e) => setSourceUrl(e.target.value)}
@@ -188,23 +192,23 @@ export default function ImportPage() {
             />
           </label>
           <label>
-            Titolo
+            {t("Titolo")}
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="es. Portamonete in legno"
+              placeholder={t("es. Portamonete in legno")}
             />
           </label>
           <label>
-            Autore
+            {t("Autore")}
             <input
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
-              placeholder="es. GabrielMaker"
+              placeholder={t("es. GabrielMaker")}
             />
           </label>
           <label>
-            Licenza
+            {t("Licenza")}
             <input
               value={license}
               onChange={(e) => setLicense(e.target.value)}
@@ -212,7 +216,7 @@ export default function ImportPage() {
             />
           </label>
           <label className="span2">
-            Tag
+            {t("Tag")}
             <input
               value={tags}
               onChange={(e) => setTags(e.target.value)}
@@ -222,10 +226,10 @@ export default function ImportPage() {
         </div>
 
         <div className="form-section">
-          <h3>Istruzioni e finitura</h3>
+          <h3>{t("Istruzioni e finitura")}</h3>
           <div className="form-grid">
             <label>
-              Istruzioni (dal progetto o PDF)
+              {t("Istruzioni (dal progetto o PDF)")}
               <textarea
                 rows={4}
                 value={instructions}
@@ -233,7 +237,7 @@ export default function ImportPage() {
               />
             </label>
             <label>
-              Finitura / post-elaborazione
+              {t("Finitura / post-elaborazione")}
               <textarea
                 rows={4}
                 value={finishing}
@@ -244,9 +248,9 @@ export default function ImportPage() {
         </div>
 
         <div className="form-section">
-          <h3>File del progetto</h3>
+          <h3>{t("File del progetto")}</h3>
           <label>
-            File (.nc / .gcode / .tap / .mpg / .dxf / .stl / .obj / .3mf / .ply / .pdf)
+            {t("File (.nc / .gcode / .tap / .mpg / .dxf / .stl / .obj / .3mf / .ply / .pdf)")}
             <input
               type="file"
               multiple
@@ -269,7 +273,7 @@ export default function ImportPage() {
                     type="button"
                     onClick={() => setFiles(files.filter((_, idx) => idx !== i))}
                   >
-                    rimuovi
+                    {t("rimuovi")}
                   </button>
                 </li>
               ))}
@@ -278,9 +282,9 @@ export default function ImportPage() {
         </div>
 
         <div className="form-section">
-          <h3>Macchina</h3>
+          <h3>{t("Macchina")}</h3>
           <label>
-            Macchina (tutti i processi)
+            {t("Macchina (tutti i processi)")}
             <select
               value={machineId}
               onChange={(e) => setMachineId(e.target.value)}
@@ -310,11 +314,11 @@ export default function ImportPage() {
             />
           )}
           <label>
-            Operazioni (opzionale, virgola-separate)
+            {t("Operazioni (opzionale, virgola-separate)")}
             <input
               value={operations}
               onChange={(e) => setOperations(e.target.value)}
-              placeholder="default: profile (cnc) / engrave_2d,profile (laser) — usato solo per DXF"
+              placeholder={t("default: profile (cnc) / engrave_2d,profile (laser) — usato solo per DXF")}
             />
           </label>
         </div>
@@ -325,9 +329,9 @@ export default function ImportPage() {
         >
           {busy
             ? slicing
-              ? `Sto sliceando… (${elapsed}s)`
-              : "Preparazione…"
-            : "Prepara job"}
+              ? t("Sto sliceando… ({{s}}s)", { s: elapsed })
+              : t("Preparazione…")
+            : t("Prepara job")}
         </button>
         {error && <div className="error">{error}</div>}
       </div>
@@ -335,7 +339,7 @@ export default function ImportPage() {
       {/* Errore slicing del job FDM importato */}
       {jobError && (
         <div className="panel">
-          <h3>Errore OrcaSlicer</h3>
+          <h3>{t("Errore OrcaSlicer")}</h3>
           <div className="error">{jobError}</div>
         </div>
       )}
