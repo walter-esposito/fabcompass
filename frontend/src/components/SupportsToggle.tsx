@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { SupportType, SupportsMode } from "../types";
 
 // Supporti FDM (engine, 2026-10-31): controllo tre stato ON/OFF/AUTO
@@ -26,16 +27,17 @@ export default function SupportsToggle({
   supportType = "normal",
   onSupportTypeChange,
 }: SupportsToggleProps) {
+  const { t } = useTranslation();
   return (
     <div className="supports-toggle">
-      <span className="supports-label">Supporti</span>
-      <div className="seg" role="group" aria-label="Supporti">
+      <span className="supports-label">{t("Supporti")}</span>
+      <div className="seg" role="group" aria-label={t("Supporti")}>
         {OPTIONS.map((o) => (
           <button
             key={o.id}
             type="button"
             className={`seg-btn${value === o.id ? " seg-btn-on" : ""}`}
-            title={o.hint}
+            title={t(o.hint)}
             onClick={() => onChange(o.id)}
           >
             {o.label}
@@ -43,20 +45,20 @@ export default function SupportsToggle({
         ))}
       </div>
       {showTree && value === "on" && (
-        <div className="seg" role="group" aria-label="Tipo di supporto">
-          {(["normal", "tree"] as SupportType[]).map((t) => (
+        <div className="seg" role="group" aria-label={t("Tipo di supporto")}>
+          {(["normal", "tree"] as SupportType[]).map((st) => (
             <button
-              key={t}
+              key={st}
               type="button"
-              className={`seg-btn${supportType === t ? " seg-btn-on" : ""}`}
+              className={`seg-btn${supportType === st ? " seg-btn-on" : ""}`}
               title={
-                t === "normal"
-                  ? "Supporti normali"
-                  : "Supporti ad albero (piu' facili da rimuovere)"
+                st === "normal"
+                  ? t("Supporti normali")
+                  : t("Supporti ad albero (più facili da rimuovere)")
               }
-              onClick={() => onSupportTypeChange?.(t)}
+              onClick={() => onSupportTypeChange?.(st)}
             >
-              {t === "normal" ? "Normali" : "Ad albero"}
+              {st === "normal" ? t("Normali") : t("Ad albero")}
             </button>
           ))}
         </div>

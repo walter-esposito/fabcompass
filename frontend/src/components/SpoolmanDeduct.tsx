@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { api, type Spool } from "../api/client";
 import type { PrinterStatus } from "../types";
 import type { FileFilament } from "../features/fdm/SpoolMapping";
@@ -28,6 +29,7 @@ export default function SpoolmanDeduct({
   filaments: FileFilament[];
   printerStatus?: PrinterStatus | null;
 }) {
+  const { t } = useTranslation();
   const used = useMemo(
     () => filaments.filter((f) => f.used && (f.grams ?? 0) > 0),
     [filaments],
@@ -134,16 +136,19 @@ export default function SpoolmanDeduct({
         if (!id || !Number.isFinite(g) || g <= 0) continue;
         const spool = await api.spoolmanUse(Number(id), Math.round(g * 100) / 100);
         lines.push(
-          `${spool.spool.name ?? `bobina ${spool.spool.id}`}: restano ${Math.round(
-            spool.spool.remaining_g ?? 0,
-          )} g`,
+          t("{{name}}: restano {{g}} g", {
+            name: spool.spool.name ?? t("bobina {{id}}", { id: spool.spool.id }),
+            g: Math.round(spool.spool.remaining_g ?? 0),
+          }),
         );
       }
       await loadSpools();
       setDoneIds(true);
       setResult({
         ok: true,
-        text: lines.length ? `Scalato. ${lines.join(" · ")}` : "Nessuna bobina selezionata.",
+        text: lines.length
+          ? `${t("Scalato.")} ${lines.join(" · ")}`
+          : t("Nessuna bobina selezionata."),
       });
     } catch (e) {
       setResult({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -160,26 +165,30 @@ export default function SpoolmanDeduct({
 
   return (
     <div className={`panel spoolman-deduct${finished ? " spoolman-deduct-ready" : ""}`}>
-      <h4>Scala il filamento usato (Spoolman)</h4>
+      <h4>{t("Scala il filamento usato (Spoolman)")}</h4>
       {finished ? (
         <p className="deduct-banner">
-          ✅ La stampa è finita. Controlla i grammi e premi "Scala" per aggiornare le bobine.
+          {t("✅ La stampa è finita. Controlla i grammi e premi \"Scala\" per aggiornare le bobine.")}
         </p>
       ) : printing ? (
         <p className="muted">
-          La stampa è in corso. Quando finisce, controlla i grammi e premi "Scala". Se si ferma
-          prima, abbassa i grammi (o usa il pulsante della percentuale completata).
+          {t("La stampa è in corso. Quando finisce, controlla i grammi e premi \"Scala\". Se si ferma prima, abbassa i grammi (o usa il pulsante della percentuale completata).")}
         </p>
       ) : (
         <p className="muted">
-          Abbina ogni colore alla bobina reale, controlla i grammi e premi "Scala": vengono tolti da{" "}
-          <Link to="/magazzino">Spoolman</Link>. Facoltativo, confermato da te.
+          <Trans
+            i18nKey="deduct.hint"
+            defaults="Abbina ogni colore alla bobina reale, controlla i grammi e premi &quot;Scala&quot;: vengono tolti da <mag>Spoolman</mag>. Facoltativo, confermato da te."
+            components={{ mag: <Link to="/magazzino" /> }}
+          />
         </p>
       )}
       {canScalePartial && !doneIds && (
         <div className="conn-actions">
           <button className="mini" onClick={scaleToProgress}>
-            La stampa si è fermata al {Math.round(pct * 100)}% — usa questi grammi
+            {t("La stampa si è fermata al {{pct}}% — usa questi grammi", {
+              pct: Math.round(pct * 100),
+            })}
           </button>
         </div>
       )}
@@ -187,9 +196,12 @@ export default function SpoolmanDeduct({
         <div key={f.index} className="spool-row">
           <span className="spool-dot" style={{ background: f.color ?? "#bbb" }} />
           <span>
-            Colore {f.index + 1}
+            {t("Colore {{n}}", { n: f.index + 1 })}
             {f.type ? ` · ${f.type}` : ""}
-            <span className="muted"> · stima {Math.round((f.grams ?? 0) * 10) / 10} g</span>
+            <span className="muted">
+              {" "}
+              · {t("stima {{g}} g", { g: Math.round((f.grams ?? 0) * 10) / 10 })}
+            </span>
           </span>
           <label className="deduct-grams">
             <input
@@ -207,10 +219,10 @@ export default function SpoolmanDeduct({
             onChange={(e) => setAssign((a) => ({ ...a, [f.index]: e.target.value }))}
             disabled={doneIds}
           >
-            <option value="">— non scalare —</option>
+            <option value="">{t("— non scalare —")}</option>
             {active.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name ?? `Bobina ${s.id}`}
+                {s.name ?? t("Bobina {{id}}", { id: s.id })}
                 {s.remaining_g != null ? ` (${Math.round(s.remaining_g)} g)` : ""}
               </option>
             ))}
@@ -219,7 +231,7 @@ export default function SpoolmanDeduct({
       ))}
       <div className="conn-actions">
         <button onClick={() => void deduct()} disabled={busy || doneIds}>
-          {busy ? "Scalo…" : doneIds ? "Scalato" : "Scala dalle bobine"}
+          {busy ? t("Scalo…") : doneIds ? t("Scalato") : t("Scala dalle bobine")}
         </button>
       </div>
       {result && <div className={result.ok ? "conn-ok" : "error"}>{result.text}</div>}

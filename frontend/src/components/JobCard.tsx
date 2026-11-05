@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { api } from "../api/client";
 import type {
   JobAttachment,
@@ -46,7 +48,7 @@ export interface JobCardSource {
 
 // Riga "Supporti": la scelta persistita dallo job (process_overrides,
 // mandata alla creazione dall'engine).
-function supportsText(o: JobProcessOverrides): string {
+function supportsText(o: JobProcessOverrides, t: TFunction): string {
   const mode: SupportsMode | null =
     o.supports ??
     (o.enable_support === undefined || o.enable_support === null
@@ -54,15 +56,15 @@ function supportsText(o: JobProcessOverrides): string {
       : o.enable_support
         ? "on"
         : "off");
-  if (mode === null) return "n/d";
+  if (mode === null) return t("n/d");
   const base =
     mode === "auto"
-      ? "auto (default stampante)"
+      ? t("auto (default stampante)")
       : mode === "on"
-        ? "attivati"
-        : "disattivati";
+        ? t("attivati")
+        : t("disattivati");
   if (mode === "on" && o.support_type) {
-    return `${base} (${o.support_type === "tree" ? "ad albero" : "normali"})`;
+    return `${base} (${o.support_type === "tree" ? t("ad albero") : t("normali")})`;
   }
   return base;
 }
@@ -83,6 +85,7 @@ export default function JobCard({
   onRefreshGcode,
   source,
 }: JobCardProps) {
+  const { t } = useTranslation();
   // ToolpathViewer accetta solo "cnc" | "laser": il FDM usa la modalita'
   // "cnc" (stessa mappatura rapid/lavoro di FdmPage).
   const viewerMode: "cnc" | "laser" =
@@ -98,7 +101,7 @@ export default function JobCard({
     <>
       {source && (
         <div className="panel">
-          <h3>Scheda job</h3>
+          <h3>{t("Scheda job")}</h3>
           <div className="source-block">
             {source.head}
             {source.url ? (
@@ -107,7 +110,7 @@ export default function JobCard({
               </a>
             ) : null}
             {source.author ? (
-              <div className="muted">Autore: {source.author}</div>
+              <div className="muted">{t("Autore: {{author}}", { author: source.author })}</div>
             ) : null}
             {source.license ? (
               <span
@@ -116,14 +119,14 @@ export default function JobCard({
                 }`}
               >
                 {source.license}
-                {licenseIsNc ? " — uso non commerciale" : ""}
+                {licenseIsNc ? t(" — uso non commerciale") : ""}
               </span>
             ) : null}
             {source.tags && source.tags.length > 0 && (
               <div>
-                {source.tags.map((t) => (
-                  <span key={t} className="chip">
-                    {t}
+                {source.tags.map((tag) => (
+                  <span key={tag} className="chip">
+                    {tag}
                   </span>
                 ))}
               </div>
@@ -134,13 +137,13 @@ export default function JobCard({
 
       {showSupports && ov && (
         <div className="panel">
-          <h3>Supporti</h3>
-          <span className="muted">{supportsText(ov)}</span>
+          <h3>{t("Supporti")}</h3>
+          <span className="muted">{supportsText(ov, t)}</span>
         </div>
       )}
 
       <div className="panel">
-        <h3>Dimensioni</h3>
+        <h3>{t("Dimensioni")}</h3>
         {job.dimensions ? (
           <div className="dims">
             <span className="dims-value">
@@ -149,45 +152,51 @@ export default function JobCard({
             </span>
             {job.dimensions.fits_bed ? (
               <span className="dims-ok">
-                ✓ entro bed ({job.dimensions.bed.x}×{job.dimensions.bed.y}
-                ×{job.dimensions.bed.z})
+                {t("✓ entro bed ({{x}}×{{y}}×{{z}})", {
+                  x: job.dimensions.bed.x,
+                  y: job.dimensions.bed.y,
+                  z: job.dimensions.bed.z,
+                })}
               </span>
             ) : (
               <span className="dims-bad">
-                ✗ FUORI bed ({job.dimensions.bed.x}×{job.dimensions.bed.y}
-                ×{job.dimensions.bed.z})
+                {t("✗ FUORI bed ({{x}}×{{y}}×{{z}})", {
+                  x: job.dimensions.bed.x,
+                  y: job.dimensions.bed.y,
+                  z: job.dimensions.bed.z,
+                })}
               </span>
             )}
           </div>
         ) : (
-          <span className="muted">n/d</span>
+          <span className="muted">{t("n/d")}</span>
         )}
       </div>
 
       <div className="panel">
-        <h3>Utensili</h3>
+        <h3>{t("Utensili")}</h3>
         {job.tools && job.tools.length > 0 ? (
           <div>
-            {job.tools.map((t) => (
-              <span key={t} className="chip">
-                {t}
+            {job.tools.map((tool) => (
+              <span key={tool} className="chip">
+                {tool}
               </span>
             ))}
           </div>
         ) : (
-          <span className="muted">n/d</span>
+          <span className="muted">{t("n/d")}</span>
         )}
       </div>
 
       <div className="panel">
-        <h3>Istruzioni e finitura</h3>
-        <div className="note-label muted">Istruzioni</div>
+        <h3>{t("Istruzioni e finitura")}</h3>
+        <div className="note-label muted">{t("Istruzioni")}</div>
         {job.notes?.instructions ? (
           <pre className="note-block">{job.notes.instructions}</pre>
         ) : (
           <span className="muted">—</span>
         )}
-        <div className="note-label muted">Finitura</div>
+        <div className="note-label muted">{t("Finitura")}</div>
         {job.notes?.finishing ? (
           <pre className="note-block">{job.notes.finishing}</pre>
         ) : (
@@ -197,7 +206,7 @@ export default function JobCard({
 
       {job.attachments && job.attachments.length > 0 && (
         <div className="panel">
-          <h3>Allegati</h3>
+          <h3>{t("Allegati")}</h3>
           <ul className="attachments">
             {job.attachments.map((a) => (
               <li key={a.index}>
@@ -206,7 +215,7 @@ export default function JobCard({
                 </span>
                 <span className="file-meta">{fmtSize(a.size)}</span>
                 <a href={api.attachmentUrl(job.id, a.index)} download>
-                  Scarica
+                  {t("Scarica")}
                 </a>
               </li>
             ))}
@@ -218,9 +227,12 @@ export default function JobCard({
         <div className="grid2">
           <div className="panel">
             <h3>
-              Preview 3D{" "}
+              {t("Preview 3D")}{" "}
               <span className="muted">
-                {preview.est_time_min ?? 0} min stimati · stato {job.status}
+                {t("{{min}} min stimati · stato {{status}}", {
+                  min: preview.est_time_min ?? 0,
+                  status: job.status,
+                })}
               </span>
             </h3>
             <ToolpathViewer preview={preview} mode={viewerMode} />
@@ -234,22 +246,22 @@ export default function JobCard({
                   }`}
                 />
                 {job.process === "laser"
-                  ? "laser acceso"
+                  ? t("laser acceso")
                   : job.process === "fdm"
-                    ? "estrusione"
-                    : "taglio"}
+                    ? t("estrusione")
+                    : t("taglio")}
               </span>
               <span className="legend-item">
                 <span className="legend-swatch legend-swatch-rapid" />
-                {job.process === "fdm" ? "travel" : "a vuoto"}
+                {job.process === "fdm" ? t("travel") : t("a vuoto")}
               </span>
             </div>
           </div>
           <div className="panel">
             <h3>
-              G-code
+              {t("G-code")}
               <button className="mini" onClick={onRefreshGcode}>
-                refresh
+                {t("refresh")}
               </button>
             </h3>
             <pre className="gcode">{gcode}</pre>

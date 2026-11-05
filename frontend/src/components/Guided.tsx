@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { Process, SiteFileMeta } from "../types";
 import SendPanel from "./SendPanel";
 import HandoffPanel from "./HandoffPanel";
@@ -27,20 +28,25 @@ export function useIncomingFile(onFile: (incoming: IncomingFile) => void) {
 
 // Provenienza del file aperto da Cerca: titolo, autore, licenza, link.
 export function SourceBanner({ meta, fileName }: { meta: SiteFileMeta; fileName: string }) {
+  const { t } = useTranslation();
   return (
     <div className="guided-source">
       <div>
         <strong>{meta.title || fileName}</strong>
-        {meta.author ? <span className="muted"> di {meta.author}</span> : null}
+        {meta.author ? (
+          <span className="muted"> {t("di {{author}}", { author: meta.author })}</span>
+        ) : null}
       </div>
       <div className="muted">
-        File: {fileName} · da {meta.source}
-        {meta.license ? ` · licenza: ${meta.license}` : " · licenza non indicata: verificala sul sito"}
+        {t("File: {{file}} · da {{source}}", { file: fileName, source: meta.source })}
+        {meta.license
+          ? ` · ${t("licenza: {{lic}}", { lic: meta.license })}`
+          : ` · ${t("licenza non indicata: verificala sul sito")}`}
         {meta.url ? (
           <>
             {" · "}
             <a href={meta.url} target="_blank" rel="noreferrer">
-              pagina del progetto
+              {t("pagina del progetto")}
             </a>
           </>
         ) : null}
@@ -79,21 +85,23 @@ export function Step({
 
 // Riquadro "Perche'?" richiudibile: la spiegazione c'e' ma non ingombra.
 export function Why({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <details className="guided-why">
-      <summary>Perché?</summary>
+      <summary>{t("Perché?")}</summary>
       <div>{children}</div>
     </details>
   );
 }
 
 export function WarningList({ warnings }: { warnings?: string[] | null }) {
+  const { t } = useTranslation();
   if (!warnings || warnings.length === 0) {
-    return <div className="conn-ok">Nessun problema rilevato nel percorso.</div>;
+    return <div className="conn-ok">{t("Nessun problema rilevato nel percorso.")}</div>;
   }
   return (
     <div className="guided-warnings">
-      <strong>Da controllare prima di lavorare:</strong>
+      <strong>{t("Da controllare prima di lavorare:")}</strong>
       <ul>
         {warnings.map((w) => (
           <li key={w}>{w}</li>
@@ -170,20 +178,19 @@ export function RunPanel({
   // stampante senza invio da OrcaForge: nome dello slicer del produttore
   handoffApp?: string;
 }) {
+  const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   return (
     <div className="panel guided-step">
       <h3>
-        <span className="guided-n">✓</span> Prima di avviare
+        <span className="guided-n">✓</span> {t("Prima di avviare")}
       </h3>
       <div className="guided-help">
-        Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o
-        app del produttore), oppure inviarlo da qui. Spunta tutte le voci per
-        sbloccare l'invio.
+        {t("Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.")}
       </div>
       <div className="conn-actions">
         <button onClick={() => downloadText(gcode, filename)} disabled={!gcode}>
-          Scarica {filename}
+          {t("Scarica {{file}}", { file: filename })}
         </button>
       </div>
       <Checklist items={checklist} onComplete={setReady} />
@@ -192,7 +199,7 @@ export function RunPanel({
       ) : ready ? (
         <SendPanel process={process} machineId={machineId} jobId={jobId} />
       ) : (
-        <div className="muted">Completa la checklist per inviare alla macchina.</div>
+        <div className="muted">{t("Completa la checklist per inviare alla macchina.")}</div>
       )}
     </div>
   );

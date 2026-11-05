@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
@@ -39,6 +40,7 @@ export default function SendPanel({
   machineId,
   jobId,
 }: SendPanelProps) {
+  const { t } = useTranslation();
   const [sending, setSending] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [sendResult, setSendResult] =
@@ -114,9 +116,7 @@ export default function SendPanel({
     if (starting) return;
     if (
       !window.confirm(
-        `Avviare la stampa di "${remote}"?
-
-Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia caricato.`,
+        t('Avviare la stampa di "{{remote}}"?\n\nPrima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia caricato.', { remote }),
       )
     )
       return;
@@ -129,7 +129,7 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
         spools.length > 0 ? toMapping(fileFilaments, spools, assign) : undefined,
       );
       if (alive.current) {
-        setStartMsg({ ok: true, text: "Stampa avviata: la stampante si scalda e prepara il piatto (qualche minuto), poi parte. Guarda il primo strato qui sotto." });
+        setStartMsg({ ok: true, text: t("Stampa avviata: la stampante si scalda e prepara il piatto (qualche minuto), poi parte. Guarda il primo strato qui sotto.") });
         setCameraOpen(true);
       }
     } catch (e) {
@@ -175,10 +175,10 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
 
   return (
     <div className="panel">
-      <h3>Invio alla macchina</h3>
+      <h3>{t("Invio alla macchina")}</h3>
       {process === "fdm" && (
         <div className="send-badge">
-          <span className="muted">Stampante:</span>{" "}
+          <span className="muted">{t("Stampante:")}</span>{" "}
           <ConnectionBadge status={printerStatus} />
         </div>
       )}
@@ -190,11 +190,11 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
             onChange={(e) => setDryRun(e.target.checked)}
           />
           {process === "fdm"
-            ? "solo prova (non invia niente alla stampante)"
-            : "dry run (solo conteggio righe, nessuna trasmissione)"}
+            ? t("solo prova (non invia niente alla stampante)")
+            : t("dry run (solo conteggio righe, nessuna trasmissione)")}
         </label>
         <button onClick={send} disabled={sending}>
-          {sending ? "Invio…" : process === "fdm" ? "Invia alla stampante" : "Invia alla macchina"}
+          {sending ? t("Invio…") : process === "fdm" ? t("Invia alla stampante") : t("Invia alla macchina")}
         </button>
       </div>
       {sendError && (
@@ -206,7 +206,7 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
         <div className="send-box send-box-ok">
           <div className="send-ok">
             {dryRun && sendLines !== null
-              ? `OK — ${sendLines} righe (dry run)`
+              ? t("OK — {{n}} righe (dry run)", { n: sendLines })
               : sendMessage ?? "OK"}
           </div>
           {remoteName ? (
@@ -222,9 +222,9 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
               )}
               <div className="send-row">
                 <button onClick={() => void startPrint(remoteName)} disabled={starting || blocked}>
-                  {starting ? "Avvio…" : "Avvia stampa"}
+                  {starting ? t("Avvio…") : t("Avvia stampa")}
                 </button>
-                <span className="muted">File sulla stampante: {remoteName}</span>
+                <span className="muted">{t("File sulla stampante: {{name}}", { name: remoteName })}</span>
               </div>
             </>
           ) : (
@@ -242,7 +242,7 @@ Prima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia c
             <CameraView machineId={machineId} name={machineId} onClose={() => setCameraOpen(false)} />
           ) : (
             <button className="mini" onClick={() => setCameraOpen(true)}>
-              Mostra fotocamera
+              {t("Mostra fotocamera")}
             </button>
           )}
         </div>
