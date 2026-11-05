@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { api, type InventoryCategory, type InventoryItem } from "../../api/client";
 import SpoolmanSection from "./SpoolmanSection";
 import { MATERIALS, type Family, type MaterialGuide } from "../materials/materials";
@@ -143,6 +144,7 @@ const TABS: {
 ];
 
 export default function InventoryPage() {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<TabKey>("materials");
   const [items, setItems] = useState<Record<InventoryCategory, InventoryItem[]>>({
     materials: [],
@@ -163,32 +165,34 @@ export default function InventoryPage() {
     void load();
   }, [load]);
 
-  const spec = TABS.find((t) => t.category === tab);
+  const spec = TABS.find((tb) => tb.category === tab);
 
   return (
     <section className="page">
-      <h1>Magazzino</h1>
+      <h1>{t("Magazzino")}</h1>
       <p className="muted">
-        Tieni il conto delle tue scorte e ricevi un avviso quando qualcosa sta per finire. Le{" "}
-        <strong>bobine di filamento</strong> stanno nella scheda Bobine (gestite da Spoolman); per
-        sapere come si lavora un materiale, la <Link to="/materiali">guida Materiali</Link>.
+        <Trans
+          i18nKey="inv.intro"
+          defaults="Tieni il conto delle tue scorte e ricevi un avviso quando qualcosa sta per finire. Le <b>bobine di filamento</b> stanno nella scheda Bobine (gestite da Spoolman); per sapere come si lavora un materiale, la <mat>guida Materiali</mat>."
+          components={{ b: <strong />, mat: <Link to="/materiali" /> }}
+        />
       </p>
 
       <div className="tabs">
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <button
-            key={t.category}
-            className={t.category === tab ? "tab tab-active" : "tab"}
-            onClick={() => setTab(t.category)}
+            key={tb.category}
+            className={tb.category === tab ? "tab tab-active" : "tab"}
+            onClick={() => setTab(tb.category)}
           >
-            {t.label} ({items[t.category].length})
+            {t(tb.label)} ({items[tb.category].length})
           </button>
         ))}
         <button
           className={tab === "spools" ? "tab tab-active" : "tab"}
           onClick={() => setTab("spools")}
         >
-          Bobine (Spoolman)
+          {t("Bobine (Spoolman)")}
         </button>
       </div>
 
@@ -199,7 +203,7 @@ export default function InventoryPage() {
       ) : (
         spec && (
           <div className="panel">
-            <p className="muted">{spec.help}</p>
+            <p className="muted">{t(spec.help)}</p>
             <InventoryTable
               category={spec.category}
               fields={spec.fields}
@@ -227,6 +231,7 @@ function InventoryTable({
   items: InventoryItem[];
   onChange: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
 
   return (
@@ -235,7 +240,7 @@ function InventoryTable({
         <thead>
           <tr>
             {fields.map((f) => (
-              <th key={f.key}>{f.label}</th>
+              <th key={f.key}>{t(f.label)}</th>
             ))}
             <th></th>
           </tr>
@@ -253,7 +258,7 @@ function InventoryTable({
           {items.length === 0 && !adding && (
             <tr>
               <td colSpan={fields.length + 1} className="muted">
-                Nessun elemento. Aggiungine uno qui sotto.
+                {t("Nessun elemento. Aggiungine uno qui sotto.")}
               </td>
             </tr>
           )}
@@ -274,7 +279,7 @@ function InventoryTable({
       </table>
       {!adding && (
         <div className="conn-actions">
-          <button onClick={() => setAdding(true)}>+ Aggiungi</button>
+          <button onClick={() => setAdding(true)}>{t("+ Aggiungi")}</button>
         </div>
       )}
     </>
@@ -300,6 +305,7 @@ function InventoryRow({
   item: InventoryItem;
   onChange: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -319,12 +325,15 @@ function InventoryRow({
   }
 
   const label = (f: FieldSpec, v: unknown) => {
-    if (f.type === "select") return f.options?.find((o) => o.value === v)?.label ?? "—";
+    if (f.type === "select") {
+      const found = f.options?.find((o) => o.value === v)?.label;
+      return found ? t(found) : "—";
+    }
     return v === undefined || v === null || v === "" ? "—" : String(v);
   };
 
   async function del() {
-    if (!confirm(`Eliminare "${item.name}"?`)) return;
+    if (!confirm(t('Eliminare "{{name}}"?', { name: item.name }))) return;
     setBusy(true);
     try {
       await api.deleteInventory(category, item.id);
@@ -341,7 +350,7 @@ function InventoryRow({
           {f.key === "quantity" && isLow(item) ? (
             <>
               <strong>{label(f, item[f.key])}</strong>
-              <div className="muted">scorta bassa</div>
+              <div className="muted">{t("scorta bassa")}</div>
             </>
           ) : (
             label(f, item[f.key])
@@ -351,10 +360,10 @@ function InventoryRow({
       <td>
         <div className="conn-actions">
           <button className="mini" onClick={() => setEditing(true)} disabled={busy}>
-            Modifica
+            {t("Modifica")}
           </button>
           <button className="mini" onClick={() => void del()} disabled={busy}>
-            Elimina
+            {t("Elimina")}
           </button>
         </div>
       </td>
@@ -377,6 +386,7 @@ function InventoryEditRow({
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       fields.map((f) => [f.key, item && item[f.key] != null ? String(item[f.key]) : ""]),
@@ -423,15 +433,15 @@ function InventoryEditRow({
         <tr className="inv-catalog">
           <td colSpan={fields.length + 1}>
             <label className="inv-catalog-label">
-              Parti da un modello comune (più facile):{" "}
+              {t("Parti da un modello comune (più facile):")}{" "}
               <select value={model} onChange={(e) => pickModel(e.target.value)}>
-                <option value="">— scegli —</option>
+                <option value="">{t("— scegli —")}</option>
                 {catalog.map((c) => (
                   <option key={c.label} value={c.label}>
-                    {c.label}
+                    {t(c.label)}
                   </option>
                 ))}
-                <option value="__custom">Personalizzato (compilo io)</option>
+                <option value="__custom">{t("Personalizzato (compilo io)")}</option>
               </select>
             </label>
           </td>
@@ -447,7 +457,7 @@ function InventoryEditRow({
             >
               {f.options?.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </option>
               ))}
             </select>
@@ -455,7 +465,7 @@ function InventoryEditRow({
             <input
               type={f.type === "number" ? "number" : "text"}
               value={values[f.key]}
-              placeholder={f.label}
+              placeholder={t(f.label)}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
             />
           )}
@@ -464,10 +474,10 @@ function InventoryEditRow({
       <td>
         <div className="conn-actions">
           <button className="mini" onClick={() => void save()} disabled={busy}>
-            {busy ? "…" : "Salva"}
+            {busy ? "…" : t("Salva")}
           </button>
           <button className="mini" onClick={onCancel} disabled={busy}>
-            Annulla
+            {t("Annulla")}
           </button>
         </div>
         {err && <div className="error">{err}</div>}

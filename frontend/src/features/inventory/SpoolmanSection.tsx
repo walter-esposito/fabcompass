@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, type Spool } from "../../api/client";
 import { Step } from "../../components/Guided";
 
@@ -9,6 +10,7 @@ import { Step } from "../../components/Guided";
 const LOW_G = 150; // sotto questa soglia: avviso "quasi finita"
 
 export default function SpoolmanSection() {
+  const { t } = useTranslation();
   const [url, setUrl] = useState("");
   const [configured, setConfigured] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -50,9 +52,11 @@ export default function SpoolmanSection() {
   return (
     <>
       <p className="muted">
-        Collega il tuo server <strong>Spoolman</strong>: OrcaForge mostra l'inventario delle bobine
-        (materiale, colore, grammi rimasti) e può scalare il filamento usato dopo una stampa.
-        Spoolman è un programma open-source separato che gestisci tu; i dati restano lì.
+        <Trans
+          i18nKey="spoolman.intro"
+          defaults="Collega il tuo server <b>Spoolman</b>: OrcaForge mostra l'inventario delle bobine (materiale, colore, grammi rimasti) e può scalare il filamento usato dopo una stampa. Spoolman è un programma open-source separato che gestisci tu; i dati restano lì."
+          components={{ b: <strong /> }}
+        />
       </p>
 
       <SpoolmanConfig
@@ -73,7 +77,7 @@ export default function SpoolmanSection() {
           <AddSpool onAdded={loadSpools} />
           <div className="conn-actions">
             <button className="mini" onClick={() => void loadSpools()} disabled={loading}>
-              {loading ? "Aggiorno…" : "Aggiorna inventario"}
+              {loading ? t("Aggiorno…") : t("Aggiorna inventario")}
             </button>
           </div>
           {error && <div className="error">{error}</div>}
@@ -97,6 +101,7 @@ function SpoolmanConfig({
   onEdit: () => void;
   onSaved: (url: string, ok: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(url);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -110,12 +115,12 @@ function SpoolmanConfig({
       const r = await api.saveSpoolmanConfig(remove ? "" : value.trim());
       if (remove) {
         onSaved("", false);
-        setResult({ ok: true, text: "Spoolman scollegato." });
+        setResult({ ok: true, text: t("Spoolman scollegato.") });
       } else if (r.ok) {
-        setResult({ ok: true, text: `Collegato a Spoolman ${r.version ?? ""}.` });
+        setResult({ ok: true, text: t("Collegato a Spoolman {{version}}.", { version: r.version ?? "" }) });
         onSaved(r.url, true);
       } else {
-        setResult({ ok: false, text: r.detail ?? "Non raggiungibile." });
+        setResult({ ok: false, text: r.detail ?? t("Non raggiungibile.") });
         onSaved(r.url, false);
       }
     } catch (e) {
@@ -127,13 +132,13 @@ function SpoolmanConfig({
 
   if (configured && !editing) {
     return (
-      <Step n={1} title="Server Spoolman" help="Collegato.">
+      <Step n={1} title={t("Server Spoolman")} help={t("Collegato.")}>
         <div className="account-state">
-          <span className="badge badge-ok">Collegato</span> <code>{url}</code>
+          <span className="badge badge-ok">{t("Collegato")}</span> <code>{url}</code>
         </div>
         <div className="conn-actions">
           <button className="mini" onClick={onEdit}>
-            Cambia indirizzo
+            {t("Cambia indirizzo")}
           </button>
         </div>
       </Step>
@@ -141,15 +146,21 @@ function SpoolmanConfig({
   }
 
   return (
-    <Step n={1} title="Collega Spoolman" help="Serve un server Spoolman nella tua rete.">
+    <Step n={1} title={t("Collega Spoolman")} help={t("Serve un server Spoolman nella tua rete.")}>
       <ol className="account-steps">
         <li>
-          Se non ce l'hai ancora, installa Spoolman (di solito con Docker su un Raspberry Pi, un NAS
-          o un PC sempre acceso): vedi <code>github.com/Donkie/Spoolman</code>.
+          <Trans
+            i18nKey="spoolman.step1"
+            defaults="Se non ce l'hai ancora, installa Spoolman (di solito con Docker su un Raspberry Pi, un NAS o un PC sempre acceso): vedi <c>github.com/Donkie/Spoolman</c>."
+            components={{ c: <code /> }}
+          />
         </li>
         <li>
-          Scrivi qui l'indirizzo del server, come lo apri nel browser. Di solito la porta è{" "}
-          <strong>7912</strong>.
+          <Trans
+            i18nKey="spoolman.step2"
+            defaults="Scrivi qui l'indirizzo del server, come lo apri nel browser. Di solito la porta è <b>7912</b>."
+            components={{ b: <strong /> }}
+          />
         </li>
       </ol>
       <input
@@ -160,11 +171,11 @@ function SpoolmanConfig({
       />
       <div className="conn-actions">
         <button onClick={() => void save(false)} disabled={busy || value.trim() === ""}>
-          {busy ? "Verifica…" : "Verifica e salva"}
+          {busy ? t("Verifica…") : t("Verifica e salva")}
         </button>
         {configured && (
           <button className="mini" onClick={() => void save(true)} disabled={busy}>
-            Scollega
+            {t("Scollega")}
           </button>
         )}
       </div>
@@ -202,10 +213,11 @@ function groupSpools(spools: Spool[]): SpoolGroup[] {
 }
 
 function SpoolTable({ spools, onUsed }: { spools: Spool[]; onUsed: () => Promise<void> }) {
+  const { t } = useTranslation();
   const active = spools.filter((s) => !s.archived);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   if (active.length === 0) {
-    return <div className="muted">Nessuna bobina su Spoolman. Aggiungile da qui o dal suo sito.</div>;
+    return <div className="muted">{t("Nessuna bobina su Spoolman. Aggiungile da qui o dal suo sito.")}</div>;
   }
   const groups = groupSpools(active);
   const toggle = (key: string) =>
@@ -219,10 +231,10 @@ function SpoolTable({ spools, onUsed }: { spools: Spool[]; onUsed: () => Promise
     <table className="compat-table spool-table">
       <thead>
         <tr>
-          <th>Bobina</th>
-          <th>Materiale</th>
-          <th>Rimasto</th>
-          <th>Posizione</th>
+          <th>{t("Bobina")}</th>
+          <th>{t("Materiale")}</th>
+          <th>{t("Rimasto")}</th>
+          <th>{t("Posizione")}</th>
           <th></th>
         </tr>
       </thead>
@@ -256,6 +268,7 @@ function SpoolGroupRows({
   onToggle: () => void;
   onUsed: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const low = group.remaining_g !== null && group.remaining_g <= LOW_G;
   return (
     <>
@@ -272,13 +285,13 @@ function SpoolGroupRows({
             {open ? "▾" : "▸"}
           </button>
           <span className="spool-dot" style={{ background: group.color ?? "#bbb" }} />
-          <strong>{group.material ?? "Bobine"}</strong>
-          <span className="spool-count">{group.spools.length} bobine</span>
+          <strong>{group.material ?? t("Bobine")}</strong>
+          <span className="spool-count">{t("{{n}} bobine", { n: group.spools.length })}</span>
         </td>
         <td>{group.material ?? "—"}</td>
         <td className={low ? "error" : ""}>
           {group.remaining_g !== null ? `${Math.round(group.remaining_g)} g` : "—"}
-          <div className="muted">totale</div>
+          <div className="muted">{t("totale")}</div>
         </td>
         <td>—</td>
         <td>
@@ -289,7 +302,7 @@ function SpoolGroupRows({
               onToggle();
             }}
           >
-            {open ? "Nascondi" : "Mostra"}
+            {open ? t("Nascondi") : t("Mostra")}
           </button>
         </td>
       </tr>
@@ -308,6 +321,7 @@ function SpoolRow({
   onUsed: () => Promise<void>;
   child?: boolean;
 }) {
+  const { t } = useTranslation();
   const [grams, setGrams] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -333,13 +347,13 @@ function SpoolRow({
     <tr className={child ? "spool-child" : ""}>
       <td>
         <span className="spool-dot" style={{ background: spool.color ?? "#bbb" }} />
-        <strong>{spool.name ?? `Bobina ${spool.id}`}</strong>
+        <strong>{spool.name ?? t("Bobina {{id}}", { id: spool.id })}</strong>
         {spool.vendor && <div className="muted">{spool.vendor}</div>}
       </td>
       <td>{spool.material ?? "—"}</td>
       <td className={low ? "error" : ""}>
         {spool.remaining_g !== null ? `${Math.round(spool.remaining_g)} g` : "—"}
-        {low && <div className="muted">quasi finita</div>}
+        {low && <div className="muted">{t("quasi finita")}</div>}
       </td>
       <td>{spool.location ?? "—"}</td>
       <td>
@@ -349,10 +363,10 @@ function SpoolRow({
             min="0"
             value={grams}
             onChange={(e) => setGrams(e.target.value)}
-            placeholder="g usati"
+            placeholder={t("g usati")}
           />
           <button className="mini" onClick={() => void use()} disabled={busy || grams === ""}>
-            {busy ? "…" : "Scala"}
+            {busy ? "…" : t("Scala")}
           </button>
         </div>
         {err && <div className="error">{err}</div>}
@@ -366,6 +380,7 @@ function SpoolRow({
 const MATERIAL_OPTIONS = ["PLA", "PLA Silk", "PLA Matte", "PETG", "ABS", "ASA", "TPU", "Nylon", "PC", "Altro…"];
 
 function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [material, setMaterial] = useState("PLA");
   const [customMaterial, setCustomMaterial] = useState("");
@@ -381,11 +396,11 @@ function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
     const mat = (material === "Altro…" ? customMaterial : material).trim();
     const w = Number(weight);
     if (!mat) {
-      setMsg({ ok: false, text: "Scegli o scrivi il materiale." });
+      setMsg({ ok: false, text: t("Scegli o scrivi il materiale.") });
       return;
     }
     if (!Number.isFinite(w) || w <= 0) {
-      setMsg({ ok: false, text: "Scrivi il peso della bobina in grammi (es. 1000)." });
+      setMsg({ ok: false, text: t("Scrivi il peso della bobina in grammi (es. 1000).") });
       return;
     }
     setBusy(true);
@@ -399,7 +414,7 @@ function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
         name: name.trim() || undefined,
         location: location.trim() || undefined,
       });
-      setMsg({ ok: true, text: `Bobina aggiunta: ${r.spool.name ?? r.spool.material}.` });
+      setMsg({ ok: true, text: t("Bobina aggiunta: {{name}}.", { name: r.spool.name ?? r.spool.material }) });
       setName("");
       await onAdded();
     } catch (e) {
@@ -412,61 +427,61 @@ function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
   if (!open) {
     return (
       <div className="conn-actions">
-        <button onClick={() => setOpen(true)}>+ Aggiungi bobina</button>
+        <button onClick={() => setOpen(true)}>{t("+ Aggiungi bobina")}</button>
       </div>
     );
   }
 
   return (
     <div className="add-spool">
-      <h4>Aggiungi una bobina</h4>
+      <h4>{t("Aggiungi una bobina")}</h4>
       <p className="muted">
-        La crei direttamente su Spoolman. Bastano materiale, colore e peso; il resto è facoltativo.
+        {t("La crei direttamente su Spoolman. Bastano materiale, colore e peso; il resto è facoltativo.")}
       </p>
       <div className="add-spool-grid">
         <label>
-          Materiale
+          {t("Materiale")}
           <select value={material} onChange={(e) => setMaterial(e.target.value)}>
             {MATERIAL_OPTIONS.map((m) => (
               <option key={m} value={m}>
-                {m}
+                {m === "Altro…" ? t("Altro…") : m}
               </option>
             ))}
           </select>
         </label>
         {material === "Altro…" && (
           <label>
-            Quale?
-            <input value={customMaterial} onChange={(e) => setCustomMaterial(e.target.value)} placeholder="es. PLA-CF" />
+            {t("Quale?")}
+            <input value={customMaterial} onChange={(e) => setCustomMaterial(e.target.value)} placeholder={t("es. PLA-CF")} />
           </label>
         )}
         <label>
-          Colore
+          {t("Colore")}
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
         </label>
         <label>
-          Peso (g)
+          {t("Peso (g)")}
           <input type="number" min="0" value={weight} onChange={(e) => setWeight(e.target.value)} />
         </label>
         <label>
-          Marca (facoltativo)
-          <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="es. Prusament" />
+          {t("Marca (facoltativo)")}
+          <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder={t("es. Prusament")} />
         </label>
         <label>
-          Nome (facoltativo)
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="es. PLA verde brillante" />
+          {t("Nome (facoltativo)")}
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("es. PLA verde brillante")} />
         </label>
         <label>
-          Posizione (facoltativo)
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="es. Scaffale A" />
+          {t("Posizione (facoltativo)")}
+          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t("es. Scaffale A")} />
         </label>
       </div>
       <div className="conn-actions">
         <button onClick={() => void save()} disabled={busy}>
-          {busy ? "Aggiungo…" : "Aggiungi bobina"}
+          {busy ? t("Aggiungo…") : t("Aggiungi bobina")}
         </button>
         <button className="mini" onClick={() => setOpen(false)} disabled={busy}>
-          Chiudi
+          {t("Chiudi")}
         </button>
       </div>
       {msg && <div className={msg.ok ? "conn-ok" : "error"}>{msg.text}</div>}
