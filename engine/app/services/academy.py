@@ -109,6 +109,15 @@ SAMPLES: Dict[str, Tuple[str, Callable[[], str]]] = {
     "cnc_portachiavi": ("portachiavi.svg", lambda: _svg(60, 30, [
         (_rounded_rect(0, 0, 60, 30, 6), CUT), (_circle(9, 15, 3), CUT),
         (_star(37, 15, 11, 4.5), ENGRAVE)])),
+    "cnc_taglio_materiale": ("taglio_materiale_40mm.svg", lambda: _svg(40, 28, [
+        (_rounded_rect(0, 0, 40, 28, 4), CUT), (_circle(29, 14, 5), CUT),
+        (_rect(6, 11, 16, 6), ENGRAVE)])),
+    "cnc_test_corrivo": ("test_corrivo.svg", lambda: _svg(40, 30, [
+        (_rect(2, 4, 0.5, 12), CUT), (_rect(3, 4, 0.5, 12), CUT),
+        (_rect(4, 4, 0.5, 12), CUT), (_rect(5, 4, 0.5, 12), CUT),
+        (_rect(6, 4, 0.5, 12), CUT), (_rect(14, 4, 10, 10), CUT),
+        (_circle(21, 23, 3), CUT),
+        ("M 28 14 L 38 14 L 38 18 L 33 18 L 33 26 L 28 26 Z", CUT)])),
     # --- Laser
     "laser_cerchio": ("cerchio_30mm.svg", lambda: _svg(30, 30, [_circle(15, 15, 15)])),
     "laser_quadrato": ("quadrato_30mm.svg", lambda: _svg(30, 30, [_rect(0, 0, 30, 30)])),
@@ -116,6 +125,15 @@ SAMPLES: Dict[str, Tuple[str, Callable[[], str]]] = {
     "laser_sottobicchiere": ("sottobicchiere.svg", lambda: _svg(90, 90, [
         (_circle(45, 45, 45), CUT), (_circle(45, 45, 38), ENGRAVE),
         (_star(45, 45, 25, 10), ENGRAVE)])),
+    "laser_centraggio": ("centraggio_30mm.svg", lambda: _svg(30, 30, [
+        (_rect(0, 0, 30, 30), CUT),
+        (_rect(10, 14.75, 10, 0.5), ENGRAVE), (_rect(14.75, 10, 0.5, 10), ENGRAVE),
+        (_rect(3, 3, 3, 0.5), ENGRAVE), (_rect(24, 3, 3, 0.5), ENGRAVE),
+        (_rect(3, 26.5, 3, 0.5), ENGRAVE), (_rect(24, 26.5, 3, 0.5), ENGRAVE)])),
+    "laser_matrice": ("matrice_test_36mm.svg", lambda: _svg(36, 24, [
+        (_rect(1, 1, 10, 10), ENGRAVE), (_rect(13, 1, 10, 10), ENGRAVE),
+        (_rect(25, 1, 10, 10), ENGRAVE), (_rect(1, 13, 10, 10), ENGRAVE),
+        (_rect(13, 13, 10, 10), ENGRAVE), (_rect(25, 13, 10, 10), ENGRAVE)])),
     # --- Stampa 3D
     "fdm_cubo": ("cubo_calibrazione_20mm.stl", lambda: _stl("cubo", [(0, 0, 0, 20, 20, 20)])),
     "fdm_primo_strato": ("test_primo_strato.stl", lambda: _stl("primo_strato", [
@@ -124,6 +142,10 @@ SAMPLES: Dict[str, Tuple[str, Callable[[], str]]] = {
         (15, 0, 0, 10, 10, 20), (0, 0, 20, 40, 10, 3)])),
     "fdm_gancio": ("gancio_L.stl", lambda: _stl("gancio", [
         (0, 0, 0, 40, 10, 4), (0, 0, 4, 4, 10, 30)])),
+    "fdm_torre_temperatura": ("torre_temperatura.stl", lambda: _stl("torre", [
+        (0, 0, 0, 30, 30, 12), (5, 5, 12, 20, 20, 12), (10, 10, 24, 10, 10, 12)])),
+    "fdm_test_ritiro": ("test_ritiro_ponte.stl", lambda: _stl("ritiro", [
+        (0, 0, 0, 8, 8, 20), (32, 0, 0, 8, 8, 20), (0, 0, 20, 40, 8, 4)])),
 }
 
 

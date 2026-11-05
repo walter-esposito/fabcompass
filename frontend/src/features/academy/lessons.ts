@@ -318,6 +318,111 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Realizza il portachiavi in MDF o compensato da 3 mm.",
   },
+  {
+    id: "cnc-7",
+    track: "cnc",
+    title: "Il profilo di taglio per materiale",
+    minutes: 10,
+    goal: "Capire cosa compone un profilo di taglio e perché cambia col materiale.",
+    learn: [
+      "Il profilo di taglio è una ricetta: taglio passante (spessore + 0,3 mm), utensile, avanzamento (mm/min), profondità per passata e numero di passate.",
+      "Ogni materiale ha i suoi limiti: il compensato si taglia a 800 mm/min, il MDF a 600, l'alluminio a 500 con max 0,2 mm per passata.",
+      "Avanzamento, profondità per passata e passate si bilanciano: più veloce, più sottile deve essere ogni passata.",
+    ],
+    sample: "cnc_taglio_materiale",
+    steps: [
+      "Apri il taglio di prova: si apre la CNC guidata con il ritaglio già caricato (un rettangolo 40×28 con un foro tondo e un riquadro da incidere).",
+      "Scegli MDF 3 mm e \"Ritaglia la forma\" con la fresa da 3 mm.",
+      "Guarda i valori consigliati e la loro spiegazione: avanzamento 600 mm/min, passate da 1 mm, profondità 3,3 mm.",
+      "Cambia il materiale in alluminio: i consigliati diventano 500 mm/min e 0,2 mm per passata. Genera e confronta passate e tempo stimato.",
+    ],
+    quiz: [
+      {
+        q: "Cosa compone il profilo di taglio?",
+        options: [
+          "Solo la potenza della macchina",
+          "Materiale, utensile, avanzamento, profondità per passata e numero di passate",
+          "Il colore delle linee",
+        ],
+        correct: 1,
+        explain: "È la ricetta completa: cambiando uno di questi valori cambia il risultato sul tavolo.",
+      },
+      {
+        q: "Perché l'alluminio si lavora con passate da massimo 0,2 mm?",
+        options: [
+          "Perché il metallo è duro: poco truciolo per volta la fresa lavora senza deformarsi",
+          "Perché è più bello",
+          "È un errore del software",
+        ],
+        correct: 0,
+        explain: "Le frese per metalli sono sottili: togliere poco per volta evita che la fresa si pieghi o si rompa.",
+      },
+      {
+        q: "Perché il MDF si taglia a 600 mm/min e non a 800?",
+        options: [
+          "Perché il materiale indica un massimo più prudente: OrcaForge sceglie il valore più basso tra fresa e materiale",
+          "Perché la macchina è lenta",
+          "Niente, si può tagliare a 800",
+        ],
+        correct: 0,
+        explain: "Ogni materiale indica il massimo consigliato: OrcaForge sceglie automaticamente il valore più prudente.",
+      },
+    ],
+    make: "Taglia un rettangolo in MDF con il profilo consigliato e misura il pezzo: deve uscire della misura del disegno.",
+  },
+  {
+    id: "cnc-8",
+    track: "cnc",
+    title: "Gestire e correggere il profilo",
+    minutes: 10,
+    goal: "Correggere il profilo di taglio leggendo il risultato di una prova su scarto.",
+    learn: [
+      "I valori consigliati sono un punto di partenza prudente: se il taglio non convince, si correggono in \"Avanzate\" un valore alla volta.",
+      "Il bordo scheggiato o bruciato si corregge con avanzamento o profondità per passata più bassi; le code agli angoli con avanzamento più lento.",
+      "Il materiale non è mai uguale: prima del pezzo vero si rifà un taglio di prova e si annotano i valori che funzionano.",
+    ],
+    sample: "cnc_test_corrivo",
+    steps: [
+      "Apri il test di corrivo: si apre la CNC guidata con il test già caricato (strisce, un quadrato, un cerchio e un angolo a L).",
+      "Con i valori consigliati fai un taglio di prova su uno scarto dello stesso materiale.",
+      "Osserva il bordo: è pulito, scheggiato, bruciato, con code agli angoli?",
+      "Apri Avanzate e correggi un valore alla volta (avanzamento, profondità per passata), poi ritaglia il test.",
+      "Quando il bordo è pulito annota i valori vinti: la prossima volta parti da lì. \"Torna ai consigliati\" riporta i valori prudenti.",
+    ],
+    quiz: [
+      {
+        q: "Il bordo del taglio è scheggiato. Cosa provi per primo?",
+        options: [
+          "Avanzamento o profondità per passata più bassi",
+          "Più potenza alla fresa",
+          "Una fresa più grande",
+        ],
+        correct: 0,
+        explain: "Meno materiale strappato per volta = bordo più pulito; si compensa con più passate, un po' più lente.",
+      },
+      {
+        q: "Dopo aver corretto i valori, cosa si fa prima del pezzo vero?",
+        options: [
+          "Si passa subito al pezzo vero",
+          "Si taglia un altro scarto per verificare: costa poco e salva il pezzo",
+          "Si torna ai valori consigliati",
+        ],
+        correct: 1,
+        explain: "La prova su scarto è il passo che separa una calibrazione da un errore: l'ultimo test si fa sempre sul materiale di scarto.",
+      },
+      {
+        q: "A cosa serve annotare i valori che funzionano per materiale?",
+        options: [
+          "A ripartire già dai valori giusti la prossima volta, invece di ricominciare dai consigliati",
+          "A velocizzare la macchina",
+          "A niente",
+        ],
+        correct: 0,
+        explain: "Il profilo si calibra una volta per materiale e spessore: dopo, ogni pezzo parte dalla ricetta che ha già funzionato.",
+      },
+    ],
+    make: "Correggi il profilo del tuo materiale con il test di scarto e ritaglia un pezzo vero: bordo pulito, misure giuste.",
+  },
   // ----------------------------------------------------------- Laser
   {
     id: "laser-1",
@@ -450,6 +555,95 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Realizza il sottobicchiere in compensato da 3 mm.",
+  },
+  {
+    id: "laser-5",
+    track: "laser",
+    title: "Centratura e origine",
+    minutes: 10,
+    goal: "Centrare il materiale e verificare che il laser parta dal punto giusto.",
+    learn: [
+      "Il laser lavora da un'origine: se il materiale non è centrato, il pezzo esce spostato o tagliato nel punto sbagliato.",
+      "Il test di centratura ha una croce al centro e quattro segni negli angoli: misurandoli verifici dove sono finiti taglio e incisione.",
+      "L'origine (lo zero) si sceglie in \"Dove si trova lo zero?\": o sull'angolo in basso a sinistra del materiale, o sullo zero del disegno.",
+    ],
+    sample: "laser_centraggio",
+    steps: [
+      "Apri il test di centratura: si apre il laser guidato con il test già caricato (un quadrato da 30 mm, una croce al centro e quattro segni negli angoli).",
+      "Centra il materiale nel letto e, in \"Dove si trova lo zero?\", scegli l'angolo in basso a sinistra del materiale.",
+      "Attiva \"Taglia la forma\" per il quadrato e \"Incidi le linee\" per la croce e i segni. Genera.",
+      "Esegui il lavoro: il quadrato viene tagliato e la croce e i quattro segni incisi.",
+      "Misura con il calibro: la croce deve stare al centro e i segni a 3 mm dai bordi; se non è così, ricentra il materiale e rifai il test.",
+    ],
+    quiz: [
+      {
+        q: "Dove metti lo zero per il test di centratura?",
+        options: [
+          "In mezzo al materiale",
+          "Sull'angolo in basso a sinistra del materiale, dove parte il lavoro",
+          "Non serve lo zero al laser",
+        ],
+        correct: 1,
+        explain: "Il laser parte dall'origine: con lo zero sull'angolo in basso a sinistra il quadrato e i segni escono nel punto giusto rispetto al materiale.",
+      },
+      {
+        q: "A che distanza dai bordi escono i quattro segni del test?",
+        options: ["3 mm", "15 mm", "5 mm"],
+        correct: 0,
+        explain: "I quattro segni sono a 3 mm dai bordi: misurandoli da ogni angolo controlli che taglio e incisione siano centrati e alla giusta scala.",
+      },
+    ],
+    make: "Centra un foglio, esegui il test di centratura e misura: croce al centro e segni a 3 mm dai bordi.",
+  },
+  {
+    id: "laser-6",
+    track: "laser",
+    title: "Potenza e velocità per materiale",
+    minutes: 10,
+    goal: "Scegliere potenza e velocità di incisione e taglio leggendo una matrice di test.",
+    learn: [
+      "Ogni materiale ha la sua coppia di potenza e velocità: il cartone si taglia a poca potenza e velocità alta, l'MDF serve più potenza e meno velocità.",
+      "La matrice di test è una griglia di quadrati: si confrontano le caselle sulla stessa lastra per trovare la potenza e la velocità giuste.",
+      "Troppa potenza brucia e allarga il taglio (kerf); poca potenza non attraversa o incide solo in superficie.",
+      "I valori consigliati sono prudenti: si parte da lì e si sale a piccoli passi finché l'incisione o il taglio è pulito.",
+    ],
+    sample: "laser_matrice",
+    steps: [
+      "Apri la matrice di test: si apre il laser guidato con la griglia già caricata (sei quadrati da 10 mm).",
+      "Scegli il materiale (es. MDF 3 mm o cartone) e attiva solo \"Incidi le linee\" con i valori consigliati.",
+      "Esegui la matrice e osserva: l'incisione deve essere netta e uniforme in tutte le caselle.",
+      "Se è debole, rifalla con un po' più di potenza o meno velocità e confronta le caselle sulla stessa lastra.",
+      "Per il taglio si fa lo stesso con \"Taglia la forma\": si trova la coppia che attraversa pulita, poi si misura il kerf come nel test dedicato.",
+    ],
+    quiz: [
+      {
+        q: "Come si sceglie la potenza giusta dal test di matrice?",
+        options: [
+          "La potenza massima, così è sicuro",
+          "La più bassa che incide o taglia pulito",
+          "A caso, il laser è sempre uguale",
+        ],
+        correct: 1,
+        explain: "Si sale di poco in poco dai valori prudenti fino al primo punto in cui il lavoro è pulito: sopra si brucia, sotto non si taglia.",
+      },
+      {
+        q: "Per tagliare cartone sottile conviene usare…",
+        options: [
+          "Poca potenza e velocità alta",
+          "Potenza massima e velocità bassissima",
+          "Sempre la stessa coppia dell'MDF",
+        ],
+        correct: 0,
+        explain: "Il cartone è sottile e si incendia facilmente: poca potenza, aria compressa e velocità alta lo tagliano senza bruciarlo.",
+      },
+      {
+        q: "Il bordo è annerito e il taglio è più largo del previsto: che effetto?",
+        options: ["Poca potenza", "Potenza in eccesso", "Messa a fuoco sbagliata"],
+        correct: 1,
+        explain: "L'annerimento e il kerf largo sono il segno classico di potenza (o di una velocità troppo bassa): si scende fino al bordo pulito.",
+      },
+    ],
+    make: "Realizza un pezzo nel tuo materiale con la coppia vinta dalla matrice: bordo pulito, senza bruciature.",
   },
   // ------------------------------------------------------- Stampa 3D
   {
@@ -590,5 +784,102 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Stampa il gancio e prova ad appenderci qualcosa di leggero.",
+  },
+  {
+    id: "fdm-5",
+    track: "fdm",
+    title: "Calibrazione di temperatura e flusso",
+    minutes: 10,
+    goal: "Trovare la temperatura giusta del filamento con una torre di calibrazione e verificare il flusso.",
+    learn: [
+      "Ogni filamento ha la sua temperatura di stampa: PLA circa 190-220 °C, PETG 230-250 °C, ABS 240-260 °C: pochi gradi cambiano superficie e resistenza.",
+      "La torre di calibrazione ripete la stessa forma su gradini diversi: si cerca il gradino con pareti piene, bordi netti e senza fili.",
+      "Il flusso si verifica misurando: un blocco che esce più largo o più sottile del disegno indica flusso alto o basso.",
+      "Il primo strato deve stare piatto: se si stacca, il piatto è troppo freddo o l'ugello è troppo lontano.",
+    ],
+    sample: "fdm_torre_temperatura",
+    steps: [
+      "Apri la torre di calibrazione: si apre la stampa 3D guidata con il modello già caricato (tre blocchi sovrapposti da 30, 20 e 10 mm).",
+      "Scegli la stampante e il filamento da calibrare (PLA, PETG, ABS) e supporti \"off\".",
+      "Genera il G-code e stampa la torre alla temperatura consigliata dal profilo del filamento.",
+      "Per testare altre temperature, rifai la torre a -10 e +10 °C e confronta i bordi dei tre gradini.",
+      "Misura i gradini col calibro: 30, 20 e 10 mm (±0,2) dicono se il flusso è giusto.",
+    ],
+    quiz: [
+      {
+        q: "Un cubo di calibrazione da 20 mm misura 19,8 mm. Che problema?",
+        options: [
+          "Flusso basso: esce meno plastica del dovuto",
+          "Flusso alto: esce più plastica del dovuto",
+          "Temperatura del piatto troppo alta",
+        ],
+        correct: 0,
+        explain: "Un valore sotto la misura indica under-extrusion: si alza il flusso e si ristampa il cubo di verifica.",
+      },
+      {
+        q: "Nella torre di calibrazione, quale gradino scegli?",
+        options: [
+          "Il più grande",
+          "Quello con pareti piene e bordi netti",
+          "Il più piccolo",
+        ],
+        correct: 1,
+        explain: "Si guarda la qualità di stampa, non la misura: il gradino più liscio e pieno indica la temperatura migliore per quel filamento.",
+      },
+      {
+        q: "Il primo strato si stacca dal piatto. Prima cosa da controllare?",
+        options: [
+          "La temperatura del piatto e la distanza dell'ugello",
+          "Il colore del filamento",
+          "La velocità di stampa",
+        ],
+        correct: 0,
+        explain: "Il primo strato si appoggia al piatto: temperatura troppo bassa o ugello troppo alto impediscono l'adesione.",
+      },
+    ],
+    make: "Stampa la torre alla temperatura vinta e misura i gradini: 30, 20 e 10 mm (±0,2) con bordi netti.",
+  },
+  {
+    id: "fdm-6",
+    track: "fdm",
+    title: "Ritiro e velocità: il profilo finale",
+    minutes: 10,
+    goal: "Ridurre i fili di ritiro (stringing) e raccogliere i valori nel profilo finale del filamento.",
+    learn: [
+      "Il ritiro (retraction) richiama il filamento nei spostamenti a vuoto: se è scarso, restano fili di plastica (stringing) tra le parti.",
+      "La velocità conta nei ponti e nei dettagli: troppo veloce fa onde o distacco, troppo lenta sciupa il filamento e allunga la stampa.",
+      "Il profilo finale del filamento raccoglie i valori calibrati: temperatura, piatto, flusso, ritiro e velocità.",
+    ],
+    sample: "fdm_test_ritiro",
+    steps: [
+      "Apri il test di ritiro: si apre la stampa 3D guidata con il modello già caricato (due torri collegate da un ponte).",
+      "Scegli la stampante e il filamento già calibrato, supporti \"off\" e genera il G-code.",
+      "Stampa il test e guarda il vuoto sotto il ponte: i fili di plastica tra le torri (stringing) indicano un ritiro da regolare.",
+      "Regola il ritiro (distanza e velocità) e ristampa: i fili devono sparire senza altri difetti.",
+      "Raccogli nel profilo del filamento i valori calibrati: temperatura, piatto, flusso, ritiro e velocità.",
+    ],
+    quiz: [
+      {
+        q: "Sotto il ponte restano fili di plastica. Cosa provi?",
+        options: [
+          "Un ritiro più lungo o più veloce",
+          "Un ritiro più corto",
+          "Meno strati",
+        ],
+        correct: 0,
+        explain: "Più filamento richiamato nei viaggi a vuoto = meno filo che cola tra le parti; si regola per prova sul test di stringing.",
+      },
+      {
+        q: "Per i ponti e i dettagli fini conviene stampare…",
+        options: [
+          "Sempre alla massima velocità",
+          "A velocità ridotta",
+          "Senza supporto",
+        ],
+        correct: 1,
+        explain: "Nei ponti l'ugello attraversa il vuoto senza appoggio: più lento, più la plastica si raffredda e si regge senza crollare.",
+      },
+    ],
+    make: "Stampa un oggetto tuo con il profilo finale: nessun filo tra le parti distanti, ponti netti e misure giuste.",
   },
 ];

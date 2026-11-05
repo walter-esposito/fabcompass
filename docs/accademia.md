@@ -1,13 +1,14 @@
 # Accademia (percorsi per imparare)
 
-Aggiornato: 2026-11-01. Pagina `/accademia` (voce di menu "Accademia").
+Aggiornato: 2026-11-05. Pagina `/accademia` (voce di menu "Accademia").
 
 Obiettivo: chi conosce un processo ma non gli altri impara le basi di CNC,
 laser e stampa 3D con piccoli progetti di prova, diventando autonomo.
 
 ## Struttura
-- 3 percorsi: CNC (6 lezioni), Laser (4), Stampa 3D (4) —
+- 3 percorsi: CNC (8 lezioni), Laser (6), Stampa 3D (6) - 20 totali —
   `frontend/src/features/academy/lessons.ts`.
+- Lezioni di calibrazione (ultima coppia di ogni percorso): CNC 7-8 (profilo di taglio per materiale + correzione del profilo col test di corrivo), Laser 5-6 (centratura/origine + matrice potenza/velocita' per materiale), FDM 5-6 (torre temperatura/flusso + test ritiro/velocita', profilo finale filamento); 6 samples dedicati in `academy.py` (cnc_taglio_materiale, cnc_test_corrivo, laser_centraggio, laser_matrice, fdm_torre_temperatura, fdm_test_ritiro).
 - Ogni lezione: obiettivo, concetti, passi, **file di prova** che si apre
   nella pagina guidata del processo (stato di navigazione `incoming`), quiz
   con spiegazione, sfida pratica facoltativa.

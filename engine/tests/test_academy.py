@@ -50,10 +50,14 @@ def test_endpoint(tmp_path):
     ("cnc_stella", (None, None), 1),
     ("cnc_fori", (50, 50), 5),
     ("cnc_portachiavi", (60, 30), 3),
+    ("cnc_taglio_materiale", (40, 28), 3),
+    ("cnc_test_corrivo", (36, 22), 8),
     ("laser_cerchio", (30, 30), 1),
     ("laser_quadrato", (30, 30), 1),
     ("laser_kerf", (30, 30), 2),
     ("laser_sottobicchiere", (90, 90), 3),
+    ("laser_centraggio", (30, 30), 7),
+    ("laser_matrice", (34, 22), 6),
 ])
 def test_svg_misure_e_forme(tmp_path, sid, size, closed):
     shapes = cnc.load_shapes(_write(tmp_path, sid))
@@ -95,6 +99,17 @@ def test_lezioni_cnc(tmp_path):
     assert res["preview"]["warnings"] == []
     kinds = [p["type"] for p in res["preview"]["paths"] if p.get("rapid") is False]
     assert kinds[0] == "engrave_2d" and kinds[-1] == "profile"
+    # 7. taglio materiale: incisione decorativa + ritaglio (contorno e foro)
+    res = _cnc(tmp_path, "cnc_taglio_materiale", [engr, prof])
+    assert res["preview"]["warnings"] == []
+    assert len(_work(res, "profile")) == 8    # 2 forme (contorno + foro) x 4 passate
+    assert len(_work(res, "engrave_2d")) == 1
+    kinds = [p["type"] for p in res["preview"]["paths"] if p.get("rapid") is False]
+    assert kinds[0] == "engrave_2d" and kinds[-1] == "profile"
+    # 8. test corrivo: 5 linee + quadrato + foro + angolo L, tutto in taglio
+    res = _cnc(tmp_path, "cnc_test_corrivo", [prof])
+    assert res["preview"]["warnings"] == []
+    assert len(_work(res, "profile")) == 32   # 8 forme x 4 passate
 
 
 def test_lezioni_laser(tmp_path):
@@ -104,7 +119,8 @@ def test_lezioni_laser(tmp_path):
     cut = Operation(type=OperationType.PROFILE, tool_id=tool, power=100, feed=200)
     mat = main_mod.MATERIALS["mat_mdf_3"].model_dump()
     for sid, ops in [("laser_cerchio", [engr]), ("laser_quadrato", [cut]),
-                     ("laser_kerf", [cut]), ("laser_sottobicchiere", [engr, cut])]:
+                     ("laser_kerf", [cut]), ("laser_sottobicchiere", [engr, cut]),
+                     ("laser_centraggio", [engr, cut]), ("laser_matrice", [engr])]:
         res = laser.generate(_write(tmp_path, sid), m, ops, main_mod.TOOLS,
                              material=mat, origin="bottom_left")
         assert res["preview"]["warnings"] == [], (sid, res["preview"]["warnings"])
@@ -116,6 +132,8 @@ def test_lezioni_laser(tmp_path):
     ("fdm_primo_strato", (40, 40, 0.6)),
     ("fdm_sbalzo", (40, 10, 23)),
     ("fdm_gancio", (40, 10, 34)),
+    ("fdm_torre_temperatura", (30, 30, 36)),
+    ("fdm_test_ritiro", (40, 8, 24)),
 ])
 def test_stl_misure(tmp_path, sid, dims):
     bbox = stl_bbox(_write(tmp_path, sid))
@@ -125,7 +143,8 @@ def test_stl_misure(tmp_path, sid, dims):
 
 @pytest.mark.skipif(not (ORCA and os.path.exists(ORCA)),
                     reason="OrcaSlicer assente (impostare ORCASLICER_PATH)")
-@pytest.mark.parametrize("sid", ["fdm_cubo", "fdm_primo_strato", "fdm_sbalzo", "fdm_gancio"])
+@pytest.mark.parametrize("sid", ["fdm_cubo", "fdm_primo_strato", "fdm_sbalzo", "fdm_gancio",
+                                 "fdm_torre_temperatura", "fdm_test_ritiro"])
 def test_stl_slicing_reale(tmp_path, sid):
     res = fdm.generate(_write(tmp_path, sid), main_mod.MACHINES["bambu_lab_a1_mini"])
     assert Path(res["gcode_path"]).exists()
