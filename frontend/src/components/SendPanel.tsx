@@ -171,7 +171,7 @@ export default function SendPanel({
     };
   }, [remoteName, machineId, jobId]);
   const blocked =
-    spools.length > 0 && assignmentProblems(fileFilaments, spools, assign).blocking.length > 0;
+    spools.length > 0 && assignmentProblems(fileFilaments, spools, assign, t).blocking.length > 0;
 
   return (
     <div className="panel">

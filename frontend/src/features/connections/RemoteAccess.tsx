@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { ConnectionInfo } from "../../types";
 
@@ -23,6 +24,7 @@ const VIA: Record<string, string> = {
 };
 
 export function ConnectionCheck({ machineId }: { machineId: string }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Diagnosis | null>(null);
   const [error, setError] = useState("");
@@ -42,15 +44,17 @@ export function ConnectionCheck({ machineId }: { machineId: string }) {
   return (
     <div className="conn-check">
       <button className="mini" onClick={() => void run()} disabled={busy}>
-        {busy ? "Controllo in corso…" : result ? "Ricontrolla" : "Controlla connessione"}
+        {busy ? t("Controllo in corso…") : result ? t("Ricontrolla") : t("Controlla connessione")}
       </button>
       {error && <div className="error">{error}</div>}
       {result && (
         <div className="conn-check-result">
           <div className={result.ok ? "conn-ok" : "error"}>
             {result.ok
-              ? `Tutto a posto: la stampante risponde (${VIA[result.via] ?? "rete"}).`
-              : "La stampante non è raggiungibile: guarda il passo segnato qui sotto."}
+              ? t("Tutto a posto: la stampante risponde ({{via}}).", {
+                  via: VIA[result.via] ? t(VIA[result.via]) : t("rete"),
+                })
+              : t("La stampante non è raggiungibile: guarda il passo segnato qui sotto.")}
           </div>
           <ul className="diag-steps">
             {result.steps.map((s) => (
@@ -77,6 +81,7 @@ function homeSubnets(connections: ConnectionInfo[]): string[] {
 }
 
 export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo[] }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [way, setWay] = useState<"tailscale" | "router">("tailscale");
   const subnets = homeSubnets(connections);
@@ -86,37 +91,48 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
   return (
     <div className="remote-guide">
       <button className={open ? "mini mini-active" : "mini"} onClick={() => setOpen((v) => !v)}>
-        {open ? "Chiudi guida" : "Usare le stampanti da fuori casa (VPN)"}
+        {open ? t("Chiudi guida") : t("Usare le stampanti da fuori casa (VPN)")}
       </button>
       {open && (
         <div className="remote-guide-body">
           <p>
-            Le stampanti si comandano solo dalla <strong>rete di casa</strong>. Da fuori casa serve una{" "}
-            <strong>VPN</strong>: un collegamento protetto che fa sembrare il tuo PC a casa. Così
-            OrcaForge funziona ovunque come in LAN: invio, avvio, stato e fotocamere.
+            <Trans
+              i18nKey="remote.intro"
+              defaults="Le stampanti si comandano solo dalla <b>rete di casa</b>. Da fuori casa serve una <b>VPN</b>: un collegamento protetto che fa sembrare il tuo PC a casa. Così OrcaForge funziona ovunque come in LAN: invio, avvio, stato e fotocamere."
+              components={{ b: <strong /> }}
+            />
           </p>
           <p className="muted">
-            Non aprire mai le porte delle stampanti su internet (port forwarding sul modem): chiunque
-            potrebbe comandarle. La VPN è il modo sicuro.
+            {t("Non aprire mai le porte delle stampanti su internet (port forwarding sul modem): chiunque potrebbe comandarle. La VPN è il modo sicuro.")}
           </p>
           <p>
-            A casa serve <strong>qualcosa sempre acceso</strong> che faccia da ponte verso le stampanti:
-            il modem/router (se ha la VPN) oppure un PC, un Raspberry Pi o un NAS. La tua rete di casa
-            è <code>{subnets.length ? subnets.join(", ") : subnet}</code> (dagli indirizzi delle stampanti).
+            <Trans
+              i18nKey="remote.bridge"
+              defaults="A casa serve <b>qualcosa sempre acceso</b> che faccia da ponte verso le stampanti: il modem/router (se ha la VPN) oppure un PC, un Raspberry Pi o un NAS. La tua rete di casa è <c>{{net}}</c> (dagli indirizzi delle stampanti)."
+              values={{ net: subnets.length ? subnets.join(", ") : subnet }}
+              components={{ b: <strong />, c: <code /> }}
+            />
           </p>
 
           <div className="guided-radio-group">
             <label className="guided-radio">
               <input type="radio" checked={way === "tailscale"} onChange={() => setWay("tailscale")} />
               <span>
-                <strong>Tailscale</strong> (consigliato: gratis, funziona con qualsiasi modem) — serve un PC,
-                Raspberry Pi o NAS di casa sempre acceso
+                <Trans
+                  i18nKey="remote.optTailscale"
+                  defaults="<b>Tailscale</b> (consigliato: gratis, funziona con qualsiasi modem) — serve un PC, Raspberry Pi o NAS di casa sempre acceso"
+                  components={{ b: <strong /> }}
+                />
               </span>
             </label>
             <label className="guided-radio">
               <input type="radio" checked={way === "router"} onChange={() => setWay("router")} />
               <span>
-                <strong>VPN del modem/router</strong> — solo se il router la offre (es. FRITZ!Box)
+                <Trans
+                  i18nKey="remote.optRouter"
+                  defaults="<b>VPN del modem/router</b> — solo se il router la offre (es. FRITZ!Box)"
+                  components={{ b: <strong /> }}
+                />
               </span>
             </label>
           </div>
@@ -124,18 +140,27 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
           {way === "tailscale" ? (
             <ol className="guide-steps">
               <li>
-                Crea un account gratuito su <code>tailscale.com</code> (puoi entrare con Google o Microsoft).
+                <Trans
+                  i18nKey="remote.ts1"
+                  defaults="Crea un account gratuito su <c>tailscale.com</c> (puoi entrare con Google o Microsoft)."
+                  components={{ c: <code /> }}
+                />
               </li>
               <li>
-                Sul <strong>dispositivo di casa sempre acceso</strong> (collegato alla stessa rete delle
-                stampanti) installa Tailscale da <code>tailscale.com/download</code> ed entra col tuo
-                account.
+                <Trans
+                  i18nKey="remote.ts2"
+                  defaults="Sul <b>dispositivo di casa sempre acceso</b> (collegato alla stessa rete delle stampanti) installa Tailscale da <c>tailscale.com/download</c> ed entra col tuo account."
+                  components={{ b: <strong />, c: <code /> }}
+                />
               </li>
               <li>
-                Sempre su quel dispositivo, fai condividere la rete di casa. Su Windows apri il{" "}
-                <em>Prompt dei comandi come amministratore</em> e scrivi:
+                <Trans
+                  i18nKey="remote.ts3"
+                  defaults="Sempre su quel dispositivo, fai condividere la rete di casa. Su Windows apri il <em>Prompt dei comandi come amministratore</em> e scrivi:"
+                  components={{ em: <em /> }}
+                />
                 <pre className="gcode">tailscale set --advertise-routes={subnet}</pre>
-                Su Raspberry Pi/Linux prima abilita l'inoltro:
+                {t("Su Raspberry Pi/Linux prima abilita l'inoltro:")}
                 <pre className="gcode">
                   {"echo 'net.ipv4.ip_forward = 1' | sudo tee -a /etc/sysctl.d/99-tailscale.conf\n" +
                     "sudo sysctl -p /etc/sysctl.d/99-tailscale.conf\n" +
@@ -144,58 +169,75 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
                 </pre>
               </li>
               <li>
-                Apri <code>login.tailscale.com/admin/machines</code>, sul dispositivo di casa premi{" "}
-                <em>…</em> → <em>Edit route settings</em> e attiva <code>{subnet}</code>. Già che ci sei,
-                scegli <em>Disable key expiry</em>: così non si scollega da solo dopo qualche mese.
+                <Trans
+                  i18nKey="remote.ts4"
+                  defaults="Apri <c>login.tailscale.com/admin/machines</c>, sul dispositivo di casa premi <em>…</em> → <em>Edit route settings</em> e attiva <c2>{{net}}</c2>. Già che ci sei, scegli <em>Disable key expiry</em>: così non si scollega da solo dopo qualche mese."
+                  values={{ net: subnet }}
+                  components={{ c: <code />, c2: <code />, em: <em /> }}
+                />
               </li>
               <li>
-                Sul <strong>PC che porti fuori casa</strong> (quello con OrcaForge) installa Tailscale ed
-                entra con lo <strong>stesso account</strong>. Su Windows, Mac e telefono le reti condivise
-                si usano in automatico.
+                <Trans
+                  i18nKey="remote.ts5"
+                  defaults="Sul <b>PC che porti fuori casa</b> (quello con OrcaForge) installa Tailscale ed entra con lo <b>stesso account</b>. Su Windows, Mac e telefono le reti condivise si usano in automatico."
+                  components={{ b: <strong /> }}
+                />
               </li>
               <li>
-                Fuori casa: accendi Tailscale e premi <em>Verifica</em> qui sotto. Gli indirizzi delle
-                stampanti restano gli stessi, non devi cambiare niente in OrcaForge.
+                <Trans
+                  i18nKey="remote.ts6"
+                  defaults="Fuori casa: accendi Tailscale e premi <em>Verifica</em> qui sotto. Gli indirizzi delle stampanti restano gli stessi, non devi cambiare niente in OrcaForge."
+                  components={{ em: <em /> }}
+                />
               </li>
             </ol>
           ) : (
             <ol className="guide-steps">
               <li>
-                Controlla se il router ha un <strong>server VPN</strong>: di solito è nel menu{" "}
-                <em>VPN</em> o <em>Internet → Condivisioni</em>. I modem degli operatori (TIM, Vodafone,
-                WindTre, Iliad, Fastweb) spesso <strong>non</strong> ce l'hanno: in quel caso usa
-                Tailscale.
+                <Trans
+                  i18nKey="remote.rt1"
+                  defaults="Controlla se il router ha un <b>server VPN</b>: di solito è nel menu <em>VPN</em> o <em>Internet → Condivisioni</em>. I modem degli operatori (TIM, Vodafone, WindTre, Iliad, Fastweb) spesso <b>non</b> ce l'hanno: in quel caso usa Tailscale."
+                  components={{ b: <strong />, em: <em /> }}
+                />
               </li>
               <li>
-                <strong>FRITZ!Box</strong> (FRITZ!OS 7.50 o più recente): <em>Internet → Condivisioni →
-                VPN (WireGuard)</em> → <em>Aggiungi connessione VPN</em> → <em>Connetti un singolo
-                dispositivo</em>. Alla fine scarica il file di configurazione (o mostra il QR code).
-                <br />
-                Altri router (TP-Link, ASUS, …): cerca <em>VPN Server</em> → <em>WireGuard</em> (o
-                OpenVPN) e crea un profilo per il tuo PC.
+                <Trans
+                  i18nKey="remote.rt2"
+                  defaults="<b>FRITZ!Box</b> (FRITZ!OS 7.50 o più recente): <em>Internet → Condivisioni → VPN (WireGuard)</em> → <em>Aggiungi connessione VPN</em> → <em>Connetti un singolo dispositivo</em>. Alla fine scarica il file di configurazione (o mostra il QR code).<br/>Altri router (TP-Link, ASUS, …): cerca <em>VPN Server</em> → <em>WireGuard</em> (o OpenVPN) e crea un profilo per il tuo PC."
+                  components={{ b: <strong />, em: <em />, br: <br /> }}
+                />
               </li>
               <li>
-                Sul PC che porti fuori casa installa <strong>WireGuard</strong> da{" "}
-                <code>wireguard.com/install</code> → <em>Importa tunnel da file</em> → scegli il file del
-                router.
+                <Trans
+                  i18nKey="remote.rt3"
+                  defaults="Sul PC che porti fuori casa installa <b>WireGuard</b> da <c>wireguard.com/install</c> → <em>Importa tunnel da file</em> → scegli il file del router."
+                  components={{ b: <strong />, c: <code />, em: <em /> }}
+                />
               </li>
               <li>
-                Attenzione: la VPN del router funziona solo se la tua connessione ha un{" "}
-                <strong>IP pubblico</strong>. Con alcune fibre/FWA (CGNAT) non va: se il tunnel non si
-                collega, usa Tailscale.
+                <Trans
+                  i18nKey="remote.rt4"
+                  defaults="Attenzione: la VPN del router funziona solo se la tua connessione ha un <b>IP pubblico</b>. Con alcune fibre/FWA (CGNAT) non va: se il tunnel non si collega, usa Tailscale."
+                  components={{ b: <strong /> }}
+                />
               </li>
-              <li>Fuori casa: attiva il tunnel in WireGuard e premi <em>Verifica</em> qui sotto.</li>
+              <li>
+                <Trans
+                  i18nKey="remote.rt5"
+                  defaults="Fuori casa: attiva il tunnel in WireGuard e premi <em>Verifica</em> qui sotto."
+                  components={{ em: <em /> }}
+                />
+              </li>
             </ol>
           )}
 
           <p className="muted">
-            Se la rete dove ti trovi usa gli stessi indirizzi di casa (es. anche lì {subnet}), il PC non
-            sa quale scegliere: in quel caso collegati da un'altra rete (es. hotspot del telefono).
+            {t("Se la rete dove ti trovi usa gli stessi indirizzi di casa (es. anche lì {{net}}), il PC non sa quale scegliere: in quel caso collegati da un'altra rete (es. hotspot del telefono).", { net: subnet })}
           </p>
 
-          <h4>Verifica</h4>
+          <h4>{t("Verifica")}</h4>
           {configured.length === 0 ? (
-            <div className="muted">Configura prima almeno una stampante.</div>
+            <div className="muted">{t("Configura prima almeno una stampante.")}</div>
           ) : (
             configured.map((c) => (
               <div key={c.machine_id} className="remote-check-row">

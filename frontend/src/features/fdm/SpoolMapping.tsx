@@ -4,6 +4,8 @@
 // T1, ...). Il suggerimento automatico sceglie per ogni colore una bobina
 // diversa dello stesso materiale col colore piu' vicino; gli avvisi
 // spiegano cosa succede se l'abbinamento non torna.
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 
 export type Spool = { slot: number | null; label: string; type: string; color: string | null; external: boolean };
 export type FileFilament = {
@@ -66,40 +68,46 @@ export function assignmentProblems(
   filaments: FileFilament[],
   spools: Spool[],
   assign: Assignment,
+  t: TFunction,
 ): { blocking: string[]; warnings: string[] } {
   const blocking: string[] = [];
   const warnings: string[] = [];
   const used = filaments.filter((f) => f.used);
   const multi = used.length > 1;
-  const name = (f: FileFilament) => (multi ? `Il colore ${f.index + 1}` : "Il file");
+  const name = (f: FileFilament) =>
+    multi ? t("Il colore {{n}}", { n: f.index + 1 }) : t("Il file");
   const byKey = new Map(spools.map((s) => [key(s), s]));
   const owners = new Map<string, number[]>();
   for (const f of used) {
     const s = byKey.get(assign[f.index] ?? "");
     if (!s) {
-      blocking.push(`${name(f)} non ha una bobina: scegline una.`);
+      blocking.push(t("{{name}} non ha una bobina: scegline una.", { name: name(f) }));
       continue;
     }
     owners.set(key(s), [...(owners.get(key(s)) ?? []), f.index + 1]);
     if (f.type && s.type && !sameType(f.type, s.type)) {
       warnings.push(
-        `${name(f)} è preparato per ${f.type} ma ${s.label} ha ${s.type}: temperature e velocità ` +
-          `non saranno giuste. Carica ${f.type} o rigenera il file col profilo ${s.type}.`,
+        t(
+          "{{name}} è preparato per {{ftype}} ma {{label}} ha {{stype}}: temperature e velocità non saranno giuste. Carica {{ftype}} o rigenera il file col profilo {{stype}}.",
+          { name: name(f), ftype: f.type, label: s.label, stype: s.type },
+        ),
       );
     }
   }
   for (const [k, idx] of owners) {
     if (idx.length > 1) {
       warnings.push(
-        `I colori ${idx.join(" e ")} usano la stessa bobina (${byKey.get(k)?.label}): ` +
-          "verranno stampati tutti con quel colore.",
+        t("I colori {{list}} usano la stessa bobina ({{label}}): verranno stampati tutti con quel colore.", {
+          list: idx.join(t(" e ")),
+          label: byKey.get(k)?.label,
+        }),
       );
     }
   }
   const chosen = used.map((f) => byKey.get(assign[f.index] ?? "")).filter(Boolean) as Spool[];
   if (chosen.some((s) => s.external) && chosen.some((s) => !s.external)) {
     blocking.push(
-      "Non si possono usare insieme il supporto esterno e le bobine dell'AMS: carica tutti i colori nell'AMS.",
+      t("Non si possono usare insieme il supporto esterno e le bobine dell'AMS: carica tutti i colori nell'AMS."),
     );
   }
   return { blocking, warnings };
@@ -129,22 +137,22 @@ export default function SpoolMapping({
   onChange: (a: Assignment) => void;
   name: string;
 }) {
+  const { t } = useTranslation();
   const used = filaments.filter((f) => f.used);
   const multi = used.length > 1;
-  const { blocking, warnings } = assignmentProblems(filaments, spools, assign);
+  const { blocking, warnings } = assignmentProblems(filaments, spools, assign, t);
   return (
     <div className="spool-pick">
       <div className="muted">
         {multi
-          ? `Il file usa ${used.length} colori: per ognuno scegli la bobina caricata sulla stampante. ` +
-            "Ti ho proposto l'abbinamento con lo stesso materiale e il colore più simile."
-          : "Da quale bobina stampo? Ti ho proposto quella con lo stesso materiale e il colore più simile."}
+          ? t("Il file usa {{n}} colori: per ognuno scegli la bobina caricata sulla stampante. Ti ho proposto l'abbinamento con lo stesso materiale e il colore più simile.", { n: used.length })
+          : t("Da quale bobina stampo? Ti ho proposto quella con lo stesso materiale e il colore più simile.")}
       </div>
       {used.map((f) => (
         <div key={f.index} className="spool-row">
           <span className="spool-swatch" style={{ background: f.color ?? "transparent" }} />
           <span className="spool-file">
-            {multi ? `Colore ${f.index + 1}` : "File"}
+            {multi ? t("Colore {{n}}", { n: f.index + 1 }) : t("File")}
             {f.type ? ` · ${f.type}` : ""}
             {f.grams > 0 ? ` · ${f.grams} g` : ""}
           </span>
@@ -154,7 +162,7 @@ export default function SpoolMapping({
             value={assign[f.index] ?? ""}
             onChange={(e) => onChange({ ...assign, [f.index]: e.target.value })}
           >
-            <option value="">— scegli —</option>
+            <option value="">{t("— scegli —")}</option>
             {spools.map((s) => (
               <option key={key(s)} value={key(s)}>
                 {s.label} · {s.type}

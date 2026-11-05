@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { formatHint } from "../../api/formats";
 import type { SiteFileMeta } from "../../types";
 
@@ -27,6 +28,7 @@ function titleFromUrl(url: string): string {
 }
 
 export default function MakerablesPanel() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [url, setUrl] = useState("");
   const [license, setLicense] = useState("");
@@ -47,25 +49,25 @@ export default function MakerablesPanel() {
 
   return (
     <div className="panel sites-mw">
-      <h3>Makerables (Makera) · assistito</h3>
+      <h3>{t("Makerables (Makera) · assistito")}</h3>
       <p className="muted">
-        Progetti gratuiti per Carvera e Makera Z1. I termini di Makera non permettono all'app di
-        cercare o scaricare dal sito in automatico: lo fai tu dal browser in pochi passi, poi
-        l'app ti porta nel percorso giusto.
+        {t("Progetti gratuiti per Carvera e Makera Z1. I termini di Makera non permettono all'app di cercare o scaricare dal sito in automatico: lo fai tu dal browser in pochi passi, poi l'app ti porta nel percorso giusto.")}
       </p>
       <ol className="account-steps">
         <li>
-          Apri Makerables, cerca il progetto e premi <strong>Scarica</strong> (può servire
-          l'accesso con un account Makera).
+          <Trans
+            i18nKey="makerables.step1"
+            defaults="Apri Makerables, cerca il progetto e premi <strong>Scarica</strong> (può servire l'accesso con un account Makera)."
+            components={{ strong: <strong /> }}
+          />
           <div>
             <button type="button" onClick={() => window.open(SITE, "_blank", "noopener")}>
-              Apri Makerables ↗
+              {t("Apri Makerables ↗")}
             </button>
           </div>
         </li>
         <li>
-          Incolla il link del progetto e la licenza indicata sulla pagina (es. CC BY-NC-ND 4.0):
-          restano associati al lavoro.
+          {t("Incolla il link del progetto e la licenza indicata sulla pagina (es. CC BY-NC-ND 4.0): restano associati al lavoro.")}
           <div className="guided-row">
             <input
               type="url"
@@ -77,12 +79,12 @@ export default function MakerablesPanel() {
               type="text"
               value={license}
               onChange={(e) => setLicense(e.target.value)}
-              placeholder="licenza (es. CC BY-NC-ND 4.0)"
+              placeholder={t("licenza (es. CC BY-NC-ND 4.0)")}
             />
           </div>
         </li>
         <li>
-          Scegli il file scaricato:
+          {t("Scegli il file scaricato:")}
           <input
             type="file"
             accept={[...GCODE_EXT, ...DRAWING_EXT, ...MODEL_EXT, "step", "stp", "f3d"]
@@ -101,32 +103,29 @@ export default function MakerablesPanel() {
           {GCODE_EXT.includes(kind) && (
             <>
               <div className="guided-help">
-                È il "File NC" del progetto: G-code già calcolato dall'autore per la sua
-                macchina (Carvera, Carvera Air o Z1) con i suoi utensili. Usalo così com'è solo
-                se è per la tua macchina; altrimenti scarica il "File modello" o un DXF.
+                {t("È il \"File NC\" del progetto: G-code già calcolato dall'autore per la sua macchina (Carvera, Carvera Air o Z1) con i suoi utensili. Usalo così com'è solo se è per la tua macchina; altrimenti scarica il \"File modello\" o un DXF.")}
               </div>
               <div className="conn-actions">
-                <button onClick={() => go("/importa")}>Carica il G-code così com'è (Importa)</button>
+                <button onClick={() => go("/importa")}>{t("Carica il G-code così com'è (Importa)")}</button>
               </div>
             </>
           )}
           {DRAWING_EXT.includes(kind) && (
             <div className="conn-actions">
-              <button onClick={() => go("/cnc")}>Apri nella CNC guidata</button>
-              <button onClick={() => go("/laser")}>Apri nel laser guidato</button>
+              <button onClick={() => go("/cnc")}>{t("Apri nella CNC guidata")}</button>
+              <button onClick={() => go("/laser")}>{t("Apri nel laser guidato")}</button>
             </div>
           )}
           {MODEL_EXT.includes(kind) && (
             <div className="conn-actions">
-              <button onClick={() => go("/fdm")}>Apri nella stampa 3D guidata</button>
+              <button onClick={() => go("/fdm")}>{t("Apri nella stampa 3D guidata")}</button>
             </div>
           )}
         </div>
       )}
       {(license.toUpperCase().includes("NC") || license.toUpperCase().includes("ND")) && (
         <div className="guided-help">
-          Licenza {license.trim()}: "NC" = niente uso commerciale, "ND" = niente modifiche al
-          file da ridistribuire. Va bene per uso personale; cita sempre l'autore.
+          {t("Licenza {{lic}}: \"NC\" = niente uso commerciale, \"ND\" = niente modifiche al file da ridistribuire. Va bene per uso personale; cita sempre l'autore.", { lic: license.trim() })}
         </div>
       )}
     </div>
