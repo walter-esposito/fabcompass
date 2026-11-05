@@ -1,0 +1,378 @@
+"""Generatore di scatole per laser: layout piano dei pannelli (SVG in mm).
+
+Questa versione emette 5 pannelli chiusi (fondo + 4 pareti) su un unico
+telaio, oppure 6 se `lid=True` (coperchio piatto, stesse misure del
+fondo). Ciascun pannello e' ridotto del kerf in modo che le giunzioni
+tagliate dal laser combinino. Le quattro pareti hanno spalle di
+giunzione angolari (finger) e intagli (notch) sul bordo inferiore: il
+bordo inferiore piatto della parete diventa la base della scatola. Il
+fondo ha le sedi di giunzione (slot) sui bordi; il coperchio resta un
+rettangolo piatto.
+
+Geometria degli angoli (layout piano, bordi laterali della parete
+verticali):
+- NOTCH: intaglio nel bordo laterale, profondita' = finger_size
+  (orizzontale, dentro il pannello), altezza = finger_size
+  (verticale), allineato al bordo inferiore del pannello.
+- FINGER: linguetta sporgente dal bordo laterale, profondita' =
+  finger_size - kerf, altezza = finger_size - kerf, allineata al
+  bordo inferiore del pannello. Con kerf=0 la spalla combacia
+  esatta con l'intaglio abbinate; con kerf>0 resta un giunto di
+  kerf in cima.
+
+Giunzione parete-fondo (layout piano, solo poligoni a lineerette):
+- TAB: linguetta sul bordo inferiore della parete, sporgente verso il
+  basso (fuori dal pannello): larghezza = finger_size - kerf
+  (orizzontale), altezza = thickness (verticale). Due linguette per
+  parete, centrate a 1/4 e 3/4 del bordo inferiore; una linguetta e'
+  omessa se la sua spanna tocca la zona angolare (i primi/ultimi
+  finger_size del bordo, dove siedono spalla/intaglio).
+- SLOT: sede incisa nel bordo del fondo, centrata alla stessa
+  posizione relativa (1/4 e 3/4 di quel bordo) della linguetta della
+  parete abbinata: larghezza = finger_size (orizzontale), profondita'
+  = thickness + kerf (taglio verso l'interno dal bordo). Mappatura
+  dei bordi: fondo (bordo basso) <-> parete_fronte, bordo alto <->
+  parete_retro, bordo sinistro <-> parete_sx, bordo destro <->
+  parete_dx. Con kerf=0 la linguetta combacia a filo con la sede;
+  con kerf>0 resta un giunto di kerf.
+
+Assegnazione (ogni angolo ha una spalla + un intaglio): pareti
+fronte, sx, dx -> spalla sul bordo SINISTRO, intaglio sul bordo DESTRO.
+Parete retro -> spalla sul bordo DESTRO, intaglio sul bordo SINISTRO.
+
+Convenzioni SVG come in academy.py:
+- root <svg> con width/height in mm + viewBox 1:1 (unita' = mm);
+- ogni pannello e' un <path> chiuso (M/L/Z) con stroke di taglio (CUT)
+  e fill="none"; il pipeline lo rilegge con svgpathtools.svg2paths.
+
+Deterministico: stesso input -> output byte-identico (nessun
+timestamp, niente casualita', ordine dei pannelli fisso).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Tuple
+
+# Stessa costante di taglio di academy.py (rosso = ritaglio, convenzione
+# LightBurn): e' il colore che il pipeline riconosce come "cut".
+CUT = "#ff0000"
+
+# Marge standard dal bordo del telaio e spazio tra righe/pannelli (mm).
+# Il margine sinistro, il gap tra colonne e il gap tra righe vengono
+# calcolati in modo dinamico in _panels() per assorbire la sporgenza
+# delle pareti (spalle laterali e linguette inferiori).
+_MARGIN = 5.0
+_GAP = 5.0
+
+
+@dataclass
+class BoxParams:
+    """Misure dello scatolo, in mm.
+
+    width/depth: impronta della base (X/Y); height: altezza delle
+    pareti; thickness: spessore del pannello; kerf: larghezza del
+    taglio laser (compensata su ogni pannello); finger_size: misura
+    delle spalle di giunzione angolari (intaglio e linguetta);
+    lid: True -> coperchio piatto aggiuntivo.
+    """
+
+    width: float
+    depth: float
+    height: float
+    thickness: float
+    kerf: float = 0.2
+    finger_size: float = 10.0
+    lid: bool = False
+
+
+def _validate(p: BoxParams) -> None:
+    """Valida le misure e solleva ValueError sui vincoli violati."""
+    if not (p.width > 0.0 and p.depth > 0.0 and p.height > 0.0 and p.thickness > 0.0):
+        raise ValueError(
+            "misure non valide: width, depth, height e thickness devono essere > 0"
+        )
+    if not (p.width > 2.0 * p.thickness and p.depth > 2.0 * p.thickness):
+        raise ValueError(
+            "misure non valide: width e depth devono superare 2*thickness"
+        )
+    if not (0.0 < p.finger_size < p.height):
+        raise ValueError("misure non valide: finger_size deve stare tra 0 e height")
+    if p.kerf < 0.0:
+        raise ValueError("misure non valide: kerf non puo' essere negativo")
+
+
+def _fmt(v: float) -> str:
+    """Formatta una misura in mm con 3 decimali (output deterministico)."""
+    return f"{v:.3f}"
+
+
+def _rect(x: float, y: float, w: float, h: float) -> str:
+    """Path chiuso di un rettangolo (4 vertici + chiusura Z)."""
+    return (
+        f"M {_fmt(x)} {_fmt(y)} L {_fmt(x + w)} {_fmt(y)} "
+        f"L {_fmt(x + w)} {_fmt(y + h)} L {_fmt(x)} {_fmt(y + h)} Z"
+    )
+
+
+def _joint_marks(L: float, f: float, k: float) -> List[float]:
+    """Posizioni (1/4 e 3/4) di linguette (pareti) e sedi (fondo) lungo
+    un bordo di lunghezza L. Una posizione e' scartata se la spanna
+    della linguetta (finger_size - kerf) tocca le zone angolari: i
+    primi/ultimi finger_size del bordo, dove siedono spalla/intaglio.
+    La stessa lista vale per le sedi sul fondo (bordi di pari
+    lunghezza): se la spanna della linguetta e' libera, la sede (piu'
+    larga, finger_size) sta interamente dentro il bordo."""
+    tw = f - k  # spanna della linguetta (compensata del kerf)
+    marks: List[float] = []
+    for c in (0.25 * L, 0.75 * L):
+        if c - tw / 2.0 < f or c + tw / 2.0 > L - f:
+            continue  # spanna che tocca la zona angolare: si omette
+        marks.append(c)
+    return marks
+
+
+def _wall_path(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    f: float,
+    k: float,
+    finger_left: bool,
+    tabs: List[float],
+    th: float,
+) -> str:
+    """Path chiuso di una parete con spalla angolare + intaglio (M/L/Z).
+
+    finger_left=True: spalla sul bordo sinistro (sporgente verso
+    sinistra) e intaglio sul bordo destro; False: speculare (spalla a
+    destra, intaglio a sinistra). Spalla e intaglio sono allineati al
+    bordo inferiore del pannello, che diventa la base della scatola.
+    Sul bordo inferiore ci sono anche le linguette di giunzione
+    (TAB) centrate alle posizioni date (1/4, 3/4): sporgono verso il
+    basso (fuori dal pannello), larghezza = finger_size - kerf,
+    altezza = thickness (th). Vertici in senso orario dall'angolo in
+    alto a sinistra.
+    """
+    fd = f - k  # sporgenza effettiva della spalla (compensata del kerf)
+    tw = f - k  # larghezza della linguetta (compensata del kerf)
+    # Bordo inferiore percorso da destra a sinistra; le linguette si
+    # incontrano in ordine decrescente di posizione e sporgono in giu'.
+    bottom: List[Tuple[float, float]] = []
+    for s in sorted(tabs, reverse=True):
+        bottom += [
+            (x + s + tw / 2.0, y + h),       # linguetta: base, lato destro
+            (x + s + tw / 2.0, y + h + th),  # linguetta: esterno, lato destro
+            (x + s - tw / 2.0, y + h + th),  # linguetta: esterno, lato sinistro
+            (x + s - tw / 2.0, y + h),       # linguetta: base, lato sinistro
+        ]
+    if finger_left:
+        pts: List[Tuple[float, float]] = [
+            (x, y),
+            (x + w, y),
+            (x + w, y + h - f),      # intaglio: bordo destro in giu' fino al suo alto
+            (x + w - f, y + h - f),  # intaglio: dentro il pannello di finger_size
+            (x + w - f, y + h),      # intaglio: in giu' fino alla base
+        ]
+        pts += bottom
+        pts += [
+            (x, y + h),              # bordo inferiore
+            (x - fd, y + h),         # spalla: base esterna
+            (x - fd, y + h - fd),    # spalla: lato esterno
+            (x, y + h - fd),         # spalla: alto, ritorno al bordo
+        ]
+    else:
+        pts = [
+            (x, y),
+            (x + w, y),
+            (x + w, y + h - fd),     # spalla: bordo destro in giu' fino al suo alto
+            (x + w + fd, y + h - fd),  # spalla: alto esterno
+            (x + w + fd, y + h),     # spalla: lato esterno
+            (x + w, y + h),          # spalla: base, ritorno al pannello
+        ]
+        pts += bottom
+        pts += [
+            (x + f, y + h),          # bordo inferiore, fino all'intaglio
+            (x + f, y + h - f),      # intaglio: in su fino al suo alto
+            (x, y + h - f),          # intaglio: ritorno al bordo sinistro
+        ]
+    return "M " + " L ".join(f"{_fmt(px)} {_fmt(py)}" for px, py in pts) + " Z"
+
+
+def _bottom_path(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    dep: float,
+    sw: float,
+    top: List[float],
+    bottom: List[float],
+    left: List[float],
+    right: List[float],
+) -> str:
+    """Path chiuso del fondo con le sedi di giunzione (SLOT) (M/L/Z).
+
+    Ogni sede e' una tacca rettangolare di profondita' `dep`
+    (spessore + kerf) incisa dal bordo verso l'interno, centrata alla
+    posizione data (distanza lungo il bordo dal suo inizio, stesse
+    posizioni delle linguette della parete abbinata); `sw` e' la
+    semi-larghezza della sede (finger_size / 2). Vertici in senso
+    orario dall'angolo in alto a sinistra.
+    """
+    pts: List[Tuple[float, float]] = [(x, y)]
+    # Bordo alto (sinistra -> destra), sedi verso il basso
+    for s in sorted(top):
+        pts += [
+            (x + s - sw, y),
+            (x + s - sw, y + dep),
+            (x + s + sw, y + dep),
+            (x + s + sw, y),
+        ]
+    pts.append((x + w, y))
+    # Bordo destro (alto -> basso), sedi verso sinistra
+    for s in sorted(right):
+        pts += [
+            (x + w, y + s - sw),
+            (x + w - dep, y + s - sw),
+            (x + w - dep, y + s + sw),
+            (x + w, y + s + sw),
+        ]
+    pts.append((x + w, y + h))
+    # Bordo basso (destra -> sinistra), sedi verso l'alto
+    for s in sorted(bottom, reverse=True):
+        pts += [
+            (x + s + sw, y + h),
+            (x + s + sw, y + h - dep),
+            (x + s - sw, y + h - dep),
+            (x + s - sw, y + h),
+        ]
+    pts.append((x, y + h))
+    # Bordo sinistro (basso -> alto), sedi verso destra
+    for s in sorted(left, reverse=True):
+        pts += [
+            (x, y + s + sw),
+            (x + dep, y + s + sw),
+            (x + dep, y + s - sw),
+            (x, y + s - sw),
+        ]
+    return "M " + " L ".join(f"{_fmt(px)} {_fmt(py)}" for px, py in pts) + " Z"
+
+
+# (nome, x, y, larghezza, altezza) di un pannello; l'ordine e' fisso
+# (fondo, [coperchio], pareti) per mantenere l'output deterministico.
+_Panel = Tuple[str, float, float, float, float]
+
+# Pareti con spalla sul bordo sinistro (e intaglio a destra); la
+# parete retro e' speculare (spalla a destra, intaglio a sinistra).
+# Il fondo ha le sedi che combaciano con le linguette delle pareti;
+# il coperchio resta un rettangolo piatto.
+_WALL_FINGER_LEFT = ("parete_fronte", "parete_sx", "parete_dx")
+
+
+def _panels(p: BoxParams) -> List[_Panel]:
+    """Posizione e misura di ogni pannello sul telaio.
+
+    Ogni pannello e' ridotto del kerf su ogni asse (kerf/2 per lato):
+    la larghezza di taglio del laser e' cosi' compensata e i bordi
+    combaciano all'assemblaggio. Layout a due colonne e righe
+    separate: fondo e coperchio sono rettangoli (il fondo con le sedi
+    di giunzione), le pareti hanno le spalle angolari e le linguette
+    inferiori. Il margine sinistro, il gap tra colonne e il gap tra
+    righe sono dinamici, perche' le pareti sporgono oltre il bordo
+    del pannello: il margine assorbe la sporgenza della prima
+    colonna, il gap tra colonne tiene separate le spalle frontali
+    (parete retro / parete dx) e il gap tra righe tiene le linguette
+    inferiori (altezza = thickness) lontane dalla riga sotto, cosi'
+    le bounding box (sporgenze incluse) restano disgiunte a due a due
+    e ogni pannello sta dentro il telaio.
+    """
+    wk = p.width - p.kerf     # lato lungo: fondo/coperchio e pareti fronte/retro
+    dk = p.depth - p.kerf     # lato corto: fondo/coperchio e pareti laterali
+    hk = p.height - p.kerf    # altezza delle pareti
+
+    f = p.finger_size
+    fd = f - p.kerf           # sporgenza della spalla (compensata del kerf)
+    m = max(_MARGIN, f)       # margine sinistro: assorbe la sporgenza
+    gap = 2.0 * fd + _GAP     # gap colonne: tiene separate le spalle frontali
+    rgap = max(_GAP, p.thickness + 1.0)  # gap righe: assorbe le linguette
+
+    x1 = m
+    x2 = x1 + wk + gap        # colonna destra
+    y1 = _MARGIN
+    y2 = y1 + dk + rgap       # riga pareti (1a)
+    y3 = y2 + hk + rgap       # riga pareti (2a)
+
+    panels: List[_Panel] = [("fondo", x1, y1, wk, dk)]
+    if p.lid:
+        panels.append(("coperchio", x2, y1, wk, dk))
+    panels.append(("parete_fronte", x1, y2, wk, hk))
+    panels.append(("parete_retro", x1, y3, wk, hk))
+    panels.append(("parete_sx", x2, y2, dk, hk))
+    panels.append(("parete_dx", x2, y3, dk, hk))
+    return panels
+
+
+def _path_d(name: str, x: float, y: float, pw: float, ph: float, p: BoxParams) -> str:
+    """Path d= di un pannello: pareti con spalla + intaglio e
+    linguette inferiori, fondo con sedi di giunzione, coperchio come
+    rettangolo piatto."""
+    f, k = p.finger_size, p.kerf
+    if name in _WALL_FINGER_LEFT:
+        tabs = _joint_marks(pw, f, k)
+        return _wall_path(x, y, pw, ph, f, k, True, tabs, p.thickness)
+    if name == "parete_retro":
+        tabs = _joint_marks(pw, f, k)
+        return _wall_path(x, y, pw, ph, f, k, False, tabs, p.thickness)
+    if name == "fondo":
+        # Mappatura dei bordi: basso <-> fronte, alto <-> retro,
+        # sinistro <-> parete sx, destro <-> parete dx
+        marks_long = _joint_marks(pw, f, k)  # 1/4 e 3/4 dei lati lunghi
+        marks_short = _joint_marks(ph, f, k)  # 1/4 e 3/4 dei lati corti
+        return _bottom_path(
+            x, y, pw, ph, p.thickness + k, f / 2.0,
+            marks_long, marks_long, marks_short, marks_short,
+        )
+    return _rect(x, y, pw, ph)
+
+
+def _extent(
+    name: str, x: float, y: float, pw: float, ph: float, p: BoxParams
+) -> Tuple[float, float, float, float]:
+    """(minx, maxx, miny, maxy) reali del percorso disegnato, incluse
+    le sporgenze (spalle laterali e linguette inferiori delle
+    pareti; l'intaglio e le sedi restano dentro il pannello)."""
+    fd = p.finger_size - p.kerf
+    if name in _WALL_FINGER_LEFT:
+        return (x - fd, x + pw, y, y + ph + p.thickness)
+    if name == "parete_retro":
+        return (x, x + pw + fd, y, y + ph + p.thickness)
+    return (x, x + pw, y, y + ph)
+
+
+def build_box(p: BoxParams) -> str:
+    """Genera l'SVG completo (unita' mm) dello scatolo da ritagliare.
+
+    5 pannelli chiusi in rosso di taglio (fondo con sedi + 4 pareti
+    con spalle angolari e linguette inferiori), o 6 se lid=True
+    (coperchio piatto). I pannelli stanno su un unico telaio, disposti
+    senza sovrapposizioni e ridotti del kerf. Deterministico: stesso
+    input, output byte-identico. Solleva ValueError se le misure
+    violano i vincoli (vedi _validate).
+    """
+    _validate(p)
+    panels = _panels(p)
+    boxes = [_extent(n, x, y, pw, ph, p) for n, x, y, pw, ph in panels]
+    w_mm = max(mx for _mnx, mx, _mny, _mxy in boxes) + _MARGIN
+    h_mm = max(mxy for _mnx, _mxx, _mny, mxy in boxes) + _MARGIN
+    body = "\n".join(
+        f'  <path d="{_path_d(n, x, y, pw, ph, p)}" fill="none" '
+        f'stroke="{CUT}" stroke-width="0.2"/>'
+        for n, x, y, pw, ph in panels
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_fmt(w_mm)}mm" '
+        f'height="{_fmt(h_mm)}mm" viewBox="0 0 {_fmt(w_mm)} {_fmt(h_mm)}">\n'
+        f"{body}\n</svg>\n"
+    )

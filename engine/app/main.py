@@ -37,6 +37,7 @@ from .config import DESIGNS_DIR, EXPORT_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MA
 from .models import Job, JobStatus, MachineProfile, Material, Operation, OperationType, Process, Tool
 from .services.cnc import machine as cnc_machine
 from .services.cnc import pipeline as cnc_pipeline
+from .services.laser import boxgen
 from .services.laser import machine as laser_machine
 from .services.laser import pipeline as laser_pipeline
 from .services.fdm import pipeline as fdm_pipeline
@@ -523,6 +524,166 @@ def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) 
         return out
     job.status = JobStatus.SENT
     return out
+
+# ---------------------------------------------------------------------------
+# Generatore di casse (laser, 2026-11-05): piattina 2D dalle misure
+# (boxgen.build_box: spalle angolari + linguette sul fondo) + job laser
+# reale attraverso la pipeline esistente. L'SVG e' di taglio (stroke rosso)
+# e la pipeline laser lo legge come "cut": l'operazione e' `profile` con
+# offset esterno kerf/2 (diameter del tool = kerf della cassa), cosi'
+# sommato al pannello gia' ridotto del kerf la geometria resta quella
+# progettata.
+# POST /api/laser/box: 200 con la preview {svg, width_mm, height_mm,
+# filename} (contratto BoxFlatPreview, frontend/src/api/client.ts).
+# POST /api/laser/box/job: 201 {job_id} con job gia' READY (il frontend
+# fa polling su GET /api/laser/jobs/{id}); 404 macchina ignota, 422 misure
+# non valide (ValueError boxgen) o toolpath fallito (mai 500).
+# ---------------------------------------------------------------------------
+
+
+class BoxParamsIn(BaseModel):
+    """Misure della cassa in mm (contratto BoxParams di client.ts):
+    kerf/finger_size assenti o None = default del dataclass BoxParams
+    (0.2 / 10.0); il frontend manda finger_size=null per "vuoto = auto".
+    lid=True aggiunge il pannello piatto del coperchio."""
+    width: float
+    depth: float
+    height: float
+    thickness: float
+    kerf: Optional[float] = None
+    finger_size: Optional[float] = None
+    lid: bool = False
+
+
+class BoxJobParamsIn(BoxParamsIn):
+    machine_id: str
+
+
+def _box_params(body: BoxParamsIn) -> boxgen.BoxParams:
+    """BoxParams dal body: i campi assenti (None) lasciano i default del
+    dataclass (kerf 0.2, finger_size 10.0)."""
+    kwargs: dict = {
+        "width": body.width,
+        "depth": body.depth,
+        "height": body.height,
+        "thickness": body.thickness,
+        "lid": body.lid,
+    }
+    if body.kerf is not None:
+        kwargs["kerf"] = body.kerf
+    if body.finger_size is not None:
+        kwargs["finger_size"] = body.finger_size
+    return boxgen.BoxParams(**kwargs)
+
+
+def _box_flat_size(svg: str) -> tuple:
+    """(width_mm, height_mm) della piattina dal <svg> root (convenzione
+    boxgen: width/height in mm)."""
+    m = re.search(r'width="([0-9.]+)mm" height="([0-9.]+)mm"', svg)
+    if not m:
+        raise ValueError("SVG boxgen senza dimensioni mm valide")
+    return float(m.group(1)), float(m.group(2))
+
+
+def _box_name(dims: tuple, lid: bool) -> str:
+    """Nome leggibile della cassa (name del job e base del filename):
+    es. box_120_90_50mm (con _lid se c'e' il coperchio)."""
+    s = "_".join(f"{v:g}" for v in dims)
+    return f"box_{s}mm" + ("_lid" if lid else "")
+
+
+def _box_laser_tool(machine: MachineProfile, kerf: float) -> Tool:
+    """Tool laser per il taglio della cassa: lo stesso tool di default
+    della macchina (feeds inclusi) ma con diameter = kerf della cassa,
+    cosi' l'offset esterno profile (kerf/2) coincide con la geometria
+    gia' ridotta del kerf (giunzioni a quota)."""
+    base = TOOLS.get(_default_laser_tool(machine))
+    feeds = dict(base.feeds) if base is not None else {}
+    feeds.setdefault("profile", 200.0)
+    feeds.setdefault("engrave", 1500.0)
+    return Tool(
+        id=base.id if base is not None else "laser_default",
+        name=f"{base.name} (kerf cassa {kerf:g}mm)" if base is not None
+        else f"Laser (kerf cassa {kerf:g}mm)",
+        type="laser",
+        diameter=kerf,
+        feeds=feeds,
+    )
+
+
+@app.post("/api/laser/box")
+def laser_box_preview(body: BoxParamsIn) -> dict:
+    """Anteprima della piattina: SVG di taglio (unita' mm) + dimensioni
+    complessive in mm + filename. ValueError di boxgen (misure non
+    valide) -> 422 col motivo (mai 500)."""
+    try:
+        p = _box_params(body)
+        svg = boxgen.build_box(p)
+        w_mm, h_mm = _box_flat_size(svg)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "svg": svg,
+        "width_mm": round(w_mm, 3),
+        "height_mm": round(h_mm, 3),
+        "filename": _box_name((p.width, p.depth, p.height), p.lid) + ".svg",
+    }
+
+
+@app.post("/api/laser/box/job", status_code=201)
+def create_laser_box_job(body: BoxJobParamsIn) -> dict:
+    """Job laser reale dalla piattina generata (stesso flusso di
+    create_laser_job): l'SVG e' salvato in DESIGNS_DIR con nome unico
+    (box_<job_id>_...), il G-code in GCODE_DIR e il job nasce subito
+    READY. Risponde {job_id} (contratto frontend): dettaglio, preview e
+    G-code sugli endpoint esistenti GET /api/laser/jobs/{id}
+    [/preview|/gcode]; invio su POST /api/laser/machines/{id}/send.
+    Errori: 404 macchina ignota, 422 misure non valide o toolpath
+    fallito (mai 500 su input non validi)."""
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    try:
+        p = _box_params(body)
+        svg = boxgen.build_box(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    tool = _box_laser_tool(machine, p.kerf)
+    ops = [Operation(type=OperationType.PROFILE, tool_id=tool.id)]
+    job_id = uuid.uuid4().hex[:8]
+    # Nome design univoco: prefisso box_<job_id> anti-sovrascrittura,
+    # suffisso leggibile (stesso pattern di fdm_<id>_ / imp_<id>/).
+    design_name = f"box_{job_id}_{_box_name((p.width, p.depth, p.height), p.lid)}.svg"
+    dest = DESIGNS_DIR / design_name
+    dest.write_text(svg, encoding="utf-8")
+
+    job = Job(
+        id=job_id,
+        name=_box_name((p.width, p.depth, p.height), p.lid),
+        process=Process.LASER,
+        design_file=str(dest),
+        machine_id=body.machine_id,
+        operations=ops,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+
+    try:
+        result = laser_pipeline.generate(dest, machine, ops, {tool.id: tool})
+    except Exception as exc:
+        job.status = JobStatus.FAILED
+        raise HTTPException(status_code=422, detail=f"toolpath failed: {exc}") from exc
+
+    gcode_file = GCODE_DIR / f"{job_id}.nc"
+    gcode_file.write_text(result["gcode"], encoding="utf-8")
+    job.gcode_path = str(gcode_file)
+    job.preview = result["preview"]
+    job.status = JobStatus.READY
+    return {"job_id": job_id}
+
 
 # ---------------------------------------------------------------------------
 # FDM (fase 3): OrcaSlicer CLI come motore di slicing in headless.
