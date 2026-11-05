@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type {
   ConnectionConfig,
@@ -49,6 +50,7 @@ const BAMBU_LAN_GUIDE =
   "La stampante usa Bambu-LAN (rete privata). Serve IP, numero di serie e codice di accesso LAN. 1) IP e codice di accesso: touchscreen della stampante → Impostazioni → WLAN (A1/A1 mini) o Rete. 2) Numero di serie: touchscreen → Impostazioni → Dispositivo, o app Bambu Handy. 3) Premi 'Prova connessione', poi 'Salva'. Con firmware recenti, per comandare la stampa da qui può servire attivare 'Modalità sviluppatore' nelle impostazioni LAN.";
 
 export default function ConnectionsPanel() {
+  const { t } = useTranslation();
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -81,11 +83,11 @@ export default function ConnectionsPanel() {
   return (
     <div className="panel conn-panel">
       {loading ? (
-        <div className="muted">Caricamento connessioni…</div>
+        <div className="muted">{t("Caricamento connessioni…")}</div>
       ) : error ? (
         <div className="error">{error}</div>
       ) : connections.length === 0 ? (
-        <div className="muted">Nessuna macchina nella lista connessioni.</div>
+        <div className="muted">{t("Nessuna macchina nella lista connessioni.")}</div>
       ) : (
         <>
           {connections.map((c) => (
@@ -109,6 +111,7 @@ function ConnectionRow({
   conn: ConnectionInfo;
   onReload: () => void;
 }) {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<PrinterStatus | null>(null);
   const [statusErr, setStatusErr] = useState("");
   const [busy, setBusy] = useState<"pause" | "resume" | "cancel" | null>(null);
@@ -205,11 +208,11 @@ function ConnectionRow({
     <div className="conn-row">
       <div className="conn-row-head">
         <strong>{conn.name}</strong>{" "}
-        <span className="badge">{TYPE_LABEL[conn.type] ?? conn.type}</span>{" "}
+        <span className="badge">{TYPE_LABEL[conn.type] ? t(TYPE_LABEL[conn.type]) : conn.type}</span>{" "}
         {conn.configured ? (
-          <span className="badge badge-ok">Configurata</span>
+          <span className="badge badge-ok">{t("Configurata")}</span>
         ) : (
-          <span className="badge badge-muted">Non configurata</span>
+          <span className="badge badge-muted">{t("Non configurata")}</span>
         )}
       </div>
       {conn.configured && (
@@ -221,47 +224,47 @@ function ConnectionRow({
               disabled={st !== "printing" || busy !== null}
               onClick={() => void runAction("pause")}
             >
-              {busy === "pause" ? "Pausa…" : "Pausa"}
+              {busy === "pause" ? t("Pausa…") : t("Pausa")}
             </button>
             <button
               className="mini"
               disabled={st !== "paused" || busy !== null}
               onClick={() => void runAction("resume")}
             >
-              {busy === "resume" ? "Riprendi…" : "Riprendi"}
+              {busy === "resume" ? t("Riprendi…") : t("Riprendi")}
             </button>
             <button
               className="mini"
               disabled={(st !== "printing" && st !== "paused") || busy !== null}
               onClick={() => void runAction("cancel")}
             >
-              {busy === "cancel" ? "Annulla…" : "Annulla"}
+              {busy === "cancel" ? t("Annulla…") : t("Annulla")}
             </button>
             {/* Modifica (contratto 2026-11-01): apre lo stesso form
                 guidato in modalita' modifica (prefill dalla riga). */}
             {!formOpen && (
               <button className="mini" onClick={() => setFormOpen(true)}>
-                Modifica
+                {t("Modifica")}
               </button>
             )}
             <button
               className={cameraOpen ? "mini mini-active" : "mini"}
               onClick={() => setCameraOpen((v) => !v)}
             >
-              {cameraOpen ? "Chiudi fotocamera" : "Fotocamera"}
+              {cameraOpen ? t("Chiudi fotocamera") : t("Fotocamera")}
             </button>
             {light?.supported && (
               <button
                 className={light.on ? "mini mini-active" : "mini"}
                 onClick={() => void toggleLight()}
                 disabled={lightBusy}
-                title="Accende o spegne la luce della stampante"
+                title={t("Accende o spegne la luce della stampante")}
               >
                 {lightBusy
-                  ? "Luce…"
+                  ? t("Luce…")
                   : light.on
-                    ? "💡 Luce accesa"
-                    : "💡 Luce spenta"}
+                    ? t("💡 Luce accesa")
+                    : t("💡 Luce spenta")}
               </button>
             )}
           </div>
@@ -278,15 +281,15 @@ function ConnectionRow({
       {statusErr && <div className="error">{statusErr}</div>}
       {conn.configured && (statusErr || status?.online === false) && (
         <div className="muted">
-          Non risponde? Premi "Controlla connessione": ti dico dove si ferma (rete, VPN, porte).
+          {t("Non risponde? Premi \"Controlla connessione\": ti dico dove si ferma (rete, VPN, porte).")}
         </div>
       )}
       {conn.configured && <ConnectionCheck machineId={conn.machine_id} />}
       {actionErr && <div className="error">{actionErr}</div>}
       {savedNote && (
         <div className="conn-ok">
-          Configurazione salvata — host: {savedNote.host}
-          {savedNote.mask ? ` · access code: ${savedNote.mask}` : ""}
+          {t("Configurazione salvata — host: {{host}}", { host: savedNote.host })}
+          {savedNote.mask ? t(" · access code: {{mask}}", { mask: savedNote.mask }) : ""}
         </div>
       )}
       {/* Prima configurazione (Configura) e modifica (Modifica) aprono
@@ -308,7 +311,7 @@ function ConnectionRow({
       ) : !conn.configured ? (
         <div className="conn-actions">
           <button className="mini" onClick={() => setFormOpen(true)}>
-            Configura
+            {t("Configura")}
           </button>
         </div>
       ) : null}
@@ -332,6 +335,7 @@ export function CameraView({
   name: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [cameras, setCameras] = useState<{ id: string; name: string }[] | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -343,7 +347,7 @@ export function CameraView({
       cancelled = true;
     };
   }, [machineId]);
-  if (cameras === null) return <div className="muted">Cerco le fotocamere…</div>;
+  if (cameras === null) return <div className="muted">{t("Cerco le fotocamere…")}</div>;
   return (
     <div>
       <div className="camera-grid">
@@ -359,7 +363,7 @@ export function CameraView({
       </div>
       <div className="conn-actions">
         <button className="mini" onClick={onClose}>
-          Chiudi
+          {t("Chiudi")}
         </button>
       </div>
     </div>
@@ -377,6 +381,7 @@ function CameraFeed({
   title: string;
   name: string;
 }) {
+  const { t } = useTranslation();
   const [nonce, setNonce] = useState(() => Date.now());
   const [state, setState] = useState<"loading" | "live" | "error">("loading");
   const [error, setError] = useState("");
@@ -397,7 +402,7 @@ function CameraFeed({
       detail = e instanceof Error ? e.message : String(e);
     }
     if (alive.current) {
-      setError(detail ?? "Stream della fotocamera interrotto.");
+      setError(detail ?? t("Stream della fotocamera interrotto."));
     }
   }
 
@@ -414,18 +419,18 @@ function CameraFeed({
         <img
           key={nonce}
           src={api.cameraStreamUrl(machineId, nonce, camera)}
-          alt={`${title || "Fotocamera"} ${name}`}
+          alt={`${title || t("Fotocamera")} ${name}`}
           onLoad={() => setState("live")}
           onError={() => void onImgError()}
         />
       )}
       {state === "loading" && (
-        <div className="muted">Connessione alla fotocamera…</div>
+        <div className="muted">{t("Connessione alla fotocamera…")}</div>
       )}
-      {state === "error" && <div className="error">{error || "Errore fotocamera."}</div>}
+      {state === "error" && <div className="error">{error || t("Errore fotocamera.")}</div>}
       <div className="conn-actions">
         <button className="mini" onClick={retry}>
-          Ricarica
+          {t("Ricarica")}
         </button>
       </div>
     </div>
@@ -454,6 +459,7 @@ function ConfigForm({
   onDone: (result: { host: string; mask: string }) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   // Prefill in modifica: type dall'attuale, host/port/uuid dalla riga
   // (port null/assente se non moonraker, uuid se non bambu_lan).
   const [type, setType] = useState<FormType>(
@@ -518,27 +524,27 @@ function ConfigForm({
     if (saving || testing) return;
     const trimmedHost = host.trim();
     if (!trimmedHost) {
-      setError("Host mancante.");
+      setError(t("Host mancante."));
       return;
     }
     if (type === "bambu_lan" && uuid.trim() === "") {
-      setError("Numero di serie mancante.");
+      setError(t("Numero di serie mancante."));
       return;
     }
     // Prima configurazione: access_code obbligatorio per bambu_lan
     // (l'engine risponderebbe 422 se nessun codice e' ancora salvato);
     // in modifica vuoto = non cambiare.
     if (type === "bambu_lan" && !editing && accessCode.trim() === "") {
-      setError("Access code mancante: inserisci il codice di accesso LAN.");
+      setError(t("Access code mancante: inserisci il codice di accesso LAN."));
       return;
     }
     if (HTTP_SECRET[type] && !(editing && conn.type === type) && accessCode.trim() === "") {
-      setError(`${HTTP_SECRET[type]} mancante.`);
+      setError(t("{{label}} mancante.", { label: t(HTTP_SECRET[type]!) }));
       return;
     }
     const cfg = collectConfig();
     if (cfg === null) {
-      setError("Porta non valida.");
+      setError(t("Porta non valida."));
       return;
     }
     setSaving(true);
@@ -565,7 +571,7 @@ function ConfigForm({
     const cfg = collectConfig();
     if (cfg === null) {
       setTestError(
-        host.trim() === "" ? "Host mancante." : "Porta non valida.",
+        host.trim() === "" ? t("Host mancante.") : t("Porta non valida."),
       );
       return;
     }
@@ -594,18 +600,18 @@ function ConfigForm({
       {/* Istruzioni guidate passo-passo (contratto 2026-11-01). */}
       <div className="conn-form-guida">
         {conn.requires === "rinkhals" && type === "moonraker" && (
-          <p className="conn-requires">{RINKHALS_GUIDE}</p>
+          <p className="conn-requires">{t(RINKHALS_GUIDE)}</p>
         )}
         {type === "moonraker"
-          ? MOONRAKER_GUIDE
+          ? t(MOONRAKER_GUIDE)
           : type === "prusalink"
-            ? PRUSALINK_GUIDE
+            ? t(PRUSALINK_GUIDE)
             : type === "octoprint"
-              ? OCTOPRINT_GUIDE
-              : BAMBU_LAN_GUIDE}
+              ? t(OCTOPRINT_GUIDE)
+              : t(BAMBU_LAN_GUIDE)}
       </div>
       <label>
-        Tipo connessione
+        {t("Tipo connessione")}
         <select
           value={type}
           onChange={(e) => {
@@ -620,14 +626,14 @@ function ConfigForm({
           }}
           disabled={saving || testing}
         >
-          <option value="moonraker">Klipper / Moonraker</option>
-          <option value="bambu_lan">Bambu-LAN</option>
-          <option value="prusalink">PrusaLink (Prusa)</option>
+          <option value="moonraker">{t("Klipper / Moonraker")}</option>
+          <option value="bambu_lan">{t("Bambu-LAN")}</option>
+          <option value="prusalink">{t("PrusaLink (Prusa)")}</option>
           <option value="octoprint">OctoPrint</option>
         </select>
       </label>
       <label>
-        Host (IP o nome)
+        {t("Host (IP o nome)")}
         <input
           type="text"
           value={host}
@@ -638,7 +644,7 @@ function ConfigForm({
       </label>
       {(type === "moonraker" || HTTP_SECRET[type]) && (
         <label>
-          Porta
+          {t("Porta")}
           <input
             type="number"
             value={port}
@@ -650,7 +656,7 @@ function ConfigForm({
       )}
       {type === "prusalink" && (
         <label>
-          Utente
+          {t("Utente")}
           <input
             type="text"
             value={username}
@@ -662,14 +668,14 @@ function ConfigForm({
       )}
       {HTTP_SECRET[type] && (
         <label>
-          {HTTP_SECRET[type]}
+          {t(HTTP_SECRET[type]!)}
           <input
             type="password"
             value={accessCode}
             onChange={(e) => setAccessCode(e.target.value)}
             disabled={saving || testing}
             placeholder={
-              editing && conn.type === type ? "(lascia vuoto per non cambiare)" : ""
+              editing && conn.type === type ? t("(lascia vuoto per non cambiare)") : ""
             }
           />
         </label>
@@ -677,7 +683,7 @@ function ConfigForm({
       {type === "bambu_lan" && (
         <>
           <label>
-            Numero di serie
+            {t("Numero di serie")}
             <input
               type="text"
               value={uuid}
@@ -687,7 +693,7 @@ function ConfigForm({
             />
           </label>
           <label>
-            Access code
+            {t("Access code")}
             <input
               type="text"
               value={accessCode}
@@ -695,8 +701,8 @@ function ConfigForm({
               disabled={saving || testing}
               placeholder={
                 editing
-                  ? "(lascia vuoto per non cambiare)"
-                  : "access code stampante"
+                  ? t("(lascia vuoto per non cambiare)")
+                  : t("access code stampante")
               }
             />
           </label>
@@ -705,7 +711,7 @@ function ConfigForm({
       {testBlocked && (
         <div className="conn-form-actions">
           <span className="muted">
-            Inserisci il codice di accesso per testare la connessione.
+            {t("Inserisci il codice di accesso per testare la connessione.")}
           </span>
         </div>
       )}
@@ -719,14 +725,14 @@ function ConfigForm({
           {testResult.ok ? (
             <span className="conn-ok">
               {testResult.detail
-                ? `Connessione riuscita — ${testResult.detail}`
-                : "Connessione riuscita"}
+                ? t("Connessione riuscita — {{detail}}", { detail: testResult.detail })
+                : t("Connessione riuscita")}
             </span>
           ) : (
             <span className="error">
               {testResult.detail
-                ? `Connessione non riuscita — ${testResult.detail}`
-                : "Connessione non riuscita"}
+                ? t("Connessione non riuscita — {{detail}}", { detail: testResult.detail })
+                : t("Connessione non riuscita")}
             </span>
           )}
         </div>
@@ -736,10 +742,10 @@ function ConfigForm({
           onClick={() => void test()}
           disabled={saving || testing || testBlocked}
         >
-          {testing ? "Verifica in corso…" : "Prova connessione"}
+          {testing ? t("Verifica in corso…") : t("Prova connessione")}
         </button>
         <button onClick={() => void save()} disabled={saving || testing}>
-          {saving ? "Salvataggio…" : "Salva configurazione"}
+          {saving ? t("Salvataggio…") : t("Salva configurazione")}
         </button>
         {editing && (
           <button
@@ -747,7 +753,7 @@ function ConfigForm({
             onClick={onCancel}
             disabled={saving || testing}
           >
-            Chiudi
+            {t("Chiudi")}
           </button>
         )}
       </div>
