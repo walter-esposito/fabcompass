@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { compatibleProcesses, formatHint, guidedProcesses } from "../../api/formats";
 import type {
@@ -91,6 +92,7 @@ const GUIDED_LABEL: Record<Process, string> = {
 };
 
 export default function SitesPage() {
+  const { t } = useTranslation();
   // --- Macchine (tutti i processi: il load puo' essere fdm/cnc/laser) ---
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [machinesError, setMachinesError] = useState("");
@@ -151,9 +153,10 @@ export default function SitesPage() {
       .catch(() => {
         if (!alive.current) return;
         setMachinesError(
-          "Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.",
+          t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."),
         );
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Dettaglio: fetch al click sul risultato. StrictMode-safe con
@@ -259,7 +262,7 @@ export default function SitesPage() {
         // FDM: 202, slicing in background.
         await poll(j.id, {
           onTimeout: () =>
-            setLoadError("Timeout nello slicing (lavorazione non completata)."),
+            setLoadError(t("Timeout nello slicing (lavorazione non completata).")),
           onError: (message) => setLoadError(message),
           onDone: async (jd) => {
             if (!alive.current) return;
@@ -338,7 +341,7 @@ export default function SitesPage() {
     if (searching) return;
     const q = query.trim();
     if (q.length < 2) {
-      setSearchHint("La ricerca richiede almeno 2 caratteri.");
+      setSearchHint(t("La ricerca richiede almeno 2 caratteri."));
       return;
     }
     setSearchHint("");
@@ -415,12 +418,9 @@ export default function SitesPage() {
   const detailUrl = detail?.url ?? selected?.url ?? null;
   return (
     <section className="page">
-      <h1>Cerca</h1>
+      <h1>{t("Cerca")}</h1>
       <p className="muted">
-        Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse, SVGRepo e Wikimedia
-        Commons (disegni SVG con licenza libera, senza account), scegli il
-        file e aprilo nella pagina guidata giusta: i modelli 3D (STL, 3MF) vanno alla stampa
-        3D, i disegni 2D (DXF, SVG) alla CNC o al laser.
+        {t("Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse, SVGRepo e Wikimedia Commons (disegni SVG con licenza libera, senza account), scegli il file e aprilo nella pagina guidata giusta: i modelli 3D (STL, 3MF) vanno alla stampa 3D, i disegni 2D (DXF, SVG) alla CNC o al laser.")}
       </p>
 
       {/* ---------------- BARRA DI RICERCA ---------------- */}
@@ -432,15 +432,15 @@ export default function SitesPage() {
             onKeyDown={(e) => {
               if (e.key === "Enter") doSearch();
             }}
-            placeholder="Cerca un modello (es. vaso, lampada, intaglio)"
-            aria-label="Ricerca"
+            placeholder={t("Cerca un modello (es. vaso, lampada, intaglio)")}
+            aria-label={t("Ricerca")}
           />
           <button onClick={doSearch} disabled={searching}>
-            {searching ? "Ricerca in corso…" : "Cerca"}
+            {searching ? t("Ricerca in corso…") : t("Cerca")}
           </button>
         </div>
         {searchHint && <p className="sites-hint">{searchHint}</p>}
-        {searching && <p className="muted">Ricerca in corso…</p>}
+        {searching && <p className="muted">{t("Ricerca in corso…")}</p>}
       </div>
 
       {/* ---------------- MAKERABLES (ASSISTITO) ---------------- */}
@@ -448,12 +448,9 @@ export default function SitesPage() {
 
       {/* ---------------- MAKERWORLD (ASSISTITO, STATICO) ---------------- */}
       <div className="panel sites-mw">
-        <h3>MakerWorld (assistito)</h3>
+        <h3>{t("MakerWorld (assistito)")}</h3>
         <p>
-          La ricerca automatica su MakerWorld non e' possibile in app
-          (protezione Cloudflare del sito). Apri MakerWorld nel browser,
-          scarica il file del modello e usa la pagina Importa per caricarlo
-          nella macchina.
+          {t("La ricerca automatica su MakerWorld non è possibile in app (protezione Cloudflare del sito). Apri MakerWorld nel browser, scarica il file del modello e usa la pagina Importa per caricarlo nella macchina.")}
         </p>
         <button
           type="button"
@@ -461,14 +458,14 @@ export default function SitesPage() {
             window.open("https://makerworld.com/it/", "_blank", "noopener")
           }
         >
-          Apri MakerWorld
+          {t("Apri MakerWorld")}
         </button>
       </div>
 
       {/* Errore totale della ricerca (502 se tutte le fonti falliscono). */}
       {searchError && (
         <div className="panel">
-          <h3>Errore ricerca</h3>
+          <h3>{t("Errore ricerca")}</h3>
           <div className="error">{searchError}</div>
         </div>
       )}
@@ -479,30 +476,30 @@ export default function SitesPage() {
           <div className="sites-results-col">
             {sourceErrors.map((e) => (
               <span key={e.source} className="sites-warn">
-                {sourceLabel(e.source)} non disponibile: {e.error}
+                {t("{{source}} non disponibile: {{error}}", { source: sourceLabel(e.source), error: e.error })}
                 {NEEDS_ACCOUNT.has(e.source) && (e.kind === undefined || e.kind === "auth") && (
                   <>
                     {" "}
-                    <Link to="/account">Configura in Account portali</Link>
+                    <Link to="/account">{t("Configura in Account portali")}</Link>
                   </>
                 )}
                 {(e.kind === "blocked" || e.kind === "rate_limited") && BROWSER_SEARCH[e.source] && (
                   <span className="muted sites-warn-help">
                     {e.kind === "blocked"
-                      ? " Non dipende da OrcaForge né dalla chiave: il sito considera sospetta la rete da cui sei collegato (capita con reti aziendali, pubbliche o dati mobili). Da casa di solito funziona."
-                      : " Il sito accetta poche ricerche automatiche alla volta."}{" "}
-                    Intanto puoi{" "}
+                      ? t(" Non dipende da OrcaForge né dalla chiave: il sito considera sospetta la rete da cui sei collegato (capita con reti aziendali, pubbliche o dati mobili). Da casa di solito funziona.")
+                      : t(" Il sito accetta poche ricerche automatiche alla volta.")}{" "}
+                    {t("Intanto puoi")}{" "}
                     <a href={BROWSER_SEARCH[e.source](lastQuery || query)} target="_blank" rel="noopener noreferrer">
-                      cercare "{lastQuery || query}" su {sourceLabel(e.source)} nel browser
+                      {t("cercare \"{{q}}\" su {{source}} nel browser", { q: lastQuery || query, source: sourceLabel(e.source) })}
                     </a>
-                    , scaricare il file e aprirlo da <Link to="/importa">Importa</Link>.
+                    {t(", scaricare il file e aprirlo da")} <Link to="/importa">{t("Importa")}</Link>.
                   </span>
                 )}
               </span>
             ))}
             {results !== null && results.length === 0 && (
               <div className="panel">
-                <span className="muted">Nessun risultato per la ricerca.</span>
+                <span className="muted">{t("Nessun risultato per la ricerca.")}</span>
               </div>
             )}
             {results !== null && results.length > 0 && (
@@ -538,11 +535,11 @@ export default function SitesPage() {
                           {sourceLabel(r.source)}
                         </span>
                         {r.kind === "laser_vector" && (
-                          <span className="chip">Laser</span>
+                          <span className="chip">{t("Laser")}</span>
                         )}
                         {r.author !== null && <span>{r.author}</span>}
                         {r.downloads !== null && (
-                          <span>{r.downloads} download</span>
+                          <span>{t("{{n}} download", { n: r.downloads })}</span>
                         )}
                         {r.license !== null && (
                           <span className="badge-license">{r.license}</span>
@@ -556,14 +553,14 @@ export default function SitesPage() {
             {results !== null && results.length > 0 && (
               <div className="sites-more">
                 <span className="muted">
-                  {results.length} risultati{page > 1 ? ` (pagina ${page})` : ""}
+                  {t("{{n}} risultati", { n: results.length })}{page > 1 ? t(" (pagina {{page}})", { page }) : ""}
                 </span>
                 {hasMore ? (
                   <button className="mini" onClick={() => void loadMore()} disabled={loadingMore}>
-                    {loadingMore ? "Carico altri…" : "Mostra altri risultati"}
+                    {loadingMore ? t("Carico altri…") : t("Mostra altri risultati")}
                   </button>
                 ) : (
-                  <span className="muted">Non ci sono altri risultati.</span>
+                  <span className="muted">{t("Non ci sono altri risultati.")}</span>
                 )}
               </div>
             )}
@@ -573,12 +570,12 @@ export default function SitesPage() {
           <aside className="sites-detail">
             {detailLoading && (
               <div className="panel">
-                <span className="muted">Caricamento progetto…</span>
+                <span className="muted">{t("Caricamento progetto…")}</span>
               </div>
             )}
             {detailError && (
               <div className="panel">
-                <h3>Dettaglio progetto</h3>
+                <h3>{t("Dettaglio progetto")}</h3>
                 <div className="error">{detailError}</div>
               </div>
             )}            {detail && (
@@ -593,7 +590,7 @@ export default function SitesPage() {
                     <span className="sites-detail-title">{detail.title}</span>
                   </div>
                   {detail.author !== null && (
-                    <div className="muted">Autore: {detail.author}</div>
+                    <div className="muted">{t("Autore: {{author}}", { author: detail.author })}</div>
                   )}
                   {detail.license !== null && (
                     <span
@@ -602,14 +599,14 @@ export default function SitesPage() {
                       }`}
                     >
                       {detail.license}
-                      {licenseIsNc ? " — uso non commerciale" : ""}
+                      {licenseIsNc ? t(" — uso non commerciale") : ""}
                     </span>
                   )}
                   {(detail.tags ?? []).length > 0 && (
                     <div>
-                      {(detail.tags ?? []).map((t) => (
-                        <span key={t} className="chip">
-                          {t}
+                      {(detail.tags ?? []).map((tag) => (
+                        <span key={tag} className="chip">
+                          {tag}
                         </span>
                       ))}
                     </div>
@@ -631,7 +628,7 @@ export default function SitesPage() {
                           type="button"
                           onClick={() => setDescExpanded(!descExpanded)}
                         >
-                          {descExpanded ? "Riduci" : "Leggi tutto"}
+                          {descExpanded ? t("Riduci") : t("Leggi tutto")}
                         </button>
                       )}
                     </>
@@ -650,7 +647,7 @@ export default function SitesPage() {
                 </div>
 
                 <div className="panel">
-                  <h3>File</h3>
+                  <h3>{t("File")}</h3>
                   <ul className="filelist sites-files">
                     {detail.files.map((f) => (
                       <li key={f.id}>
@@ -680,7 +677,7 @@ export default function SitesPage() {
                   </ul>
 
                   <div className="form-section">
-                    <h3>Cosa vuoi farne?</h3>
+                    <h3>{t("Cosa vuoi farne?")}</h3>
                     {selectedFile && (
                       <div className="muted">{formatHint(selectedFile.format)}</div>
                     )}
@@ -692,15 +689,14 @@ export default function SitesPage() {
                             onClick={() => void openGuided(proc)}
                             disabled={openBusy !== null || loadBusy}
                           >
-                            {openBusy === proc ? "Scarico il file…" : GUIDED_LABEL[proc]}
+                            {openBusy === proc ? t("Scarico il file…") : t(GUIDED_LABEL[proc])}
                           </button>
                         ))}
                       </div>
                     )}
                     {guided.length > 0 && (
                       <div className="muted">
-                        Si apre la pagina guidata con il file già caricato: scegli lì materiale,
-                        operazioni o supporti, con i valori consigliati.
+                        {t("Si apre la pagina guidata con il file già caricato: scegli lì materiale, operazioni o supporti, con i valori consigliati.")}
                       </div>
                     )}
                     {openError && (
@@ -712,18 +708,18 @@ export default function SitesPage() {
                             type="button"
                             onClick={() => window.open(openErrorUrl, "_blank", "noopener")}
                           >
-                            Apri {sourceLabel(detail.source)}
+                            {t("Apri {{source}}", { source: sourceLabel(detail.source) })}
                           </button>
                         )}
                         {NEEDS_ACCOUNT.has(detail.source) && (
                           <div className="muted">
-                            Per scaricare direttamente da qui la prossima volta:{" "}
-                            <Link to="/account">Account portali</Link>.
+                            {t("Per scaricare direttamente da qui la prossima volta:")}{" "}
+                            <Link to="/account">{t("Account portali")}</Link>.
                           </div>
                         )}
                         {openProc && (
                           <label className="sites-manual">
-                            Ho scaricato il file dal sito: sceglilo per continuare
+                            {t("Ho scaricato il file dal sito: sceglilo per continuare")}
                             <input
                               type="file"
                               accept={openProc === "fdm" ? ".3mf,.stl,.obj,.ply" : ".dxf,.svg"}
@@ -741,13 +737,13 @@ export default function SitesPage() {
                   >
                     <summary>
                       {guided.length > 0
-                        ? "Oppure carica subito con i valori predefiniti (per esperti)"
-                        : "Carica in macchina"}
+                        ? t("Oppure carica subito con i valori predefiniti (per esperti)")
+                        : t("Carica in macchina")}
                     </summary>
                     <label>
                       {selectedFile
-                        ? `Macchina (formato ${selectedFile.format.toUpperCase()})`
-                        : "Macchina"}
+                        ? t("Macchina (formato {{fmt}})", { fmt: selectedFile.format.toUpperCase() })
+                        : t("Macchina")}
                       <select
                         value={machineId}
                         onChange={(e) => setMachineId(e.target.value)}
@@ -776,7 +772,7 @@ export default function SitesPage() {
                     )}
                     {machines.length > 0 && compatMachines.length === 0 && (
                       <div className="error">
-                        Nessuna macchina compatibile con questo formato file.
+                        {t("Nessuna macchina compatibile con questo formato file.")}
                       </div>
                     )}
                     {selectedMachine && (
@@ -810,9 +806,9 @@ export default function SitesPage() {
                     >
                       {loadBusy
                         ? slicing
-                          ? `Sto sliceando… (${elapsed}s)`
-                          : "Scaricando e preparando…"
-                        : "Scarica e carica"}
+                          ? t("Sto sliceando… ({{s}}s)", { s: elapsed })
+                          : t("Scaricando e preparando…")
+                        : t("Scarica e carica")}
                     </button>
                     {loadError && (
                       <div className="send-box send-box-err">
@@ -825,7 +821,7 @@ export default function SitesPage() {
                               window.open(loadErrorUrl, "_blank", "noopener")
                             }
                           >
-                            Apri {sourceLabel(detail.source)}
+                            {t("Apri {{source}}", { source: sourceLabel(detail.source) })}
                           </button>
                         )}
                       </div>
@@ -840,14 +836,18 @@ export default function SitesPage() {
       {/* ---------------- RIGA JOB ---------------- */}
       {job && (
         <p className="muted">
-          Job: {job.name} · processo {job.process} · stato {job.status}
+          {t("Job: {{name}} · processo {{process}} · stato {{status}}", {
+            name: job.name,
+            process: job.process,
+            status: job.status,
+          })}
         </p>
       )}
 
       {/* Errore slicing del job FDM dopo il load */}
       {jobError && (
         <div className="panel">
-          <h3>Errore OrcaSlicer</h3>
+          <h3>{t("Errore OrcaSlicer")}</h3>
           <div className="error">{jobError}</div>
         </div>
       )}
