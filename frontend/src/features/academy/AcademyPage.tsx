@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { Process } from "../../types";
 import {
@@ -54,6 +55,7 @@ function levelOf(xp: number) {
 }
 
 export default function AcademyPage() {
+  const { t } = useTranslation();
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [track, setTrack] = useState<Process>("cnc");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -74,31 +76,31 @@ export default function AcademyPage() {
     setProgress((cur) => ({ ...cur, [id]: patch(cur[id] ?? EMPTY) }));
   }
 
-  const badges = TRACKS.flatMap((t) => {
-    const ls = LESSONS.filter((l) => l.track === t.id);
+  const badges = TRACKS.flatMap((tr) => {
+    const ls = LESSONS.filter((l) => l.track === tr.id);
     const done = ls.filter((l) => progress[l.id]?.done).length;
     const out: string[] = [];
-    if (done >= 1) out.push(`Primo passo · ${t.title}`);
-    if (done === ls.length) out.push(`${t.badge} 🏅`);
-    if (ls.every((l) => progress[l.id]?.made)) out.push(`Mani in pasta · ${t.title}`);
+    if (done >= 1) out.push(t("Primo passo · {{track}}", { track: t(tr.title) }));
+    if (done === ls.length) out.push(`${t(tr.badge)} 🏅`);
+    if (ls.every((l) => progress[l.id]?.made)) out.push(t("Mani in pasta · {{track}}", { track: t(tr.title) }));
     return out;
   });
 
   return (
     <section className="page">
-      <h1>Accademia</h1>
+      <h1>{t("Accademia")}</h1>
       <p className="muted">
-        Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file
-        già pronto nella pagina guidata e finisce con un quiz. Guadagni punti, sblocchi la lezione
-        successiva e, se realizzi davvero il pezzo, ottieni un bonus.
+        {t("Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file già pronto nella pagina guidata e finisce con un quiz. Guadagni punti, sblocchi la lezione successiva e, se realizzi davvero il pezzo, ottieni un bonus.")}
       </p>
 
       <div className="panel academy-score">
         <div>
-          <div className="academy-level">{level.name}</div>
+          <div className="academy-level">{t(level.name)}</div>
           <div className="muted">
-            {totalXp} punti
-            {level.next ? ` · ${level.next.min - totalXp} al livello ${level.next.name}` : " · livello massimo!"}
+            {t("{{xp}} punti", { xp: totalXp })}
+            {level.next
+              ? t(" · {{n}} al livello {{name}}", { n: level.next.min - totalXp, name: t(level.next.name) })
+              : t(" · livello massimo!")}
           </div>
           <div className="academy-bar">
             <div
@@ -116,7 +118,7 @@ export default function AcademyPage() {
         </div>
         <div className="academy-badges">
           {badges.length === 0 ? (
-            <span className="muted">Completa la prima lezione per la tua prima medaglia.</span>
+            <span className="muted">{t("Completa la prima lezione per la tua prima medaglia.")}</span>
           ) : (
             badges.map((b) => (
               <span key={b} className="badge badge-ok">
@@ -128,24 +130,24 @@ export default function AcademyPage() {
       </div>
 
       <div className="seg academy-tracks">
-        {TRACKS.map((t) => {
-          const ls = LESSONS.filter((l) => l.track === t.id);
+        {TRACKS.map((tr) => {
+          const ls = LESSONS.filter((l) => l.track === tr.id);
           const done = ls.filter((l) => progress[l.id]?.done).length;
           return (
             <button
-              key={t.id}
-              className={track === t.id ? "active" : ""}
+              key={tr.id}
+              className={track === tr.id ? "active" : ""}
               onClick={() => {
-                setTrack(t.id);
+                setTrack(tr.id);
                 setOpenId(null);
               }}
             >
-              {t.title} · {done}/{ls.length}
+              {t(tr.title)} · {done}/{ls.length}
             </button>
           );
         })}
       </div>
-      <p className="muted">{trackInfo.intro}</p>
+      <p className="muted">{t(trackInfo.intro)}</p>
 
       {lessons.map((lesson, i) => {
         const p = progress[lesson.id];
@@ -169,10 +171,10 @@ export default function AcademyPage() {
         <button
           className="mini"
           onClick={() => {
-            if (window.confirm("Azzerare tutti i progressi dell'Accademia?")) setProgress({});
+            if (window.confirm(t("Azzerare tutti i progressi dell'Accademia?"))) setProgress({});
           }}
         >
-          Azzera i progressi
+          {t("Azzera i progressi")}
         </button>
       </div>
     </section>
@@ -198,6 +200,7 @@ function LessonCard({
   onToggle: () => void;
   onUpdate: (fn: (p: LessonProgress) => LessonProgress) => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
@@ -216,8 +219,8 @@ function LessonCard({
             file,
             meta: {
               source: "Accademia OrcaForge",
-              title: `Lezione: ${lesson.title}`,
-              license: "file di prova OrcaForge, uso libero",
+              title: t("Lezione: {{title}}", { title: t(lesson.title) }),
+              license: t("file di prova OrcaForge, uso libero"),
             },
           },
         },
@@ -241,44 +244,44 @@ function LessonCard({
     <div className={`panel academy-lesson${progress.done ? " academy-done" : ""}${unlocked ? "" : " academy-locked"}`}>
       <button className="academy-head" onClick={onToggle} disabled={!unlocked}>
         <span className="guided-n">{progress.done ? "✓" : unlocked ? n : "🔒"}</span>
-        <span className="academy-title">{lesson.title}</span>
+        <span className="academy-title">{t(lesson.title)}</span>
         <span className="muted">
-          {lesson.minutes} min · {xp}/{maxXp} punti
+          {t("{{min}} min · {{xp}}/{{max}} punti", { min: lesson.minutes, xp, max: maxXp })}
         </span>
       </button>
-      {!unlocked && <div className="muted">Completa la lezione precedente per sbloccarla.</div>}
+      {!unlocked && <div className="muted">{t("Completa la lezione precedente per sbloccarla.")}</div>}
       {open && unlocked && (
         <div className="academy-body">
           <p>
-            <strong>Obiettivo:</strong> {lesson.goal}
+            <strong>{t("Obiettivo:")}</strong> {t(lesson.goal)}
           </p>
-          <h4>Cosa imparerai</h4>
+          <h4>{t("Cosa imparerai")}</h4>
           <ul>
             {lesson.learn.map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}>{t(x)}</li>
             ))}
           </ul>
-          <h4>Prova</h4>
+          <h4>{t("Prova")}</h4>
           <ol>
             {lesson.steps.map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}>{t(x)}</li>
             ))}
           </ol>
           <div className="conn-actions">
             <button onClick={() => void openSample()} disabled={opening}>
-              {opening ? "Apro il file…" : "Apri il file di prova nella pagina guidata"}
+              {opening ? t("Apro il file…") : t("Apri il file di prova nella pagina guidata")}
             </button>
           </div>
           {error && <div className="error">{error}</div>}
 
-          <h4>Quiz</h4>
+          <h4>{t("Quiz")}</h4>
           {lesson.quiz.map((q, qi) => {
             const chosen = progress.answers[qi];
             const answered = chosen !== undefined;
             return (
               <div key={q.q} className="academy-q">
                 <div>
-                  <strong>{q.q}</strong>
+                  <strong>{t(q.q)}</strong>
                 </div>
                 {q.options.map((opt, oi) => (
                   <label
@@ -293,16 +296,17 @@ function LessonCard({
                       checked={chosen === oi}
                       onChange={() => answer(qi, oi)}
                     />
-                    <span>{opt}</span>
+                    <span>{t(opt)}</span>
                   </label>
                 ))}
                 {answered &&
                   (chosen === q.correct ? (
                     <div className="conn-ok">
-                      Giusto{progress.firstTry[qi] ? ` (+${XP_QUIZ} punti)` : ""}. {q.explain}
+                      {t("Giusto")}
+                      {progress.firstTry[qi] ? t(" (+{{xp}} punti)", { xp: XP_QUIZ }) : ""}. {t(q.explain)}
                     </div>
                   ) : (
-                    <div className="error">Non proprio: riprova.</div>
+                    <div className="error">{t("Non proprio: riprova.")}</div>
                   ))}
               </div>
             );
@@ -313,13 +317,13 @@ function LessonCard({
               onClick={() => onUpdate((p) => ({ ...p, done: true }))}
               disabled={!allCorrect || progress.done}
             >
-              {progress.done ? "Lezione completata ✓" : `Completa la lezione (+${XP_DONE} punti)`}
+              {progress.done ? t("Lezione completata ✓") : t("Completa la lezione (+{{xp}} punti)", { xp: XP_DONE })}
             </button>
           </div>
-          {!allCorrect && <div className="muted">Rispondi correttamente a tutte le domande per completarla.</div>}
+          {!allCorrect && <div className="muted">{t("Rispondi correttamente a tutte le domande per completarla.")}</div>}
 
           <div className="academy-make">
-            <strong>Sfida pratica (bonus +{XP_MADE}):</strong> {lesson.make}
+            <strong>{t("Sfida pratica (bonus +{{xp}}):", { xp: XP_MADE })}</strong> {t(lesson.make)}
             <label className="guided-radio">
               <input
                 type="checkbox"
@@ -327,7 +331,7 @@ function LessonCard({
                 disabled={!progress.done}
                 onChange={(e) => onUpdate((p) => ({ ...p, made: e.target.checked }))}
               />
-              <span>L'ho realizzato davvero sulla macchina</span>
+              <span>{t("L'ho realizzato davvero sulla macchina")}</span>
             </label>
           </div>
         </div>
