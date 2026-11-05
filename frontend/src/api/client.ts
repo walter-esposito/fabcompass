@@ -143,6 +143,19 @@ export const api = {
       `/api/laser/machines/${machineId}/send?job_id=${encodeURIComponent(jobId)}&dry_run=${dryRun}`,
       { method: "POST" },
     ),
+
+  // Generatore di casse (laser): piattina 2D da misure + job laser.
+  laserBox: (p: BoxParams) =>
+    http<BoxFlatPreview>("/api/laser/box", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
+  laserBoxJob: (p: BoxParams, machineId: string) =>
+    http<{ job_id: string }>("/api/laser/box/job", {
+      method: "POST",
+      body: JSON.stringify({ ...p, machine_id: machineId }),
+    }),
   // ------------------------------------------------------------------
   // FDM (fase 3): endpoint speculari al laser con prefisso /api/fdm.
   // POST /api/fdm/jobs risponde 202 con job status "draft": un worker in
@@ -545,6 +558,24 @@ export const api = {
     return res.ok ? null : parseError(res);
   },
 };
+
+// Generatore di casse (laser): parametri della cassa + piattina restituita.
+export interface BoxParams {
+  width: number;
+  depth: number;
+  height: number;
+  thickness: number;
+  kerf?: number;
+  finger_size?: number | null;
+  lid?: boolean;
+}
+
+export interface BoxFlatPreview {
+  svg: string;
+  width_mm: number;
+  height_mm: number;
+  filename: string;
+}
 
 export type FdmChecks = {
   job_id: string;

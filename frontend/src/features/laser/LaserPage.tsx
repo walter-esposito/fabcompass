@@ -21,6 +21,7 @@ import {
 } from "../../components/Guided";
 // ToolpathViewer vive ancora in features/cnc: in fase 1 si sposterà in ui/ condivisa.
 import ToolpathViewer from "../cnc/ToolpathViewer";
+import BoxGenerator from "./BoxGenerator";
 
 // Laser guidato (2026-11-01): stessi passi della CNC, linguaggio per chi
 // non ha mai usato un laser. Materiali non sicuri (es. PVC: libera gas
@@ -62,6 +63,7 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
+  const [tab, setTab] = useState<"disegno" | "casse">("disegno");
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
@@ -178,8 +180,22 @@ export default function LaserPage() {
     <section className="page">
       <h1>Laser</h1>
       <p className="muted">
-        {t("Incidi o taglia legno, compensato, cartone, plexiglass… partendo da un disegno 2D. Segui i passi: potenza e velocità consigliate sono già compilate.")}
+        {tab === "casse"
+          ? t("Genera una cassa a diti incrociati dalle misure in millimetri: la piattina 2D si aggiorna da sola e da lì avvia il job laser.")
+          : t("Incidi o taglia legno, compensato, cartone, plexiglass… partendo da un disegno 2D. Segui i passi: potenza e velocità consigliate sono già compilate.")}
       </p>
+
+      <div className="tabs">
+        <button type="button" className={tab === "disegno" ? "tab tab-active" : "tab"} onClick={() => setTab("disegno")}>
+          {t("Disegno")}
+        </button>
+        <button type="button" className={tab === "casse" ? "tab tab-active" : "tab"} onClick={() => setTab("casse")}>
+          {t("Casse")}
+        </button>
+      </div>
+
+      {tab === "casse" ? <BoxGenerator /> : (
+        <>
       <details className="panel guided-intro">
         <summary>{t("Non ho mai usato un laser: cosa devo sapere?")}</summary>
         <ul>
@@ -394,6 +410,8 @@ export default function LaserPage() {
             {showGcode && <pre className="gcode">{gcode}</pre>}
           </div>
         </>
+      )}
+      </>
       )}
     </section>
   );

@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, type BoxFlatPreview, type BoxParams } from "../../api/client";
+import type { Job, MachineProfile } from "../../types";
+import { RunPanel, WarningList, baseName } from "../../components/Guided";
+// ToolpathViewer e' condiviso col percorso CNC: qui si riusa in modalita' laser.
+import ToolpathViewer from "../cnc/ToolpathViewer";
+
+// Generatore di casse (laser): da larghezza/profondita'/altezza + spessore
+// (e kerf + misura dita) l'engine genera la piattina 2D a diti incrociati.
+// "Avvia job" crea il job laser da quella piattina (stessi RunPanel e preview
+// 3D del toolpath del flusso disegno). La 3D della cassa assemblata e' in v2.
+
+// Numero mm da campo testo (accetta sia il punto che la virgola).
+function parseMm(s: string): number {
+  const n = Number.parseFloat(s.replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+export default function BoxGenerator() {
+  const { t } = useTranslation();
+  const [machines, setMachines] = useState<MachineProfile[]>([]);
+  const [machineId, setMachineId] = useState("");
+  const [error, setError] = useState("");
+
+  // Misure come testo, cosi' si lascia un campo vuoto = auto.
+  const [width, setWidth] = useState("120");
+  const [depth, setDepth] = useState("90");
+  const [height, setHeight] = useState("50");
+  const [thickness, setThickness] = useState("3");
+  const [kerf, setKerf] = useState("0.1");
+  const [fingerSize, setFingerSize] = useState("");
+  const [lid, setLid] = useState(false);
+
+  const [preview, setPreview] = useState<BoxFlatPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const reqRef = useRef(0);
+
+  const [job, setJob] = useState<Job | null>(null);
+  const [jobGcode, setJobGcode] = useState("");
+  const [showGcode, setShowGcode] = useState(false);
+  const [jobBusy, setJobBusy] = useState(false);
+  const [jobError, setJobError] = useState("");
+
+  const machine = machines.find((m) => m.id === machineId);
+
+  useEffect(() => {
+    api
+      .machines()
+      .then((m) => {
+        const laser = m.filter((x) => x.process === "laser");
+        setMachines(laser);
+        setMachineId((cur) => cur || laser[0]?.id || "");
+      })
+      .catch(() =>
+        setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.")),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Parametri validi: larghezza/profondita'/altezza/spessore > 0.
+  const params = useMemo<BoxParams | null>(() => {
+    const w = parseMm(width);
+    const d = parseMm(depth);
+    const h = parseMm(height);
+    const th = parseMm(thickness);
+    if ([w, d, h, th].some((n) => !Number.isFinite(n) || n <= 0)) return null;
+    const k = parseMm(kerf);
+    const f = parseMm(fingerSize);
+    return {
+      width: w,
+      depth: d,
+      height: h,
+      thickness: th,
+      kerf: Number.isFinite(k) ? k : undefined,
+      finger_size: Number.isFinite(f) ? f : null,
+      lid,
+    };
+  }, [width, depth, height, thickness, kerf, fingerSize, lid]);
+
+  // Anteprima live: debounce 400 ms + scarto delle risposte vecchie.
+  useEffect(() => {
+    if (!params) {
+      setPreview(null);
+      setPreviewError("");
+      setPreviewLoading(false);
+      return;
+    }
+    setPreviewLoading(true);
+    const id = ++reqRef.current;
+    const timer = setTimeout(() => {
+      api
+        .laserBox(params)
+        .then((r) => {
+          if (id !== reqRef.current) return;
+          setPreview(r);
+          setPreviewError("");
+        })
+        .catch((e) => {
+          if (id !== reqRef.current) return;
+          setPreviewError(e instanceof Error ? e.message : String(e));
+        })
+        .finally(() => {
+          if (id === reqRef.current) setPreviewLoading(false);
+        });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [params]);
+
+  // 202: il job e' creato in background; si aspetta fino a ready/failed.
+  async function waitForReady(jobId: string, tries = 20, waitMs = 900): Promise<Job> {
+    for (let i = 0; i < tries; i++) {
+      const j = await api.laserJob(jobId);
+      if (j.status === "ready") return j;
+      if (j.status === "failed") throw new Error(t("La generazione del job è fallita."));
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+    throw new Error(t("Il job non è pronto: riprova."));
+  }
+
+  async function startJob() {
+    if (!params || !machineId) return;
+    setJobBusy(true);
+    setJobError("");
+    setJob(null);
+    setJobGcode("");
+    setShowGcode(false);
+    try {
+      const created = await api.laserBoxJob(params, machineId);
+      const j = await waitForReady(created.job_id);
+      setJob(j);
+      setJobGcode(await api.laserGcode(j.id));
+    } catch (e) {
+      setJobError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setJobBusy(false);
+    }
+  }
+
+  const checklist = useMemo(
+    () => [
+      machine?.laser?.wavelength_nm
+        ? t("Indosso occhiali di protezione specifici per questo laser ({{nm}} nm): gli occhiali normali NON proteggono.", {
+            nm: machine.laser.wavelength_nm,
+          })
+        : t("Indosso occhiali di protezione specifici per questo laser: gli occhiali normali NON proteggono."),
+      t("Ho messo a fuoco il laser sulla superficie del materiale (distanza indicata dal produttore)."),
+      t("Ho posizionato il laser sull'angolo in basso a sinistra del materiale e impostato lì lo zero."),
+      t("Aspirazione accesa o finestra aperta: il fumo del taglio è irritante."),
+      t("Il materiale è sicuro per il laser (niente PVC, vinile o similpelle sintetica) e il piano sotto è resistente al calore."),
+      t("Non lascio il laser incustodito e ho un estintore a portata di mano."),
+    ],
+    [machine, t],
+  );
+
+  const ready = params && machineId;
+
+  return (
+    <>
+      {error && <div className="error">{error}</div>}
+      {machines.length === 0 && !error && (
+        <div className="muted">{t("Nessun laser disponibile: aggiungi un profilo laser in Profili.")}</div>
+      )}
+
+      <div className="grid2">
+        <div className="panel">
+          <h3>{t("Generatore di casse")}</h3>
+          <p className="muted">
+            {t("Misure in millimetri. La piattina (il taglio piatto da cui ricavi la cassa) si aggiorna da sola; 'Misura dita' vuota = dimensione calcolata in automatico.")}
+          </p>
+
+          <div className="guided-row">
+            <label>
+              {t("Larghezza (mm)")}
+              <input type="number" min={1} value={width} onChange={(e) => setWidth(e.target.value)} />
+            </label>
+            <label>
+              {t("Profondità (mm)")}
+              <input type="number" min={1} value={depth} onChange={(e) => setDepth(e.target.value)} />
+            </label>
+            <label>
+              {t("Altezza (mm)")}
+              <input type="number" min={1} value={height} onChange={(e) => setHeight(e.target.value)} />
+            </label>
+          </div>
+          <div className="guided-row">
+            <label>
+              {t("Spessore (mm)")}
+              <input type="number" min={0.1} step={0.1} value={thickness} onChange={(e) => setThickness(e.target.value)} />
+            </label>
+            <label>
+              {t("Kerf (mm)")}
+              <input type="number" min={0} step={0.05} value={kerf} onChange={(e) => setKerf(e.target.value)} />
+            </label>
+            <label>
+              {t("Misura dita (mm, vuoto = auto)")}
+              <input type="number" min={1} step={1} value={fingerSize} onChange={(e) => setFingerSize(e.target.value)} />
+            </label>
+          </div>
+
+          <div className="guided-row">
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <input type="checkbox" checked={lid} onChange={(e) => setLid(e.target.checked)} />
+              <span>{t("Coperchio")}</span>
+            </label>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 8, opacity: 0.55 }}>
+              <input type="checkbox" disabled />
+              <span>{t("Divisori")}</span>
+              <span className="badge badge-muted">{t("in arrivo")}</span>
+            </label>
+          </div>
+
+          <label>
+            {t("Macchina (laser)")}
+            <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+              {machines.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {machine && (
+            <div className="muted">
+              {t("Area di lavoro {{x}} × {{y}} mm · potenza {{w}} W", {
+                x: machine.bed.x,
+                y: machine.bed.y,
+                w: machine.laser?.max_power_w ?? "?",
+              })}
+            </div>
+          )}
+
+          <button onClick={startJob} disabled={!ready || jobBusy || previewLoading}>
+            {jobBusy ? t("Creo il job…") : t("Avvia job")}
+          </button>
+          {!ready && <span className="muted"> {t("Scegli un laser e imposta le misure.")}</span>}
+          {jobError && <div className="error">{jobError}</div>}
+        </div>
+
+        <div className="panel">
+          <h3>{t("Anteprima")}</h3>
+          {preview && (
+            <div className="muted">
+              {t("Piattina {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })} · {preview.filename}
+            </div>
+          )}
+          <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {previewLoading && !preview && <div className="muted">{t("Calcolo della piattina…")}</div>}
+            {!preview && !previewLoading && !previewError && (
+              <div className="muted">{t("Imposta le dimensioni per vedere la piattina.")}</div>
+            )}
+            {preview && (
+              <img
+                src={`data:image/svg+xml;utf8,${encodeURIComponent(preview.svg)}`}
+                alt={preview.filename}
+                style={{ width: "100%", maxWidth: 620, background: "#f4f2ec", borderRadius: 8 }}
+              />
+            )}
+          </div>
+          {previewError && <div className="error">{previewError}</div>}
+        </div>
+      </div>
+
+      {job && job.preview && (
+        <>
+          <div className="panel">
+            <h3>{t("Risultato")}</h3>
+            <div className="muted">
+              {job.preview.bounds &&
+                t("Percorso {{w}} × {{h}} mm · ", { w: job.preview.bounds.width, h: job.preview.bounds.height })}
+              {t("circa {{min}} min", { min: Math.max(1, Math.round(job.preview.est_time_min ?? 0)) })}
+            </div>
+            <WarningList warnings={job.preview.warnings} />
+          </div>
+          <div className="grid2">
+            <div className="panel">
+              <h3>{t("Anteprima 3D")}</h3>
+              <ToolpathViewer preview={job.preview} mode="laser" />
+              <div className="legend">
+                <span className="legend-item">
+                  <span className="legend-swatch legend-swatch-laser-on" /> {t("laser acceso")}
+                </span>
+                <span className="legend-item">
+                  <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
+                </span>
+              </div>
+            </div>
+            <RunPanel
+              process="laser"
+              machineId={machineId}
+              jobId={job.id}
+              gcode={jobGcode}
+              filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
+              checklist={checklist}
+            />
+          </div>
+          <div className="panel">
+            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+              {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+            </button>
+            {showGcode && <pre className="gcode">{jobGcode}</pre>}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
