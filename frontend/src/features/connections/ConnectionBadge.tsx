@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ConnectionState, PrinterStatus } from "../../types";
 
 // Badge compatto dello stato stampante (wave 6-2): pallino colorato +
@@ -33,6 +34,7 @@ export default function ConnectionBadge({
 }: {
   status: PrinterStatus | null;
 }) {
+  const { t } = useTranslation();
   if (!status) {
     return (
       <span className="conn-badge">
@@ -53,7 +55,7 @@ export default function ConnectionBadge({
   return (
     <span className="conn-badge">
       <span className={dotClass(status)} />
-      <span className="conn-badge-state">{STATE_LABEL[status.state]}</span>
+      <span className="conn-badge-state">{t(STATE_LABEL[status.state])}</span>
       {parts.length > 0 && (
         <span className="conn-badge-meta">{parts.join(" · ")}</span>
       )}

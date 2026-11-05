@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { ConnectionInfo } from "../../types";
 
@@ -117,6 +118,7 @@ const ROWS: Row[] = [
 ];
 
 export default function CompatibilityPage() {
+  const { t } = useTranslation();
   const [mine, setMine] = useState<ConnectionInfo[] | null>(null);
 
   useEffect(() => {
@@ -132,56 +134,53 @@ export default function CompatibilityPage() {
 
   return (
     <section className="page">
-      <h1>Compatibilità macchine</h1>
+      <h1>{t("Compatibilità macchine")}</h1>
       <p className="muted">
-        OrcaForge prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare
-        <em> dopo</em> — inviare, avviare, seguire la stampa — dipende da cosa permette la
-        stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei
-        produttori.
+        {t("OrcaForge prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare dopo — inviare, avviare, seguire la stampa — dipende da cosa permette la stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei produttori.")}
       </p>
 
       {mine && mine.length > 0 && (
         <div className="panel">
-          <h3>Le tue macchine</h3>
+          <h3>{t("Le tue macchine")}</h3>
           <ul className="compat-mine">
             {mine.map((c) => (
               <li key={c.machine_id}>
                 <strong>{c.name}</strong>{" "}
                 {c.configured ? (
-                  <span className="badge badge-ok">collegata</span>
+                  <span className="badge badge-ok">{t("collegata")}</span>
                 ) : (
-                  <span className="badge badge-muted">non collegata</span>
+                  <span className="badge badge-muted">{t("non collegata")}</span>
                 )}
                 {c.detail && <span className="muted"> — {c.detail}</span>}
               </li>
             ))}
           </ul>
-          <Link to="/profiles">Configura le connessioni in Profili → Connessioni</Link>
+          <Link to="/profiles">{t("Configura le connessioni in Profili → Connessioni")}</Link>
         </div>
       )}
 
-      <h2>Stampa 3D (FDM)</h2>
+      <h2>{t("Stampa 3D (FDM)")}</h2>
       <div className="panel">
         <table className="compat-table">
           <thead>
             <tr>
-              <th>Stampanti</th>
-              <th>Collegamento</th>
-              <th>Livello</th>
-              <th>Cosa puoi fare da OrcaForge</th>
+              <th>{t("Stampanti")}</th>
+              <th>{t("Collegamento")}</th>
+              <th>{t("Livello")}</th>
+              <th>{t("Cosa puoi fare da OrcaForge")}</th>
             </tr>
           </thead>
           <tbody>
             {ROWS.map((r) => (
               <tr key={r.printers}>
-                <td>{r.printers}</td>
-                <td>{r.protocol}</td>
+                <td>{t(r.printers)}</td>
+                <td>{t(r.protocol)}</td>
                 <td>
-                  <span className={`badge ${LEVEL[r.level].cls}`}>{LEVEL[r.level].label}</span>
+                  <span className={`badge ${LEVEL[r.level].cls}`}>{t(LEVEL[r.level].label)}</span>
                 </td>
                 <td>
-                  {r.what}
-                  {r.verified && <div className="muted">✔ {r.verified}</div>}
+                  {t(r.what)}
+                  {r.verified && <div className="muted">✔ {t(r.verified)}</div>}
                 </td>
               </tr>
             ))}
@@ -189,24 +188,19 @@ export default function CompatibilityPage() {
         </table>
       </div>
 
-      <h2>CNC</h2>
-      <CompatTable rows={CNC_ROWS} first="Macchine" />
+      <h2>{t("CNC")}</h2>
+      <CompatTable rows={CNC_ROWS} first={t("Macchine")} />
 
-      <h2>Laser</h2>
-      <CompatTable rows={LASER_ROWS} first="Macchine" />
+      <h2>{t("Laser")}</h2>
+      <CompatTable rows={LASER_ROWS} first={t("Macchine")} />
 
       <div className="panel">
-        <h3>Perché alcune stampanti sono limitate?</h3>
+        <h3>{t("Perché alcune stampanti sono limitate?")}</h3>
         <p>
-          Alcuni produttori permettono di comandare la stampante solo dal loro programma o dal
-          loro cloud. Esistono metodi non ufficiali che si spacciano per il programma del
-          produttore usando chiavi estratte: OrcaForge non li usa, perché aggirano le protezioni
-          e possono smettere di funzionare a ogni aggiornamento. Dove esiste un firmware aperto
-          installabile dall'utente (es. Rinkhals per Anycubic) lo indichiamo.
+          {t("Alcuni produttori permettono di comandare la stampante solo dal loro programma o dal loro cloud. Esistono metodi non ufficiali che si spacciano per il programma del produttore usando chiavi estratte: OrcaForge non li usa, perché aggirano le protezioni e possono smettere di funzionare a ogni aggiornamento. Dove esiste un firmware aperto installabile dall'utente (es. Rinkhals per Anycubic) lo indichiamo.")}
         </p>
         <p className="muted">
-          Hai una stampante con un'interfaccia aperta non ancora supportata? I collegamenti sono
-          moduli separati (engine/app/services/connections): contributi benvenuti.
+          {t("Hai una stampante con un'interfaccia aperta non ancora supportata? I collegamenti sono moduli separati (engine/app/services/connections): contributi benvenuti.")}
         </p>
       </div>
     </section>
@@ -214,28 +208,29 @@ export default function CompatibilityPage() {
 }
 
 function CompatTable({ rows, first }: { rows: Row[]; first: string }) {
+  const { t } = useTranslation();
   return (
     <div className="panel">
       <table className="compat-table">
         <thead>
           <tr>
             <th>{first}</th>
-            <th>Collegamento</th>
-            <th>Livello</th>
-            <th>Cosa puoi fare da OrcaForge</th>
+            <th>{t("Collegamento")}</th>
+            <th>{t("Livello")}</th>
+            <th>{t("Cosa puoi fare da OrcaForge")}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.printers}>
-              <td>{r.printers}</td>
-              <td>{r.protocol}</td>
+              <td>{t(r.printers)}</td>
+              <td>{t(r.protocol)}</td>
               <td>
-                <span className={`badge ${LEVEL[r.level].cls}`}>{LEVEL[r.level].label}</span>
+                <span className={`badge ${LEVEL[r.level].cls}`}>{t(LEVEL[r.level].label)}</span>
               </td>
               <td>
-                {r.what}
-                {r.verified && <div className="muted">{r.verified}</div>}
+                {t(r.what)}
+                {r.verified && <div className="muted">{t(r.verified)}</div>}
               </td>
             </tr>
           ))}

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { MachineProfile, Material, Tool } from "../../types";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
 
 export default function ProfilesPage() {
+  const { t } = useTranslation();
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [tools, setTools] = useState<Tool[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
@@ -11,27 +13,27 @@ export default function ProfilesPage() {
 
   useEffect(() => {
     Promise.all([api.machines(), api.tools(), api.materials()])
-      .then(([m, t, mat]) => {
+      .then(([m, tl, mat]) => {
         setMachines(m);
-        setTools(t);
+        setTools(tl);
         setMaterials(mat);
       })
       .catch((e) =>
         setError(
           e instanceof Error
             ? e.message
-            : "Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.",
+            : t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."),
         ),
       );
-  }, []);
+  }, [t]);
 
   return (
     <section className="page">
-      <h1>Profili</h1>
+      <h1>{t("Profili")}</h1>
       {error && <div className="error">{error}</div>}
       <div className="grid3">
         <div className="panel">
-          <h3>Macchine</h3>
+          <h3>{t("Macchine")}</h3>
           <ul>
             {machines.map((m) => (
               <li key={m.id}>
@@ -49,17 +51,17 @@ export default function ProfilesPage() {
           </ul>
         </div>
         <div className="panel">
-          <h3>Utensili</h3>
+          <h3>{t("Utensili")}</h3>
           <ul>
-            {tools.map((t) => (
-              <li key={t.id}>
-                {t.name} <span className="muted">{t.diameter} mm</span>
+            {tools.map((tool) => (
+              <li key={tool.id}>
+                {tool.name} <span className="muted">{tool.diameter} mm</span>
               </li>
             ))}
           </ul>
         </div>
         <div className="panel">
-          <h3>Materiali</h3>
+          <h3>{t("Materiali")}</h3>
           <ul>
             {materials.map((m) => (
               <li key={m.id}>
@@ -67,14 +69,14 @@ export default function ProfilesPage() {
                 {m.safe ? (
                   <span className="muted">{m.thickness} mm</span>
                 ) : (
-                  <span className="error">non sicuro</span>
+                  <span className="error">{t("non sicuro")}</span>
                 )}
               </li>
             ))}
           </ul>
         </div>
       </div>
-      <h2 className="conn-title">Connessioni</h2>
+      <h2 className="conn-title">{t("Connessioni")}</h2>
       <ConnectionsPanel />
     </section>
   );

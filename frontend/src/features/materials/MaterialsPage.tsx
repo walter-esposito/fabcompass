@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import type { Process } from "../../types";
 import { FAMILIES, MATERIALS, NEEDS, type Fit, type MaterialGuide, type Need } from "./materials";
+
+// Parola del processo usata nelle frasi ("con la stampa 3D", ecc.).
+const PROC_WORD: Record<Process, string> = {
+  fdm: "la stampa 3D",
+  laser: "il laser",
+  cnc: "la CNC",
+};
 
 // Guida materiali (2026-11-01): per chi non conosce i materiali, cosa ci
 // si realizza e come lavorarli con CNC, laser e stampa 3D. Filtri per
@@ -64,8 +72,9 @@ const QUIZ: { q: string; options: string[]; correct: number; explain: string }[]
 ];
 
 function Stars({ n }: { n: number }) {
+  const { t } = useTranslation();
   return (
-    <span className="mat-stars" title={["", "Facile", "Media", "Difficile"][n]}>
+    <span className="mat-stars" title={t(["", "Facile", "Media", "Difficile"][n])}>
       {"●".repeat(n)}
       <span className="muted">{"●".repeat(3 - n)}</span>
     </span>
@@ -73,6 +82,7 @@ function Stars({ n }: { n: number }) {
 }
 
 export default function MaterialsPage() {
+  const { t } = useTranslation();
   const [process, setProcess] = useState<Process | "all">("all");
   const [needs, setNeeds] = useState<Need[]>([]);
   const [query, setQuery] = useState("");
@@ -95,30 +105,28 @@ export default function MaterialsPage() {
 
   return (
     <section className="page">
-      <h1>Materiali</h1>
+      <h1>{t("Materiali")}</h1>
       <p className="muted">
-        Non sai quale materiale usare o come trattarlo? Qui trovi cosa ci puoi realizzare, le
-        caratteristiche e come lavorarlo con CNC, laser e stampa 3D, con le cose da evitare. I valori
-        sono indicativi: verifica sempre le indicazioni del produttore e fai una prova su uno scarto.
+        {t("Non sai quale materiale usare o come trattarlo? Qui trovi cosa ci puoi realizzare, le caratteristiche e come lavorarlo con CNC, laser e stampa 3D, con le cose da evitare. I valori sono indicativi: verifica sempre le indicazioni del produttore e fai una prova su uno scarto.")}
       </p>
 
       <div className="panel">
         <div className="seg">
           {(["all", "cnc", "laser", "fdm"] as const).map((p) => (
             <button key={p} className={process === p ? "active" : ""} onClick={() => setProcess(p)}>
-              {p === "all" ? "Tutti" : PROCESS_LABEL[p]}
+              {p === "all" ? t("Tutti") : t(PROCESS_LABEL[p])}
             </button>
           ))}
         </div>
         <div className="mat-needs">
-          <span className="muted">Cosa ti serve?</span>
+          <span className="muted">{t("Cosa ti serve?")}</span>
           {(Object.keys(NEEDS) as Need[]).map((n) => (
             <button
               key={n}
               className={needs.includes(n) ? "mini mini-active" : "mini"}
               onClick={() => setNeeds((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]))}
             >
-              {NEEDS[n]}
+              {t(NEEDS[n])}
             </button>
           ))}
         </div>
@@ -126,18 +134,18 @@ export default function MaterialsPage() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cerca (es. ingranaggi, insegna, esterno…)"
+          placeholder={t("Cerca (es. ingranaggi, insegna, esterno…)")}
         />
       </div>
 
-      {list.length === 0 && <div className="panel muted">Nessun materiale con questi filtri.</div>}
+      {list.length === 0 && <div className="panel muted">{t("Nessun materiale con questi filtri.")}</div>}
 
       {FAMILIES.map((fam) => {
         const items = list.filter((m) => m.family === fam);
         if (items.length === 0) return null;
         return (
           <div key={fam}>
-            <h2>{fam}</h2>
+            <h2>{t(fam)}</h2>
             {items.map((m) => (
               <MaterialCard
                 key={m.id}
@@ -167,74 +175,87 @@ function MaterialCard({
   open: boolean;
   onToggle: () => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const procs = (Object.keys(m.fit) as Process[]).filter((p) => process === "all" || p === process);
   return (
     <div className="panel mat-card">
       <button className="academy-head" onClick={onToggle}>
-        <span className="academy-title">{m.name}</span>
+        <span className="academy-title">{t(m.name)}</span>
         <Stars n={m.difficulty} />
         {procs.map((p) => (
           <span key={p} className={`badge ${FIT_CLASS[m.fit[p]!]}`}>
-            {PROCESS_LABEL[p]}: {FIT_LABEL[m.fit[p]!]}
+            {t(PROCESS_LABEL[p])}: {t(FIT_LABEL[m.fit[p]!])}
           </span>
         ))}
       </button>
-      <div className="muted">{m.summary}</div>
+      <div className="muted">{t(m.summary)}</div>
       {open && (
         <div className="academy-body">
-          <h4>Cosa ci puoi realizzare</h4>
+          <h4>{t("Cosa ci puoi realizzare")}</h4>
           <ul>
             {m.uses.map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}>{t(x)}</li>
             ))}
           </ul>
-          <h4>Caratteristiche</h4>
+          <h4>{t("Caratteristiche")}</h4>
           <ul>
             {m.props.map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}>{t(x)}</li>
             ))}
           </ul>
           {procs.map((p) => (
             <div key={p} className={`mat-how mat-how-${m.fit[p]}`}>
               <h4>
-                Con {p === "fdm" ? "la stampa 3D" : p === "laser" ? "il laser" : "la CNC"} ·{" "}
-                {FIT_LABEL[m.fit[p]!]}
+                {t("Con {{proc}} · {{fit}}", {
+                  proc: t(PROC_WORD[p]),
+                  fit: t(FIT_LABEL[m.fit[p]!]),
+                })}
               </h4>
               <ul>
                 {(m.how[p] ?? []).map((x) => (
-                  <li key={x}>{x}</li>
+                  <li key={x}>{t(x)}</li>
                 ))}
               </ul>
               {(p === "cnc" || p === "laser") && m.engine?.[p] && m.fit[p] !== "no" && (
                 <button onClick={() => navigate(`/${p}`, { state: { materialId: m.engine![p] } })}>
-                  Usalo {p === "cnc" ? "nella CNC guidata" : "nel laser guidato"}
+                  {p === "cnc" ? t("Usalo nella CNC guidata") : t("Usalo nel laser guidato")}
                 </button>
               )}
               {p === "fdm" && (
                 <div className="muted">
-                  Il filamento si sceglie sulla stampante (o nel suo profilo): in{" "}
-                  <a href="/fdm" onClick={(e) => { e.preventDefault(); navigate("/fdm"); }}>
-                    Stampa 3D
-                  </a>{" "}
-                  carica il modello come sempre.
+                  <Trans
+                    i18nKey="materiali.filamento"
+                    defaults="Il filamento si sceglie sulla stampante (o nel suo profilo): in <fdm>Stampa 3D</fdm> carica il modello come sempre."
+                    components={{
+                      fdm: (
+                        <a
+                          href="/fdm"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigate("/fdm");
+                          }}
+                        />
+                      ),
+                    }}
+                  />
                 </div>
               )}
             </div>
           ))}
           {m.safety && (
             <div className="guided-warnings">
-              <strong>Sicurezza</strong>
+              <strong>{t("Sicurezza")}</strong>
               <ul>
                 {m.safety.map((x) => (
-                  <li key={x}>{x}</li>
+                  <li key={x}>{t(x)}</li>
                 ))}
               </ul>
             </div>
           )}
           {m.finish && (
             <p>
-              <strong>Finitura:</strong> {m.finish}
+              <strong>{t("Finitura:")}</strong> {t(m.finish)}
             </p>
           )}
         </div>
@@ -244,6 +265,7 @@ function MaterialCard({
 }
 
 function MaterialsQuiz() {
+  const { t } = useTranslation();
   const [answers, setAnswers] = useState<Record<number, number>>(() => {
     try {
       return JSON.parse(localStorage.getItem(QUIZ_KEY) ?? "{}") as Record<number, number>;
@@ -259,14 +281,14 @@ function MaterialsQuiz() {
   return (
     <div className="panel guided-step">
       <h3>
-        <span className="guided-n">?</span> Mettiti alla prova · {correct}/{QUIZ.length}
+        <span className="guided-n">?</span> {t("Mettiti alla prova")} · {correct}/{QUIZ.length}
       </h3>
-      {correct === QUIZ.length && <div className="badge badge-ok">Esperto di materiali 🏅</div>}
+      {correct === QUIZ.length && <div className="badge badge-ok">{t("Esperto di materiali 🏅")}</div>}
       {QUIZ.map((q, qi) => {
         const chosen = answers[qi];
         return (
           <div key={q.q} className="academy-q">
-            <strong>{q.q}</strong>
+            <strong>{t(q.q)}</strong>
             {q.options.map((opt, oi) => (
               <label
                 key={opt}
@@ -280,14 +302,14 @@ function MaterialsQuiz() {
                   checked={chosen === oi}
                   onChange={() => setAnswers((cur) => ({ ...cur, [qi]: oi }))}
                 />
-                <span>{opt}</span>
+                <span>{t(opt)}</span>
               </label>
             ))}
             {chosen !== undefined &&
               (chosen === q.correct ? (
-                <div className="conn-ok">Giusto. {q.explain}</div>
+                <div className="conn-ok">{t("Giusto.")} {t(q.explain)}</div>
               ) : (
-                <div className="error">Non proprio: riprova.</div>
+                <div className="error">{t("Non proprio: riprova.")}</div>
               ))}
           </div>
         );
