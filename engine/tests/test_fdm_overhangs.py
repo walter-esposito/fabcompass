@@ -112,6 +112,7 @@ def _stl(tris):
 
 
 def test_endpoint_checks_fungo_senza_supporti(client):
+    pytest.importorskip("trimesh")  # dipendenza opzionale: STL passa da trimesh
     fungo = np.concatenate([_box(8, 8, 0, 12, 12, 10), _box(0, 0, 10, 20, 20, 13)])
     job = client.post("/api/fdm/jobs", files={"file": ("fungo.stl", _stl(fungo), "model/stl")}).json()
     r = client.get(f"/api/fdm/jobs/{job['id']}/checks")

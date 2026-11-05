@@ -253,6 +253,12 @@ class FakeMqtt:
 
         return Info()
 
+    def disconnect(self):
+        pass
+
+    def loop_stop(self):
+        pass
+
 
 def _bambu_client(fake):
     return BambuLanClient(
