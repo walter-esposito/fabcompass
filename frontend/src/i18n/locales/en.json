@@ -1608,5 +1608,13 @@
   "Il sito non risponde: mostro i dati in cache (recuperati {{time}}).": "The site is not responding: showing cached data (fetched {{time}}).",
   "Dati in cache (recuperati {{time}}).": "Cached data (fetched {{time}}).",
   "Copia hex": "Copy hex",
-  "Copiato": "Copied"
+  "Copiato": "Copied",
+  "Portachiavi": "Keychain",
+  "Genera un portachiavi/coaster 3D stampabile: l'engine crea la STL in codice (disco con foro + testo in rilievo + QR) e poi il job FDM come nel flusso normale.": "Generate a printable 3D keychain/coaster: the engine builds the STL in code (disc with hole + embossed text + QR), then runs the FDM job like the normal flow.",
+  "Generatore portachiavi 3D": "3D keychain generator",
+  "Inserisci il testo e, se vuoi, un QR/URL: l'engine genera il portachiavi in codice (disco con foro + testo in rilievo + QR). I campi vuoti usano il valore di default.": "Enter the text and, if you want, a QR/URL: the engine generates the keychain in code (disc with hole + embossed text + QR). Empty fields use the default value.",
+  "Testo": "Text",
+  "Il contenuto del QR sul portachiavi: un URL, un testo o un codice (facoltativo).": "The content of the QR on the keychain: a URL, a text or a code (optional).",
+  "Foro (mm)": "Hole (mm)",
+  "Default: diametro 50, spessore 3, foro 6, rilievo 1, carattere 5. Il foro a 0 lascia il disco pieno (senza foro).": "Defaults: diameter 50, thickness 3, hole 6, emboss 1, character 5. A hole of 0 leaves the disc solid (no hole)."
 }

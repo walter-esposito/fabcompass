@@ -46,6 +46,7 @@ from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import card3d
+from .services.fdm import coaster3d
 from .services.fdm import qr3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
@@ -1179,6 +1180,150 @@ async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
     design_name = f"fdm_{job_id}_{_card_filename(p.name)}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
+
+    job = Job(
+        id=job_id,
+        name=design_name,
+        process=Process.FDM,
+        design_file=str(dest),
+        machine_id=body.machine_id,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+    # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
+
+    payload = _job_payload(job)
+    payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# Coaster 3D (fdm/coaster3d): disco base (opz. foro centrale) + testo a
+# matrice 5x7 + QR -> STL generata in codice, poi affettata col flusso FDM
+# normale.
+# POST /api/fdm/coaster/preview: 200 con {stl_b64, width_mm, depth_mm,
+# height_mm, filename}; ValueError di build_coaster_stl (carattere non
+# supportato, misure non valide, hole troppo grande, testo/QR troppo grandi
+# per l'area libera, segno overflow) -> 422 col motivo (mai 500).
+# POST /api/fdm/coaster/job: 202 con job DRAFT + worker in background
+# (stesso contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR
+# con nome univoco (fdm_<job_id>_coaster3d_<primi 8 char safe>.stl), lo
+# slicing va in background e il job passa a READY o ERROR (job.error; mai
+# HTTP 500). Errori: 404 macchina ignota o non FDM, 422 geometria non valida.
+# ---------------------------------------------------------------------------
+
+
+class CoasterParamsIn(BaseModel):
+    """Contratto CoasterParams: campi opzionali assenti/None -> default del
+    dataclass coaster3d (text "", qr "", diameter 50.0, thickness 3.0,
+    hole 6.0, emboss 1.0, font 5.0, qr_cell 1.5)."""
+    text: Optional[str] = None
+    qr: Optional[str] = None
+    diameter: Optional[float] = None
+    thickness: Optional[float] = None
+    hole: Optional[float] = None
+    emboss: Optional[float] = None
+    font: Optional[float] = None
+    qr_cell: Optional[float] = None
+
+
+class CoasterJobParamsIn(CoasterParamsIn):
+    machine_id: str
+
+
+def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
+    """CoasterParams dal body: i campi assenti (None) lasciano i default del
+    dataclass."""
+    kwargs: dict = {}
+    if body.text is not None:
+        kwargs["text"] = body.text
+    if body.qr is not None:
+        kwargs["qr"] = body.qr
+    if body.diameter is not None:
+        kwargs["diameter"] = body.diameter
+    if body.thickness is not None:
+        kwargs["thickness"] = body.thickness
+    if body.hole is not None:
+        kwargs["hole"] = body.hole
+    if body.emboss is not None:
+        kwargs["emboss"] = body.emboss
+    if body.font is not None:
+        kwargs["font"] = body.font
+    if body.qr_cell is not None:
+        kwargs["qr_cell"] = body.qr_cell
+    return coaster3d.CoasterParams(**kwargs)
+
+
+def _coaster_filename(text: str) -> str:
+    """Filename leggibile (basename del design): coaster3d_<primi 8 char
+    safe>.stl (solo A-Za-z0-9_-; fallback "coaster" se il testo non ne
+    contiene)."""
+    safe = re.sub(r"[^A-Za-z0-9_\-]", "", text)
+    return f"coaster3d_{safe[:8] or 'coaster'}.stl"
+
+
+def _coaster_height_mm(p: coaster3d.CoasterParams) -> float:
+    """Altezza complessiva del pezzo in mm: thickness + emboss se e'
+    presente testo o QR, thickness sola altrimenti (solo il disco)."""
+    if p.text or p.qr:
+        return p.thickness + p.emboss
+    return p.thickness
+
+
+@app.post("/api/fdm/coaster/preview")
+def fdm_coaster_preview(body: CoasterParamsIn) -> dict:
+    """Anteprima del coaster 3D: STL ASCII in base64 + dimensioni
+    complessive in mm + filename. ValueError di build_coaster_stl
+    (carattere non supportato, misure non valide, hole troppo grande,
+    testo/QR troppo grandi per l'area libera) -> 422 col motivo (mai 500)."""
+    try:
+        p = _coaster_params(body)
+        stl = coaster3d.build_coaster_stl(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
+        "width_mm": round(p.diameter, 3),
+        "depth_mm": round(p.diameter, 3),
+        "height_mm": round(_coaster_height_mm(p), 3),
+        "filename": _coaster_filename(p.text),
+    }
+
+
+@app.post("/api/fdm/coaster/job", status_code=202)
+async def create_fdm_coaster_job(body: CoasterJobParamsIn) -> dict:
+    """Job FDM reale dall'STL coaster generata (stesso flusso di
+    create_fdm_card_job): l'STL e' salvata in DESIGNS_DIR con nome univoco
+    (fdm_<job_id>_coaster3d_<primi 8 char safe>.stl, stesso pattern degli
+    upload), il job nasce DRAFT e il worker in background (_run_fdm_job)
+    lo affetta: lo stato passa a READY (gcode_path + preview) o ERROR
+    (job.error col messaggio; mai HTTP 500). Risponde 202 col payload del
+    job, stesso contratto di POST /api/fdm/jobs (dettaglio su
+    GET /api/fdm/jobs/{id}). Errori: 404 macchina ignota o non FDM, 422
+    geometria non valida."""
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    if machine.process != Process.FDM:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{machine.name} non e' una stampante FDM",
+        )
+    try:
+        p = _coaster_params(body)
+        stl = coaster3d.build_coaster_stl(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    job_id = uuid.uuid4().hex[:8]
+    # Nome design univoco: il basename resta umano, il prefisso job_id
+    # evita sovrascritture tra job (stesso pattern degli upload).
+    design_name = f"fdm_{job_id}_{_coaster_filename(p.text)}"
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
 

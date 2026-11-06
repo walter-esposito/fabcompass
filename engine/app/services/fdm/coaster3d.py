@@ -1,0 +1,336 @@
+"""Coaster 3D stampabile: disco base (opz. con foro centrale) + testo 5x7 + QR.
+
+Generatore nativo di coaster 3D (codice 100% originale): il pezzo e' un disco
+di diametro p.diameter, spessore p.thickness, centrato nell'origine,
+opzionalmente con foro centrale di diametro p.hole (0 = nessun foro). Sopra
+la base (z da thickness a thickness+emboss) il testo e' reso con la matrice
+di punti 5x7 di card3d (uppercased) e, se qr non e' vuoto, una matrice QR
+(segno, quiet zone di 4 moduli) alla destra del testo; ogni cella ON / modulo
+scuro e' un box estruso, scritto riusando box_lines di qr3d. La
+triangolazione della base e' valida anche col foro: senza foro e' un
+ventaglio dal centro, con foro una quad-strip tra i due anelli (esterno e
+foro), entrambi ordinati in senso anti-orario attorno ai propri centri
+(valida per il foro concentrico del coaster). Deterministico: stesso input ->
+stesso testo byte per byte.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+import segno
+
+from app.services.fdm.card3d import FONT
+from app.services.fdm.qr3d import box_lines
+
+_QUIET = 4      # quiet zone del QR, in moduli (come card3d)
+_EPS = 1e-6     # tolleranza geometrica (mm)
+_CHARSET = frozenset(FONT)
+
+
+def circle_points(cx: float, cy: float, r: float, n: int = 72
+                  ) -> List[Tuple[float, float]]:
+    """n punti sul cerchio (cx, cy, r), in senso anti-orario (CCW).
+
+    Il punto 0 sta sull'asse +x (angolo 0); i successivi seguono l'angolo
+    crescente (y verso l'alto).
+    """
+    pts: List[Tuple[float, float]] = []
+    for i in range(n):
+        a = 2.0 * math.pi * i / n
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def boolean_circle_minus_circle(outer: Tuple[float, float, float],
+                                hole: Tuple[float, float, float],
+                                n: int = 72) -> List[Tuple[float, float]]:
+    """Confini della regione "cerchio outer meno cerchio hole".
+
+    outer = (cx, cy, r), hole = (hx, hy, rh); i punti restituiti sono
+    ordinati in senso anti-orario (CCW):
+    - foro dentro con margine (anche tangente): la regione ha un buco e la
+      lista contiene i due anelli confini, prima l'anello esterno (n punti,
+      CCW attorno al centro esterno), poi l'anello del foro (n punti, CCW
+      attorno al centro del foro);
+    - cerchi intersecati: un unico poligono chiuso (punti di intersezione +
+      frammenti di arco), CCW;
+    - foro fuori (anche tangente): solo l'anello esterno;
+    - cerchio esterno dentro il foro: regione vuota (lista vuota).
+    """
+    ox, oy, r = outer
+    hx, hy, rh = hole
+    d = math.hypot(hx - ox, hy - oy)
+    if d + r <= rh + _EPS:
+        return []
+    if d + rh <= r + _EPS:
+        return (circle_points(ox, oy, r, n)
+                + circle_points(hx, hy, rh, n))
+    if d - rh >= r - _EPS:
+        return circle_points(ox, oy, r, n)
+    return _circle_diff_arc(outer, hole, n)
+
+
+def _circle_diff_arc(outer: Tuple[float, float, float],
+                     hole: Tuple[float, float, float],
+                     n: int) -> List[Tuple[float, float]]:
+    """Caso intersezione: poligono unico CCW (archi + punti di intersezione).
+
+    Il poligono percorre in senso CCW l'arco del cerchio esterno lontano dal
+    foro (da P1 a P2) e poi l'arco del cerchio del foro interno al disco
+    esterno (da P2 a P1, in senso orario attorno al centro del foro), cosi'
+    la regione resta sempre a sinistra.
+    """
+    ox, oy, R = outer
+    hx, hy, r = hole
+    d = math.hypot(hx - ox, hy - oy)
+    ux, uy = (hx - ox) / d, (hy - oy) / d
+    a = (R * R - r * r + d * d) / (2.0 * d)
+    h = math.sqrt(max(0.0, R * R - a * a))
+    px, py = ox + a * ux, oy + a * uy
+    qx, qy = -uy, ux  # perpendicolare alla linea dei centri
+    p1 = (px + h * qx, py + h * qy)
+    p2 = (px - h * qx, py - h * qy)
+    t = 2.0 * math.pi
+    a1 = math.atan2(p1[1] - oy, p1[0] - ox)
+    a2 = math.atan2(p2[1] - oy, p2[0] - ox)
+    s12 = (a2 - a1) % t  # sweep CCW da P1 a P2
+    if s12 < _EPS:
+        s12 = t
+    mid = a1 + s12 / 2.0
+    if ((ox + R * math.cos(mid) - hx) ** 2
+            + (oy + R * math.sin(mid) - hy) ** 2) < r * r:
+        # l'arco CCW P1->P2 e' dentro il foro: uso il complemento
+        start_o, sweep_o = a2, t - s12
+    else:
+        start_o, sweep_o = a1, s12
+    b1 = math.atan2(p1[1] - hy, p1[0] - hx)
+    b2 = math.atan2(p2[1] - hy, p2[0] - hx)
+    s21 = (b2 - b1) % t  # sweep orario da P2 (b2) a P1 (b1)
+    if s21 < _EPS:
+        s21 = t
+    midb = b2 - s21 / 2.0
+    if ((hx + r * math.cos(midb) - ox) ** 2
+            + (hy + r * math.sin(midb) - oy) ** 2) < R * R:
+        # l'arco orario da P2 a P1 e' dentro il disco esterno
+        start_h, sweep_h, dir_h = b2, s21, -1.0
+    else:
+        start_h, sweep_h, dir_h = b2, t - s21, 1.0
+    # punti ripartiti in proporzione alla lunghezza degli archi
+    m_o = max(2, int(round(n * sweep_o / t)))
+    m_h = max(2, n - m_o)
+    pts: List[Tuple[float, float]] = []
+    for i in range(m_o):
+        a = start_o + sweep_o * i / m_o
+        pts.append((ox + R * math.cos(a), oy + R * math.sin(a)))
+    for i in range(m_h):
+        a = start_h + dir_h * sweep_h * i / m_h
+        pts.append((hx + r * math.cos(a), hy + r * math.sin(a)))
+    return pts
+
+
+def _fmt(v: float) -> str:
+    """Formattazione STL: 3 decimali, deterministica."""
+    return f"{v:.3f}"
+
+
+def _tri(a: Tuple[float, float, float], b: Tuple[float, float, float],
+         c: Tuple[float, float, float]) -> List[str]:
+    """Un triangolo (3 vertici 3D) come blocco facet STL.
+
+    La normale unitaria e' calcolata dai vertici, stesso formato riga del
+    writer di qr3d.
+    """
+    ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    nx, ny, nz = (uy * vz - uz * vy, uz * vx - ux * vz,
+                  ux * vy - uy * vx)
+    m = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if m < _EPS:
+        nx, ny, nz = 0.0, 0.0, 1.0
+    else:
+        nx, ny, nz = nx / m, ny / m, nz / m
+    return [
+        f"  facet normal {_fmt(nx)} {_fmt(ny)} {_fmt(nz)}",
+        "    outer loop",
+        f"      vertex {_fmt(a[0])} {_fmt(a[1])} {_fmt(a[2])}",
+        f"      vertex {_fmt(b[0])} {_fmt(b[1])} {_fmt(b[2])}",
+        f"      vertex {_fmt(c[0])} {_fmt(c[1])} {_fmt(c[2])}",
+        "    endloop",
+        "  endfacet",
+    ]
+
+
+def _slab_lines(outer: List[Tuple[float, float]],
+                inner: Optional[List[Tuple[float, float]]],
+                z0: float, z1: float,
+                center: Tuple[float, float]) -> List[str]:
+    """Piastra base da z0 a z1: triangolazione valida anche con il foro.
+
+    Senza foro la faccia superiore e' un ventaglio dal centro; con foro e'
+    una quad-strip tra anello esterno e anello del foro (stesso numero di
+    punti, entrambi CCW attorno ai propri centri; corrispondenza per
+    indice, valida per il foro concentrico). Pareti: parete esterna con
+    normale radiale verso l'esterno, parete del foro con normale verso il
+    centro del foro (ordine invertito).
+    """
+    lines: List[str] = []
+    n = len(outer)
+
+    def pt(p, z):
+        return (p[0], p[1], z)
+
+    if inner is None:
+        # superiore (+z): ventaglio dal centro; inferiore (-z): stessa
+        # triangolazione con l'ordine invertito
+        for i in range(n):
+            j = (i + 1) % n
+            lines += _tri(pt(center, z1), pt(outer[i], z1), pt(outer[j], z1))
+            lines += _tri(pt(center, z0), pt(outer[j], z0), pt(outer[i], z0))
+    else:
+        m = len(inner)
+        for i in range(n):
+            j = (i + 1) % n
+            k = (i + 1) % m
+            o_i, o_j = outer[i], outer[j]
+            i_i, i_k = inner[i], inner[k]
+            # faccia superiore (+z)
+            lines += _tri(pt(o_i, z1), pt(o_j, z1), pt(i_k, z1))
+            lines += _tri(pt(o_i, z1), pt(i_k, z1), pt(i_i, z1))
+            # faccia inferiore (-z): ordine invertito
+            lines += _tri(pt(o_i, z0), pt(i_k, z0), pt(o_j, z0))
+            lines += _tri(pt(o_i, z0), pt(i_i, z0), pt(i_k, z0))
+    # parete esterna: normale radiale verso l'esterno
+    for i in range(n):
+        j = (i + 1) % n
+        p0, p1 = pt(outer[i], z0), pt(outer[j], z0)
+        p01, p11 = pt(outer[i], z1), pt(outer[j], z1)
+        lines += _tri(p0, p1, p11)
+        lines += _tri(p0, p11, p01)
+    # parete del foro: normale verso il centro del foro (ordine invertito)
+    if inner is not None:
+        m = len(inner)
+        for i in range(m):
+            j = (i + 1) % m
+            q0, q1 = pt(inner[i], z0), pt(inner[j], z0)
+            q01, q11 = pt(inner[i], z1), pt(inner[j], z1)
+            lines += _tri(q1, q0, q01)
+            lines += _tri(q1, q01, q11)
+    return lines
+
+
+@dataclass
+class CoasterParams:
+    """Parametri del coaster 3D (misure in mm; foro centrale, 0 = assente)."""
+
+    text: str = ""          # testo (uppercased, font 5x7 di card3d)
+    qr: str = ""            # contenuto QR (vuoto = nessun QR)
+    diameter: float = 50.0  # diametro del disco
+    thickness: float = 3.0  # spessore della base
+    hole: float = 6.0       # diametro foro centrale (0 = nessun foro)
+    emboss: float = 1.0     # altezza del rilievo testo/QR sopra la base
+    font: float = 5.0       # larghezza cella carattere (h = 7/5*font)
+    qr_cell: float = 1.5    # lato modulo QR (solo se qr non vuoto)
+
+
+def _check_charset(s: str, campo: str) -> str:
+    """Uppercase e verifica charset: ValueError col carattere in causa."""
+    up = s.upper()
+    for ch in up:
+        if ch not in _CHARSET:
+            raise ValueError(f"carattere non supportato in {campo}: {ch!r}")
+    return up
+
+
+def build_coaster_stl(p: CoasterParams) -> str:
+    """Costruisce l'STL ASCII del coaster 3D dai parametri.
+
+    Layout: disco centrato nell'origine con opz. foro centrale; testo
+    centrato e QR (quiet zone di 4 moduli) alla sua destra; il blocco
+    testo+QR e' centrato nell'area libera di raggio diameter/2 - 2 mm,
+    altrimenti ValueError("testo troppo lungo").
+    """
+    # --- validazione parametri ---
+    for label, v in (("diameter", p.diameter), ("thickness", p.thickness),
+                     ("emboss", p.emboss), ("font", p.font),
+                     ("qr_cell", p.qr_cell)):
+        if v <= 0:
+            raise ValueError(f"{label} deve essere > 0")
+    if p.hole < 0:
+        raise ValueError("hole non puo' essere negativo")
+    if p.hole >= p.diameter / 2.0:
+        raise ValueError("hole deve essere < diameter/2 (o 0 per nessun foro)")
+    text = _check_charset(p.text, "text")
+
+    # --- matrice QR via segno (solo se qr non vuoto) ---
+    matrix: Optional[List[bytearray]] = None
+    if p.qr:
+        try:
+            matrix = segno.make(p.qr).matrix
+        except Exception as e:
+            # segno.DataOverflowError se il testo supera la capacita' max
+            raise ValueError(f"testo QR troppo lungo: {e}") from e
+
+    r_out = p.diameter / 2.0
+    r_hole = p.hole / 2.0 if p.hole > 0 else 0.0
+    r_free = r_out - 2.0
+
+    # --- dimensioni del blocco testo+QR ---
+    dot = p.font / 5.0               # lato di una cella della matrice
+    line_h = 7.0 * dot               # altezza riga (7/5*font)
+    text_w = len(text) * p.font if text else 0.0
+    n = len(matrix) if matrix is not None else 0
+    qr_size = (n + 2 * _QUIET) * p.qr_cell if n else 0.0
+    block_w = text_w + qr_size
+    block_h = max(line_h if text else 0.0, qr_size)
+    if block_w > 0.0 or block_h > 0.0:
+        # il blocco centrato sta nel cerchio di raggio r_free solo se
+        # l'angolo piu' esterno (punto piu' lontano del blocco) e' dentro
+        if math.hypot(block_w / 2.0, block_h / 2.0) > r_free + _EPS:
+            raise ValueError("testo troppo lungo")
+
+    out: List[str] = ["solid orcaforge_coaster"]
+
+    # --- base: disco (opz. anellato) da z=0 a z=thickness ---
+    outer = circle_points(0.0, 0.0, r_out)
+    inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
+    out.extend(_slab_lines(outer, inner, 0.0, p.thickness, (0.0, 0.0)))
+
+    # --- rilievi sopra la base: testo (5x7) + QR alla destra ---
+    if block_w > 0.0 or block_h > 0.0:
+        x0 = -block_w / 2.0
+        top = p.thickness + p.emboss
+        if text:
+            # riga di testo centrata verticalmente nell'origine
+            ty1 = line_h / 2.0
+            for i, ch in enumerate(text):
+                glyph = FONT[ch]
+                gx = x0 + i * p.font
+                for r in range(7):
+                    bits = glyph[r]
+                    for c in range(5):
+                        if bits & (1 << c):
+                            bx = gx + c * dot
+                            by1 = ty1 - r * dot
+                            out.extend(box_lines(bx, by1 - dot,
+                                                 p.thickness,
+                                                 bx + dot, by1, top))
+        if matrix is not None:
+            # QR centrato verticalmente, alla destra del testo
+            qx0 = x0 + text_w
+            qy1 = qr_size / 2.0
+            for row in range(n):
+                mrow = matrix[row]
+                for col in range(n):
+                    if not mrow[col]:
+                        continue
+                    mx = qx0 + (_QUIET + col) * p.qr_cell
+                    my1 = qy1 - (_QUIET + row) * p.qr_cell
+                    out.extend(box_lines(mx, my1 - p.qr_cell,
+                                         p.thickness,
+                                         mx + p.qr_cell, my1, top))
+
+    out.append("endsolid orcaforge_coaster")
+    return "\n".join(out) + "\n"

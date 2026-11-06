@@ -480,6 +480,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
+
+  // Generatore portachiavi/coaster 3D (FDM): disco base (opz. foro
+  // centrale) + testo a matrice 5x7 + QR -> STL in codice (engine
+  // coaster3d + segno). Stesso contratto del generatore biglietto:
+  // anteprima 200 {stl_b64, width_mm, depth_mm, height_mm, filename},
+  // 422 col motivo in {detail}; job 202 DRAFT + worker in background
+  // (poll su /api/fdm/jobs/{id}), 404 macchina ignota o non FDM, 422
+  // geometria non valida.
+  coasterPreview: (p: CoasterParams) =>
+    http<CoasterPreview>("/api/fdm/coaster/preview", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
+  coasterJob: (p: CoasterParams, machineId: string) =>
+    http<FdmJob>("/api/fdm/coaster/job", {
+      method: "POST",
+      body: JSON.stringify({ ...p, machine_id: machineId }),
+    }),
   // Controllo guidato della connessione (rete di casa / VPN / porte).
   diagnoseConnection: (machineId: string) =>
     http<{
@@ -659,6 +678,32 @@ export interface CardParams {
 
 // Anteprima biglietto 3D: STL ASCII in base64 + dimensioni complessive.
 export interface CardPreview {
+  stl_b64: string;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+  filename: string;
+}
+
+// Generatore portachiavi/coaster 3D (FDM): disco di diametro diameter
+// (spessore thickness, foro centrale hole, 0 = senza foro) + testo in
+// rilievo (emboss, font) + QR. I campi opzionali, se assenti, lasciano
+// i default dell'engine (diameter 50.0, thickness 3.0, hole 6.0, emboss
+// 1.0, font 5.0, qr_cell 1.5); misure non valide, foro troppo grande o
+// testo/QR troppo grandi per l'area libera -> 422 col motivo.
+export interface CoasterParams {
+  text?: string;
+  qr?: string;
+  diameter?: number;
+  thickness?: number;
+  hole?: number;
+  emboss?: number;
+  font?: number;
+  qr_cell?: number;
+}
+
+// Anteprima portachiavi 3D: STL ASCII in base64 + dimensioni complessive.
+export interface CoasterPreview {
   stl_b64: string;
   width_mm: number;
   depth_mm: number;
