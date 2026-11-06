@@ -10,6 +10,7 @@ import { useFdmPolling } from "./useFdmPolling";
 import QrGenerator from "./QrGenerator";
 import CardGenerator from "./CardGenerator";
 import CoasterGenerator from "./CoasterGenerator";
+import GcodegenGenerator from "./GcodegenGenerator";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -23,7 +24,7 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "colori">("stampa");
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "gcodegen" | "colori">("stampa");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -168,6 +169,8 @@ export default function FdmPage() {
           ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
           : tab === "qr"
             ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
+            : tab === "gcodegen"
+              ? t("Genera il G-code nativo di una forma semplice (cubo/cilindro) in codice, senza OrcaSlicer: l'engine (FullControl) crea il file .gcode completo da scaricare; per un job macchina il file si importa dalla pagina Importa.")
             : tab === "colori"
               ? t("Colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: cerca il colore da caricare e confronta la tinta prima di stampare.")
               : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
@@ -189,9 +192,12 @@ export default function FdmPage() {
         <button type="button" className={tab === "colori" ? "tab tab-active" : "tab"} onClick={() => setTab("colori")}>
           {t("Colori filamento")}
         </button>
+        <button type="button" className={tab === "gcodegen" ? "tab tab-active" : "tab"} onClick={() => setTab("gcodegen")}>
+          {t("G-code nativo")}
+        </button>
       </div>
 
-      {tab === "coaster" ? <CoasterGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
+      {tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>

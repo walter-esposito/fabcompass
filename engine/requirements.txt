@@ -13,3 +13,6 @@ paho-mqtt>=2.0
 pymill>=1.4
 trimesh>=4.0
 numpy>=1.26
+
+# G-code nativo (FullControl, fullcontrol.xyz): design FDM -> G-code (generazione) - wrapper parsing sospeso (niente object model di parsing nella libreria 0.1.2)
+FullControl>=0.1.2

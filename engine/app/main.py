@@ -47,6 +47,7 @@ from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import card3d
 from .services.fdm import coaster3d
+from .services.fdm import fullcontrol_gcode
 from .services.fdm import qr3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
@@ -1556,6 +1557,116 @@ async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = Tr
         return out
     job.status = JobStatus.SENT
     return out
+
+# ---------------------------------------------------------------------------
+# Generatore G-code nativo FDM (fullcontrol_gcode, 2026-11-06): anteprima
+# del G-code completo per forme semplici (cubo/cilindro) dai parametri del
+# dataclass GenParams. Strumento generatore/preview: NON crea job (l'utente
+# scarica il .gcode e, se vuole un job macchina, lo importa col flusso
+# esistente di import).
+# POST /api/fdm/gcodegen/preview: 200 con {gcode (testo G-code completo),
+# lines (numero righe), layers (round(z/layer)), x_range/y_range/z_range
+# [min, max] parse delle posizioni G0/G1, filename}. FullControl emette solo
+# gli assi che cambiano nelle righe G0/G1 (i valori assenti ereditano la
+# riga precedente): le posizioni vanno ricostruite cumulativamente.
+# ValueError di build_gcode (shape non permessa, misure/velocita' non
+# positive, layer > z, inset >= x/2) -> 422 col motivo (mai 500).
+# ---------------------------------------------------------------------------
+
+
+class GcodegenParamsIn(BaseModel):
+    """Parametri dell'anteprima (contratto GenParams di fullcontrol_gcode):
+    ogni campo opzionale assente/None -> default del dataclass (cubo
+    20x20x20, layer 0.2, inset 1.0, infill_spacing 0.4, infill_angle 45,
+    print_speed 1000, travel_speed 3000, hotend 210, bed 60)."""
+    shape: Optional[str] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+    z: Optional[float] = None
+    layer: Optional[float] = None
+    inset: Optional[float] = None
+    infill_spacing: Optional[float] = None
+    infill_angle: Optional[float] = None
+    print_speed: Optional[float] = None
+    travel_speed: Optional[float] = None
+    hotend: Optional[float] = None
+    bed: Optional[float] = None
+
+
+# Assi delle righe G0/G1: FullControl emette solo gli assi che cambiano
+# (gli assenti ereditano il valore della riga precedente), quindi le
+# posizioni vanno ricostruite cumulativamente (stesso pattern di
+# tests/test_fdm_fullcontrol.py).
+_RE_ASSE_GCODE = re.compile(r"([XYZ])([-+]?\d+(?:\.\d+)?)")
+
+
+def _gcodegen_params(body: GcodegenParamsIn) -> fullcontrol_gcode.GenParams:
+    """GenParams dal body: i campi assenti (None) lasciano i default del
+    dataclass (stesso pattern di _coaster_params)."""
+    kwargs: dict = {}
+    for nome in ("shape", "x", "y", "z", "layer", "inset",
+                 "infill_spacing", "infill_angle", "print_speed",
+                 "travel_speed", "hotend", "bed"):
+        val = getattr(body, nome)
+        if val is not None:
+            kwargs[nome] = val
+    return fullcontrol_gcode.GenParams(**kwargs)
+
+
+def _gcodegen_rangi(gcode: str) -> dict:
+    """x_range/y_range/z_range [min, max] dalle posizioni G0/G1,
+    ricostruite cumulativamente (gli assi assenti ereditano la riga
+    precedente). ValueError se non trova righe G0/G1."""
+    x = y = z = 0.0
+    xs: list = []
+    ys: list = []
+    zs: list = []
+    for riga in gcode.splitlines():
+        tok = riga.split()
+        if not tok or tok[0] not in ("G0", "G1"):
+            continue
+        for m in _RE_ASSE_GCODE.finditer(riga):
+            if m.group(1) == "X":
+                x = float(m.group(2))
+            elif m.group(1) == "Y":
+                y = float(m.group(2))
+            else:
+                z = float(m.group(2))
+        xs.append(x)
+        ys.append(y)
+        zs.append(z)
+    if not xs:
+        raise ValueError("G-code generato senza righe G0/G1")
+    return {
+        "x_range": [round(min(xs), 3), round(max(xs), 3)],
+        "y_range": [round(min(ys), 3), round(max(ys), 3)],
+        "z_range": [round(min(zs), 3), round(max(zs), 3)],
+    }
+
+
+@app.post("/api/fdm/gcodegen/preview")
+def fdm_gcodegen_preview(body: GcodegenParamsIn) -> dict:
+    """Anteprima del G-code nativo completo (generatore, NON crea job):
+    testo G-code + numero righe + numero layer + range XYZ (parse delle
+    posizioni G0/G1) + filename. L'utente scarica il .gcode e, se vuole un
+    job macchina, lo importa col flusso esistente. ValueError di
+    build_gcode (shape non permessa, misure/velocita' non positive,
+    layer > z, inset >= x/2) -> 422 col motivo (mai 500)."""
+    try:
+        p = _gcodegen_params(body)
+        gcode = fullcontrol_gcode.build_gcode(p)
+        rangi = _gcodegen_rangi(gcode)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "gcode": gcode,
+        "lines": len(gcode.splitlines()),
+        "layers": round(p.z / p.layer),
+        **rangi,
+        "filename": "gcodegen_{}_{}x{}x{}.gcode".format(
+            p.shape, format(p.x, "g"), format(p.y, "g"), format(p.z, "g")),
+    }
+
 
 # ---------------------------------------------------------------------------
 # Import progetto (wave 1A): file + metadati "Makerables" -> job del

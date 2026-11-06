@@ -499,6 +499,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
+
+  // Generatore G-code nativo FDM (FullControl, 2026-11-06): forme semplici
+  // (cubo/cilindro) -> G-code completo in codice (niente OrcaSlicer,
+  // niente job): anteprima 200 {gcode, lines, layers, x_range, y_range,
+  // z_range, filename}, 422 col motivo in {detail} (shape non permessa,
+  // misure/velocita non positive, layer > z, inset >= x/2). L'utente
+  // scarica il .gcode e, se vuole un job macchina, lo importa col flusso
+  // esistente (pagina Importa).
+  gcodegenPreview: (p: GcodegenParams) =>
+    http<GcodegenPreview>("/api/fdm/gcodegen/preview", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
   // Controllo guidato della connessione (rete di casa / VPN / porte).
   diagnoseConnection: (machineId: string) =>
     http<{
@@ -708,6 +722,42 @@ export interface CoasterPreview {
   width_mm: number;
   depth_mm: number;
   height_mm: number;
+  filename: string;
+}
+
+// Generatore G-code nativo FDM (FullControl): forme semplici (cubo/
+// cilindro) -> G-code completo in codice (engine fullcontrol_gcode),
+// niente OrcaSlicer e niente job. I campi opzionali, se assenti,
+// lasciano i default dell'engine (cubo 20x20x20, layer 0.2, inset 1.0,
+// infill_spacing 0.4, infill_angle 45, print_speed 1000, travel_speed
+// 3000, hotend 210, bed 60); misure/velocita non positive, layer > z o
+// inset >= x/2 -> 422 col motivo.
+export interface GcodegenParams {
+  shape?: "cubo" | "cilindro";
+  x?: number;
+  y?: number;
+  z?: number;
+  layer?: number;
+  inset?: number;
+  infill_spacing?: number;
+  infill_angle?: number;
+  print_speed?: number;
+  travel_speed?: number;
+  hotend?: number;
+  bed?: number;
+}
+
+// Anteprima G-code nativo: testo G-code completo + numero righe + layer
+// (round di z/layer) + range XYZ [min, max] (parse delle posizioni
+// G0/G1, assi assenti ereditati dalla riga precedente) + nome file di
+// destinazione.
+export interface GcodegenPreview {
+  gcode: string;
+  lines: number;
+  layers: number;
+  x_range: [number, number];
+  y_range: [number, number];
+  z_range: [number, number];
   filename: string;
 }
 
