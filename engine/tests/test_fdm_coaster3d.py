@@ -104,7 +104,7 @@ def _shoelace(pts):
 
 
 def test_forma_output():
-    stl = build_coaster_stl(CoasterParams(text="ABC"))
+    stl = build_coaster_stl(CoasterParams(text="ABC", hole_y_mm=-20.0))
     lines = stl.splitlines()
     assert isinstance(stl, str)
     assert lines[0] == "solid orcaforge_coaster"
@@ -113,10 +113,12 @@ def test_forma_output():
 
 
 def test_facet_struttura():
-    # 576 facet per la base anellata; i rilievi aggiungono multipli di 12
-    facets = _facets(build_coaster_stl(CoasterParams(text="ABC")))
+    # 512 facet per la base anellata col foro spostato in bordo
+    # (64 spigoli per anello); i rilievi aggiungono multipli di 12
+    facets = _facets(build_coaster_stl(CoasterParams(text="ABC",
+                                                     hole_y_mm=-20.0)))
     assert len(facets) > 0
-    assert (len(facets) - 576) % 12 == 0
+    assert (len(facets) - 512) % 12 == 0
 
 
 def test_numero_facet_base():
@@ -126,7 +128,7 @@ def test_numero_facet_base():
 
 
 def test_estensioni_con_testo():
-    stl = build_coaster_stl(CoasterParams(text="ABC"))
+    stl = build_coaster_stl(CoasterParams(text="ABC", hole_y_mm=-20.0))
     dx, dy, dz, zmin = _extents(stl)
     assert zmin == pytest.approx(0.0, abs=1e-3)
     assert dz == pytest.approx(3.0 + 1.0, abs=1e-3)
@@ -206,13 +208,14 @@ def test_boolean_intersezione():
 
 
 def test_determinismo():
-    p = CoasterParams(text="ABC", qr="https://example.com", diameter=120.0)
+    p = CoasterParams(text="ABC", qr="https://example.com", diameter=120.0,
+                      hole_y_mm=-55.0)
     assert build_coaster_stl(p) == build_coaster_stl(p)
 
 
 def test_testi_diversi_output_diversi():
-    assert build_coaster_stl(CoasterParams(text="ABC")) != \
-        build_coaster_stl(CoasterParams(text="ABD"))
+    assert build_coaster_stl(CoasterParams(text="ABC", hole_y_mm=-20.0)) != \
+        build_coaster_stl(CoasterParams(text="ABD", hole_y_mm=-20.0))
 
 
 def test_charset_segna_il_carattere():
@@ -235,6 +238,8 @@ def test_charset_segna_il_carattere():
     dict(text="a#b"),
     dict(qr="x" * 5000),
     dict(text="A" * 12, qr="A"),
+    dict(text="A"),
+    dict(text="A", hole_x_mm=100.0),
 ], ids=[
     "diametro_zero",
     "diametro_negativo",
@@ -249,6 +254,8 @@ def test_charset_segna_il_carattere():
     "char_hash_non_supportato",
     "qr_troppo_lungo",
     "testo_troppo_lungo_con_qr",
+    "foro_centrale_con_testo",
+    "foro_fuori_bordo",
 ])
 def test_validazione_valueerror(params):
     with pytest.raises(ValueError):
@@ -294,10 +301,10 @@ def _facets_named(stl):
 def test_split_somma_facet():
     # la somma delle facet di base e features e' quella dell'output combinato
     for params in (CoasterParams(),
-                   CoasterParams(text="ABC"),
+                   CoasterParams(text="ABC", hole_y_mm=-20.0),
                    CoasterParams(text="ABC", hole=0.0),
                    CoasterParams(text="A", qr="https://example.com",
-                                 diameter=120.0)):
+                                 diameter=120.0, hole_y_mm=-55.0)):
         base, feats = build_coaster_split(params)
         assert len(_facets_named(base)) + len(_facets_named(feats)) == \
             len(_facets(build_coaster_stl(params)))
@@ -305,7 +312,7 @@ def test_split_somma_facet():
 
 def test_split_z_base_e_features():
     # base: nessun vertice sopra thickness; features: nessun vertice sotto
-    p = CoasterParams(text="ABC", qr="A", diameter=120.0)
+    p = CoasterParams(text="ABC", qr="A", diameter=120.0, hole_y_mm=-55.0)
     base, feats = build_coaster_split(p)
     zf = [v[2] for f in _facets_named(base) for v in f]
     assert max(zf) == pytest.approx(p.thickness, abs=1e-6)
@@ -317,7 +324,8 @@ def test_split_z_base_e_features():
 
 def test_split_forma_file():
     # due STL ASCII validi, solid name propri, stessa forma del builder 3D
-    base, feats = build_coaster_split(CoasterParams(text="A"))
+    base, feats = build_coaster_split(CoasterParams(text="A",
+                                                    hole_y_mm=-20.0))
     assert base.splitlines()[0] == "solid orcaforge_coaster_base"
     assert base.splitlines()[-1] == "endsolid orcaforge_coaster_base"
     assert feats.splitlines()[0] == "solid orcaforge_coaster_features"
@@ -335,7 +343,8 @@ def test_split_senza_rilievi():
 
 
 def test_split_determinismo():
-    p = CoasterParams(text="ABC", qr="https://example.com", diameter=120.0)
+    p = CoasterParams(text="ABC", qr="https://example.com", diameter=120.0,
+                      hole_y_mm=-55.0)
     assert build_coaster_split(p) == build_coaster_split(p)
 
 
@@ -387,7 +396,8 @@ def test_raster_foro_centrale():
 
 def test_raster_testo_feature_color():
     # con testo "A" ci sono pixel feature_color (e non tutta la canvas)
-    canvas, w, h = raster_coaster(CoasterParams(text="A"), _BASE, _FEAT)
+    canvas, w, h = raster_coaster(CoasterParams(text="A", hole_y_mm=-20.0),
+                                                _BASE, _FEAT)
     cnt = sum(1 for row in canvas for px in row if px == _FEAT)
     assert cnt > 0
     assert cnt < w * h
@@ -396,7 +406,9 @@ def test_raster_testo_feature_color():
 def test_raster_qr_feature_color():
     # col QR ci sono pixel feature_color
     canvas, w, h = raster_coaster(CoasterParams(qr="https://example.com",
-                                               diameter=120.0), _BASE, _FEAT)
+                                               diameter=120.0,
+                                               hole_y_mm=-55.0),
+                                  _BASE, _FEAT)
     cnt = sum(1 for row in canvas for px in row if px == _FEAT)
     assert cnt > 0
 
@@ -408,7 +420,7 @@ def test_raster_senza_rilievi_solo_disco():
 
 
 def test_raster_determinismo():
-    p = CoasterParams(text="A", qr="A", diameter=120.0)
+    p = CoasterParams(text="A", qr="A", diameter=120.0, hole_y_mm=-55.0)
     assert raster_coaster(p, _BASE, _FEAT) == raster_coaster(p, _BASE, _FEAT)
 
 

@@ -38,6 +38,10 @@ export default function CoasterGenerator() {
   const [hole, setHole] = useState("6.0");
   const [emboss, setEmboss] = useState("1.0");
   const [font, setFont] = useState("5.0");
+  // Posizione del foro: offset in mm del centro foro dal centro del disco
+  // (0,0 = foro centrato, default dell'engine).
+  const [holeX, setHoleX] = useState("0");
+  const [holeY, setHoleY] = useState("0");
   // Campi colore/modo (engine PreviewColorIn): rilievo (default) = STL
   // completa, piano = solo la base piatta (altezza ridotta); colore = 3MF
   // a 2 colori (rilievo) o PNG del disegno piatto (piano).
@@ -102,8 +106,10 @@ export default function CoasterGenerator() {
       hole: num(hole),
       emboss: num(emboss),
       font: num(font),
+      hole_x_mm: num(holeX),
+      hole_y_mm: num(holeY),
     };
-  }, [text, qr, diameter, thickness, hole, emboss, font]);
+  }, [text, qr, diameter, thickness, hole, emboss, font, holeX, holeY]);
 
   async function generatePreview() {
     if (!params) return;
@@ -220,6 +226,19 @@ export default function CoasterGenerator() {
               {t("Carattere (mm)")}
               <input type="number" min={2} step={0.5} value={font} onChange={(e) => setFont(e.target.value)} />
             </label>
+          </div>
+          <div className="guided-row">
+            <label>
+              {t("Foro X (mm)")}
+              <input type="number" step={1} value={holeX} onChange={(e) => setHoleX(e.target.value)} />
+            </label>
+            <label>
+              {t("Foro Y (mm)")}
+              <input type="number" step={1} value={holeY} onChange={(e) => setHoleY(e.target.value)} />
+            </label>
+          </div>
+          <div className="muted">
+            {t("0,0 = foro al centro. Con testo o QR al centro sposta il foro sul bordo: per diametro 80 usa ad esempio Y = -35.")}
           </div>
           <div className="muted">
             {t("Default: diametro 50, spessore 3, foro 6, rilievo 1, carattere 5. Il foro a 0 lascia il disco pieno (senza foro).")}

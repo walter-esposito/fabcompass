@@ -1179,8 +1179,11 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
 # POST /api/fdm/card/preview: 200 con {stl_b64, width_mm, depth_mm,
 # height_mm, filename} + campi colore/modo opzionali (mode rilievo|piano;
 # color con base_color/feature_color #rrggbb e px_per_mm 2..16 ->
-# color_3mf_b64 in rilievo, png_b64 in piano). ValueError (parametri o
-# campi colore/modo) -> 422 col motivo (mai 500).
+# color_3mf_b64 in rilievo, png_b64 in piano) + nuovi campi opzionali
+# lines (max 4 coppie {text, size_mm}, size 1.5..10, text vuoto saltato)
+# e icon_b64 (base64 di PNG 8-bit, byte decodificati <= 512 KB, griglia
+# bool 28x28 via card3d.decode_icon_b64). ValueError (parametri, righe,
+# icona o campi colore/modo) -> 422 col motivo (mai 500).
 # POST /api/fdm/card/job: 202 con job DRAFT + worker in background (stesso
 # contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR con nome
 # univoco (fdm_<job_id>_card3d_<primi 8 char safe>.stl), lo slicing va in
@@ -1189,10 +1192,21 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
 # ---------------------------------------------------------------------------
 
 
+class CardLineIn(BaseModel):
+    """Una riga aggiuntiva del body (lines): text (puo' essere vuoto: la
+    riga viene saltata nel layout) e size_mm (1.5..10; fuori range ->
+    422 via card3d)."""
+    text: str
+    size_mm: float
+
+
 class CardParamsIn(BaseModel):
     """Contratto CardParams: campi opzionali assenti/None -> default del
     dataclass card3d (width 85.6, height 54.0, base 2.0, emboss 1.0,
-    font 6.0, qr_cell 1.5)."""
+    font 6.0, qr_cell 1.5). lines (max 4 coppie {text, size_mm} con
+    size 1.5..10) e icon_b64 (base64 di PNG 8-bit, byte decodificati
+    <= 512 KB) assenti -> nessuna riga aggiuntiva e nessuna icona
+    (comportamento originale invariato)."""
     name: Optional[str] = None
     role: Optional[str] = None
     qr: Optional[str] = None
@@ -1202,6 +1216,8 @@ class CardParamsIn(BaseModel):
     emboss: Optional[float] = None
     font: Optional[float] = None
     qr_cell: Optional[float] = None
+    lines: Optional[List[CardLineIn]] = None
+    icon_b64: Optional[str] = None
 
 
 class CardPreviewParamsIn(CardParamsIn, PreviewColorIn):
@@ -1213,9 +1229,28 @@ class CardJobParamsIn(CardParamsIn):
     machine_id: str
 
 
+def _card_icon_grid(icon_b64: Optional[str]) -> Optional[List[List[bool]]]:
+    """Griglia bool 28x28 per l'icona laterale dal body (base64 di PNG
+    8-bit): None -> nessuna icona. ValueError col motivo (messaggi
+    italiani di card3d.decode_icon_b64) se la base64 non e' valida, i
+    byte decodificati superano 512 KB o il PNG non e' supportato."""
+    if icon_b64 is None:
+        return None
+    try:
+        raw = base64.b64decode(icon_b64.encode("ascii"), validate=True)
+    except Exception as e:
+        raise ValueError("icona: base64 non valido") from e
+    if len(raw) > 512 * 1024:
+        raise ValueError("icona: immagine troppo grande (max 512 KB)")
+    grid, _n = card3d.decode_icon_b64(icon_b64)
+    return grid
+
+
 def _card_params(body: CardParamsIn) -> card3d.CardParams:
     """CardParams dal body: i campi assenti (None) lasciano i default del
-    dataclass."""
+    dataclass; lines (coppie (text, size_mm)) e icon_b64 (griglia 28x28
+    via _card_icon_grid) passati solo se presenti. ValueError (righe
+    fuori range, max 4 righe, icona non valida) -> 422 all'endpoint."""
     kwargs: dict = {}
     if body.name is not None:
         kwargs["name"] = body.name
@@ -1235,6 +1270,11 @@ def _card_params(body: CardParamsIn) -> card3d.CardParams:
         kwargs["font"] = body.font
     if body.qr_cell is not None:
         kwargs["qr_cell"] = body.qr_cell
+    if body.lines is not None:
+        kwargs["lines"] = [(ln.text, ln.size_mm) for ln in body.lines]
+    icon = _card_icon_grid(body.icon_b64)
+    if icon is not None:
+        kwargs["icon"] = icon
     return card3d.CardParams(**kwargs)
 
 
@@ -1248,8 +1288,10 @@ def _card_filename(name: str) -> str:
 
 def _card_height_mm(p: card3d.CardParams) -> float:
     """Altezza complessiva del pezzo in mm: base + emboss se e' presente
-    testo (name/role) o QR, base sola altrimenti (solo la piastra)."""
-    if p.name or p.role or p.qr:
+    testo (name/role), QR, righe aggiuntive non vuote o icona, base sola
+    altrimenti (solo la piastra)."""
+    has_lines = any(t for (t, _s) in (p.lines or []))
+    if p.name or p.role or p.qr or p.icon is not None or has_lines:
         return p.base + p.emboss
     return p.base
 
@@ -1262,9 +1304,11 @@ def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
     dello split, height_mm = base); color=true -> chiavi aggiuntive
     color_3mf_b64 + base_stl_b64 + features_stl_b64 (mode rilievo)
     o png_b64 (mode piano). ValueError di
-    build_card_stl o dei campi colore/modo (carattere non supportato,
-    misure non valide, testo troppo lungo per l'area/QR, mode/colori/
-    px_per_mm invalidi) -> 422 col motivo (mai 500)."""
+    build_card_stl, delle righe aggiuntive (max 4, size_mm 1.5..10) e
+    dell'icona (base64 non valida, > 512 KB, PNG non supportato) o dei
+    campi colore/modo (carattere non supportato, misure non valide, testo
+    troppo lungo per l'area/QR, mode/colori/px_per_mm invalidi) -> 422
+    col motivo (mai 500)."""
     try:
         p = _card_params(body)
         base_rgb, feat_rgb = _preview_color_kwargs(body)
@@ -1360,7 +1404,8 @@ async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
 class CoasterParamsIn(BaseModel):
     """Contratto CoasterParams: campi opzionali assenti/None -> default del
     dataclass coaster3d (text "", qr "", diameter 50.0, thickness 3.0,
-    hole 6.0, emboss 1.0, font 5.0, qr_cell 1.5)."""
+    hole 6.0, emboss 1.0, font 5.0, qr_cell 1.5, hole_x_mm/hole_y_mm
+    0.0 = foro centrato)."""
     text: Optional[str] = None
     qr: Optional[str] = None
     diameter: Optional[float] = None
@@ -1369,6 +1414,8 @@ class CoasterParamsIn(BaseModel):
     emboss: Optional[float] = None
     font: Optional[float] = None
     qr_cell: Optional[float] = None
+    hole_x_mm: Optional[float] = None
+    hole_y_mm: Optional[float] = None
 
 
 class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
@@ -1401,6 +1448,10 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["font"] = body.font
     if body.qr_cell is not None:
         kwargs["qr_cell"] = body.qr_cell
+    if body.hole_x_mm is not None:
+        kwargs["hole_x_mm"] = body.hole_x_mm
+    if body.hole_y_mm is not None:
+        kwargs["hole_y_mm"] = body.hole_y_mm
     return coaster3d.CoasterParams(**kwargs)
 
 
@@ -1430,7 +1481,8 @@ def fdm_coaster_preview(body: CoasterPreviewParamsIn) -> dict:
     o png_b64 (mode piano). ValueError di
     build_coaster_stl o dei campi colore/modo (carattere non supportato,
     misure non valide, hole troppo grande, testo/QR troppo grandi per
-    l'area libera, mode/colori/px_per_mm invalidi) -> 422 col motivo
+    l'area libera, foro sovrapposto al contenuto o troppo vicino al
+    bordo, mode/colori/px_per_mm invalidi) -> 422 col motivo
     (mai 500)."""
     try:
         p = _coaster_params(body)

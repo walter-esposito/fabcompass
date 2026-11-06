@@ -1,17 +1,25 @@
-"""Coaster 3D stampabile: disco base (opz. con foro centrale) + testo 5x7 + QR.
+"""Coaster 3D stampabile: disco base (opz. con foro) + testo 5x7 + QR.
 
 Generatore nativo di coaster 3D (codice 100% originale): il pezzo e' un disco
 di diametro p.diameter, spessore p.thickness, centrato nell'origine,
-opzionalmente con foro centrale di diametro p.hole (0 = nessun foro). Sopra
+opzionalmente con foro di diametro p.hole (0 = nessun foro) il cui centro e'
+a (p.hole_x_mm, p.hole_y_mm) dal centro del disco (default (0,0): foro
+concentrico, output byte-identico alla versione precedente). Sopra
 la base (z da thickness a thickness+emboss) il testo e' reso con la matrice
 di punti 5x7 di card3d (uppercased) e, se qr non e' vuoto, una matrice QR
 (segno, quiet zone di 4 moduli) alla destra del testo; ogni cella ON / modulo
 scuro e' un box estruso, scritto riusando box_lines di qr3d. La
 triangolazione della base e' valida anche col foro: senza foro e' un
 ventaglio dal centro, con foro una quad-strip tra i due anelli (esterno e
-foro), entrambi ordinati in senso anti-orario attorno ai propri centri
-(valida per il foro concentrico del coaster). Deterministico: stesso input ->
-stesso testo byte per byte. Aggiunte: build_coaster_split (base e rilievi come due STL separati, per l'export multi-colore 3MF) e raster_coaster (canvas 2D a colori per la modalita' piatta senza rilievo).
+foro), entrambi ordinati in senso anti-orario attorno ai propri centri con
+lo stesso passo angolare (valida per il foro concentrico a 72 spigoli e per
+il foro spostato a 64: 128 triangoli per le due facce d'anello + 256 per le
+pareti). Il foro non puo' scendere sotto 1.5 mm di parete dal bordo ne'
+toccare il contenuto (box della riga di testo e blocco QR): ValueError
+espliciti. Deterministico: stesso input -> stesso testo byte per byte.
+Aggiunte: build_coaster_split (base e rilievi come due STL separati, per
+l'export multi-colore 3MF) e raster_coaster (canvas 2D a colori per la
+modalita' piatta senza rilievo).
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ from app.services.fdm.qr3d import box_lines
 _QUIET = 4      # quiet zone del QR, in moduli (come card3d)
 _EPS = 1e-6     # tolleranza geometrica (mm)
 _CHARSET = frozenset(FONT)
+_WALL_MIN = 1.5  # parete minima tra foro e bordo del disco (mm)
 
 
 def circle_points(cx: float, cy: float, r: float, n: int = 72
@@ -171,10 +180,11 @@ def _slab_lines(outer: List[Tuple[float, float]],
 
     Senza foro la faccia superiore e' un ventaglio dal centro; con foro e'
     una quad-strip tra anello esterno e anello del foro (stesso numero di
-    punti, entrambi CCW attorno ai propri centri; corrispondenza per
-    indice, valida per il foro concentrico). Pareti: parete esterna con
-    normale radiale verso l'esterno, parete del foro con normale verso il
-    centro del foro (ordine invertito).
+    punti e stesso passo angolare, entrambi CCW attorno ai propri centri;
+    corrispondenza per indice: valida per il foro concentrico a 72 spigoli
+    e per il foro spostato a 64, anelli costruiti in _layout). Pareti:
+    parete esterna con normale radiale verso l'esterno, parete del foro con
+    normale verso il centro del foro (ordine invertito).
     """
     lines: List[str] = []
     n = len(outer)
@@ -223,16 +233,19 @@ def _slab_lines(outer: List[Tuple[float, float]],
 
 @dataclass
 class CoasterParams:
-    """Parametri del coaster 3D (misure in mm; foro centrale, 0 = assente)."""
+    """Parametri del coaster 3D (misure in mm; foro di diametro hole,
+    0 = assente, con centro a (hole_x_mm, hole_y_mm) dal centro del disco)."""
 
     text: str = ""          # testo (uppercased, font 5x7 di card3d)
     qr: str = ""            # contenuto QR (vuoto = nessun QR)
     diameter: float = 50.0  # diametro del disco
     thickness: float = 3.0  # spessore della base
-    hole: float = 6.0       # diametro foro centrale (0 = nessun foro)
+    hole: float = 6.0       # diametro foro (0 = nessun foro)
     emboss: float = 1.0     # altezza del rilievo testo/QR sopra la base
     font: float = 5.0       # larghezza cella carattere (h = 7/5*font)
     qr_cell: float = 1.5    # lato modulo QR (solo se qr non vuoto)
+    hole_x_mm: float = 0.0  # offset X del centro foro dal centro disco (mm)
+    hole_y_mm: float = 0.0  # offset Y del centro foro dal centro disco (mm)
 
 
 def _check_charset(s: str, campo: str) -> str:
@@ -251,7 +264,8 @@ class _Layout:
     Stesso calcolo del builder combinato: r_out/r_hole/r_free in mm, dot lato
     cella del font 5x7, line_h altezza riga, text_w/qr_size/block_w/block_h
     dimensioni del blocco testo+QR, outer/inner i punti dei due anelli del
-    disco (inner None se senza foro).
+    disco (inner None se senza foro; anelli a 64 spigoli col foro spostato,
+    concentrici a 72; inner CCW attorno a (hole_x, hole_y)).
     """
 
     text: str
@@ -268,13 +282,31 @@ class _Layout:
     block_h: float
     outer: List[Tuple[float, float]]
     inner: Optional[List[Tuple[float, float]]]
+    hole_x: float
+    hole_y: float
+
+
+def _check_hole_rect(hx: float, hy: float, r: float,
+                     x0: float, y0: float, x1: float, y1: float) -> None:
+    """ValueError se il cerchio del foro tocca o entra nel rettangolo del
+    contenuto (distanza centro foro -> rettangolo <= raggio foro)."""
+    px = max(x0, min(hx, x1))
+    py = max(y0, min(hy, y1))
+    if math.hypot(hx - px, hy - py) <= r + _EPS:
+        raise ValueError(
+            "foro sovrapposto al contenuto: sposta il foro con foro_x/foro_y")
 
 
 def _layout(p: CoasterParams) -> _Layout:
     """Validazione parametri + layout, stesso calcolo di build_coaster_stl.
 
     Alza ValueError sugli stessi errori del builder combinato (parametri
-    non validi, charset non supportato, QR troppo lungo, testo troppo lungo).
+    non validi, charset non supportato, QR troppo lungo, testo troppo lungo)
+    e sul foro (anche il concentrico di default): ValueError("foro troppo
+    vicino al bordo") se la parete tra foro e bordo scende sotto 1.5 mm,
+    ValueError("foro sovrapposto al contenuto: sposta il foro con
+    foro_x/foro_y") se il cerchio del foro tocca il box della riga di testo
+    o il blocco QR (stessi rettangoli del layout dei rilievi).
     """
     for label, v in (("diameter", p.diameter), ("thickness", p.thickness),
                      ("emboss", p.emboss), ("font", p.font),
@@ -314,12 +346,35 @@ def _layout(p: CoasterParams) -> _Layout:
         if math.hypot(block_w / 2.0, block_h / 2.0) > r_free + _EPS:
             raise ValueError("testo troppo lungo")
 
-    outer = circle_points(0.0, 0.0, r_out)
-    inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
+    # --- foro: centro a (hole_x_mm, hole_y_mm) dal centro del disco ---
+    hx, hy = p.hole_x_mm, p.hole_y_mm
+    if r_hole > 0.0:
+        # parete minima tra foro e bordo del disco
+        if math.hypot(hx, hy) + r_hole > r_out - _WALL_MIN + _EPS:
+            raise ValueError("foro troppo vicino al bordo")
+        # il foro non deve toccare i rilievi: box della riga di testo e
+        # blocco QR (stessi rettangoli di _feature_boxes)
+        bx0 = -block_w / 2.0
+        if text:
+            _check_hole_rect(hx, hy, r_hole, bx0, -line_h / 2.0,
+                             bx0 + text_w, line_h / 2.0)
+        if matrix is not None:
+            _check_hole_rect(hx, hy, r_hole, bx0 + text_w, -qr_size / 2.0,
+                             bx0 + text_w + qr_size, qr_size / 2.0)
+
+    if r_hole > 0.0 and math.hypot(hx, hy) > _EPS:
+        # foro spostato: disco e foro come 64-goni con lo stesso passo
+        # angolare (stesso indice = stesso angolo attorno al proprio centro)
+        outer = circle_points(0.0, 0.0, r_out, 64)
+        inner = circle_points(hx, hy, r_hole, 64)
+    else:
+        # concentrico (o senza foro): 72-goni, output byte-identico
+        outer = circle_points(0.0, 0.0, r_out)
+        inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
     return _Layout(text=text, matrix=matrix, r_out=r_out, r_hole=r_hole,
                    r_free=r_free, dot=dot, line_h=line_h, text_w=text_w,
                    n=n, qr_size=qr_size, block_w=block_w, block_h=block_h,
-                   outer=outer, inner=inner)
+                   outer=outer, inner=inner, hole_x=hx, hole_y=hy)
 
 def _feature_boxes(L: _Layout,
                    p: CoasterParams) -> List[Tuple[float, float, float, float]]:
@@ -375,10 +430,12 @@ def _feature_lines(L: _Layout, p: CoasterParams) -> List[str]:
 def build_coaster_stl(p: CoasterParams) -> str:
     """Costruisce l'STL ASCII del coaster 3D dai parametri.
 
-    Layout: disco centrato nell'origine con opz. foro centrale; testo
+    Layout: disco centrato nell'origine con opz. foro il cui centro e' a
+    (hole_x_mm, hole_y_mm) dal centro del disco (0,0 = concentrico); testo
     centrato e QR (quiet zone di 4 moduli) alla sua destra; il blocco
     testo+QR e' centrato nell'area libera di raggio diameter/2 - 2 mm,
-    altrimenti ValueError("testo troppo lungo").
+    altrimenti ValueError("testo troppo lungo"); il foro sotto 1.5 mm di
+    parete dal bordo o che tocca il contenuto e' un ValueError.
     """
     L = _layout(p)
 
@@ -453,10 +510,12 @@ def raster_coaster(p: CoasterParams,
 
     Quadrato di lato int(diameter * px_per_mm) pixel centrato sull'origine:
     fuori dal disco (255,255,255), dentro il disco base_color, testo e QR
-    (stesso layout di build_coaster_stl) in feature_color; il foro centrale
-    (se presente, concentrico nell'origine) e' reso in (255,255,255). Testo e
-    QR vuoti = solo il disco. Restituisce (canvas, w, h): canvas e' una lista
-    di righe (indice y decrescente verso il basso) di tuple (r,g,b).
+    (stesso layout di build_coaster_stl) in feature_color; il foro (se
+    presente, con centro a (hole_x_mm, hole_y_mm)) e' reso in (255,255,255):
+    i rilievi si disegnano dopo il foro e non lo ricoprono perche' _layout
+    vieta' ogni sovrapposizione. Testo e QR vuoti = solo il disco.
+    Restituisce (canvas, w, h): canvas e' una lista di righe (indice y
+    decrescente verso il basso) di tuple (r,g,b).
     """
     L = _layout(p)
     _valid_color("base_color", base_color)
@@ -469,6 +528,7 @@ def raster_coaster(p: CoasterParams,
     cm = (size - 1) / 2.0
     r_out2 = L.r_out * L.r_out
     r_hole2 = L.r_hole * L.r_hole
+    hx, hy = L.hole_x, L.hole_y
     canvas: List[List[Tuple[int, int, int]]] = []
     for py in range(size):
         ym = (cm - py) / px_per_mm
@@ -477,8 +537,10 @@ def raster_coaster(p: CoasterParams,
             xm = (px - cm) / px_per_mm
             d2 = xm * xm + ym * ym
             if d2 <= r_out2 + _EPS:
-                if r_hole2 > 0.0 and d2 <= r_hole2 + _EPS:
-                    continue  # foro centrale -> bianco
+                if (r_hole2 > 0.0 and
+                        (xm - hx) * (xm - hx) + (ym - hy) * (ym - hy)
+                        <= r_hole2 + _EPS):
+                    continue  # foro (centro hx, hy) -> bianco
                 row[px] = base_color
         canvas.append(row)
 

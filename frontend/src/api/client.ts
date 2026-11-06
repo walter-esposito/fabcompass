@@ -464,7 +464,8 @@ export const api = {
     }),
 
   // Generatore biglietto da visita 3D (FDM): STL in codice (engine card3d:
-  // piastra base + nome/ruolo a matrice 5x7 + QR). Stesso contratto del
+  // piastra base + nome/ruolo a matrice 5x7 + righe aggiuntive opzionali +
+  // icona PNG + QR). Stesso contratto del
   // generatore QR: anteprima 200 {stl_b64, width_mm, depth_mm, height_mm,
   // filename}, 422 col motivo in {detail}; job 202 DRAFT + worker in
   // background (poll su /api/fdm/jobs/{id}), 404 macchina ignota o non FDM,
@@ -481,9 +482,10 @@ export const api = {
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
 
-  // Generatore portachiavi/coaster 3D (FDM): disco base (opz. foro
-  // centrale) + testo a matrice 5x7 + QR -> STL in codice (engine
-  // coaster3d + segno). Stesso contratto del generatore biglietto:
+  // Generatore portachiavi/coaster 3D (FDM): disco base (opz. foro di
+  // diametro hole, posizione hole_x_mm/hole_y_mm) + testo a matrice 5x7 +
+  // QR -> STL in codice (engine coaster3d + segno). Stesso contratto del
+  // generatore biglietto:
   // anteprima 200 {stl_b64, width_mm, depth_mm, height_mm, filename},
   // 422 col motivo in {detail}; job 202 DRAFT + worker in background
   // (poll su /api/fdm/jobs/{id}), 404 macchina ignota o non FDM, 422
@@ -727,11 +729,22 @@ export interface QrPreview {
   png_b64?: string;
 }
 
+// Riga aggiuntiva del biglietto (engine CardLineIn): text (vuoto -> la riga
+// viene saltata nel layout) e size_mm 1.5..10; max 4 righe.
+export interface CardLine {
+  text: string;
+  size_mm: number;
+}
+
 // Generatore biglietto da visita 3D (FDM): piastra base + nome/ruolo a
-// matrice 5x7 (uppercasati dall'engine) + QR. I campi opzionali, se assenti,
+// matrice 5x7 (uppercasati dall'engine) + QR + fino a 4 righe aggiuntive
+// (lines: {text, size_mm}) + icona PNG laterale in rilievo (icon_b64:
+// base64 puro senza prefisso data:, byte decodificati <= 512 KB, stampata
+// in una zona 14 mm sul lato sinistro). I campi opzionali, se assenti,
 // lasciano i default dell'engine (width 85.6, height 54.0, base 2.0, emboss
-// 1.0, font 6.0, qr_cell 1.5); misure non valide o carattere non supportato
-// -> 422 col motivo.
+// 1.0, font 6.0, qr_cell 1.5); misure non valide, carattere non supportato,
+// righe non valide (max 4, size_mm 1.5..10) o icona non valida (base64 non
+// valido, PNG non supportato, > 512 KB) -> 422 col motivo.
 export interface CardParams {
   name?: string;
   role?: string;
@@ -742,6 +755,8 @@ export interface CardParams {
   emboss?: number;
   font?: number;
   qr_cell?: number;
+  lines?: CardLine[];
+  icon_b64?: string;
 }
 
 // Body di POST /api/fdm/card/preview: contratto CardParams + campi
@@ -767,10 +782,13 @@ export interface CardPreview {
 }
 
 // Generatore portachiavi/coaster 3D (FDM): disco di diametro diameter
-// (spessore thickness, foro centrale hole, 0 = senza foro) + testo in
-// rilievo (emboss, font) + QR. I campi opzionali, se assenti, lasciano
-// i default dell'engine (diameter 50.0, thickness 3.0, hole 6.0, emboss
-// 1.0, font 5.0, qr_cell 1.5); misure non valide, foro troppo grande o
+// (spessore thickness, foro di diametro hole, 0 = senza foro) + testo in
+// rilievo (emboss, font) + QR. La posizione del foro e' spostabile con
+// hole_x_mm/hole_y_mm (offset in mm del centro foro dal centro del disco,
+// default 0 = foro centrato). I campi opzionali, se assenti, lasciano i
+// default dell'engine (diameter 50.0, thickness 3.0, hole 6.0, emboss 1.0,
+// font 5.0, qr_cell 1.5, hole_x_mm/hole_y_mm 0.0); misure non valide, foro
+// troppo grande, foro sovrapposto a testo/QR o troppo vicino al bordo o
 // testo/QR troppo grandi per l'area libera -> 422 col motivo.
 export interface CoasterParams {
   text?: string;
@@ -781,6 +799,8 @@ export interface CoasterParams {
   emboss?: number;
   font?: number;
   qr_cell?: number;
+  hole_x_mm?: number;
+  hole_y_mm?: number;
 }
 
 // Body di POST /api/fdm/coaster/preview: contratto CoasterParams + campi

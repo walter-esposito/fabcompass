@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type FdmPreviewColor, type CardParams, type CardPreview } from "../../api/client";
 import { RunPanel, baseName } from "../../components/Guided";
@@ -22,6 +22,10 @@ const FDM_CHECKLIST = [
   "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
 ];
 
+// Dimensioni disponibili delle righe aggiuntive (mm): 2..10 in passi di
+// 0.5 (l'engine ammette 1.5..10).
+const LINE_SIZES = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+
 export default function CardGenerator() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -39,6 +43,17 @@ export default function CardGenerator() {
   const [base, setBase] = useState("2.0");
   const [emboss, setEmboss] = useState("1.0");
   const [font, setFont] = useState("6.0");
+  // Righe aggiuntive facoltative (max 4): testo + dimensione (mm, default
+  // 4); solo le righe con testo non vuoto sono inviate all'engine come
+  // "lines". Icona facoltativa: PNG in base64 puro (senza prefisso data:)
+  // stampato in rilievo in una zona di 14 mm sul lato sinistro.
+  const [lines, setLines] = useState([
+    { text: "", size: "4" },
+    { text: "", size: "4" },
+    { text: "", size: "4" },
+    { text: "", size: "4" },
+  ]);
+  const [iconB64, setIconB64] = useState("");
   // Campi colore/modo (engine PreviewColorIn): rilievo (default) = STL
   // completa, piano = solo la base piatta (altezza ridotta); colore = 3MF
   // a 2 colori (rilievo) o PNG del disegno piatto (piano).
@@ -92,7 +107,18 @@ export default function CardGenerator() {
     const nameT = name.trim();
     const roleT = role.trim();
     const qrT = qr.trim();
-    if (!nameT && !roleT && !qrT) return null;
+    // Righe aggiuntive: solo quelle con testo non vuoto e dimensione
+    // valida (campo vuoto o non numerico = esclusa).
+    const cardLines: { text: string; size_mm: number }[] = [];
+    for (const l of lines) {
+      const lineText = l.text.trim();
+      const lineSize = Number.parseFloat(l.size.replace(",", "."));
+      if (lineText !== "" && Number.isFinite(lineSize)) {
+        cardLines.push({ text: lineText, size_mm: lineSize });
+      }
+    }
+    if (!nameT && !roleT && !qrT && iconB64 === "" && cardLines.length === 0)
+      return null;
     const num = (s: string): number | undefined => {
       const n = Number.parseFloat(s.replace(",", "."));
       return Number.isFinite(n) ? n : undefined;
@@ -106,8 +132,10 @@ export default function CardGenerator() {
       base: num(base),
       emboss: num(emboss),
       font: num(font),
+      ...(cardLines.length > 0 ? { lines: cardLines } : {}),
+      ...(iconB64 !== "" ? { icon_b64: iconB64 } : {}),
     };
-  }, [name, role, qr, width, height, base, emboss, font]);
+  }, [name, role, qr, width, height, base, emboss, font, lines, iconB64]);
 
   async function generatePreview() {
     if (!params) return;
@@ -169,6 +197,26 @@ export default function CardGenerator() {
     }
   }
 
+  function setLine(i: number, patch: { text?: string; size?: string }) {
+    setLines((cur) => cur.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  }
+
+  // Icona PNG: FileReader in data URL e rimozione del prefisso "data:..."
+  // (l'engine attende il base64 puro); field resettato per poter
+  // ricaricare lo stesso file.
+  function onIconFile(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result ?? "");
+      const comma = s.indexOf(",");
+      if (alive.current) setIconB64(comma >= 0 ? s.slice(comma + 1) : s);
+    };
+    reader.readAsDataURL(f);
+  }
+
   const machine = machines.find((m) => m.id === machineId);
   const ready = params !== null && machineId !== "";
   const stlUrl = preview ? "data:application/octet-stream;base64," + preview.stl_b64 : "";
@@ -203,6 +251,44 @@ export default function CardGenerator() {
           </label>
           <div className="muted">
             {t("Il contenuto del QR sul biglietto: un URL, un testo o un codice (facoltativo).")}
+          </div>
+
+          {lines.map((l, i) => (
+            <div className="guided-row" key={i}>
+              <label>
+                {t("Riga {{n}}", { n: i + 1 })}
+                <input type="text" value={l.text} onChange={(e) => setLine(i, { text: e.target.value })} />
+              </label>
+              <label>
+                {t("Dimensione (mm)")}
+                <select value={l.size} onChange={(e) => setLine(i, { size: e.target.value })}>
+                  {LINE_SIZES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ))}
+          <label>
+            {t("Icona (PNG)")}
+            <input type="file" accept=".png" onChange={(e) => onIconFile(e)} />
+          </label>
+          {iconB64 !== "" && (
+            <div className="guided-row">
+              <img
+                src={"data:image/png;base64," + iconB64}
+                alt={t("Icona (PNG)")}
+                style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 8 }}
+              />
+              <button className="mini" onClick={() => setIconB64("")}>
+                {t("Rimuovi")}
+              </button>
+            </div>
+          )}
+          <div className="muted">
+            {t("Icona facoltativa: PNG, stampata in rilievo in una zona di 14 mm sul lato sinistro.")}
           </div>
 
           <div className="guided-row">

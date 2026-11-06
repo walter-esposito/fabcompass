@@ -24,8 +24,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app import main as main_mod
 
 # Pezzo d'esempio col QR: diametro 120 (area libera di raggio 58 mm, come i
-# test di test_fdm_coaster3d.py: a 50 mm il QR da solo non sta).
-COASTER = {"text": "WALTER", "qr": "https://example.com", "diameter": 120.0}
+# test di test_fdm_coaster3d.py: a 50 mm il QR da solo non sta). Il foro e'
+# spostato in bordo (hole_y_mm=-55): col foro centrale (default 0,0) il
+# contenuto al centro alzerebbe ValueError "foro sovrapposto".
+COASTER = {"text": "WALTER", "qr": "https://example.com", "diameter": 120.0,
+           "hole_y_mm": -55.0}
 
 
 @pytest.fixture()
@@ -72,7 +75,10 @@ def test_coaster_preview_200_default(client):
 def test_coaster_preview_200_with_text(client):
     """200 con testo: STL decodifica, height_mm = thickness + emboss,
     filename dal testo (primi 8 char safe)."""
-    r = client.post("/api/fdm/coaster/preview", json={"text": "WALTER"})
+    # Col foro centrale (default 0,0) il testo al centro alzerebbe
+    # ValueError "foro sovrapposto": lo sposto in bordo con hole_y_mm.
+    r = client.post("/api/fdm/coaster/preview",
+                    json={"text": "WALTER", "hole_y_mm": -20.0})
     assert r.status_code == 200, r.text
     body = r.json()
     stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
@@ -84,11 +90,13 @@ def test_coaster_preview_200_with_text(client):
 
 
 def test_coaster_preview_200_with_qr(client):
-    """200 con QR su diametro 120: width_mm=depth_mm=diameter,
-    height_mm = thickness + emboss, filename con fallback 'coaster' (il QR
-    non entra nel nome)."""
+    """200 con QR su diametro 120 (foro spostato in bordo con
+    hole_y_mm, altrimenti il foro centrale lo toccherebbe):
+    width_mm=depth_mm=diameter, height_mm = thickness + emboss, filename
+    con fallback 'coaster' (il QR non entra nel nome)."""
     r = client.post("/api/fdm/coaster/preview",
-                    json={"qr": "https://example.com", "diameter": 120.0})
+                    json={"qr": "https://example.com", "diameter": 120.0,
+                          "hole_y_mm": -55.0})
     assert r.status_code == 200, r.text
     body = r.json()
     stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
@@ -97,6 +105,21 @@ def test_coaster_preview_200_with_qr(client):
     assert body["depth_mm"] == 120.0
     assert body["height_mm"] == 4.0
     assert body["filename"] == "coaster3d_coaster.stl"
+
+
+def test_coaster_preview_200_hole_spostato(client):
+    """200 col foro spostato in bordo (diameter 80, hole_y_mm=-35:
+    margine 2 mm > minimo 1.5 mm, niente contenuto): STL valida,
+    dimensioni dal diametro, height_mm = thickness (niente testo/QR)."""
+    r = client.post("/api/fdm/coaster/preview",
+                    json={"diameter": 80.0, "hole_y_mm": -35.0})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+    assert body["width_mm"] == 80.0
+    assert body["depth_mm"] == 80.0
+    assert body["height_mm"] == 3.0
 
 
 @pytest.mark.parametrize("body", [
@@ -111,6 +134,23 @@ def test_coaster_preview_422_bad_geometry(client, body):
     r = client.post("/api/fdm/coaster/preview", json=body)
     assert r.status_code == 422
     assert r.json()["detail"]
+
+
+def test_coaster_preview_422_foro_sovrapposto_qr(client):
+    """422 col motivo col foro centrale (default 0,0) + QR: il
+    contenuto al centro va spostato col foro (mai 500)."""
+    r = client.post("/api/fdm/coaster/preview",
+                    json={"qr": "https://example.com", "diameter": 120.0})
+    assert r.status_code == 422
+    assert "foro sovrapposto" in r.json()["detail"]
+
+
+def test_coaster_preview_422_foro_vicino_bordo(client):
+    """422 col motivo col foro spostato a 100 mm: oltre il margine
+    minimo di 1.5 mm dal bordo del disco (diametro default 50)."""
+    r = client.post("/api/fdm/coaster/preview", json={"hole_x_mm": 100.0})
+    assert r.status_code == 422
+    assert "foro troppo vicino al bordo" in r.json()["detail"]
 
 
 # --- POST /api/fdm/coaster/job --------------------------------------------------
@@ -166,6 +206,7 @@ def test_coaster_job_404_unknown_machine(client):
     {"text": "WALTER#"},   # char non supportato
     {"diameter": -5.0},    # diametro negativo
     {"hole": 25.0},        # hole = diameter/2 (troppo grande)
+    {"text": "WALTER"},    # foro centrale (default) + testo sovrapposto
 ])
 def test_coaster_job_422_bad_geometry(client, body):
     """Geometria non valida -> 422 (mai 500), come nell'anteprima."""

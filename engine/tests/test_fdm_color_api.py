@@ -32,12 +32,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app import main as main_mod
 
-# Parametri d'esempio (stessi dei test tool FDM).
+# Parametri d'esempio (stessi dei test tool FDM). COASTER: foro spostato
+# in bordo (hole_y_mm=-55), col foro centrale (default 0,0) testo/QR al
+# centro alzerrebbero ValueError "foro sovrapposto".
 QR = {"text": "https://example.com", "height": 12, "cell": 2, "quiet": 4,
       "base": 2}
 CARD = {"name": "Walter", "role": "CEO", "qr": "https://example.com"}
 COASTER = {"text": "WALTER", "qr": "https://example.com",
-          "diameter": 120.0}
+          "diameter": 120.0, "hole_y_mm": -55.0}
 
 
 @pytest.fixture()

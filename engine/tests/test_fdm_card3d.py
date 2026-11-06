@@ -4,12 +4,17 @@ Verifica l'API pubblica di app.services.fdm.card3d (CardParams +
 build_card_stl) senza toccare il resto del pipeline. Copre: forma dell'output
 STL, struttura delle facet (parse manuale: 3 vertici e 12 float per block,
 totale multiplo di 12), geometria (estensioni Z e XY attese dai parametri),
-determinismo, e validazione (ValueError).
+determinismo, e validazione (ValueError); i campi opzionali nuovi (lines:
+fino a 4 righe con size proprio; icon: griglia bool nella zona sinistra) e
+l'output byte-identico al codice originale quando i nuovi campi non sono
+usati (snapshot sha256 sui set di parametri preesistenti).
 
 Si esegue da engine/ con:  python -m pytest tests/test_fdm_card3d.py -q
 (Stile e convenzioni come tests/test_fdm_qr3d.py; offline e veloce.)
 """
 
+import base64
+import hashlib
 import os
 import re
 import sys
@@ -20,7 +25,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import segno
 from app.services.fdm.card3d import (FONT, CardParams, build_card_stl,
-                                    build_card_split, raster_card)
+                                     build_card_split, decode_icon_b64,
+                                     raster_card)
+from app.services.fdm.color_export import write_png
 
 # Parametri di riferimento del pezzo d'esempio (ID-1 + QR)
 _QR = "https://example.com"
@@ -55,6 +62,11 @@ def _verts(stl):
             for line in stl.splitlines()
             if line.strip().startswith("vertex")
             for m in [line.split()[1:4]]]
+
+
+def _feat_verts(stl, p):
+    """Vertici dei soli rilievi (z strettamente sopra la piastra base)."""
+    return [v for v in _verts(stl) if v[2] > p.base + 1e-6]
 
 
 def test_forma_output():
@@ -241,3 +253,252 @@ def test_raster_card_valueerror():
     with pytest.raises(ValueError, match="troppo lungo"):
         raster_card(CardParams(name="A" * 12, qr=_QR), (255, 255, 255),
                     (0, 0, 0))
+
+# --- compatibilita' byte: output identico al codice originale quando i
+#     nuovi campi (lines/icon) non sono usati (snapshot sha256) ---
+
+def _sha(s):
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+_SNAP = {
+    # (stl, base, feats): sha256 dell'output dell'originale pre-cambiamento
+    "s1_default": (
+        "8a48d7a6a426672686641c5d22d86ace18d750f0dfc7bbd03187bdbf8d0f10d1",
+        "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
+        "aa2423dec31311c3aae71a2c68fe3ca9d794a427826b798b5827a14662dd515d",
+    ),
+    "s2_only_A": (
+        "8bba313df4ed8a7f7621caa142654da78b8328d277ea3fa058f136654022731b",
+        "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
+        "debdf8afdb0cdf76fe3e27e00b0a52b3f6ea6248c1f843fda37620f6ff4179a5",
+    ),
+    "s3_empty": (
+        "4769aa975baa9b48585588426f1e6939225ad8f09d5f45e437d949178bb78fdb",
+        "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
+        "6a90a9a44ee9dff6412e42c4c334a7913c8b31605944fb7b16c5579499ff3ebd",
+    ),
+}
+
+
+def test_snapshot_byte_identico_1():
+    stl = _stl()
+    base, feats = build_card_split(_P)
+    assert _sha(stl) == _SNAP["s1_default"][0]
+    assert _sha(base) == _SNAP["s1_default"][1]
+    assert _sha(feats) == _SNAP["s1_default"][2]
+
+
+def test_snapshot_byte_identico_2():
+    p = CardParams(name="A")
+    stl = build_card_stl(p)
+    base, feats = build_card_split(p)
+    assert _sha(stl) == _SNAP["s2_only_A"][0]
+    assert _sha(base) == _SNAP["s2_only_A"][1]
+    assert _sha(feats) == _SNAP["s2_only_A"][2]
+
+
+def test_snapshot_byte_identico_3():
+    p = CardParams()
+    stl = build_card_stl(p)
+    base, feats = build_card_split(p)
+    assert _sha(stl) == _SNAP["s3_empty"][0]
+    assert _sha(base) == _SNAP["s3_empty"][1]
+    assert _sha(feats) == _SNAP["s3_empty"][2]
+
+# --- righe aggiuntive (lines): fino a 4, ognuna col proprio size_mm ---
+
+_LINES4 = [("VIA ROMA", 4.0), ("TEL 0123", 3.0),
+           ("CITY", 2.5), ("WWW.EX.COM", 2.0)]
+
+
+def test_4_righe_facet_cresce_z_invariata():
+    # rispetto alla carta vuota (solo piastra base, 12 facet) le 4 righe
+    # aggiungono facet; l'estensione Z resta 0..base+emboss
+    base_n = build_card_stl(CardParams()).count("facet normal")
+    stl = build_card_stl(CardParams(lines=_LINES4))
+    assert stl.count("facet normal") > base_n
+    assert stl.count("facet normal") % 12 == 0
+    zs = [v[2] for v in _verts(stl)]
+    # estensione Z invariata: da 0 a base + emboss
+    assert max(zs) - min(zs) == pytest.approx(CardParams(lines=_LINES4).base
+                                              + CardParams(lines=_LINES4).emboss,
+                                              abs=1e-3)
+    assert min(zs) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_riga_vuota_saltata():
+    assert build_card_stl(CardParams(lines=[("", 3.0), ("A", 3.0)])) == \
+        build_card_stl(CardParams(lines=[("A", 3.0)]))
+
+
+def test_per_line_size_bbox():
+    # una riga size 8 e' piu' alta (bbox y dei facet) di una size 2
+    p8 = CardParams(lines=[("A", 8.0)])
+    p2 = CardParams(lines=[("A", 2.0)])
+    ext = {}
+    for tag, p in (("s8", p8), ("s2", p2)):
+        vs = _feat_verts(build_card_stl(p), p)
+        ext[tag] = max(v[1] for v in vs) - min(v[1] for v in vs)
+    assert ext["s8"] == pytest.approx(7.0 / 5.0 * 8.0, abs=1e-3)  # 11.2 mm
+    assert ext["s2"] == pytest.approx(7.0 / 5.0 * 2.0, abs=1e-3)  # 2.8 mm
+    assert ext["s8"] > 3 * ext["s2"]
+
+
+def test_split_con_righe_e_icona():
+    icon = [[True, False], [False, True]]
+    p = CardParams(name="A", lines=[("B", 4.0)], icon=icon)
+    stl = build_card_stl(p)
+    base, feats = build_card_split(p)
+    assert stl.count("facet normal") == (
+        base.count("facet normal") + feats.count("facet normal"))
+    assert base.count("facet normal") == 12      # solo la piastra
+    assert feats.count("facet normal") > 12      # nome + riga + icona
+    zf = [v[2] for v in _verts(feats)]
+    assert min(zf) == pytest.approx(p.base, abs=1e-3)
+    assert max(zf) == pytest.approx(p.base + p.emboss, abs=1e-3)
+
+# --- icona laterale: griglia bool nella zona sinistra riservata ---
+
+# 4x4 metta' accesa: 8 di 16 celle ON (~50%)
+_ICON_HALF4 = [[True, True, False, False],
+               [False, True, True, False],
+               [True, False, False, True],
+               [False, False, True, True]]
+
+# 4x4 con 2 celle ON non adiacenti (angoli): nessun vertice condiviso
+_ICON_ISO4 = [[True, False, False, False],
+              [False, False, False, False],
+              [False, False, False, False],
+              [False, False, False, True]]
+
+
+def test_icon_celle_solamente_nella_zona():
+    p = CardParams(icon=_ICON_ISO4)
+    stl = build_card_stl(p)
+    vs = _feat_verts(stl, p)
+    xs = [v[0] for v in vs]
+    ys = [v[1] for v in vs]
+    # zona icona: x in [3, 17] (margine 3 + 14 mm), y centrata [20, 34]
+    assert min(xs) == pytest.approx(3.0, abs=1e-3)
+    assert max(xs) == pytest.approx(17.0, abs=1e-3)
+    assert min(ys) == pytest.approx(20.0, abs=1e-3)
+    assert max(ys) == pytest.approx(34.0, abs=1e-3)
+    # 2 celle ON non adiacenti -> 2 box: 4 vertici unici per box
+    assert len(set(vs)) == 2 * 4
+
+
+def test_icon_50_percento_celle():
+    p = CardParams(icon=_ICON_HALF4)
+    stl = build_card_stl(p)
+    on = sum(1 for r in _ICON_HALF4 for v in r if v)
+    assert on == 8
+    # 12 facet della piastra + 12 facet per ogni cella ON (~50% di 16)
+    assert stl.count("facet normal") == 12 + 12 * on
+
+
+def test_icon_sposta_blocco_testo():
+    p = CardParams(name="A", icon=_ICON_HALF4)
+    stl = build_card_stl(p)
+    vs = _feat_verts(stl, p)
+    xs = {v[0] for v in vs}
+    # il nome e' centrato nell'area libera [20, 85.6]: x0 = 20 + (85.6-20-6)/2
+    x_name = 20.0 + (85.6 - 20.0 - 6.0) / 2.0
+    assert any(abs(v - x_name) < 1e-3 for v in xs)
+    # nessun rilievo nel gap tra zona icona (17) e inizio nome (52.8)
+    assert not [v[0] for v in vs if 17.0 < v[0] < x_name - 1e-3]
+
+
+def test_raster_card_icona():
+    p = CardParams(icon=_ICON_HALF4)
+    pixels, w, h = raster_card(p, (255, 255, 255), (0, 0, 0))
+    s = 4  # px_per_mm default
+    n_feat = 0
+    for r in range(20 * s, 34 * s):
+        for c in range(3 * s, 17 * s):
+            if pixels[r][c] == (0, 0, 0):
+                n_feat += 1
+    # 8 celle ON di 3.5 mm (14 px): 8 x 14 x 14 pixel in feature_color
+    assert n_feat == 8 * (14 * 14)
+    # nulla fuori dalla zona icona (senza testo/QR)
+    for r in range(h):
+        for c in range(w):
+            if 20 * s <= r < 34 * s and 3 * s <= c < 17 * s:
+                continue
+            assert pixels[r][c] == (255, 255, 255)
+
+
+def test_raster_card_righe():
+    p = CardParams(lines=[("A", 8.0)])
+    pixels, w, h = raster_card(p, (255, 255, 255), (0, 0, 0))
+    n_feat = sum(1 for r in pixels for px in r if px == (0, 0, 0))
+    assert 0 < n_feat < w * h
+
+# --- validazione dei nuovi campi (ValueError) ---
+
+def test_5_righe_valueerror():
+    with pytest.raises(ValueError, match="massimo 4"):
+        build_card_stl(CardParams(lines=[("A", 3.0)] * 5))
+
+
+def test_riga_size_fuori_range():
+    with pytest.raises(ValueError, match="size_mm fuori range"):
+        build_card_stl(CardParams(lines=[("A", 0.5)]))
+    with pytest.raises(ValueError, match="size_mm fuori range"):
+        build_card_stl(CardParams(lines=[("A", 10.5)]))
+
+
+def test_righe_collide_qr():
+    # riga di 25 caratteri x 3 mm = 75 mm: non sta nell'area libera (~36 mm)
+    with pytest.raises(ValueError, match="testo troppo lungo per la card"):
+        build_card_stl(CardParams(qr=_QR, lines=[("A" * 25, 3.0)]))
+
+
+def test_icona_griglia_malformata():
+    with pytest.raises(ValueError, match="icona"):
+        build_card_stl(CardParams(icon=[[True, False], [True]]))
+    with pytest.raises(ValueError, match="icona"):
+        build_card_stl(CardParams(icon=[[1, 0], [0, 1]]))
+    with pytest.raises(ValueError, match="icona"):
+        build_card_stl(CardParams(icon=[]))
+
+
+def test_icon_size_zero():
+    with pytest.raises(ValueError, match="icon_size_mm"):
+        build_card_stl(CardParams(icon=_ICON_HALF4, icon_size_mm=0.0))
+
+# --- decode_icon_b64: base64 PNG 8-bit -> griglia bool 28x28 ---
+
+def test_decode_icon_b64_ok():
+    W = (255, 255, 255)
+    B = (0, 0, 0)
+    # quadranti: TL e BR bianchi, TR e BL neri
+    px = [[W, W, B, B],
+          [W, W, B, B],
+          [B, B, W, W],
+          [B, B, W, W]]
+    b64 = base64.b64encode(write_png(px, 4, 4)).decode("ascii")
+    grid, n = decode_icon_b64(b64)
+    assert n == 28
+    assert len(grid) == 28 and all(len(r) == 28 for r in grid)
+    assert all(v in (True, False) for r in grid for v in r)
+    # 2 quadranti ON (TL e BR) da 14x14: esattamente 392 celle su 784
+    on = sum(1 for r in grid for v in r if v)
+    assert on == 2 * 196
+    assert grid[0][0] is True      # TL (bianco)
+    assert grid[0][27] is False    # TR (nero)
+    assert grid[27][0] is False    # BL (nero)
+    assert grid[27][27] is True    # BR (bianco)
+
+
+def test_decode_icon_b64_base64_ko():
+    with pytest.raises(ValueError, match="base64"):
+        decode_icon_b64("!!!non base64!!!")
+    with pytest.raises(ValueError, match="base64"):
+        decode_icon_b64(123)  # type: ignore[arg-type]
+
+
+def test_decode_icon_b64_png_ko():
+    b64 = base64.b64encode(b"NON-PNG").decode("ascii")
+    with pytest.raises(ValueError, match="PNG"):
+        decode_icon_b64(b64)
