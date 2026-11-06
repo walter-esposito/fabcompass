@@ -11,6 +11,7 @@ import QrGenerator from "./QrGenerator";
 import CardGenerator from "./CardGenerator";
 import CoasterGenerator from "./CoasterGenerator";
 import GcodegenGenerator from "./GcodegenGenerator";
+import BumpGenerator from "./BumpGenerator";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -24,7 +25,7 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "gcodegen" | "colori">("stampa");
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "gcodegen" | "texture" | "colori">("stampa");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -163,7 +164,9 @@ export default function FdmPage() {
     <section className="page">
       <h1>FDM</h1>
       <p className="muted">
-        {tab === "coaster"
+        {tab === "texture"
+          ? t("Applica una texture in rilievo (bump) a un modello 3D: l'engine (bumpmesh) sposta la superficie secondo una texture (griglia/scacchi/punti) e una proiezione (planar/triplanar) e restituisce una nuova STL in rilievo da scaricare; per un job macchina la STL si importa dalla pagina Importa.")
+          : tab === "coaster"
           ? t("Genera un portachiavi/coaster 3D stampabile: l'engine crea la STL in codice (disco con foro + testo in rilievo + QR) e poi il job FDM come nel flusso normale.")
           : tab === "card"
           ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
@@ -195,9 +198,12 @@ export default function FdmPage() {
         <button type="button" className={tab === "gcodegen" ? "tab tab-active" : "tab"} onClick={() => setTab("gcodegen")}>
           {t("G-code nativo")}
         </button>
+        <button type="button" className={tab === "texture" ? "tab tab-active" : "tab"} onClick={() => setTab("texture")}>
+          {t("Texture")}
+        </button>
       </div>
 
-      {tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
+      {tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>

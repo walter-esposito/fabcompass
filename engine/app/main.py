@@ -45,6 +45,7 @@ from .services.laser import pipeline as laser_pipeline
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
+from .services.fdm import bumpmesh
 from .services.fdm import card3d
 from .services.fdm import coaster3d
 from .services.fdm import fullcontrol_gcode
@@ -1665,6 +1666,81 @@ def fdm_gcodegen_preview(body: GcodegenParamsIn) -> dict:
         **rangi,
         "filename": "gcodegen_{}_{}x{}x{}.gcode".format(
             p.shape, format(p.x, "g"), format(p.y, "g"), format(p.z, "g")),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Bump mesh (fdm/bumpmesh, 2026-11-06): mesh STL ASCII/binary o OBJ in byte
+# -> STL ASCII in rilievo (texture griglia/scacchi/punti, proiezione
+# planar/triplanar). Strumento generatore/preview: NON crea job (l'utente
+# scarica l'STL e, se vuole un job macchina, la importa col flusso
+# esistente di import).
+# POST /api/fdm/bump/preview: multipart (campo "file" = STL ASCII/binary o
+# OBJ + campi form texture/height/scale/projection, tutti opzionali col
+# default del dataclass BumpParams) -> 200 con {stl_b64 (STL ASCII in
+# rilievo in base64), vertices (vertici della mesh caricata), triangles
+# (triangoli della mesh caricata), filename bump_<texture>_<modelbasename>.stl}.
+# File assente (422 di FastAPI) o vuoto, ValueError di build_bumped_stl
+# (formato sconosciuto/corrotto, texture/projection non ammesse,
+# height/scale <= 0, mesh vuota) -> 422 col motivo (mai 500).
+# ---------------------------------------------------------------------------
+
+
+def _bump_params(texture: Optional[str], height: Optional[str],
+                 scale: Optional[str],
+                 projection: Optional[str]) -> bumpmesh.BumpParams:
+    """BumpParams dai campi del form: i campi assenti (None) lasciano i
+    default del dataclass (texture griglia, height 1.0, scale 0.02,
+    projection triplanar). height/scale arrivano come stringhe del form e
+    vengono convertite a float: una conversione non valida -> ValueError
+    col motivo (l'endpoint lo traduce in 422, mai 500)."""
+    kwargs: dict = {}
+    if texture is not None:
+        kwargs["texture"] = str(texture)
+    if projection is not None:
+        kwargs["projection"] = str(projection)
+    if height is not None:
+        kwargs["height"] = float(height)
+    if scale is not None:
+        kwargs["scale"] = float(scale)
+    return bumpmesh.BumpParams(**kwargs)
+
+
+@app.post("/api/fdm/bump/preview")
+async def fdm_bump_preview(
+    file: UploadFile = File(...),
+    texture: Optional[str] = Form(None),
+    height: Optional[str] = Form(None),
+    scale: Optional[str] = Form(None),
+    projection: Optional[str] = Form(None),
+) -> dict:
+    """Anteprima del bump mesh: STL ASCII in rilievo in base64 + conteggi
+    dei vertici/triangoli della mesh caricata + filename. Strumento
+    generatore/preview: NON crea job (l'STL scaricata si importa col flusso
+    esistente di import per diventare job macchina). File assente -> 422
+    (campo obbligatorio di FastAPI), file vuoto o ValueError di
+    build_bumped_stl (formato sconosciuto/corrotto, texture/projection non
+    ammesse, height/scale <= 0, mesh vuota) -> 422 col motivo (mai 500)."""
+    data = await file.read()
+    if not data:
+        raise HTTPException(
+            status_code=422, detail="file vuoto: nessun mesh da leggere")
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail=f"file troppo grande (max {MAX_UPLOAD_MB} MB)")
+    try:
+        p = _bump_params(texture, height, scale, projection)
+        stl = bumpmesh.build_bumped_stl(data, p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    verts, tris = bumpmesh.load_mesh(data)
+    stem = Path(file.filename or "model.stl").stem or "model"
+    return {
+        "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
+        "vertices": len(verts),
+        "triangles": len(tris),
+        "filename": f"bump_{p.texture}_{stem}.stl",
     }
 
 

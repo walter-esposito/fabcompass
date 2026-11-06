@@ -513,6 +513,31 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
+  // Bump mesh (fdm/bumpmesh, 2026-11-06): mesh STL ASCII/binary o OBJ in
+  // byte -> STL ASCII in rilievo (texture griglia/scacchi/punti, proiezione
+  // planar/triplanar). Strumento generatore/preview: NON crea job (l'utente
+  // scarica l'STL e, se vuole un job macchina, la importa col flusso
+  // esistente di import). POST /api/fdm/bump/preview: multipart (campo
+  // "file" + campi form texture/height/scale/projection, tutti opzionali
+  // col default dell'engine) -> 200 {stl_b64, vertices, triangles,
+  // filename}, 413 se troppo grande, 422 col motivo in {detail} (file
+  // assente/vuoto o non valido, texture/projection non ammesse,
+  // height/scale <= 0, mesh vuota) (mai 500).
+  bumpPreview: async (file: File, params?: BumpParams): Promise<BumpPreview> => {
+    const form = new FormData();
+    form.append("file", file);
+    if (params?.texture) form.append("texture", params.texture);
+    if (params?.height !== undefined) form.append("height", String(params.height));
+    if (params?.scale !== undefined) form.append("scale", String(params.scale));
+    if (params?.projection) form.append("projection", params.projection);
+    const res = await fetch(`${BASE}/api/fdm/bump/preview`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as BumpPreview;
+  },
+
   // Controllo guidato della connessione (rete di casa / VPN / porte).
   diagnoseConnection: (machineId: string) =>
     http<{
@@ -758,6 +783,26 @@ export interface GcodegenPreview {
   x_range: [number, number];
   y_range: [number, number];
   z_range: [number, number];
+  filename: string;
+}
+
+// Bump mesh (fdm/bumpmesh, 2026-11-06): parametri per POST /api/fdm/bump/preview.
+// texture griglia|scacchi|punti, height in mm (> 0), scale in unita'
+// texture/mm (> 0), projection planar|triplanar; i campi assenti usano i
+// default dell'engine (griglia, 1.0, 0.02, triplanar).
+export interface BumpParams {
+  texture?: string;
+  height?: number;
+  scale?: number;
+  projection?: string;
+}
+
+// Anteprima bump mesh: STL ASCII in rilievo in base64 + conteggi dei
+// vertici/triangoli della mesh caricata + filename (bump_<texture>_<stem>.stl).
+export interface BumpPreview {
+  stl_b64: string;
+  vertices: number;
+  triangles: number;
   filename: string;
 }
 
