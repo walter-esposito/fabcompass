@@ -285,6 +285,15 @@ export const api = {
       `/api/sites/search?q=${encodeURIComponent(q)}&page=${page}&per_source=${perSource}`,
     ),
 
+  // Filament colors (filamentcolors.xyz): libreria community dei colori
+  // filamento FDM. L'engine ha la cache a disco (TTL 24h, stale ok): 200
+  // {colors, from_cache, stale, fetched_at, source}; 502 col motivo
+  // leggibile se il sito e' irraggiungibile e non c'e' cache (mai 500).
+  filamentcolors: (query: string = "", limit = 50) =>
+    http<FilamentColorsResponse>(
+      `/api/sites/filamentcolors?query=${encodeURIComponent(query)}&limit=${limit}`,
+    ),
+
   sitesDetail: (source: string, id: string) =>
     http<SiteDetail>(
       `/api/sites/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
@@ -692,4 +701,24 @@ export type InventoryItem = {
   quantity?: number | null;
   low_at?: number | null;
   [k: string]: unknown;
+};
+
+// Filament colors (filamentcolors.xyz): record della libreria community
+// dei colori filamento FDM (GET /api/sites/filamentcolors). hex in forma
+// #rrggbb; null se il sito non espone un valore valido.
+export type FilamentColor = {
+  id: string;
+  name: string;
+  brand: string | null;
+  hex: string | null;
+};
+
+// Risposta filamentcolors.xyz: lista colori + provenienza dei dati
+// (from_cache/stale/fetched_at; source sempre "filamentcolors.xyz").
+export type FilamentColorsResponse = {
+  colors: FilamentColor[];
+  from_cache: boolean;
+  stale: boolean;
+  fetched_at: string | null;
+  source: string;
 };

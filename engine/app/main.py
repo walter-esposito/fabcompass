@@ -50,6 +50,7 @@ from .services.fdm import qr3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
+from .services.sites import filamentcolors as sites_filamentcolors
 from .services.sites import makeronline as sites_makeronline
 from .services.sites import snapmaker as sites_snapmaker
 from .services.sites import svgrepo as sites_svgrepo
@@ -2074,6 +2075,41 @@ async def sites_search(
             detail=f"nessuna sorgente raggiungibile: {detail}",
         )
     return {"query": q, "results": results, "errors": errors}
+
+
+@app.get("/api/sites/filamentcolors")
+def get_filamentcolors(
+    query: str = Query(""), limit: int = Query(50, ge=1),
+) -> dict:
+    """Libreria colori filamentcolors.xyz (FDM): ricerca colori o swatch
+    di default. Query vuota = swatch di default; limit e' limitata a
+    1..100 (il sito risponde al massimo con ~15 elementi e ignora il
+    parametro pagina). Risposta: {"colors": [{id, name, brand, hex}],
+    "from_cache", "stale", "fetched_at",
+    "source": "filamentcolors.xyz"}. SiteError (nessuna cache + rete
+    giu') -> 502 con messaggio leggibile (mai 500). Il client e'
+    istanziato per richiesta (niente stato globale); cache a disco in
+    ~/.orcaforge/cache/ con TTL 24h (stale ok al fallimento rete)."""
+    limit = min(max(1, limit), 100)
+    client = sites_filamentcolors.FilamentcolorsClient()
+    try:
+        results = client.search(query=query, limit=limit)
+    except SiteError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"filamentcolors.xyz non disponibile: {exc}",
+        ) from None
+    except Exception as exc:  # difensivo: mai 500
+        raise HTTPException(
+            status_code=502, detail=f"errore su filamentcolors.xyz: {exc}"
+        ) from None
+    return {
+        "colors": list(results),
+        "from_cache": results.from_cache,
+        "stale": results.stale,
+        "fetched_at": results.fetched_at,
+        "source": "filamentcolors.xyz",
+    }
 
 
 _PROCESS_BY_NAME = {p.value: p for p in Process}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { api, type FdmChecks } from "../../api/client";
+import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import ToolpathViewer from "../cnc/ToolpathViewer";
@@ -22,7 +22,7 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card">("stampa");
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "colori">("stampa");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -165,7 +165,9 @@ export default function FdmPage() {
           ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
           : tab === "qr"
             ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
-            : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
+            : tab === "colori"
+              ? t("Colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: cerca il colore da caricare e confronta la tinta prima di stampare.")
+              : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
       </p>
 
       <div className="tabs">
@@ -178,9 +180,12 @@ export default function FdmPage() {
         <button type="button" className={tab === "card" ? "tab tab-active" : "tab"} onClick={() => setTab("card")}>
           {t("Biglietto")}
         </button>
+        <button type="button" className={tab === "colori" ? "tab tab-active" : "tab"} onClick={() => setTab("colori")}>
+          {t("Colori filamento")}
+        </button>
       </div>
 
-      {tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : (
+      {tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>
@@ -394,3 +399,176 @@ function OverhangWarning({
     </div>
   );
 }
+// Colori filamento (filamentcolors.xyz): ricerca colori filamento FDM reali
+// (engine: GET /api/sites/filamentcolors; cache a disco TTL 24h e stale ok).
+// Il flusso FDM non ha un campo colore filamento, quindi il pannello e'
+// ausiliario: si cerca per nome/marca e si copia l'hex (502 = sito
+// irraggiungibile e nessuna cache).
+function FilamentColorsPanel() {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [error, setError] = useState("");
+  const [colors, setColors] = useState<FilamentColor[]>([]);
+  const [meta, setMeta] = useState<Pick<FilamentColorsResponse, "from_cache" | "stale" | "fetched_at"> | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Guardia unmount: blocca gli update di stato dopo l'abbandono della pagina.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  async function search() {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api.filamentcolors(query.trim(), 50);
+      if (!alive.current) return;
+      setColors(r.colors);
+      setMeta({ from_cache: r.from_cache, stale: r.stale, fetched_at: r.fetched_at });
+      setSearched(true);
+    } catch (e) {
+      // 502 con detail leggibile (sito irraggiungibile, nessuna cache):
+      // mostrato cosi' com'e'.
+      if (!alive.current) return;
+      setColors([]);
+      setMeta(null);
+      setSearched(true);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  function flashCopied(id: string) {
+    setCopiedId(id);
+    window.setTimeout(() => {
+      if (alive.current) setCopiedId((cur) => (cur === id ? null : cur));
+    }, 1500);
+  }
+
+  // Copia l'hex negli appunti; se l'API clipboard non e' disponibile
+  // (Tauri/Capacitor) fallback con textarea + execCommand.
+  async function copyHex(c: FilamentColor) {
+    if (!c.hex) return;
+    try {
+      await navigator.clipboard.writeText(c.hex);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = c.hex;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+    if (!alive.current) return;
+    flashCopied(c.id);
+  }
+
+  function timeStr(iso: string | null) {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleString();
+    } catch {
+      return iso;
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h3>{t("Colori filamento")}</h3>
+      <p className="muted">
+        {t("Cerca colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: utile per scegliere il colore da caricare e confrontare la tinta prima di stampare; il pulsante Copia hex mette il codice negli appunti.")}
+      </p>
+      <div className="sites-searchbar">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void search();
+          }}
+          placeholder={t("Cerca colore / brand…")}
+          aria-label={t("Cerca colore / brand…")}
+        />
+        <button onClick={() => void search()} disabled={busy}>
+          {busy ? t("Cercando colori…") : t("Cerca")}
+        </button>
+      </div>
+      {error && <div className="error">{error}</div>}
+      {!busy && !error && meta && (meta.from_cache || meta.stale) && (
+        <div className="muted">
+          {meta.stale
+            ? t("Il sito non risponde: mostro i dati in cache (recuperati {{time}}).", { time: timeStr(meta.fetched_at) })
+            : t("Dati in cache (recuperati {{time}}).", { time: timeStr(meta.fetched_at) })}
+        </div>
+      )}
+      {!busy && !error && searched && colors.length === 0 && (
+        <div className="muted">{t("Nessun colore trovato per la ricerca.")}</div>
+      )}
+      {!searched && !busy && !error && (
+        <div className="muted">{t("Scrivi un colore o una marca e premi Cerca (ricerca vuota = campione della libreria).")}</div>
+      )}
+      {!busy && colors.length > 0 && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+            gap: 10,
+          }}
+        >
+          {colors.map((c) => (
+            <div
+              key={c.id}
+              className="panel"
+              style={{ padding: 10, margin: 0, display: "flex", gap: 10, alignItems: "center" }}
+            >
+              <div
+                aria-hidden
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 6,
+                  flexShrink: 0,
+                  background: c.hex ?? "#6b7280",
+                  border: "1px solid rgba(128, 128, 128, 0.4)",
+                }}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  title={c.name}
+                  style={{
+                    fontWeight: 600,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {c.name}
+                  {copiedId === c.id ? <span className="muted"> {t("Copiato")}</span> : null}
+                </div>
+                {c.brand ? <div className="muted">{c.brand}</div> : null}
+                <div className="muted">{c.hex ?? "—"}</div>
+              </div>
+              {c.hex ? (
+                <button className="mini" onClick={() => void copyHex(c)}>
+                  {t("Copia hex")}
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+

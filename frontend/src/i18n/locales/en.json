@@ -1597,5 +1597,16 @@
   "Default: 85,6 × 54 mm (formato carta di credito), base 2, rilievo 1, carattere 6.": "Defaults: 85.6 x 54 mm (credit-card size), base 2, emboss 1, character 6.",
   "Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.": "The embossed text supports A-Z, 0-9 and the symbols space, . , - ( ) / @ & + ; : ! ? ' (no accents): the engine reports the offending character.",
   "Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.": "Fill in the fields and press \"Generate preview\" to see the dimensions and download the STL.",
-  "Imposta il nome (o il QR) e scegli una stampante.": "Enter a name (or the QR) and select a printer."
+  "Imposta il nome (o il QR) e scegli una stampante.": "Enter a name (or the QR) and select a printer.",
+  "Colori filamento": "Filament colors",
+  "Colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: cerca il colore da caricare e confronta la tinta prima di stampare.": "Real filament colors (name, brand, hex shade) from the community filamentcolors.xyz library: find the color to load and compare the shade before printing.",
+  "Cerca colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: utile per scegliere il colore da caricare e confrontare la tinta prima di stampare; il pulsante Copia hex mette il codice negli appunti.": "Search for real filament colors (name, brand, hex shade) from the community filamentcolors.xyz library: useful for choosing the color to load and comparing the shade before printing; the Copy hex button puts the code in the clipboard.",
+  "Cerca colore / brand…": "Search color / brand…",
+  "Cercando colori…": "Searching colors…",
+  "Nessun colore trovato per la ricerca.": "No colors found for the search.",
+  "Scrivi un colore o una marca e premi Cerca (ricerca vuota = campione della libreria).": "Enter a color or a brand and press Search (empty search = a sample of the library).",
+  "Il sito non risponde: mostro i dati in cache (recuperati {{time}}).": "The site is not responding: showing cached data (fetched {{time}}).",
+  "Dati in cache (recuperati {{time}}).": "Cached data (fetched {{time}}).",
+  "Copia hex": "Copy hex",
+  "Copiato": "Copied"
 }
