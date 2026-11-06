@@ -952,10 +952,12 @@ async def create_fdm_job(
 # contratto precedente (mode "rilievo", color false). Sempre validati:
 # 422 col motivo se mode non e' rilievo|piano, colori non #rrggbb
 # (regex #?[0-9a-fA-F]{6}) o px_per_mm fuori da 2..16. Con color=true:
-# mode rilievo -> chiave "color_3mf_b64" (3MF con 2 oggetti base/features
-# dalle due STL dello split, mesh via bumpmesh.load_mesh); mode piano ->
-# chiave "png_b64" (PNG del raster del modulo, px_per_mm dal body). Le
-# route /job non li espongono (body job invariato).
+# mode rilievo -> chiavi "color_3mf_b64" (3MF con 2 oggetti
+# base/features dalle due STL dello split, mesh via
+# bumpmesh.load_mesh) + "base_stl_b64"/"features_stl_b64" (le stesse
+# due STL in base64); mode piano -> chiave "png_b64" (PNG del raster
+# del modulo, px_per_mm dal body). Le route /job non li espongono
+# (body job invariato).
 
 
 class PreviewColorIn(BaseModel):
@@ -1009,7 +1011,8 @@ def _preview_color_payload(body: PreviewColorIn, p,
     color=true; i campi vanno validati prima da _preview_color_kwargs):
     - rilievo: "color_3mf_b64", 3MF con 2 oggetti (base mat 0 e features
       mat 1) dalle due STL di build_split, mesh lette con
-      bumpmesh.load_mesh;
+      bumpmesh.load_mesh, + "base_stl_b64"/"features_stl_b64" (le stesse
+      due STL in base64, riusate senza ricalcolo);
     - piano: "png_b64", PNG del raster del modulo (px_per_mm dal body).
     ValueError (es. 3MF non valido) -> 422 all'endpoint (mai 500)."""
     if not body.color:
@@ -1023,7 +1026,13 @@ def _preview_color_payload(body: PreviewColorIn, p,
             {0: _hex_color_norm(body.base_color),
              1: _hex_color_norm(body.feature_color)},
         )
-        return {"color_3mf_b64": base64.b64encode(data).decode("ascii")}
+        return {
+            "color_3mf_b64": base64.b64encode(data).decode("ascii"),
+            "base_stl_b64": base64.b64encode(
+                base_stl.encode("utf-8")).decode("ascii"),
+            "features_stl_b64": base64.b64encode(
+                feat_stl.encode("utf-8")).decode("ascii"),
+        }
     pixels, w, h = raster(p, base_rgb, feat_rgb, px_per_mm=body.px_per_mm)
     return {"png_b64": base64.b64encode(
         color_export.write_png(pixels, w, h)).decode("ascii")}
@@ -1085,7 +1094,8 @@ def fdm_qr_preview(body: QrPreviewParamsIn) -> dict:
     complessive in mm + filename. Campi colore/modo opzionali (default ->
     contratto precedente): mode "piano" -> solo la piastra base (STL base
     dello split, height_mm = base); color=true -> chiavi aggiuntive
-    color_3mf_b64 (mode rilievo) o png_b64 (mode piano). ValueError di
+    color_3mf_b64 + base_stl_b64 + features_stl_b64 (mode rilievo)
+    o png_b64 (mode piano). ValueError di
     QrParams o dei campi colore/modo (testo vuoto, troppo lungo, misure
     non valide, mode/colori/px_per_mm invalidi) -> 422 col motivo (mai
     500)."""
@@ -1250,7 +1260,8 @@ def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
     complessive in mm + filename. Campi colore/modo opzionali (default ->
     contratto precedente): mode "piano" -> solo la piastra base (STL base
     dello split, height_mm = base); color=true -> chiavi aggiuntive
-    color_3mf_b64 (mode rilievo) o png_b64 (mode piano). ValueError di
+    color_3mf_b64 + base_stl_b64 + features_stl_b64 (mode rilievo)
+    o png_b64 (mode piano). ValueError di
     build_card_stl o dei campi colore/modo (carattere non supportato,
     misure non valide, testo troppo lungo per l'area/QR, mode/colori/
     px_per_mm invalidi) -> 422 col motivo (mai 500)."""
@@ -1415,7 +1426,8 @@ def fdm_coaster_preview(body: CoasterPreviewParamsIn) -> dict:
     complessive in mm + filename. Campi colore/modo opzionali (default ->
     contratto precedente): mode "piano" -> solo il disco base (STL base
     dello split, height_mm = thickness); color=true -> chiavi aggiuntive
-    color_3mf_b64 (mode rilievo) o png_b64 (mode piano). ValueError di
+    color_3mf_b64 + base_stl_b64 + features_stl_b64 (mode rilievo)
+    o png_b64 (mode piano). ValueError di
     build_coaster_stl o dei campi colore/modo (carattere non supportato,
     misure non valide, hole troppo grande, testo/QR troppo grandi per
     l'area libera, mode/colori/px_per_mm invalidi) -> 422 col motivo

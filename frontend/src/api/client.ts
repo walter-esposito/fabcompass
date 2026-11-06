@@ -720,6 +720,10 @@ export interface QrPreview {
   height_mm: number;
   filename: string;
   color_3mf_b64?: string;
+  // Con color=true + mode rilievo: anche base_stl_b64 e features_stl_b64
+  // (STL base64 della base e delle features, per l'anteprima 3D a 2 colori).
+  base_stl_b64?: string;
+  features_stl_b64?: string;
   png_b64?: string;
 }
 
@@ -755,6 +759,10 @@ export interface CardPreview {
   height_mm: number;
   filename: string;
   color_3mf_b64?: string;
+  // Con color=true + mode rilievo: anche base_stl_b64 e features_stl_b64
+  // (STL base64 della base e delle features, per l'anteprima 3D a 2 colori).
+  base_stl_b64?: string;
+  features_stl_b64?: string;
   png_b64?: string;
 }
 
@@ -790,6 +798,10 @@ export interface CoasterPreview {
   height_mm: number;
   filename: string;
   color_3mf_b64?: string;
+  // Con color=true + mode rilievo: anche base_stl_b64 e features_stl_b64
+  // (STL base64 della base e delle features, per l'anteprima 3D a 2 colori).
+  base_stl_b64?: string;
+  features_stl_b64?: string;
   png_b64?: string;
 }
 

@@ -257,7 +257,22 @@ export default function QrGenerator() {
           <h3>{t("Anteprima")}</h3>
           {preview ? (
             <div>
-              <StlPreview stlB64={preview.stl_b64} />
+              {preview.base_stl_b64 && preview.features_stl_b64 ? (
+                <>
+                  <StlPreview
+                    stlB64={preview.stl_b64}
+                    parts={[
+                      { stlB64: preview.base_stl_b64, colorHex: baseColor },
+                      { stlB64: preview.features_stl_b64, colorHex: featureColor },
+                    ]}
+                  />
+                  <div className="muted">
+                    {t("Anteprima a 2 colori: la base e il rilievo (QR/testo) sono mostrati con i due colori scelti (stessa suddivisione del 3MF).")}
+                  </div>
+                </>
+              ) : (
+                <StlPreview stlB64={preview.stl_b64} />
+              )}
               <div className="muted">
                 {t("Pezzo {{w}} × {{d}} × {{h}} mm", {
                   w: preview.width_mm,

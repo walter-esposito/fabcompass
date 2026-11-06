@@ -3,8 +3,11 @@ preview (POST /api/fdm/qr|card|coaster/preview) con i campi opzionali
 mode ("rilievo"|"piano"), color, base_color, feature_color, px_per_mm:
 - piano: solo la piastra/disco base (STL base dello split; height_mm =
   base per QR/biglietto, thickness per portachiavi);
-- color=true: chiave color_3mf_b64 (mode rilievo, 3MF a 2 materiali
-  base/features) oppure png_b64 (mode piano, PNG del raster).
+- color=true: chiavi color_3mf_b64 + base_stl_b64 + features_stl_b64
+  (mode rilievo: 3MF a 2 materiali base/features + le due STL ASCII
+  dello split, le stesse riusate per il 3MF) oppure png_b64 (mode
+  piano, PNG del raster); base_stl_b64/features_stl_b64 assenti in
+  piano e con color=false.
 Default (campi assenti) -> contratto precedente invariato. Le route
 /job restano invariate (i campi colore/modo sono ignorati).
 
@@ -85,6 +88,12 @@ def _check_png(b64: str) -> None:
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+def _check_stl_ascii(b64: str) -> None:
+    """base64 decodifica in un STL ASCII valido (prefisso "solid")."""
+    stl = base64.b64decode(b64).decode("utf-8")
+    assert stl.startswith("solid")
+
+
 # --- QR 3D ------------------------------------------------------------------
 
 
@@ -96,6 +105,7 @@ def test_qr_preview_default_contract_unchanged(client):
     body = r.json()
     assert set(body) == {"stl_b64", "width_mm", "depth_mm", "height_mm",
                          "filename"}
+    assert "base_stl_b64" not in body and "features_stl_b64" not in body
     assert body["height_mm"] == QR["height"]
 
 
@@ -115,14 +125,18 @@ def test_qr_preview_piano_base_only(client):
 
 
 def test_qr_preview_color_rilievo_3mf(client):
-    """color=true con mode rilievo -> chiave color_3mf_b64 (3MF a 2
-    materiali: base + features), senza png_b64."""
+    """color=true con mode rilievo -> chiavi color_3mf_b64 (3MF a 2
+    materiali: base + features) + base_stl_b64/features_stl_b64 (STL
+    ASCII valide), senza png_b64."""
     r = client.post("/api/fdm/qr/preview", json={**QR, "color": True})
     assert r.status_code == 200, r.text
     body = r.json()
     assert "color_3mf_b64" in body
     assert "png_b64" not in body
     _check_3mf(body["color_3mf_b64"])
+    assert "base_stl_b64" in body and "features_stl_b64" in body
+    _check_stl_ascii(body["base_stl_b64"])
+    _check_stl_ascii(body["features_stl_b64"])
 
 
 def test_qr_preview_color_piano_png(client):
@@ -134,6 +148,7 @@ def test_qr_preview_color_piano_png(client):
     body = r.json()
     assert "png_b64" in body
     assert "color_3mf_b64" not in body
+    assert "base_stl_b64" not in body and "features_stl_b64" not in body
     _check_png(body["png_b64"])
 
 
@@ -180,6 +195,7 @@ def test_card_preview_piano_base_only(client):
     r = client.post("/api/fdm/card/preview", json={**CARD, "mode": "piano"})
     assert r.status_code == 200, r.text
     body = r.json()
+    assert "base_stl_b64" not in body and "features_stl_b64" not in body
     assert body["height_mm"] == 2.0
     assert body["width_mm"] == 85.6
     assert body["depth_mm"] == 54.0
@@ -191,7 +207,8 @@ def test_card_preview_piano_base_only(client):
 
 
 def test_card_preview_color(client):
-    """color=true: color_3mf_b64 in rilievo, png_b64 in piano."""
+    """color=true: color_3mf_b64 + base_stl_b64/features_stl_b64 in
+    rilievo, png_b64 in piano; chiavi STL assenti in piano."""
     r = client.post("/api/fdm/card/preview",
                     json={**CARD, "color": True, "base_color": "#ffffff",
                           "feature_color": "#000000"})
@@ -199,12 +216,16 @@ def test_card_preview_color(client):
     body = r.json()
     assert "color_3mf_b64" in body and "png_b64" not in body
     _check_3mf(body["color_3mf_b64"])
+    assert "base_stl_b64" in body and "features_stl_b64" in body
+    _check_stl_ascii(body["base_stl_b64"])
+    _check_stl_ascii(body["features_stl_b64"])
     r2 = client.post("/api/fdm/card/preview",
                      json={**CARD, "mode": "piano", "color": True,
                            "px_per_mm": 2})
     assert r2.status_code == 200, r2.text
     body2 = r2.json()
     assert "png_b64" in body2 and "color_3mf_b64" not in body2
+    assert "base_stl_b64" not in body2 and "features_stl_b64" not in body2
     _check_png(body2["png_b64"])
 
 
@@ -218,6 +239,7 @@ def test_coaster_preview_piano_base_only(client):
                                                       "mode": "piano"})
     assert r.status_code == 200, r.text
     body = r.json()
+    assert "base_stl_b64" not in body and "features_stl_b64" not in body
     assert body["height_mm"] == 3.0
     assert body["width_mm"] == 120.0
     assert body["depth_mm"] == 120.0
@@ -229,17 +251,22 @@ def test_coaster_preview_piano_base_only(client):
 
 
 def test_coaster_preview_color(client):
-    """color=true: color_3mf_b64 in rilievo, png_b64 in piano."""
+    """color=true: color_3mf_b64 + base_stl_b64/features_stl_b64 in
+    rilievo, png_b64 in piano; chiavi STL assenti in piano."""
     r = client.post("/api/fdm/coaster/preview", json={**COASTER,
                                                       "color": True})
     assert r.status_code == 200, r.text
     body = r.json()
     assert "color_3mf_b64" in body and "png_b64" not in body
     _check_3mf(body["color_3mf_b64"])
+    assert "base_stl_b64" in body and "features_stl_b64" in body
+    _check_stl_ascii(body["base_stl_b64"])
+    _check_stl_ascii(body["features_stl_b64"])
     r2 = client.post("/api/fdm/coaster/preview",
                      json={**COASTER, "mode": "piano", "color": True,
                            "px_per_mm": 4})
     assert r2.status_code == 200, r2.text
     body2 = r2.json()
     assert "png_b64" in body2 and "color_3mf_b64" not in body2
+    assert "base_stl_b64" not in body2 and "features_stl_b64" not in body2
     _check_png(body2["png_b64"])

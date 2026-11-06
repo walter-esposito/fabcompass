@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
@@ -14,6 +14,13 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 // riesegue a ogni cambio di stlB64 (una nuova anteprima sostituisce la
 // precedente, con dispose completo).
 //
+// Multi-pezzo (prop opzionale parts): anteprima a 2 colori FDM (mode
+// rilievo) - ogni pezzo (base + features) diventa un Mesh proprio con
+// materiale proprio (color = colorHex del pezzo, double side).
+// Centratura e auto-fit camera usano la bounding box COMBINATA di tutti i
+// pezzi, cosi' la posizione relativa base/features resta invariata
+// (l'engine restituisce le due STL nello stesso sistema di coordinate).
+//
 // Contenitore ad altezza FISSA in px (prop height, default 420px): stessa
 // ancora di .viewer-wrap in ToolpathViewer - three.js scrive
 // canvas.style.height in px ad ogni resize (updateStyle=true); senza un
@@ -27,6 +34,12 @@ const VIEW_DIR = new THREE.Vector3(1, 1, 1).normalize();
 const BG = "#0b0e13";
 const MESH_COLOR = 0xcdd3da;
 
+// Un pezzo della anteprima multi-pezzo: STL in base64 + colore mesh (hex).
+export interface StlPart {
+  stlB64: string;
+  colorHex: string;
+}
+
 // base64 -> ArrayBuffer (stl_b64 e' base64 standard: atob basta).
 function base64ToArrayBuffer(b64: string): ArrayBuffer {
   const bin = atob(b64);
@@ -35,60 +48,116 @@ function base64ToArrayBuffer(b64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+// STL base64 -> BufferGeometry: null se la STL e' non valida o vuota.
+function parseStl(b64: string): THREE.BufferGeometry | null {
+  let g: THREE.BufferGeometry | null = null;
+  try {
+    const r: unknown = new STLLoader().parse(base64ToArrayBuffer(b64));
+    g = r instanceof THREE.Mesh ? r.geometry : (r as THREE.BufferGeometry);
+  } catch {
+    g = null;
+  }
+  const pos = g?.getAttribute("position");
+  return g && pos && pos.count > 0 ? g : null;
+}
+
 export default function StlPreview({
   stlB64,
+  parts,
   height = "420px",
 }: {
   stlB64: string;
+  parts?: StlPart[];
   height?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  // Identificativo stabile del contenuto multi-pezzo (lunghezza + ultima
+  // porzione + colore per pezzo): l'effetto si riesegue solo quando il
+  // contenuto cambia davvero, senza mettere le stringhe base64 intere
+  // nell'array dei deps.
+  const partsKey = useMemo(
+    () =>
+      parts
+        ? parts.map((p) => `${p.stlB64.length}:${p.stlB64.slice(-24)}:${p.colorHex}`).join("|")
+        : "",
+    [parts],
+  );
+
   useEffect(() => {
     const container = containerRef.current;
-    // STL assente: nessun contesto WebGL (lo stato vuoto e' gestito dal
-    // genitore, che monta questo componente solo con la preview pronta).
-    if (!container || !stlB64) return;
+    // Niente STL e niente parts: nessun contesto WebGL (lo stato vuoto e'
+    // gestito dal genitore, che monta questo componente solo con la
+    // preview pronta).
+    if (!container) return;
 
-    // --- Geometria: decode + parse. STLLoader.parse restituisce una
-    // BufferGeometry; nelle versioni piu' vecchie puo' restituire un Mesh,
-    // in quel caso si prende .geometry. ---
-    let parsed: THREE.BufferGeometry | null = null;
-    try {
-      const r: unknown = new STLLoader().parse(base64ToArrayBuffer(stlB64));
-      parsed = r instanceof THREE.Mesh ? r.geometry : (r as THREE.BufferGeometry);
-    } catch {
-      parsed = null;
+    // --- Pezzi: il multi-pezzo esplicito (anteprima a 2 colori) ha
+    // precedenza sulla singola STL; senza parts e' la singola STL grigia
+    // di prima (comportamento invariato).
+    const spec: { b64: string; color: string | number }[] =
+      parts && parts.length > 0
+        ? parts.map((p) => ({ b64: p.stlB64, color: p.colorHex }))
+        : stlB64
+          ? [{ b64: stlB64, color: MESH_COLOR }]
+          : [];
+    if (spec.length === 0) return;
+
+    // --- Geometria: decode + parse di una geometria per pezzo. Una STL
+    // non valida o vuota si salta; se non resta nulla, niente scena (il
+    // genitore mostra comunque dimensioni e download).
+    const geometries: THREE.BufferGeometry[] = [];
+    for (const s of spec) {
+      const g = parseStl(s.b64);
+      if (g) geometries.push(g);
     }
-    const geometry = parsed;
-    const pos = geometry?.getAttribute("position");
-    // STL non valida o vuota: niente scena (il genitore mostra comunque
-    // dimensioni e download).
-    if (!geometry || !pos || pos.count === 0) return;
+    if (geometries.length === 0) return;
 
-    // Centratura sulla bounding box: i modelli generati hanno origine
+    // --- Centratura sulla bounding box: i modelli generati hanno origine
     // arbitraria; col centro a 0 l'auto-fit e la rotazione orbitano
-    // attorno al pezzo.
-    geometry.computeBoundingBox();
-    if (geometry.boundingBox) {
+    // attorno al pezzo. STL singola: propria bounding box (comportamento
+    // invariato). Multi-pezzo: bounding box COMBINATA di tutti i pezzi,
+    // per mantenere la posizione relativa base/features.
+    let sphere: THREE.Sphere;
+    if (geometries.length === 1) {
+      const g = geometries[0];
+      g.computeBoundingBox();
+      if (g.boundingBox) {
+        const center = new THREE.Vector3();
+        g.boundingBox.getCenter(center);
+        g.translate(-center.x, -center.y, -center.z);
+        g.computeBoundingSphere();
+      }
+      sphere = g.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(), 10);
+    } else {
+      const box = new THREE.Box3();
+      for (const g of geometries) {
+        g.computeBoundingBox();
+        if (g.boundingBox) box.union(g.boundingBox);
+      }
       const center = new THREE.Vector3();
-      geometry.boundingBox.getCenter(center);
-      geometry.translate(-center.x, -center.y, -center.z);
-      geometry.computeBoundingSphere();
+      box.getCenter(center);
+      for (const g of geometries) g.translate(-center.x, -center.y, -center.z);
+      // Bounding sphere combinata: centro a 0 (pezzi centrati sul centro
+      // combinato), raggio = meta' della diagonale della box combinata.
+      const size = box.getSize(new THREE.Vector3());
+      sphere = new THREE.Sphere(new THREE.Vector3(), size.length() / 2);
     }
 
-    // --- Scena: mesh + luci. ---
+    // --- Scena: un Mesh per pezzo, ciascuno col materiale proprio + luci. ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(BG);
 
-    const material = new THREE.MeshStandardMaterial({
-      color: MESH_COLOR,
-      side: THREE.DoubleSide,
-      roughness: 0.55,
-      metalness: 0.15,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    scene.add(mesh);
+    const materials: THREE.MeshStandardMaterial[] = [];
+    for (let i = 0; i < geometries.length; i++) {
+      const material = new THREE.MeshStandardMaterial({
+        color: spec[i].color,
+        side: THREE.DoubleSide,
+        roughness: 0.55,
+        metalness: 0.15,
+      });
+      materials.push(material);
+      scene.add(new THREE.Mesh(geometries[i], material));
+    }
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.9);
     const dir = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -96,11 +165,10 @@ export default function StlPreview({
     scene.add(ambient, dir);
 
     // --- Camera: auto-fit sulla bounding sphere (stessa formula di
-    // ToolpathViewer: distanza = r / tan(FOV/2) * 1.3, min 30). ---
+    // ToolpathViewer: distanza = r / tan(FOV/2) * 1.3, min 30). Nel caso
+    // multi-pezzo r e' quello della sfera combinata di tutti i pezzi. ---
     const width = container.clientWidth || 1;
     const viewHeight = container.clientHeight || 1;
-    const sphere =
-      geometry.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(), 10);
     const dist = Math.max(
       (sphere.radius / Math.tan(THREE.MathUtils.degToRad(FOV) / 2)) * 1.3,
       30,
@@ -149,19 +217,19 @@ export default function StlPreview({
     };
     loop();
 
-    // Cleanup (unmount, cambio di stlB64, doppio passo StrictMode): si
-    // libera tutto cio' che e' stato creato qui.
+    // Cleanup (unmount, cambio di stlB64/parts, doppio passo StrictMode):
+    // si libera tutto cio' che e' stato creato qui.
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
-      geometry.dispose();
-      material.dispose();
+      for (const g of geometries) g.dispose();
+      for (const m of materials) m.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       scene.clear();
     };
-  }, [stlB64]);
+  }, [stlB64, partsKey]);
 
   return <div ref={containerRef} className="stl-preview" style={{ height }} />;
 }

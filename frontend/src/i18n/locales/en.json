@@ -1672,5 +1672,6 @@
   "Scarica 3MF a colori ({{name}})": "Download color 3MF ({{name}})",
   "Scarica PNG ({{name}})": "Download PNG ({{name}})",
   "Il 3MF si stampa in 2 colori con FDM multicolore (2 filamenti: base + QR/testo).": "The 3MF prints in 2 colors with multi-color FDM (2 filaments: base + QR/text).",
+  "Anteprima a 2 colori: la base e il rilievo (QR/testo) sono mostrati con i due colori scelti (stessa suddivisione del 3MF).": "Two-color preview: the base and the raised features (QR/text) are shown with the two selected colors (same split as the 3MF).",
   "Il PNG è il disegno piatto a colori (base + QR/testo) per la stampa in 2D.": "The PNG is the flat color design (base + QR/text) for 2D printing."
 }
