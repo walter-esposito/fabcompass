@@ -1,0 +1,168 @@
+"""Test export colori FDM: 3MF multi-colore + PNG RGB puro (offline, veloci).
+
+Verifica l'API pubblica di app.services.fdm.color_export (write_3mf,
+write_png). Per il 3MF: apre il zip con zipfile, verifica i 3 nomi, conta
+vertici/triangoli, controlla l'indice di materiale per faccia (p1/p2/p3 e
+pid1/pid2/pid3), i basematerial con i colori esatti e il determinismo
+(2 call -> stessi byte). Per il PNG: firma, decode IHDR + IDAT SENZA PIL
+(zlib) e ricostruzione esatta dei pixel, piu' i ValueError.
+
+Si esegue da engine/ con:  python -m pytest tests/test_fdm_color_export.py -q
+(Stile e convenzioni come tests/test_fdm_qr3d.py; offline e veloce.)
+"""
+
+import io
+import os
+import struct
+import sys
+import zipfile
+import zlib
+import xml.etree.ElementTree as ET
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from app.services.fdm.color_export import write_3mf, write_png
+
+NS = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+NAMES = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
+CT_3M = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+
+# 2 oggetti: angolo di cubo (1 faccia = 1 triangolo, 3 vertici) e un quad
+# (2 triangoli, 4 vertici). Materiale 0 e 1 rispettivamente.
+_V0 = [(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (0.0, 10.0, 0.0)]
+_T0 = [(0, 1, 2)]
+_V1 = [(20.0, 0.0, 0.0), (30.0, 0.0, 0.0),
+       (30.0, 10.0, 0.0), (20.0, 10.0, 0.0)]
+_T1 = [(0, 1, 2), (0, 2, 3)]
+OBJECTS = [
+    ("base_cubetto", 0, _V0, _T0),
+    ("rilievo", 1, _V1, _T1),
+]
+COLORS = {0: "#e0e0e0", 1: "#111111"}
+
+
+def _build() -> bytes:
+    return write_3mf(OBJECTS, COLORS)
+
+
+def _model_root(data: bytes) -> ET.Element:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return ET.fromstring(z.read("3D/3dmodel.model"))
+
+
+def test_namelist():
+    with zipfile.ZipFile(io.BytesIO(_build())) as z:
+        names = z.namelist()
+        assert set(names) == NAMES
+        assert len(names) == 3
+
+
+def test_vertexi_e_triangoli():
+    root = _model_root(_build())
+    verts = root.findall(f".//{NS}vertex")
+    tris = root.findall(f".//{NS}triangle")
+    assert len(verts) == len(_V0) + len(_V1)          # 3 + 4 = 7
+    assert len(tris) == len(_T0) + len(_T1)            # 1 + 2 = 3
+
+
+def test_materiale_per_faccia():
+    root = _model_root(_build())
+    objs = root.findall(f".//{NS}object")
+    assert len(objs) == 2
+    for (_name, mat, _v, _t), obj in zip(OBJECTS, objs):
+        tris = obj.findall(f".//{NS}triangle")
+        assert len(tris) == len(_t)
+        for t in tris:
+            assert t.get("p1") == str(mat)
+            assert t.get("p2") == str(mat)
+            assert t.get("p3") == str(mat)
+            assert t.get("pid1") == str(mat)
+            assert t.get("pid2") == str(mat)
+            assert t.get("pid3") == str(mat)
+
+
+def test_basematerial_colori():
+    root = _model_root(_build())
+    mats = {m.get("id"): m.get("color")
+            for m in root.findall(f".//{NS}basematerial")}
+    assert mats == {"0": "#e0e0e0", "1": "#111111"}
+
+
+def test_content_types():
+    with zipfile.ZipFile(io.BytesIO(_build())) as z:
+        ct = z.read("[Content_Types].xml").decode("utf-8")
+        assert CT_3M in ct
+        assert "Default" in ct
+        rel = z.read("_rels/.rels").decode("utf-8")
+        assert "3D/3dmodel.model" in rel
+
+
+def test_determinismo():
+    assert _build() == _build()
+    assert write_3mf(OBJECTS, COLORS) == write_3mf(OBJECTS, COLORS)
+
+
+# --- PNG ---
+
+def test_png_roundtrip():
+    px = [[(255, 0, 0), (0, 255, 0)],
+          [(0, 0, 255), (10, 20, 30)]]
+    data = write_png(px, 2, 2)
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # parse dei chunk: 8 byte magic, poi (len, tipo, dati, crc)
+    off = 8
+    chunks = []
+    while off < len(data):
+        ln = struct.unpack(">I", data[off:off + 4])[0]
+        tag = data[off + 4:off + 8]
+        body = data[off + 8:off + 8 + ln]
+        crc = struct.unpack(">I", data[off + 8 + ln:off + 12 + ln])[0]
+        assert crc == (zlib.crc32(tag + body) & 0xFFFFFFFF)
+        chunks.append((tag, body))
+        off += 12 + ln
+
+    assert [c[0] for c in chunks] == [b"IHDR", b"IDAT", b"IEND"]
+
+    # IHDR: w, h, bitdepth, colortype (RGB = 2)
+    w, h, depth, ctype = struct.unpack(">IIBB", chunks[0][1][:10])
+    assert (w, h, depth, ctype) == (2, 2, 8, 2)
+
+    # decomprimi IDAT, togli i byte filtro (1 per riga) e ricostruisci i pixel
+    raw = zlib.decompress(chunks[1][1])
+    assert len(raw) == h * (1 + w * 3)
+    stride = 1 + w * 3
+    out = []
+    for y in range(h):
+        row = raw[y * stride:(y + 1) * stride]
+        assert row[0] == 0  # filtro None
+        out.append([tuple(row[1 + x * 3:1 + x * 3 + 3]) for x in range(w)])
+    assert out == px
+
+
+def test_valueerror():
+    # 3MF: objects vuota, colori non validi, indici negativi/fuori range
+    with pytest.raises(ValueError):
+        write_3mf([], COLORS)
+    with pytest.raises(ValueError):
+        write_3mf(OBJECTS, {})
+    with pytest.raises(ValueError):
+        write_3mf(OBJECTS, {0: "e0e0e0"})       # colore senza #
+    with pytest.raises(ValueError):
+        write_3mf(OBJECTS, {"0": "#e0e0e0"})    # chiave non int
+    with pytest.raises(ValueError):
+        write_3mf([("a", -1, _V0, _T0)], COLORS)  # mat_index negativo
+    with pytest.raises(ValueError):
+        write_3mf([("a", 0, _V0, [(0, 1, 5)])],
+                  COLORS)                        # indice triangolo fuori range
+    with pytest.raises(ValueError):
+        write_3mf([("a", 2, _V0, _T0)], COLORS)  # mat_index non in colors
+    # PNG: dimensioni non coerenti
+    with pytest.raises(ValueError):
+        write_png([(255, 0, 0)], 2, 2)
+    with pytest.raises(ValueError):
+        write_png([[ (255, 0, 0) ]], 2, 1)
+    with pytest.raises(ValueError):
+        write_png([[ (300, 0, 0) ]], 1, 1)      # componente fuori range

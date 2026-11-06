@@ -11,7 +11,7 @@ triangolazione della base e' valida anche col foro: senza foro e' un
 ventaglio dal centro, con foro una quad-strip tra i due anelli (esterno e
 foro), entrambi ordinati in senso anti-orario attorno ai propri centri
 (valida per il foro concentrico del coaster). Deterministico: stesso input ->
-stesso testo byte per byte.
+stesso testo byte per byte. Aggiunte: build_coaster_split (base e rilievi come due STL separati, per l'export multi-colore 3MF) e raster_coaster (canvas 2D a colori per la modalita' piatta senza rilievo).
 """
 
 from __future__ import annotations
@@ -244,15 +244,38 @@ def _check_charset(s: str, campo: str) -> str:
     return up
 
 
-def build_coaster_stl(p: CoasterParams) -> str:
-    """Costruisce l'STL ASCII del coaster 3D dai parametri.
+@dataclass(frozen=True)
+class _Layout:
+    """Geometria del coaster condivisa dai builder (calcolata una volta sola).
 
-    Layout: disco centrato nell'origine con opz. foro centrale; testo
-    centrato e QR (quiet zone di 4 moduli) alla sua destra; il blocco
-    testo+QR e' centrato nell'area libera di raggio diameter/2 - 2 mm,
-    altrimenti ValueError("testo troppo lungo").
+    Stesso calcolo del builder combinato: r_out/r_hole/r_free in mm, dot lato
+    cella del font 5x7, line_h altezza riga, text_w/qr_size/block_w/block_h
+    dimensioni del blocco testo+QR, outer/inner i punti dei due anelli del
+    disco (inner None se senza foro).
     """
-    # --- validazione parametri ---
+
+    text: str
+    matrix: Optional[List[bytearray]]
+    r_out: float
+    r_hole: float
+    r_free: float
+    dot: float
+    line_h: float
+    text_w: float
+    n: int
+    qr_size: float
+    block_w: float
+    block_h: float
+    outer: List[Tuple[float, float]]
+    inner: Optional[List[Tuple[float, float]]]
+
+
+def _layout(p: CoasterParams) -> _Layout:
+    """Validazione parametri + layout, stesso calcolo di build_coaster_stl.
+
+    Alza ValueError sugli stessi errori del builder combinato (parametri
+    non validi, charset non supportato, QR troppo lungo, testo troppo lungo).
+    """
     for label, v in (("diameter", p.diameter), ("thickness", p.thickness),
                      ("emboss", p.emboss), ("font", p.font),
                      ("qr_cell", p.qr_cell)):
@@ -291,46 +314,176 @@ def build_coaster_stl(p: CoasterParams) -> str:
         if math.hypot(block_w / 2.0, block_h / 2.0) > r_free + _EPS:
             raise ValueError("testo troppo lungo")
 
+    outer = circle_points(0.0, 0.0, r_out)
+    inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
+    return _Layout(text=text, matrix=matrix, r_out=r_out, r_hole=r_hole,
+                   r_free=r_free, dot=dot, line_h=line_h, text_w=text_w,
+                   n=n, qr_size=qr_size, block_w=block_w, block_h=block_h,
+                   outer=outer, inner=inner)
+
+def _feature_boxes(L: _Layout,
+                   p: CoasterParams) -> List[Tuple[float, float, float, float]]:
+    """Rettangoli (x0, y0, x1, y1) in mm dei rilievi, stesso layout di
+    build_coaster_stl: prima i box del testo 5x7 (riga centrata nell'origine),
+    poi i box dei moduli QR ON (quiet zone inclusa) alla destra del testo.
+    Vuoto se non c'e' ne' testo ne' QR.
+    """
+    if not (L.block_w > 0.0 or L.block_h > 0.0):
+        return []
+    boxes: List[Tuple[float, float, float, float]] = []
+    x0 = -L.block_w / 2.0
+    if L.text:
+        # riga di testo centrata verticalmente nell'origine
+        ty1 = L.line_h / 2.0
+        for i, ch in enumerate(L.text):
+            glyph = FONT[ch]
+            gx = x0 + i * p.font
+            for r in range(7):
+                bits = glyph[r]
+                for c in range(5):
+                    if bits & (1 << c):
+                        bx = gx + c * L.dot
+                        by1 = ty1 - r * L.dot
+                        boxes.append((bx, by1 - L.dot, bx + L.dot, by1))
+    if L.matrix is not None:
+        # QR centrato verticalmente, alla destra del testo
+        qx0 = x0 + L.text_w
+        qy1 = L.qr_size / 2.0
+        for row in range(L.n):
+            mrow = L.matrix[row]
+            for col in range(L.n):
+                if not mrow[col]:
+                    continue
+                mx = qx0 + (_QUIET + col) * p.qr_cell
+                my1 = qy1 - (_QUIET + row) * p.qr_cell
+                boxes.append((mx, my1 - p.qr_cell, mx + p.qr_cell, my1))
+    return boxes
+
+
+def _feature_lines(L: _Layout, p: CoasterParams) -> List[str]:
+    """Facet STL dei rilievi, stessa sequenza (riga per riga) di
+    build_coaster_stl: ogni rettangolo di _feature_boxes e' un box estruso da
+    z=thickness a z=thickness+emboss, scritto con box_lines di qr3d.
+    """
+    top = p.thickness + p.emboss
+    lines: List[str] = []
+    for bx0, by0, bx1, by1 in _feature_boxes(L, p):
+        lines.extend(box_lines(bx0, by0, p.thickness, bx1, by1, top))
+    return lines
+
+
+def build_coaster_stl(p: CoasterParams) -> str:
+    """Costruisce l'STL ASCII del coaster 3D dai parametri.
+
+    Layout: disco centrato nell'origine con opz. foro centrale; testo
+    centrato e QR (quiet zone di 4 moduli) alla sua destra; il blocco
+    testo+QR e' centrato nell'area libera di raggio diameter/2 - 2 mm,
+    altrimenti ValueError("testo troppo lungo").
+    """
+    L = _layout(p)
+
     out: List[str] = ["solid orcaforge_coaster"]
 
     # --- base: disco (opz. anellato) da z=0 a z=thickness ---
-    outer = circle_points(0.0, 0.0, r_out)
-    inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
-    out.extend(_slab_lines(outer, inner, 0.0, p.thickness, (0.0, 0.0)))
+    out.extend(_slab_lines(L.outer, L.inner, 0.0, p.thickness, (0.0, 0.0)))
 
     # --- rilievi sopra la base: testo (5x7) + QR alla destra ---
-    if block_w > 0.0 or block_h > 0.0:
-        x0 = -block_w / 2.0
-        top = p.thickness + p.emboss
-        if text:
-            # riga di testo centrata verticalmente nell'origine
-            ty1 = line_h / 2.0
-            for i, ch in enumerate(text):
-                glyph = FONT[ch]
-                gx = x0 + i * p.font
-                for r in range(7):
-                    bits = glyph[r]
-                    for c in range(5):
-                        if bits & (1 << c):
-                            bx = gx + c * dot
-                            by1 = ty1 - r * dot
-                            out.extend(box_lines(bx, by1 - dot,
-                                                 p.thickness,
-                                                 bx + dot, by1, top))
-        if matrix is not None:
-            # QR centrato verticalmente, alla destra del testo
-            qx0 = x0 + text_w
-            qy1 = qr_size / 2.0
-            for row in range(n):
-                mrow = matrix[row]
-                for col in range(n):
-                    if not mrow[col]:
-                        continue
-                    mx = qx0 + (_QUIET + col) * p.qr_cell
-                    my1 = qy1 - (_QUIET + row) * p.qr_cell
-                    out.extend(box_lines(mx, my1 - p.qr_cell,
-                                         p.thickness,
-                                         mx + p.qr_cell, my1, top))
+    out.extend(_feature_lines(L, p))
 
     out.append("endsolid orcaforge_coaster")
     return "\n".join(out) + "\n"
+
+def build_coaster_split(p: CoasterParams) -> Tuple[str, str]:
+    """Coaster in 2 STL ASCII separati per l'export multi-colore (3MF):
+    (base_stl, features_stl). base = solo il disco (opz. anellato), z da 0 a
+    thickness; features = solo i rilievi testo+QR, z da thickness a
+    thickness+emboss. Stessa geometria di build_coaster_stl: la somma delle
+    facet dei due file e' uguale al numero di facet dell'output combinato
+    (features a 0 facet se non c'e' ne' testo ne' QR).
+    """
+    L = _layout(p)
+
+    base: List[str] = ["solid orcaforge_coaster_base"]
+    base.extend(_slab_lines(L.outer, L.inner, 0.0, p.thickness, (0.0, 0.0)))
+    base.append("endsolid orcaforge_coaster_base")
+
+    feats: List[str] = ["solid orcaforge_coaster_features"]
+    feats.extend(_feature_lines(L, p))
+    feats.append("endsolid orcaforge_coaster_features")
+
+    return "\n".join(base) + "\n", "\n".join(feats) + "\n"
+
+
+def _fill_rect(canvas: List[List[Tuple[int, int, int]]], size: int, ppm: int,
+               x0: float, y0: float, x1: float, y1: float,
+               color: Tuple[int, int, int]) -> None:
+    """Colora i pixel il cui centro (in mm) sta nel rettangolo [x0,x1]x[y0,y1].
+
+    Stessa mappa (px,py) -> mm di raster_coaster: x=(px-c)/ppm e y=(c-py)/ppm
+    con c=(size-1)/2 (y verso l'alto, come il layout 3D).
+    """
+    cm = (size - 1) / 2.0
+    px_lo = max(0, math.ceil(cm + x0 * ppm - _EPS))
+    px_hi = min(size - 1, math.floor(cm + x1 * ppm + _EPS))
+    py_lo = max(0, math.ceil(cm - y1 * ppm - _EPS))
+    py_hi = min(size - 1, math.floor(cm - y0 * ppm + _EPS))
+    if px_lo > px_hi or py_lo > py_hi:
+        return
+    for py in range(py_lo, py_hi + 1):
+        row = canvas[py]
+        for px in range(px_lo, px_hi + 1):
+            row[px] = color
+
+
+def _valid_color(name: str, col: Tuple[int, int, int]) -> None:
+    """Colore del raster: tupla di 3 int 0..255 (bool esclusi), altrimenti
+    ValueError."""
+    if (not isinstance(col, tuple) or len(col) != 3 or
+            not all(isinstance(v, int) and not isinstance(v, bool)
+                    and 0 <= v <= 255 for v in col)):
+        raise ValueError(f"{name} deve essere una tupla di 3 int 0..255")
+
+
+def raster_coaster(p: CoasterParams,
+                   base_color: Tuple[int, int, int],
+                   feature_color: Tuple[int, int, int],
+                   px_per_mm: int = 4
+                   ) -> Tuple[List[List[Tuple[int, int, int]]], int, int]:
+    """Canvas 2D a colori del coaster (modalita' piatta, senza rilievo).
+
+    Quadrato di lato int(diameter * px_per_mm) pixel centrato sull'origine:
+    fuori dal disco (255,255,255), dentro il disco base_color, testo e QR
+    (stesso layout di build_coaster_stl) in feature_color; il foro centrale
+    (se presente, concentrico nell'origine) e' reso in (255,255,255). Testo e
+    QR vuoti = solo il disco. Restituisce (canvas, w, h): canvas e' una lista
+    di righe (indice y decrescente verso il basso) di tuple (r,g,b).
+    """
+    L = _layout(p)
+    _valid_color("base_color", base_color)
+    _valid_color("feature_color", feature_color)
+    if px_per_mm <= 0:
+        raise ValueError("px_per_mm deve essere > 0")
+
+    white = (255, 255, 255)
+    size = max(1, int(p.diameter * px_per_mm))
+    cm = (size - 1) / 2.0
+    r_out2 = L.r_out * L.r_out
+    r_hole2 = L.r_hole * L.r_hole
+    canvas: List[List[Tuple[int, int, int]]] = []
+    for py in range(size):
+        ym = (cm - py) / px_per_mm
+        row = [white] * size
+        for px in range(size):
+            xm = (px - cm) / px_per_mm
+            d2 = xm * xm + ym * ym
+            if d2 <= r_out2 + _EPS:
+                if r_hole2 > 0.0 and d2 <= r_hole2 + _EPS:
+                    continue  # foro centrale -> bianco
+                row[px] = base_color
+        canvas.append(row)
+
+    # rilievi: stessi rettangoli del layout 3D, colorati in feature_color
+    for bx0, by0, bx1, by1 in _feature_boxes(L, p):
+        _fill_rect(canvas, size, px_per_mm, bx0, by0, bx1, by1, feature_color)
+
+    return canvas, size, size

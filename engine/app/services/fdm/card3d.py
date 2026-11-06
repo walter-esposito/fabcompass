@@ -128,13 +128,17 @@ def _check_charset(s: str, campo: str) -> str:
     return up
 
 
-def build_card_stl(p: CardParams) -> str:
-    """Costruisce l'STL ASCII della business card dai parametri.
+_Rect = Tuple[float, float, float, float]
 
-    Layout: piastra base width x height (spessore base); nome centrato nel
-    terzo alto e ruolo sulla riga sottostante, entrambi nell'area libera a
-    sinistra del QR (o su tutta la carta se senza QR); QR a destra,
-    centrato verticalmente, con quiet zone di 4 moduli.
+
+def _card_layout(p: CardParams) -> Tuple[List[_Rect], List[_Rect], List[_Rect]]:
+    """Validazione + layout completo della carta (condiviso da STL/raster).
+
+    Ritorna (name_rects, role_rects, qr_rects): celle ON del testo e moduli
+    scuri del QR come rettangoli 2D (x0, y0, x1, y1) in mm, con y verso
+    l'alto (stesso piano dell'STL). Stesse regole e stessa validazione di
+    build_card_stl: area libera a sinistra del QR, ValueError se una riga
+    non ci sta o collide con il QR.
     """
     _check_measures(p)
     name = _check_charset(p.name, "name")
@@ -161,7 +165,6 @@ def build_card_stl(p: CardParams) -> str:
     area_w = p.width - qr_size       # area libera per il testo
     name_cy = p.height * 5.0 / 6.0   # centro riga nome: terzo alto
     role_cy = name_cy - pitch        # riga ruolo: sotto quella del nome
-    top = p.base + p.emboss          # quota massima del pezzo
 
     def line_box(cy: float, text: str):
         """Box (x0, y0, x1, y1) della riga; ValueError se non sta in area."""
@@ -186,45 +189,150 @@ def build_card_stl(p: CardParams) -> str:
             if box is not None and _rects_overlap(box, qr_box):
                 raise ValueError("testo troppo lungo")
 
+    return (_line_rects(name, name_cy, area_w, p.font, dot, line_h),
+            _line_rects(role, role_cy, area_w, p.font, dot, line_h),
+            _qr_module_rects(matrix, n, p, qr_size))
+
+
+def _line_rects(text: str, cy: float, area_w: float, font: float,
+                dot: float, line_h: float) -> List[_Rect]:
+    """Celle ON di una riga come rettangoli 2D (x0, y0, x1, y1), y in alto.
+
+    Stessa geometria e stesso ordine delle celle estruse di build_card_stl
+    (carattere per carattere, riga r = 0..6 dall'alto, colonna c = 0..4).
+    """
+    rects: List[_Rect] = []
+    if not text:
+        return rects
+    x0 = (area_w - len(text) * font) / 2.0
+    y_top = cy + line_h / 2.0
+    for i, ch in enumerate(text):
+        glyph = FONT[ch]
+        gx = x0 + i * font
+        for r in range(7):
+            bits = glyph[r]
+            for c in range(5):
+                if bits & (1 << c):
+                    bx = gx + c * dot
+                    by1 = y_top - r * dot
+                    rects.append((bx, by1 - dot, bx + dot, by1))
+    return rects
+
+
+def _qr_module_rects(matrix: Optional[List[bytearray]], n: int,
+                     p: CardParams, qr_size: float) -> List[_Rect]:
+    """Moduli scuri del QR come rettangoli 2D (x0, y0, x1, y1), y in alto.
+
+    Stessa geometria e stesso ordine riga per riga dei moduli estrusi di
+    build_card_stl.
+    """
+    rects: List[_Rect] = []
+    if matrix is None:
+        return rects
+    qr_x0 = p.width - qr_size
+    qr_top = (p.height + qr_size) / 2.0
+    for row in range(n):
+        mrow = matrix[row]
+        for col in range(n):
+            if not mrow[col]:
+                continue
+            mx = qr_x0 + (_QUIET + col) * p.qr_cell
+            my1 = qr_top - (_QUIET + row) * p.qr_cell
+            rects.append((mx, my1 - p.qr_cell, mx + p.qr_cell, my1))
+    return rects
+
+
+def build_card_stl(p: CardParams) -> str:
+    """Costruisce l'STL ASCII della business card dai parametri.
+
+    Layout: piastra base width x height (spessore base); nome centrato nel
+    terzo alto e ruolo sulla riga sottostante, entrambi nell'area libera a
+    sinistra del QR (o su tutta la carta se senza QR); QR a destra,
+    centrato verticalmente, con quiet zone di 4 moduli.
+    """
+    name_rects, role_rects, qr_rects = _card_layout(p)
+    top = p.base + p.emboss
+
     out: List[str] = ["solid orcaforge_card"]
 
     # piastra base rettangolare: width x height, spessore = base
     out.extend(box_lines(0.0, 0.0, 0.0, p.width, p.height, p.base))
 
-    def emit_line(text: str, cy: float) -> None:
-        """Celle ON della riga come box estrusi sopra la piastra."""
-        if not text:
-            return
-        x0 = (area_w - len(text) * p.font) / 2.0
-        y_top = cy + line_h / 2.0
-        for i, ch in enumerate(text):
-            glyph = FONT[ch]
-            gx = x0 + i * p.font
-            for r in range(7):
-                bits = glyph[r]
-                for c in range(5):
-                    if bits & (1 << c):
-                        bx = gx + c * dot
-                        by1 = y_top - r * dot
-                        out.extend(box_lines(bx, by1 - dot, p.base,
-                                             bx + dot, by1, top))
-
-    emit_line(name, name_cy)
-    emit_line(role, role_cy)
-
-    # moduli scuri del QR come box estrusi, ordine riga per riga
-    if matrix is not None:
-        qr_x0 = p.width - qr_size
-        qr_top = (p.height + qr_size) / 2.0
-        for row in range(n):
-            mrow = matrix[row]
-            for col in range(n):
-                if not mrow[col]:
-                    continue
-                mx = qr_x0 + (_QUIET + col) * p.qr_cell
-                my1 = qr_top - (_QUIET + row) * p.qr_cell
-                out.extend(box_lines(mx, my1 - p.qr_cell, p.base,
-                                     mx + p.qr_cell, my1, top))
+    # celle ON del testo e moduli scuri del QR come box estrusi, nell'ordine
+    # nome, ruolo, QR (deterministico)
+    for rects in (name_rects, role_rects, qr_rects):
+        for (x0, y0, x1, y1) in rects:
+            out.extend(box_lines(x0, y0, p.base, x1, y1, top))
 
     out.append("endsolid orcaforge_card")
     return "\n".join(out) + "\n"
+
+
+def build_card_split(p: CardParams) -> Tuple[str, str]:
+    """Stesso pezzo di build_card_stl, diviso in due soli per l'export 3MF.
+
+    Ritorna (base_stl, features_stl): base = solo la piastra base (z da 0 a
+    p.base), features = solo le celle del testo e i box dei moduli QR (z da
+    p.base a p.base + p.emboss). Stessa geometria e stesso ordine del pezzo
+    unico: la somma delle facet delle due stringhe e' uguale alle facet di
+    build_card_stl.
+    """
+    name_rects, role_rects, qr_rects = _card_layout(p)
+    top = p.base + p.emboss
+
+    base: List[str] = ["solid orcaforge_card_base"]
+    base.extend(box_lines(0.0, 0.0, 0.0, p.width, p.height, p.base))
+    base.append("endsolid orcaforge_card_base")
+
+    feats: List[str] = ["solid orcaforge_card_features"]
+    for rects in (name_rects, role_rects, qr_rects):
+        for (x0, y0, x1, y1) in rects:
+            feats.extend(box_lines(x0, y0, p.base, x1, y1, top))
+    feats.append("endsolid orcaforge_card_features")
+
+    return "\n".join(base) + "\n", "\n".join(feats) + "\n"
+
+
+def raster_card(p: CardParams, base_color: Tuple[int, int, int],
+                feature_color: Tuple[int, int, int],
+                px_per_mm: int = 4) -> Tuple[List[List[Tuple[int, int, int]]],
+                                             int, int]:
+    """Canvas 2D a colori della carta intera (modalita' flat, per PNG).
+
+    La carta width x height mm a px_per_mm pixel/mm: ovunque base_color;
+    testo (font 5x7, stesso layout e stessa regola dell'area libera di
+    build_card_stl) e matrice QR in feature_color. Ritorna (pixels, width_px,
+    height_px) con pixels in riga-major (alto->basso), pronti da passare a
+    color_export.write_png. Senza testo e QR: solo il colore base uniforme.
+    """
+    if (not isinstance(px_per_mm, int) or isinstance(px_per_mm, bool)
+            or px_per_mm < 1):
+        raise ValueError("px_per_mm deve essere int >= 1")
+
+    name_rects, role_rects, qr_rects = _card_layout(p)
+    w_px = int(round(p.width * px_per_mm))
+    h_px = int(round(p.height * px_per_mm))
+    pixels: List[List[Tuple[int, int, int]]] = [
+        [base_color] * w_px for _ in range(h_px)
+    ]
+
+    def paint(rect: _Rect) -> None:
+        # y verso l'alto in mm -> riga-major alto->basso: y' = height - y
+        xa = int(round(rect[0] * px_per_mm))
+        xb = int(round(rect[2] * px_per_mm))
+        ya = int(round((p.height - rect[3]) * px_per_mm))
+        yb = int(round((p.height - rect[1]) * px_per_mm))
+        xa = max(0, min(xa, w_px - 1))
+        xb = max(0, min(xb, w_px))
+        ya = max(0, min(ya, h_px - 1))
+        yb = max(0, min(yb, h_px))
+        if xa >= xb or ya >= yb:
+            return
+        for row in range(ya, yb):
+            pixels[row][xa:xb] = [feature_color] * (xb - xa)
+
+    for rects in (name_rects, role_rects, qr_rects):
+        for rect in rects:
+            paint(rect)
+
+    return pixels, w_px, h_px

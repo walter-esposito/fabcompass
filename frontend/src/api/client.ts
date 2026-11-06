@@ -451,7 +451,7 @@ export const api = {
   // {detail}; job 202 DRAFT + worker in background (stesso contratto di
   // POST /api/fdm/jobs: poll su /api/fdm/jobs/{id}), 404 macchina ignota o
   // non FDM, 422 geometria non valida.
-  qrPreview: (p: QrParams) =>
+  qrPreview: (p: QrPreviewParams) =>
     http<QrPreview>("/api/fdm/qr/preview", {
       method: "POST",
       body: JSON.stringify(p),
@@ -469,7 +469,7 @@ export const api = {
   // filename}, 422 col motivo in {detail}; job 202 DRAFT + worker in
   // background (poll su /api/fdm/jobs/{id}), 404 macchina ignota o non FDM,
   // 422 geometria non valida.
-  cardPreview: (p: CardParams) =>
+  cardPreview: (p: CardPreviewParams) =>
     http<CardPreview>("/api/fdm/card/preview", {
       method: "POST",
       body: JSON.stringify(p),
@@ -488,7 +488,7 @@ export const api = {
   // 422 col motivo in {detail}; job 202 DRAFT + worker in background
   // (poll su /api/fdm/jobs/{id}), 404 macchina ignota o non FDM, 422
   // geometria non valida.
-  coasterPreview: (p: CoasterParams) =>
+  coasterPreview: (p: CoasterPreviewParams) =>
     http<CoasterPreview>("/api/fdm/coaster/preview", {
       method: "POST",
       body: JSON.stringify(p),
@@ -678,6 +678,22 @@ export interface BoxFlatPreview {
   filename: string;
 }
 
+// Campi colore/modo condivisi dai 3 endpoint preview FDM (QR 3D, Biglietto,
+// Portachiavi; engine PreviewColorIn): assenti -> default dell'engine
+// (mode "rilievo", color false, base_color #e0e0e0, feature_color #111111,
+// px_per_mm 4). mode "piano" -> STL solo base (piatta, altezza ridotta);
+// color=true -> color_3mf_b64 (rilievo: 3MF a 2 colori) o png_b64 (piano:
+// raster a colori, px_per_mm 2..16). Le route /job non li espongono.
+export type FdmPreviewMode = "rilievo" | "piano";
+
+export interface FdmPreviewColor {
+  mode?: FdmPreviewMode;
+  color?: boolean;
+  base_color?: string;
+  feature_color?: string;
+  px_per_mm?: number;
+}
+
 // Generatore QR 3D (FDM): testo/URL -> STL in codice (engine qr3d + segno).
 // I campi opzionali, se assenti, lasciano i default dell'engine (height 12,
 // cell 2, quiet 4, base 2); altezza > base e misure valide (422 oltre).
@@ -689,13 +705,22 @@ export interface QrParams {
   base?: number;
 }
 
+// Body di POST /api/fdm/qr/preview: contratto QrParams + campi colore/modo
+// (engine QrPreviewParamsIn).
+export type QrPreviewParams = QrParams & FdmPreviewColor;
+
 // Anteprima QR 3D: STL ASCII in base64 + dimensioni complessive del pezzo.
+// Con color=true: color_3mf_b64 (mode rilievo: 3MF a 2 colori in base64) o
+// png_b64 (mode piano: PNG del disegno piatto a colori in base64); mode
+// piano riduce la STL alla base (height_mm = base).
 export interface QrPreview {
   stl_b64: string;
   width_mm: number;
   depth_mm: number;
   height_mm: number;
   filename: string;
+  color_3mf_b64?: string;
+  png_b64?: string;
 }
 
 // Generatore biglietto da visita 3D (FDM): piastra base + nome/ruolo a
@@ -715,13 +740,22 @@ export interface CardParams {
   qr_cell?: number;
 }
 
+// Body di POST /api/fdm/card/preview: contratto CardParams + campi
+// colore/modo (engine CardPreviewParamsIn).
+export type CardPreviewParams = CardParams & FdmPreviewColor;
+
 // Anteprima biglietto 3D: STL ASCII in base64 + dimensioni complessive.
+// Con color=true: color_3mf_b64 (mode rilievo: 3MF a 2 colori in base64) o
+// png_b64 (mode piano: PNG del disegno piatto a colori in base64); mode
+// piano riduce la STL alla base (height_mm = base).
 export interface CardPreview {
   stl_b64: string;
   width_mm: number;
   depth_mm: number;
   height_mm: number;
   filename: string;
+  color_3mf_b64?: string;
+  png_b64?: string;
 }
 
 // Generatore portachiavi/coaster 3D (FDM): disco di diametro diameter
@@ -741,13 +775,22 @@ export interface CoasterParams {
   qr_cell?: number;
 }
 
+// Body di POST /api/fdm/coaster/preview: contratto CoasterParams + campi
+// colore/modo (engine CoasterPreviewParamsIn).
+export type CoasterPreviewParams = CoasterParams & FdmPreviewColor;
+
 // Anteprima portachiavi 3D: STL ASCII in base64 + dimensioni complessive.
+// Con color=true: color_3mf_b64 (mode rilievo: 3MF a 2 colori in base64) o
+// png_b64 (mode piano: PNG del disegno piatto a colori in base64); mode
+// piano riduce la STL al disco base (height_mm = thickness).
 export interface CoasterPreview {
   stl_b64: string;
   width_mm: number;
   depth_mm: number;
   height_mm: number;
   filename: string;
+  color_3mf_b64?: string;
+  png_b64?: string;
 }
 
 // Generatore G-code nativo FDM (FullControl): forme semplici (cubo/

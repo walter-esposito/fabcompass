@@ -1,0 +1,253 @@
+"""Export colori per i generatori FDM (QR 3D / Biglietto / Portachiavi).
+
+Modulo 100% originale, solo standard library (zipfile, zlib, struct, io) e
+deterministico (stesso input -> stessi byte, senza timestamp). Due funzioni
+pubbliche:
+
+- write_3mf: produce un 3MF multi-colore valido (zip) per OrcaSlicer/Bambu
+  AMS. Ogni oggetto in ingresso e' la base con i suoi rilievi e un indice di
+  materiale proprio; ogni triangolo porta l'indice di materiale per faccia
+  (attributi p1/p2/p3 E pid1/pid2/pid3, tutti uguali all'indice dell'oggetto),
+  cosi' il partitore usa il basematerial giusto per ogni faccia.
+
+- write_png: writer PNG RGB puro (zlib+struct) per rasterizzare disegni 2D
+  (matrici QR / testo font 5x7) in modalita' "flat" (senza rilievo).
+
+Contratto di write_3mf (tuple ESTESA, 4 campi):
+    objects: list di (name, mat_index, vertices, triangles)
+      name        str            nome dell'oggetto (visibile nel 3MF)
+      mat_index   int            indice di materiale 0-based (deve stare in colors)
+      vertices    list[(x,y,z)]  gia' in mm
+      triangles   list[(i,j,k)]  indici 0-based sui vertici
+    colors: dict[int, str]  indice di materiale -> "#rrggbb"
+"""
+
+from __future__ import annotations
+
+import io
+import struct
+import zipfile
+import zlib
+
+# --- costanti 3MF ---
+_M3MF_NS = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+_REL_3DMODEL = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
+_CT_DEFAULT_RELS = "application/vnd.openxmlformats-package.relationships+xml"
+_CT_3DMODEL = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+# data zip fissa: rende l'output byte-deterministico (mai timestamp correnti)
+_FIXED_DT = (1980, 1, 1, 0, 0, 0)
+_HEX = "0123456789abcdefABCDEF"
+
+
+def _esc(s: str) -> str:
+    """Escaping XML minimale per attributi (& < > ")."""
+    return (s.replace("&", "&amp;").replace("<", "&lt;")
+             .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def _f(v: float) -> str:
+    """Coordinata 3MF: 4 decimali, deterministica."""
+    return f"{float(v):.4f}"
+
+
+def _valid_hex(s: str) -> bool:
+    """True se s e' un colore "#rrggbb" (6 cifre esadecimali)."""
+    if not isinstance(s, str) or len(s) != 7 or s[0] != "#":
+        return False
+    return all(c in _HEX for c in s[1:])
+
+
+def _is_int(v) -> bool:
+    """True se v e' un int vero (bool escluso: in Python e' sottomulticlasse)."""
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def write_3mf(objects: list[tuple[str, int, list, list]],
+              colors: dict[int, str]) -> bytes:
+    """Costruisce i byte di un file 3MF multi-colore (zip) deterministico.
+
+    objects: lista di (name, mat_index, vertices, triangles), gia' in mm;
+    mat_index e' l'indice di materiale (0-based) di quell'oggetto e deve
+    esistere in colors. colors: indice di materiale -> "#rrggbb".
+    Alza ValueError su: objects vuota, colors non valido (non dict / vuoto /
+    chiave non int / colore non #rrggbb), mat_index mancante o negativo,
+    indici di triangolo negativi o fuori range.
+    """
+    # --- validazione objects ---
+    if not isinstance(objects, (list, tuple)) or len(objects) == 0:
+        raise ValueError("objects: serve almeno un oggetto")
+
+    # --- validazione colors ---
+    if not isinstance(colors, dict) or len(colors) == 0:
+        raise ValueError("colors: serve un dict non vuoto")
+    for k, v in colors.items():
+        if not _is_int(k):
+            raise ValueError("colors: le chiavi devono essere int (indice)")
+        if k < 0:
+            raise ValueError("colors: indice di materiale negativo")
+        if not _valid_hex(v):
+            raise ValueError(f"colors: valore non #rrggbb: {v!r}")
+
+    # --- pre-elabora e valida gli oggetti ---
+    objs: list[tuple[str, int, list, list]] = []
+    for o in objects:
+        try:
+            name, mat_index, verts, tris = o
+        except Exception as e:
+            raise ValueError(
+                "object: tuple attesa (name, mat_index, vertices, triangles)"
+            ) from e
+        if not isinstance(name, str):
+            raise ValueError("object: name deve essere str")
+        if not _is_int(mat_index) or mat_index < 0:
+            raise ValueError("object: mat_index deve essere int >= 0")
+        if mat_index not in colors:
+            raise ValueError(
+                f"object: mat_index {mat_index} non presente in colors"
+            )
+        if not isinstance(verts, (list, tuple)) or len(verts) == 0:
+            raise ValueError("object: vertices deve essere una lista non vuota")
+        for (x, y, z) in verts:
+            if not all(_is_num(c) for c in (x, y, z)):
+                raise ValueError("object: vertice deve essere (x,y,z) numerico")
+        n = len(verts)
+        if not isinstance(tris, (list, tuple)):
+            raise ValueError("object: triangles deve essere una lista")
+        for t in tris:
+            try:
+                i, j, k = t
+            except Exception as e:
+                raise ValueError("object: triangolo deve essere (i,j,k)") from e
+            for idx in (i, j, k):
+                if not _is_int(idx):
+                    raise ValueError("object: indice di triangolo non int")
+                if idx < 0 or idx >= n:
+                    raise ValueError("object: indice di triangolo fuori range")
+        objs.append((name, mat_index, verts, tris))
+
+    # --- [Content_Types].xml ---
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+        f'  <Default Extension="rels" ContentType="{_CT_DEFAULT_RELS}"/>\n'
+        f'  <Override PartName="/3D/3dmodel.model" ContentType="{_CT_3DMODEL}"/>\n'
+        '</Types>\n'
+    )
+
+    # --- _rels/.rels ---
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+        f'  <Relationship Id="rel-1" Type="{_REL_3DMODEL}" '
+        f'Target="3D/3dmodel.model"/>\n'
+        '</Relationships>\n'
+    )
+
+    # --- 3D/3dmodel.model ---
+    p: list[str] = []
+    p.append('<?xml version="1.0" encoding="UTF-8"?>')
+    p.append(f'<model unit="millimeter" xml:lang="en-US" xmlns="{_M3MF_NS}">')
+    p.append('  <metadata name="Application">OrcaForge</metadata>')
+    p.append('  <resources>')
+    for idx in sorted(colors):
+        p.append(
+            f'    <basematerial id="{idx}" name="Color_{idx}" '
+            f'color="{_esc(colors[idx])}"/>'
+        )
+    p.append('  </resources>')
+    for oid, (name, mat_index, verts, tris) in enumerate(objs):
+        p.append(f'  <object id="{oid}" type="model" name="{_esc(name)}">')
+        p.append('    <mesh>')
+        p.append('      <vertices>')
+        for (x, y, z) in verts:
+            p.append(f'        <vertex x="{_f(x)}" y="{_f(y)}" z="{_f(z)}"/>')
+        p.append('      </vertices>')
+        p.append('      <triangles>')
+        for (i, j, k) in tris:
+            p.append(
+                f'        <triangle v1="{i}" v2="{j}" v3="{k}" '
+                f'p1="{mat_index}" p2="{mat_index}" p3="{mat_index}" '
+                f'pid1="{mat_index}" pid2="{mat_index}" pid3="{mat_index}"/>'
+            )
+        p.append('      </triangles>')
+        p.append('    </mesh>')
+        p.append('  </object>')
+    p.append('  <build>')
+    for oid in range(len(objs)):
+        p.append(f'    <item objectid="{oid}"/>')
+    p.append('  </build>')
+    p.append('</model>')
+    model_xml = "\n".join(p) + "\n"
+
+    # --- zip deterministico (data fissa, compressione fissa) ---
+    buf = io.BytesIO()
+    entries = [
+        ("[Content_Types].xml", content_types.encode("utf-8")),
+        ("_rels/.rels", rels.encode("utf-8")),
+        ("3D/3dmodel.model", model_xml.encode("utf-8")),
+    ]
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED,
+                         compresslevel=9, allowZip64=False) as z:
+        for name, data in entries:
+            zi = zipfile.ZipInfo(filename=name, date_time=_FIXED_DT)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0
+            z.writestr(zi, data)
+    return buf.getvalue()
+
+
+def _is_num(v) -> bool:
+    """True se v e' un numero (int/float, bool escluso)."""
+    return (isinstance(v, (int, float)) and not isinstance(v, bool))
+
+
+# --- PNG ---
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    """Un chunk PNG: len(4 BE) + tipo + dati + CRC32(tipo+dati)."""
+    return (struct.pack(">I", len(data)) + tag + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+
+def write_png(pixels: list[list[tuple[int, int, int]]],
+              width: int, height: int) -> bytes:
+    """Costruisce i byte di un PNG RGB (colortype 2), filtro 0 per riga.
+
+    pixels: lista di righe (alto->basso, riga-major), ogni riga con `width`
+    pixel (r,g,b) in 0..255; `height` deve essere len(pixels). IDAT compresso
+    con zlib livello 9, CRC32 per chunk. Alza ValueError su dimensioni non
+    coerenti, pixel non a 3 componenti o componenti fuori da 0..255.
+    """
+    if not _is_int(width) or not _is_int(height) or width < 1 or height < 1:
+        raise ValueError("width/height: int >= 1")
+    if not isinstance(pixels, (list, tuple)) or len(pixels) != height:
+        raise ValueError("pixels: numero di righe diverso da height")
+    for row in pixels:
+        if not isinstance(row, (list, tuple)) or len(row) != width:
+            raise ValueError("pixels: larghezza della riga diversa da width")
+        for px in row:
+            if not isinstance(px, (list, tuple)) or len(px) != 3:
+                raise ValueError("pixel: servono 3 componenti RGB")
+            for c in px:
+                if not _is_int(c) or not (0 <= c <= 255):
+                    raise ValueError("pixel: componente RGB int in 0..255")
+
+    # IHDR: w, h, bitdepth=8, colortype=2 (RGB), comp=0, filter=0, interlace=0
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+
+    # payload: per ogni riga un byte filtro (0) + 3 byte per pixel
+    raw = bytearray()
+    for row in pixels:
+        raw.append(0)
+        for (r, g, b) in row:
+            raw.append(r)
+            raw.append(g)
+            raw.append(b)
+    idat = zlib.compress(bytes(raw), 9)
+
+    return (_PNG_MAGIC
+            + _png_chunk(b"IHDR", ihdr)
+            + _png_chunk(b"IDAT", idat)
+            + _png_chunk(b"IEND", b""))

@@ -21,7 +21,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -48,6 +48,7 @@ from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
 from .services.fdm import coaster3d
+from .services.fdm import color_export
 from .services.fdm import fullcontrol_gcode
 from .services.fdm import qr3d
 from .services.fdm import slicer as fdm_slicer
@@ -933,14 +934,99 @@ async def create_fdm_job(
 # QR 3D (fdm/qr3d): QR code dal testo -> STL generata in codice (piastra
 # base + moduli estrusi), poi affettata col flusso FDM normale.
 # POST /api/fdm/qr/preview: 200 con {stl_b64, width_mm, depth_mm, height_mm,
-# filename}; ValueError di QrParams (testo vuoto/troppo lungo, misure non
-# valide) -> 422 col motivo (mai 500).
+# filename} + campi colore/modo opzionali (mode rilievo|piano; color con
+# base_color/feature_color #rrggbb e px_per_mm 2..16 -> color_3mf_b64 in
+# rilievo, png_b64 in piano). ValueError (parametri o campi colore/modo)
+# -> 422 col motivo (mai 500).
 # POST /api/fdm/qr/job: 202 con job DRAFT + worker in background (stesso
 # contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR con nome
 # univoco (fdm_<job_id>_<name>.stl), lo slicing va in background e il job
 # passa a READY o ERROR (job.error; mai HTTP 500). Errori: 404 macchina
 # ignota o non FDM, 422 geometria non valida.
 # ---------------------------------------------------------------------------
+
+
+# --- Campi colore/modo condivisi dai 3 endpoint preview FDM (QR 3D,
+# Biglietto, Portachiavi) ----------------------------------------------------
+# Campi opzionali del body preview: assenti -> default che preservano il
+# contratto precedente (mode "rilievo", color false). Sempre validati:
+# 422 col motivo se mode non e' rilievo|piano, colori non #rrggbb
+# (regex #?[0-9a-fA-F]{6}) o px_per_mm fuori da 2..16. Con color=true:
+# mode rilievo -> chiave "color_3mf_b64" (3MF con 2 oggetti base/features
+# dalle due STL dello split, mesh via bumpmesh.load_mesh); mode piano ->
+# chiave "png_b64" (PNG del raster del modulo, px_per_mm dal body). Le
+# route /job non li espongono (body job invariato).
+
+
+class PreviewColorIn(BaseModel):
+    """Campi colore/modo opzionali condivisi dai 3 endpoint preview
+    (default: rilievo, senza colori -> contratto precedente)."""
+    mode: str = "rilievo"
+    color: bool = False
+    base_color: str = "#e0e0e0"
+    feature_color: str = "#111111"
+    px_per_mm: int = 4
+
+
+_HEX_COLOR_RE = re.compile(r"^#?[0-9a-fA-F]{6}$")
+
+
+def _hex_color_norm(s: str) -> str:
+    """Colore hex normalizzato con prefisso '#' (formato richiesto da
+    color_export.write_3mf)."""
+    return s if s.startswith("#") else "#" + s
+
+
+def _preview_hex_to_rgb(s: str) -> Tuple[int, int, int]:
+    """'rrggbb' o '#rrggbb' -> (r, g, b) 0..255. ValueError col motivo se
+    il formato non e' esadecimale a 6 cifre."""
+    if not isinstance(s, str) or not _HEX_COLOR_RE.match(s):
+        raise ValueError(f"colore non valido (aspettato #rrggbb): {s!r}")
+    h = s.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _preview_color_kwargs(body: PreviewColorIn) -> Tuple[Tuple[int, int, int],
+                                                        Tuple[int, int, int]]:
+    """Valida mode/colori/px_per_mm del body preview (ValueError col motivo
+    se non validi) e ritorna (base_rgb, feature_rgb) per i raster."""
+    if body.mode not in ("rilievo", "piano"):
+        raise ValueError("mode deve essere 'rilievo' o 'piano'")
+    base_rgb = _preview_hex_to_rgb(body.base_color)
+    feat_rgb = _preview_hex_to_rgb(body.feature_color)
+    if isinstance(body.px_per_mm, bool) or not isinstance(body.px_per_mm, int):
+        raise ValueError("px_per_mm deve essere int")
+    if not 2 <= body.px_per_mm <= 16:
+        raise ValueError("px_per_mm deve essere tra 2 e 16")
+    return base_rgb, feat_rgb
+
+
+def _preview_color_payload(body: PreviewColorIn, p,
+                           base_rgb: Tuple[int, int, int],
+                           feat_rgb: Tuple[int, int, int], build_split,
+                           raster) -> dict:
+    """Chiavi colore aggiuntive della risposta preview (solo con
+    color=true; i campi vanno validati prima da _preview_color_kwargs):
+    - rilievo: "color_3mf_b64", 3MF con 2 oggetti (base mat 0 e features
+      mat 1) dalle due STL di build_split, mesh lette con
+      bumpmesh.load_mesh;
+    - piano: "png_b64", PNG del raster del modulo (px_per_mm dal body).
+    ValueError (es. 3MF non valido) -> 422 all'endpoint (mai 500)."""
+    if not body.color:
+        return {}
+    if body.mode == "rilievo":
+        base_stl, feat_stl = build_split(p)
+        base_v, base_t = bumpmesh.load_mesh(base_stl.encode("utf-8"))
+        feat_v, feat_t = bumpmesh.load_mesh(feat_stl.encode("utf-8"))
+        data = color_export.write_3mf(
+            [("base", 0, base_v, base_t), ("features", 1, feat_v, feat_t)],
+            {0: _hex_color_norm(body.base_color),
+             1: _hex_color_norm(body.feature_color)},
+        )
+        return {"color_3mf_b64": base64.b64encode(data).decode("ascii")}
+    pixels, w, h = raster(p, base_rgb, feat_rgb, px_per_mm=body.px_per_mm)
+    return {"png_b64": base64.b64encode(
+        color_export.write_png(pixels, w, h)).decode("ascii")}
 
 
 class QrParamsIn(BaseModel):
@@ -951,6 +1037,11 @@ class QrParamsIn(BaseModel):
     cell: Optional[float] = None
     quiet: Optional[int] = None
     base: Optional[float] = None
+
+
+class QrPreviewParamsIn(QrParamsIn, PreviewColorIn):
+    """Body di POST /api/fdm/qr/preview: contratto QrParams + campi
+    colore/modo opzionali (assenti -> contratto precedente invariato)."""
 
 
 class QrJobParamsIn(QrParamsIn):
@@ -989,24 +1080,38 @@ def _qr_span_mm(p: qr3d.QrParams) -> float:
 
 
 @app.post("/api/fdm/qr/preview")
-def fdm_qr_preview(body: QrParamsIn) -> dict:
+def fdm_qr_preview(body: QrPreviewParamsIn) -> dict:
     """Anteprima del pezzo QR 3D: STL ASCII in base64 + dimensioni
-    complessive in mm + filename. ValueError di QrParams (testo vuoto,
-    troppo lungo, misure non valide) -> 422 col motivo (mai 500)."""
+    complessive in mm + filename. Campi colore/modo opzionali (default ->
+    contratto precedente): mode "piano" -> solo la piastra base (STL base
+    dello split, height_mm = base); color=true -> chiavi aggiuntive
+    color_3mf_b64 (mode rilievo) o png_b64 (mode piano). ValueError di
+    QrParams o dei campi colore/modo (testo vuoto, troppo lungo, misure
+    non valide, mode/colori/px_per_mm invalidi) -> 422 col motivo (mai
+    500)."""
     try:
         p = _qr_params(body)
-        stl = qr3d.build_qr_stl(p)
+        base_rgb, feat_rgb = _preview_color_kwargs(body)
+        if body.mode == "piano":
+            stl, _feats = qr3d.build_qr_split(p)
+            height_mm = p.base
+        else:
+            stl = qr3d.build_qr_stl(p)
+            height_mm = p.height
         span_mm = _qr_span_mm(p)
+        extra = _preview_color_payload(body, p, base_rgb, feat_rgb,
+                                       qr3d.build_qr_split, qr3d.raster_qr)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
+    resp = {
         "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
         "width_mm": round(span_mm, 3),
         "depth_mm": round(span_mm, 3),
-        "height_mm": round(p.height, 3),
+        "height_mm": round(height_mm, 3),
         "filename": _qr_filename(p.text),
     }
-
+    resp.update(extra)
+    return resp
 
 @app.post("/api/fdm/qr/job", status_code=202)
 async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
@@ -1062,9 +1167,10 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
 # Business card 3D (fdm/card3d): piastra base + testo a matrice 5x7 + QR ->
 # STL generata in codice, poi affettata col flusso FDM normale.
 # POST /api/fdm/card/preview: 200 con {stl_b64, width_mm, depth_mm,
-# height_mm, filename}; ValueError di build_card_stl (carattere non
-# supportato, misure non valide, testo troppo lungo per area/QR, segno
-# overflow) -> 422 col motivo (mai 500).
+# height_mm, filename} + campi colore/modo opzionali (mode rilievo|piano;
+# color con base_color/feature_color #rrggbb e px_per_mm 2..16 ->
+# color_3mf_b64 in rilievo, png_b64 in piano). ValueError (parametri o
+# campi colore/modo) -> 422 col motivo (mai 500).
 # POST /api/fdm/card/job: 202 con job DRAFT + worker in background (stesso
 # contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR con nome
 # univoco (fdm_<job_id>_card3d_<primi 8 char safe>.stl), lo slicing va in
@@ -1086,6 +1192,11 @@ class CardParamsIn(BaseModel):
     emboss: Optional[float] = None
     font: Optional[float] = None
     qr_cell: Optional[float] = None
+
+
+class CardPreviewParamsIn(CardParamsIn, PreviewColorIn):
+    """Body di POST /api/fdm/card/preview: contratto CardParams + campi
+    colore/modo opzionali (assenti -> contratto precedente invariato)."""
 
 
 class CardJobParamsIn(CardParamsIn):
@@ -1134,24 +1245,38 @@ def _card_height_mm(p: card3d.CardParams) -> float:
 
 
 @app.post("/api/fdm/card/preview")
-def fdm_card_preview(body: CardParamsIn) -> dict:
+def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
     """Anteprima della business card 3D: STL ASCII in base64 + dimensioni
-    complessive in mm + filename. ValueError di build_card_stl (carattere
-    non supportato, misure non valide, testo troppo lungo per l'area/QR)
-    -> 422 col motivo (mai 500)."""
+    complessive in mm + filename. Campi colore/modo opzionali (default ->
+    contratto precedente): mode "piano" -> solo la piastra base (STL base
+    dello split, height_mm = base); color=true -> chiavi aggiuntive
+    color_3mf_b64 (mode rilievo) o png_b64 (mode piano). ValueError di
+    build_card_stl o dei campi colore/modo (carattere non supportato,
+    misure non valide, testo troppo lungo per l'area/QR, mode/colori/
+    px_per_mm invalidi) -> 422 col motivo (mai 500)."""
     try:
         p = _card_params(body)
-        stl = card3d.build_card_stl(p)
+        base_rgb, feat_rgb = _preview_color_kwargs(body)
+        if body.mode == "piano":
+            stl, _feats = card3d.build_card_split(p)
+            height_mm = p.base
+        else:
+            stl = card3d.build_card_stl(p)
+            height_mm = _card_height_mm(p)
+        extra = _preview_color_payload(body, p, base_rgb, feat_rgb,
+                                       card3d.build_card_split,
+                                       card3d.raster_card)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
+    resp = {
         "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
         "width_mm": round(p.width, 3),
         "depth_mm": round(p.height, 3),
-        "height_mm": round(_card_height_mm(p), 3),
+        "height_mm": round(height_mm, 3),
         "filename": _card_filename(p.name),
     }
-
+    resp.update(extra)
+    return resp
 
 @app.post("/api/fdm/card/job", status_code=202)
 async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
@@ -1209,9 +1334,10 @@ async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
 # matrice 5x7 + QR -> STL generata in codice, poi affettata col flusso FDM
 # normale.
 # POST /api/fdm/coaster/preview: 200 con {stl_b64, width_mm, depth_mm,
-# height_mm, filename}; ValueError di build_coaster_stl (carattere non
-# supportato, misure non valide, hole troppo grande, testo/QR troppo grandi
-# per l'area libera, segno overflow) -> 422 col motivo (mai 500).
+# height_mm, filename} + campi colore/modo opzionali (mode rilievo|piano;
+# color con base_color/feature_color #rrggbb e px_per_mm 2..16 ->
+# color_3mf_b64 in rilievo, png_b64 in piano). ValueError (parametri o
+# campi colore/modo) -> 422 col motivo (mai 500).
 # POST /api/fdm/coaster/job: 202 con job DRAFT + worker in background
 # (stesso contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR
 # con nome univoco (fdm_<job_id>_coaster3d_<primi 8 char safe>.stl), lo
@@ -1232,6 +1358,12 @@ class CoasterParamsIn(BaseModel):
     emboss: Optional[float] = None
     font: Optional[float] = None
     qr_cell: Optional[float] = None
+
+
+class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
+    """Body di POST /api/fdm/coaster/preview: contratto CoasterParams +
+    campi colore/modo opzionali (assenti -> contratto precedente
+    invariato)."""
 
 
 class CoasterJobParamsIn(CoasterParamsIn):
@@ -1278,24 +1410,39 @@ def _coaster_height_mm(p: coaster3d.CoasterParams) -> float:
 
 
 @app.post("/api/fdm/coaster/preview")
-def fdm_coaster_preview(body: CoasterParamsIn) -> dict:
+def fdm_coaster_preview(body: CoasterPreviewParamsIn) -> dict:
     """Anteprima del coaster 3D: STL ASCII in base64 + dimensioni
-    complessive in mm + filename. ValueError di build_coaster_stl
-    (carattere non supportato, misure non valide, hole troppo grande,
-    testo/QR troppo grandi per l'area libera) -> 422 col motivo (mai 500)."""
+    complessive in mm + filename. Campi colore/modo opzionali (default ->
+    contratto precedente): mode "piano" -> solo il disco base (STL base
+    dello split, height_mm = thickness); color=true -> chiavi aggiuntive
+    color_3mf_b64 (mode rilievo) o png_b64 (mode piano). ValueError di
+    build_coaster_stl o dei campi colore/modo (carattere non supportato,
+    misure non valide, hole troppo grande, testo/QR troppo grandi per
+    l'area libera, mode/colori/px_per_mm invalidi) -> 422 col motivo
+    (mai 500)."""
     try:
         p = _coaster_params(body)
-        stl = coaster3d.build_coaster_stl(p)
+        base_rgb, feat_rgb = _preview_color_kwargs(body)
+        if body.mode == "piano":
+            stl, _feats = coaster3d.build_coaster_split(p)
+            height_mm = p.thickness
+        else:
+            stl = coaster3d.build_coaster_stl(p)
+            height_mm = _coaster_height_mm(p)
+        extra = _preview_color_payload(body, p, base_rgb, feat_rgb,
+                                       coaster3d.build_coaster_split,
+                                       coaster3d.raster_coaster)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
+    resp = {
         "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
         "width_mm": round(p.diameter, 3),
         "depth_mm": round(p.diameter, 3),
-        "height_mm": round(_coaster_height_mm(p), 3),
+        "height_mm": round(height_mm, 3),
         "filename": _coaster_filename(p.text),
     }
-
+    resp.update(extra)
+    return resp
 
 @app.post("/api/fdm/coaster/job", status_code=202)
 async def create_fdm_coaster_job(body: CoasterJobParamsIn) -> dict:

@@ -1660,5 +1660,17 @@
   "{{n}} vertici · {{m}} triangoli": "{{n}} vertices · {{m}} triangles",
   "Scarica la STL ({{name}})": "Download the STL ({{name}})",
   "Carica un modello e premi \"Applica texture\" per vedere le statistiche e il download.": "Load a model and press \"Apply texture\" to see the statistics and the download.",
-  "Nota: la STL con la texture applicata può essere importata dalla pagina \"Importa\" per creare un job macchina (scegli la stampante e carica questo file .stl).": "Note: the STL with the applied texture can be imported via the \"Import\" page to create a machine job (select the printer and load this .stl file)."
+  "Nota: la STL con la texture applicata può essere importata dalla pagina \"Importa\" per creare un job macchina (scegli la stampante e carica questo file .stl).": "Note: the STL with the applied texture can be imported via the \"Import\" page to create a machine job (select the printer and load this .stl file).",
+  "Modalità": "Mode",
+  "Rilievo": "Relief",
+  "Piano": "Flat",
+  "No": "No",
+  "Sì": "Yes",
+  "Colore base": "Base color",
+  "Colore QR / testo": "QR / text color",
+  "Modalità piano = solo la base piatta (senza rilievo): la STL resta piatta e l'altezza si riduce.": "Flat mode = base only (no relief): the STL stays flat and the height shrinks.",
+  "Scarica 3MF a colori ({{name}})": "Download color 3MF ({{name}})",
+  "Scarica PNG ({{name}})": "Download PNG ({{name}})",
+  "Il 3MF si stampa in 2 colori con FDM multicolore (2 filamenti: base + QR/testo).": "The 3MF prints in 2 colors with multi-color FDM (2 filaments: base + QR/text).",
+  "Il PNG è il disegno piatto a colori (base + QR/testo) per la stampa in 2D.": "The PNG is the flat color design (base + QR/text) for 2D printing."
 }

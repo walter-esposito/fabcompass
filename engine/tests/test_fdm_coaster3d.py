@@ -24,7 +24,9 @@ from app.services.fdm.coaster3d import (
     CoasterParams,
     boolean_circle_minus_circle,
     build_coaster_stl,
+    build_coaster_split,
     circle_points,
+    raster_coaster,
 )
 
 _NUM = r"-?\d+\.\d{3}"
@@ -251,3 +253,171 @@ def test_charset_segna_il_carattere():
 def test_validazione_valueerror(params):
     with pytest.raises(ValueError):
         build_coaster_stl(CoasterParams(**params))
+
+# ---------------------------------------------------------------------------
+# build_coaster_split (base + features in 2 STL) e raster_coaster (canvas 2D)
+# ---------------------------------------------------------------------------
+
+
+def _facets_named(stl):
+    """Parse facet da STL ASCII con solid name arbitrario (i file split).
+
+    Stessa validazione di _facets (righe note, numeri a 3 decimali) ma accetta
+    i nomi solid generici: i solidi di build_coaster_split si chiamano
+    orcaforge_coaster_base / orcaforge_coaster_features.
+    """
+    facets, cur = [], None
+    for line in stl.splitlines():
+        s = line.strip()
+        if s.startswith("facet normal"):
+            assert cur is None
+            assert _FACET_RE.match(s), s
+            cur = []
+        elif s == "outer loop" or s == "endloop":
+            assert cur is not None
+        elif s.startswith("vertex"):
+            assert cur is not None and len(cur) < 3
+            assert _VERT_RE.match(s), s
+            cur.append(tuple(map(float, s.split()[1:4])))
+        elif s == "endfacet":
+            assert cur is not None and len(cur) == 3
+            facets.append(cur)
+            cur = None
+        elif s.startswith("solid ") or s.startswith("endsolid "):
+            pass
+        else:
+            raise AssertionError(f"riga non valida: {line!r}")
+    assert cur is None
+    return facets
+
+
+def test_split_somma_facet():
+    # la somma delle facet di base e features e' quella dell'output combinato
+    for params in (CoasterParams(),
+                   CoasterParams(text="ABC"),
+                   CoasterParams(text="ABC", hole=0.0),
+                   CoasterParams(text="A", qr="https://example.com",
+                                 diameter=120.0)):
+        base, feats = build_coaster_split(params)
+        assert len(_facets_named(base)) + len(_facets_named(feats)) == \
+            len(_facets(build_coaster_stl(params)))
+
+
+def test_split_z_base_e_features():
+    # base: nessun vertice sopra thickness; features: nessun vertice sotto
+    p = CoasterParams(text="ABC", qr="A", diameter=120.0)
+    base, feats = build_coaster_split(p)
+    zf = [v[2] for f in _facets_named(base) for v in f]
+    assert max(zf) == pytest.approx(p.thickness, abs=1e-6)
+    assert all(z <= p.thickness + 1e-6 for z in zf)
+    zt = [v[2] for f in _facets_named(feats) for v in f]
+    assert min(zt) == pytest.approx(p.thickness, abs=1e-6)
+    assert all(z >= p.thickness - 1e-6 for z in zt)
+
+
+def test_split_forma_file():
+    # due STL ASCII validi, solid name propri, stessa forma del builder 3D
+    base, feats = build_coaster_split(CoasterParams(text="A"))
+    assert base.splitlines()[0] == "solid orcaforge_coaster_base"
+    assert base.splitlines()[-1] == "endsolid orcaforge_coaster_base"
+    assert feats.splitlines()[0] == "solid orcaforge_coaster_features"
+    assert feats.splitlines()[-1] == "endsolid orcaforge_coaster_features"
+    assert base.endswith("\n") and feats.endswith("\n")
+
+
+def test_split_senza_rilievi():
+    # senza testo/QR: features a 0 facet, base identica all'output combinato
+    base, feats = build_coaster_split(CoasterParams())
+    assert len(_facets_named(base)) == 576
+    assert len(_facets_named(feats)) == 0
+    assert base.splitlines()[1:-1] == \
+        build_coaster_stl(CoasterParams()).splitlines()[1:-1]
+
+
+def test_split_determinismo():
+    p = CoasterParams(text="ABC", qr="https://example.com", diameter=120.0)
+    assert build_coaster_split(p) == build_coaster_split(p)
+
+
+def test_split_validazione_valueerror():
+    # stessi ValueError del builder combinato
+    with pytest.raises(ValueError):
+        build_coaster_split(CoasterParams(text="A" * 12, qr="A"))
+    with pytest.raises(ValueError):
+        build_coaster_split(CoasterParams(hole=25.0))
+    with pytest.raises(ValueError):
+        build_coaster_split(CoasterParams(text="A\u00d6"))
+
+_BASE = (200, 100, 50)
+_FEAT = (10, 200, 30)
+_WHITE = (255, 255, 255)
+
+
+def test_raster_forma_default():
+    # default: canvas quadrata int(50*4)=200, corner fuori dal disco bianchi
+    canvas, w, h = raster_coaster(CoasterParams(), _BASE, _FEAT)
+    assert w == h == int(50 * 4)
+    assert len(canvas) == h
+    for row in canvas:
+        assert len(row) == w
+    assert canvas[0][0] == _WHITE
+    assert canvas[0][w - 1] == _WHITE
+    assert canvas[h - 1][0] == _WHITE
+    assert canvas[h - 1][w - 1] == _WHITE
+
+
+def test_raster_centro_base_color():
+    # senza foro: il pixel centrale e' dentro il disco = base_color
+    canvas, w, h = raster_coaster(CoasterParams(hole=0.0), _BASE, _FEAT)
+    mid = w // 2
+    assert canvas[mid][mid] == _BASE
+    assert canvas[mid + 10][mid] == _BASE  # ~2.6 mm dal centro: nel disco
+
+
+def test_raster_foro_centrale():
+    # il foro e' concentrico (centrato nell'origine, come nel builder 3D):
+    # col foro di default (6 mm) il pixel centrale e' bianco e appena fuori
+    # dal raggio foro torna base_color
+    canvas, w, h = raster_coaster(CoasterParams(), _BASE, _FEAT)
+    mid = w // 2
+    assert canvas[mid][mid] == _WHITE
+    off = int(4.0 * 4) + 1  # ~4.4 mm dal centro: fuori dal foro, nel disco
+    assert canvas[mid + off][mid] == _BASE
+
+
+def test_raster_testo_feature_color():
+    # con testo "A" ci sono pixel feature_color (e non tutta la canvas)
+    canvas, w, h = raster_coaster(CoasterParams(text="A"), _BASE, _FEAT)
+    cnt = sum(1 for row in canvas for px in row if px == _FEAT)
+    assert cnt > 0
+    assert cnt < w * h
+
+
+def test_raster_qr_feature_color():
+    # col QR ci sono pixel feature_color
+    canvas, w, h = raster_coaster(CoasterParams(qr="https://example.com",
+                                               diameter=120.0), _BASE, _FEAT)
+    cnt = sum(1 for row in canvas for px in row if px == _FEAT)
+    assert cnt > 0
+
+
+def test_raster_senza_rilievi_solo_disco():
+    # testo e QR vuoti: solo disco e foro, zero pixel feature_color
+    canvas, w, h = raster_coaster(CoasterParams(), _BASE, _FEAT)
+    assert all(px != _FEAT for row in canvas for px in row)
+
+
+def test_raster_determinismo():
+    p = CoasterParams(text="A", qr="A", diameter=120.0)
+    assert raster_coaster(p, _BASE, _FEAT) == raster_coaster(p, _BASE, _FEAT)
+
+
+def test_raster_validazione_valueerror():
+    with pytest.raises(ValueError):
+        raster_coaster(CoasterParams(), _BASE, _FEAT, px_per_mm=0)
+    with pytest.raises(ValueError):
+        raster_coaster(CoasterParams(), (1, 2), _FEAT)
+    with pytest.raises(ValueError):
+        raster_coaster(CoasterParams(), _BASE, (1, 2, 300))
+    with pytest.raises(ValueError):
+        raster_coaster(CoasterParams(hole=25.0), _BASE, _FEAT)

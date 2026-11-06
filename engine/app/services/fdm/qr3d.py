@@ -151,3 +151,103 @@ def build_qr_stl(p: QrParams) -> str:
 
     out.append("endsolid orcaforge_qr")
     return "\n".join(out) + "\n"
+
+def build_qr_split(p: QrParams) -> Tuple[str, str]:
+    """Stesso pezzo di build_qr_stl, diviso in due soli per l'export 3MF.
+
+    Ritorna (base_stl, features_stl): base = solo la piastra base (z da 0 a
+    p.base), features = solo i box estrusi dei moduli scuri (z da p.base a
+    p.height). Stessa geometria e stesso ordine del pezzo unico: la somma
+    delle facet delle due stringhe e' uguale alle facet di build_qr_stl.
+    """
+    if p.text is None or not p.text.strip():
+        raise ValueError("testo vuoto: serve il contenuto del QR")
+    if p.height <= 0:
+        raise ValueError("height deve essere > 0")
+    if p.height <= p.base:
+        raise ValueError("height deve essere maggiore di base")
+    if p.cell <= 0:
+        raise ValueError("cell deve essere > 0")
+    if p.base <= 0:
+        raise ValueError("base deve essere > 0")
+    if p.quiet < 0:
+        raise ValueError("quiet non puo' essere negativo")
+
+    try:
+        qr = segno.make(p.text)
+    except Exception as e:
+        raise ValueError(f"testo troppo lungo per un QR code: {e}") from e
+
+    matrix = qr.matrix
+    n = len(matrix)
+    span = n + 2 * p.quiet
+    w = span * p.cell
+    top = p.height
+
+    base: List[str] = ["solid orcaforge_qr_base"]
+    base.extend(_box_lines(0.0, 0.0, 0.0, w, w, p.base))
+    base.append("endsolid orcaforge_qr_base")
+
+    feats: List[str] = ["solid orcaforge_qr_features"]
+    for row in range(n):
+        r = matrix[row]
+        for col in range(n):
+            if not r[col]:
+                continue
+            x0 = (p.quiet + col) * p.cell
+            y0 = (p.quiet + row) * p.cell
+            feats.extend(_box_lines(x0, y0, p.base,
+                                    x0 + p.cell, y0 + p.cell, top))
+    feats.append("endsolid orcaforge_qr_features")
+
+    return "\n".join(base) + "\n", "\n".join(feats) + "\n"
+
+
+def raster_qr(p: QrParams, base_color: Tuple[int, int, int],
+              feature_color: Tuple[int, int, int],
+              px_per_mm: int = 4) -> Tuple[List[List[Tuple[int, int, int]]],
+                                           int, int]:
+    """Canvas 2D a colori del QR (modalita' flat, per esportazione PNG).
+
+    Quadro di (n + 2*quiet) celle di lato p.cell, a px_per_mm pixel/mm: quiet
+    zone e moduli chiari = base_color, moduli scuri = feature_color. Ritorna
+    (pixels, width_px, height_px) con pixels in riga-major (alto->basso),
+    pronti da passare a color_export.write_png.
+    """
+    if p.text is None or not p.text.strip():
+        raise ValueError("testo vuoto: serve il contenuto del QR")
+    if p.cell <= 0:
+        raise ValueError("cell deve essere > 0")
+    if p.base <= 0:
+        raise ValueError("base deve essere > 0")
+    if p.quiet < 0:
+        raise ValueError("quiet non puo' essere negativo")
+    if (not isinstance(px_per_mm, int) or isinstance(px_per_mm, bool)
+            or px_per_mm < 1):
+        raise ValueError("px_per_mm deve essere int >= 1")
+
+    try:
+        qr = segno.make(p.text)
+    except Exception as e:
+        raise ValueError(f"testo troppo lungo per un QR code: {e}") from e
+
+    matrix = qr.matrix
+    n = len(matrix)
+    size = int(round((n + 2 * p.quiet) * p.cell * px_per_mm))
+    cell_px = max(1, int(round(p.cell * px_per_mm)))
+    quiet_px = int(round(p.quiet * p.cell * px_per_mm))
+
+    pixels: List[List[Tuple[int, int, int]]] = [
+        [base_color] * size for _ in range(size)
+    ]
+    for row in range(n):
+        mrow = matrix[row]
+        y0 = quiet_px + int(round(row * p.cell * px_per_mm))
+        for col in range(n):
+            if not mrow[col]:
+                continue
+            x0 = quiet_px + int(round(col * p.cell * px_per_mm))
+            x_end = min(x0 + cell_px, size)
+            for yy in range(y0, min(y0 + cell_px, size)):
+                pixels[yy][x0:x_end] = [feature_color] * (x_end - x0)
+    return pixels, size, size

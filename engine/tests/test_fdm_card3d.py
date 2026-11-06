@@ -19,7 +19,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import segno
-from app.services.fdm.card3d import FONT, CardParams, build_card_stl
+from app.services.fdm.card3d import (FONT, CardParams, build_card_stl,
+                                    build_card_split, raster_card)
 
 # Parametri di riferimento del pezzo d'esempio (ID-1 + QR)
 _QR = "https://example.com"
@@ -167,3 +168,76 @@ def test_nome_troppo_lungo_con_qr():
     # con il QR l'area libera e' ~36 mm: 12 caratteri (72 mm) non ci stanno
     with pytest.raises(ValueError, match="troppo lungo"):
         build_card_stl(CardParams(name="A" * 12, qr=_QR))
+
+# --- split: base + features (export 3MF multi-colore) ---
+
+def test_split_facet_count():
+    stl = _stl()
+    base, feats = build_card_split(_P)
+    assert stl.count("facet normal") == (
+        base.count("facet normal") + feats.count("facet normal"))
+
+
+def test_split_stessa_geometria():
+    stl = _stl()
+    base, feats = build_card_split(_P)
+    assert _verts(base) + _verts(feats) == _verts(stl)
+    zb = [v[2] for v in _verts(base)]
+    assert max(zb) == pytest.approx(_P.base, abs=1e-3)
+    assert min(zb) == pytest.approx(0.0, abs=1e-3)
+    zf = [v[2] for v in _verts(feats)]
+    assert min(zf) == pytest.approx(_P.base, abs=1e-3)
+    assert max(zf) == pytest.approx(_P.base + _P.emboss, abs=1e-3)
+
+
+def test_split_carta_vuota():
+    base, feats = build_card_split(CardParams())
+    assert base.count("facet normal") == 12  # solo la piastra
+    assert "facet normal" not in feats       # nessun rilievo
+
+
+def test_split_validazione():
+    with pytest.raises(ValueError, match="carattere non supportato"):
+        build_card_split(CardParams(name="a#b"))
+    with pytest.raises(ValueError, match="troppo lungo"):
+        build_card_split(CardParams(name="A" * 12, qr=_QR))
+
+
+# --- raster: canvas 2D a colori (modalita' flat, per PNG) ---
+
+def test_raster_card_testo_A():
+    p = CardParams(name="A")
+    base_color = (250, 240, 230)
+    feature_color = (12, 18, 24)
+    pixels, w, h = raster_card(p, base_color, feature_color)
+    assert w == int(round(p.width * 4))   # px_per_mm = 4 (default)
+    assert h == int(round(p.height * 4))
+    assert len(pixels) == h
+    assert all(len(r) == w for r in pixels)
+    # solo testo: pixel in feature_color presenti e limitati
+    n_feat = sum(1 for r in pixels for px in r if px == feature_color)
+    assert 0 < n_feat < w * h
+    assert pixels[0][0] == base_color
+    assert all(px in (base_color, feature_color)
+               for r in pixels for px in r)
+
+
+def test_raster_card_piana():
+    # senza testo e QR: solo il colore base uniforme
+    base_color = (7, 8, 9)
+    pixels, w, h = raster_card(CardParams(), base_color, (1, 2, 3))
+    assert w > 0 and h > 0
+    assert all(px == base_color for r in pixels for px in r)
+
+
+def test_raster_card_con_qr():
+    # input valido (area libera rispettata): nessuna eccezione
+    pixels, w, h = raster_card(_P, (255, 255, 255), (0, 0, 0))
+    n_feat = sum(1 for r in pixels for px in r if px == (0, 0, 0))
+    assert 0 < n_feat < w * h
+
+
+def test_raster_card_valueerror():
+    with pytest.raises(ValueError, match="troppo lungo"):
+        raster_card(CardParams(name="A" * 12, qr=_QR), (255, 255, 255),
+                    (0, 0, 0))

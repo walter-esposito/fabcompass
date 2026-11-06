@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type CoasterParams, type CoasterPreview } from "../../api/client";
+import { api, type FdmPreviewColor, type CoasterParams, type CoasterPreview } from "../../api/client";
 import { RunPanel, baseName } from "../../components/Guided";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
@@ -38,6 +38,13 @@ export default function CoasterGenerator() {
   const [hole, setHole] = useState("6.0");
   const [emboss, setEmboss] = useState("1.0");
   const [font, setFont] = useState("5.0");
+  // Campi colore/modo (engine PreviewColorIn): rilievo (default) = STL
+  // completa, piano = solo la base piatta (altezza ridotta); colore = 3MF
+  // a 2 colori (rilievo) o PNG del disegno piatto (piano).
+  const [mode, setMode] = useState<"rilievo" | "piano">("rilievo");
+  const [color, setColor] = useState(false);
+  const [baseColor, setBaseColor] = useState("#e0e0e0");
+  const [featureColor, setFeatureColor] = useState("#111111");
 
   const [preview, setPreview] = useState<CoasterPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -103,7 +110,13 @@ export default function CoasterGenerator() {
     setPreviewBusy(true);
     setPreviewError("");
     try {
-      const r = await api.coasterPreview(params);
+      const pc: FdmPreviewColor = {
+        mode,
+        ...(color
+          ? { color: true, base_color: baseColor, feature_color: featureColor }
+          : { color: false }),
+      };
+      const r = await api.coasterPreview({ ...params, ...pc });
       if (!alive.current) return;
       setPreview(r);
     } catch (e) {
@@ -155,6 +168,8 @@ export default function CoasterGenerator() {
   const machine = machines.find((m) => m.id === machineId);
   const ready = params !== null && machineId !== "";
   const stlUrl = preview ? "data:application/octet-stream;base64," + preview.stl_b64 : "";
+  // Nome file 3MF/PNG: stesso stem della STL con estensione .3mf/.png.
+  const colorStem = preview ? preview.filename.replace(/\.stl$/i, "") : "";
 
   return (
     <>
@@ -213,6 +228,44 @@ export default function CoasterGenerator() {
             {t("Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.")}
           </div>
 
+
+          <div className="guided-row">
+            <label>
+              {t("Modalità")}
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as "rilievo" | "piano")}
+              >
+                <option value="rilievo">{t("Rilievo")}</option>
+                <option value="piano">{t("Piano")}</option>
+              </select>
+            </label>
+            <label>
+              {t("Colore")}
+              <select
+                value={color ? "si" : "no"}
+                onChange={(e) => setColor(e.target.value === "si")}
+              >
+                <option value="no">{t("No")}</option>
+                <option value="si">{t("Sì")}</option>
+              </select>
+            </label>
+          </div>
+          {color && (
+            <div className="guided-row">
+              <label>
+                {t("Colore base")}
+                <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} />
+              </label>
+              <label>
+                {t("Colore QR / testo")}
+                <input type="color" value={featureColor} onChange={(e) => setFeatureColor(e.target.value)} />
+              </label>
+            </div>
+          )}
+          <div className="muted">
+            {t("Modalità piano = solo la base piatta (senza rilievo): la STL resta piatta e l'altezza si riduce.")}
+          </div>
           <button onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
             {previewBusy ? t("Calcolo dell'anteprima…") : t("Genera anteprima")}
           </button>
@@ -234,6 +287,37 @@ export default function CoasterGenerator() {
               <a href={stlUrl} download={preview.filename}>
                 {t("Scarica la STL ({{name}})", { name: preview.filename })}
               </a>
+              {preview.color_3mf_b64 && (
+                <div>
+                  <a
+                    href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
+                    download={colorStem + ".3mf"}
+                  >
+                    {t("Scarica 3MF a colori ({{name}})", { name: colorStem + ".3mf" })}
+                  </a>
+                  <div className="muted">
+                    {t("Il 3MF si stampa in 2 colori con FDM multicolore (2 filamenti: base + QR/testo).")}
+                  </div>
+                </div>
+              )}
+              {preview.png_b64 && (
+                <div>
+                  <img
+                    src={"data:image/png;base64," + preview.png_b64}
+                    alt={preview.filename}
+                    style={{ maxWidth: "100%", border: "1px solid var(--border)", borderRadius: 8 }}
+                  />
+                  <a
+                    href={"data:image/png;base64," + preview.png_b64}
+                    download={colorStem + ".png"}
+                  >
+                    {t("Scarica PNG ({{name}})", { name: colorStem + ".png" })}
+                  </a>
+                  <div className="muted">
+                    {t("Il PNG è il disegno piatto a colori (base + QR/testo) per la stampa in 2D.")}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="muted" style={{ minHeight: 160, display: "flex", alignItems: "center", justifyContent: "center" }}>
