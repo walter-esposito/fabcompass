@@ -1,7 +1,8 @@
 """Test export colori FDM: 3MF multi-colore + PNG RGB puro (offline, veloci).
 
 Verifica l'API pubblica di app.services.fdm.color_export (write_3mf,
-write_png). Per il 3MF: apre il zip con zipfile, verifica i 3 nomi, conta
+write_png). Per il 3MF: apre il zip con zipfile, verifica i 5 nomi (incl. Slic3r_PE_model.config e
+model_settings.config), conta
 vertici/triangoli, controlla l'indice di materiale per faccia (p1/p2/p3 e
 pid1/pid2/pid3), i basematerial con i colori esatti e il determinismo
 (2 call -> stessi byte). Per il PNG: firma, decode IHDR + IDAT SENZA PIL
@@ -26,7 +27,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app.services.fdm.color_export import write_3mf, write_png
 
 NS = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
-NAMES = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
+NAMES = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model",
+        "Metadata/Slic3r_PE_model.config",
+        "Metadata/model_settings.config"}
 CT_3M = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
 
 # 2 oggetti: angolo di cubo (1 faccia = 1 triangolo, 3 vertici) e un quad
@@ -56,7 +59,7 @@ def test_namelist():
     with zipfile.ZipFile(io.BytesIO(_build())) as z:
         names = z.namelist()
         assert set(names) == NAMES
-        assert len(names) == 3
+        assert len(names) == 5
 
 
 def test_vertexi_e_triangoli():
@@ -97,6 +100,58 @@ def test_content_types():
         assert "Default" in ct
         rel = z.read("_rels/.rels").decode("utf-8")
         assert "3D/3dmodel.model" in rel
+
+
+def test_slic3rpe_model_config():
+    """Metadata/Slic3r_PE_model.config: un <object> per oggetto con l'id
+    identico all'<object id>' del modello core, estruttore = mat_index+1
+    (1-based) e volume che copre tutti i triangoli (firstid=0,
+    lastid=ntri-1)."""
+    with zipfile.ZipFile(io.BytesIO(_build())) as z:
+        root = ET.fromstring(z.read("Metadata/Slic3r_PE_model.config"))
+    assert root.tag == "config"
+    objs = root.findall("object")
+    assert len(objs) == len(OBJECTS)
+    for oid, (name, mat, _v, tris) in enumerate(OBJECTS):
+        obj = objs[oid]
+        assert obj.get("id") == str(oid)
+        meta = {m.get("key"): m.get("value")
+                for m in obj.findall("metadata")}
+        assert meta["name"] == name
+        assert meta["extruder"] == str(mat + 1)
+        vol = obj.find("volume")
+        assert vol is not None
+        assert vol.get("firstid") == "0"
+        assert vol.get("lastid") == str(len(tris) - 1)
+
+
+def test_model_settings_bambu():
+    """Metadata/model_settings.config (layout Bambu/OrcaSlicer, la via di
+    slice reale di OrcaSlicer v2.4.2): un <object> per oggetto con l'id
+    identico al modello core, l'estruttore 1-based, un <part> intero
+    (matrix identita' + mesh_stat) e una plate."""
+    with zipfile.ZipFile(io.BytesIO(_build())) as z:
+        root = ET.fromstring(z.read("Metadata/model_settings.config"))
+    assert root.tag == "config"
+    objs = root.findall("object")
+    assert len(objs) == len(OBJECTS)
+    for oid, (name, mat, _v, _t) in enumerate(OBJECTS):
+        obj = objs[oid]
+        assert obj.get("id") == str(oid)
+        meta = {m.get("key"): m.get("value")
+                for m in obj.findall("metadata")}
+        assert meta["name"] == name
+        assert meta["extruder"] == str(mat + 1)
+        part = obj.find("part")
+        assert part is not None
+        assert part.get("subtype") == "normal_part"
+        pmeta = {m.get("key"): m.get("value")
+                 for m in part.findall("metadata")}
+        assert pmeta["matrix"] == "1 0 0 0 0 1 0 0 0 0 1 0 0 0 1"
+        assert part.find("mesh_stat") is not None
+    plate = root.find("plate")
+    assert plate is not None
+    assert plate.find("metadata").get("key") == "plater_id"
 
 
 def test_determinismo():

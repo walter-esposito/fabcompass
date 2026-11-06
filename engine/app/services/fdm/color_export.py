@@ -4,11 +4,18 @@ Modulo 100% originale, solo standard library (zipfile, zlib, struct, io) e
 deterministico (stesso input -> stessi byte, senza timestamp). Due funzioni
 pubbliche:
 
-- write_3mf: produce un 3MF multi-colore valido (zip) per OrcaSlicer/Bambu
-  AMS. Ogni oggetto in ingresso e' la base con i suoi rilievi e un indice di
+- write_3mf: produce un 3MF multi-colore valido (zip) per OrcaSlicer.
+  Ogni oggetto in ingresso e' la base con i suoi rilievi e un indice di
   materiale proprio; ogni triangolo porta l'indice di materiale per faccia
-  (attributi p1/p2/p3 E pid1/pid2/pid3, tutti uguali all'indice dell'oggetto),
-  cosi' il partitore usa il basematerial giusto per ogni faccia.
+  (attributi p1/p2/p3 E pid1/pid2/pid3, tutti uguali all'indice
+  dell'oggetto, a beneficio dei viewer). Per lo slice multi-materiale il
+  3MF include DUE parti per-oggetto: Metadata/Slic3r_PE_model.config
+  (reader lineare PrusaSlicer, src/libslic3r/Format/3mf.cpp: volume di
+  triangoli + estruttore) e Metadata/model_settings.config (layout
+  Bambu/OrcaSlicer: <object> con estruttore 1-based e <part> intero): la
+  via di slice reale di OrcaSlicer v2.4.2 (CLI) usa quest'ultima
+  (verificato con slice reale: T0/T1 nel G-code); la prima resta per
+  compatibilita' con le reader di linea PrusaSlicer.
 
 - write_png: writer PNG RGB puro (zlib+struct) per rasterizzare disegni 2D
   (matrici QR / testo font 5x7) in modalita' "flat" (senza rilievo).
@@ -179,12 +186,66 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
     p.append('</model>')
     model_xml = "\n".join(p) + "\n"
 
+    # --- Metadata/Slic3r_PE_model.config (per oggetto, letta da OrcaSlicer) ---
+    # La reader 3MF di OrcaSlicer (src/libslic3r/Format/3mf.cpp, costante
+    # MODEL_CONFIG_FILE) individua questa entry per nome di entry zip, senza
+    # registrazione in [Content_Types].xml, e la usa per il multi-materiale:
+    # un <object> per oggetto con l'id CHE DEVE COINCIDERE con l'<'object id>
+    # del modello core (ricerca per id), un <volume> con firstid/lastid che
+    # copre tutti i triangoli dell'oggetto (obbligatorio: senza volumi
+    # l'oggetto viene scartato) e <metadata key="extruder"> con
+    # l'estruttore 1-based (mat_index + 1). Il basematerial per faccia
+    # (ColorExtension) non e' letto dalla reader 3MF core di OrcaSlicer.
+    q: list[str] = []
+    q.append('<?xml version="1.0" encoding="UTF-8"?>')
+    q.append('<config>')
+    for oid, (name, mat_index, _verts, tris) in enumerate(objs):
+        q.append(f' <object id="{oid}">')
+        q.append(f'  <metadata type="object" key="name" value="{_esc(name)}"/>')
+        q.append(f'  <metadata type="object" key="extruder" value="{mat_index + 1}"/>')
+        q.append(f'  <volume firstid="0" lastid="{len(tris) - 1}">')
+        q.append('   <mesh edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>')
+        q.append('  </volume>')
+        q.append(' </object>')
+    q.append('</config>')
+    model_config_xml = "\n".join(q) + "\n"
+
+    # --- Metadata/model_settings.config (layout Bambu/OrcaSlicer) ---
+    # La via di slice reale di OrcaSlicer v2.4.2 (CLI) legge QUESTA parte
+    # (layout Bambu, verificata su file multi-materiale funzionanti e sul
+    # binario v2.4.2): un <object> per oggetto con l'id CHE DEVE COINCIDERE
+    # con l'<'object id> del modello core, <metadata key="extruder"> con
+    # l'estruttore 1-based (mat_index + 1) e un <part> che copre l'intero
+    # oggetto (matrix identita'). Senza di essa tutti gli oggetti vanno
+    # sull'estruttore 1 (slice mono-materiale, verificato).
+    r: list[str] = []
+    r.append('<?xml version="1.0" encoding="UTF-8"?>')
+    r.append('<config>')
+    for oid, (name, mat_index, _verts, _tris) in enumerate(objs):
+        r.append(f'  <object id="{oid}">')
+        r.append(f'    <metadata key="name" value="{_esc(name)}"/>')
+        r.append(f'    <metadata key="extruder" value="{mat_index + 1}"/>')
+        r.append('    <part id="1" subtype="normal_part">')
+        r.append('      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 1"/>')
+        r.append('      <mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>')
+        r.append('    </part>')
+        r.append('  </object>')
+    r.append('  <plate>')
+    r.append('    <metadata key="plater_id" value="1"/>')
+    r.append('  </plate>')
+    r.append('</config>')
+    bambu_config_xml = "\n".join(r) + "\n"
+
     # --- zip deterministico (data fissa, compressione fissa) ---
     buf = io.BytesIO()
     entries = [
         ("[Content_Types].xml", content_types.encode("utf-8")),
         ("_rels/.rels", rels.encode("utf-8")),
         ("3D/3dmodel.model", model_xml.encode("utf-8")),
+        ("Metadata/Slic3r_PE_model.config",
+         model_config_xml.encode("utf-8")),
+        ("Metadata/model_settings.config",
+         bambu_config_xml.encode("utf-8")),
     ]
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=9, allowZip64=False) as z:
