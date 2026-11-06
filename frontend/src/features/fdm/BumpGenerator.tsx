@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type BumpParams, type BumpPreview } from "../../api/client";
+import StlPreview from "./StlPreview";
 
 // Bump mesh (fdm/bumpmesh, 2026-11-06): da una mesh STL (ASCII o binario) o
 // OBJ l'engine sposta ogni vertice lungo la propria normale di un'altezza
@@ -142,6 +143,7 @@ export default function BumpGenerator() {
         <h3>{t("Risultato")}</h3>
         {preview ? (
           <div>
+            <StlPreview stlB64={preview.stl_b64} />
             <div className="muted">
               {t("{{n}} vertici · {{m}} triangoli", { n: preview.vertices, m: preview.triangles })}
             </div>

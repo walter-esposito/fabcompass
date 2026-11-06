@@ -4,6 +4,7 @@ import { api, type CardParams, type CardPreview } from "../../api/client";
 import { RunPanel, baseName } from "../../components/Guided";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
+import StlPreview from "./StlPreview";
 
 // Generatore biglietto da visita 3D (FDM): da nome, ruolo e (opzionale)
 // QR/URL l'engine (modulo card3d + segno) genera l'STL in codice (piastra
@@ -228,26 +229,25 @@ export default function CardGenerator() {
 
         <div className="panel">
           <h3>{t("Anteprima")}</h3>
-          <div style={{ minHeight: 160, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {preview ? (
-              <div>
-                <div className="muted">
-                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", {
-                    w: preview.width_mm,
-                    d: preview.depth_mm,
-                    h: preview.height_mm,
-                  })}
-                </div>
-                <a href={stlUrl} download={preview.filename}>
-                  {t("Scarica la STL ({{name}})", { name: preview.filename })}
-                </a>
-              </div>
-            ) : (
+          {preview ? (
+            <div>
+              <StlPreview stlB64={preview.stl_b64} />
               <div className="muted">
-                {t("Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}
+                {t("Pezzo {{w}} × {{d}} × {{h}} mm", {
+                  w: preview.width_mm,
+                  d: preview.depth_mm,
+                  h: preview.height_mm,
+                })}
               </div>
-            )}
-          </div>
+              <a href={stlUrl} download={preview.filename}>
+                {t("Scarica la STL ({{name}})", { name: preview.filename })}
+              </a>
+            </div>
+          ) : (
+            <div className="muted" style={{ minHeight: 160, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {t("Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}
+            </div>
+          )}
           {previewError && <div className="error">{previewError}</div>}
         </div>
       </div>
