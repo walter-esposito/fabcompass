@@ -1,8 +1,12 @@
 """Test API business card 3D FDM - righe aggiuntive (lines) e icona
 laterale (icon_b64) (2026-11-06): campi opzionali aggiunti ai contratti
 POST /api/fdm/card/preview e POST /api/fdm/card/job (card3d): lines =
-max 4 coppie {text, size_mm} (size 1.5..10, text vuoto saltato nel
-layout) e icon_b64 = base64 di PNG 8-bit (byte decodificati <= 512 KB)
+max 4 righe {text, size_mm[, icon, align]} (size 1.5..10, text vuoto
+saltato nel layout; icon = uno dei 7 nomi di card_icons o
+'nessuna'/assente = nessuna icona; align = sinistra/centro/destra,
+assente = centro = comportamento precedente; icon/align non validi ->
+422 col motivo) e icon_b64 = base64 di PNG 8-bit (byte decodificati
+<= 512 KB)
 -> griglia bool 28x28 via card3d.decode_icon_b64.
 
 Offline-safe: TestClient + cartelle tmp + worker FDM fake (stesso
@@ -156,6 +160,62 @@ def test_card_preview_icon_only_height(client):
     assert stl.count("facet normal") > 12  # celle icona oltre la piastra
 
 
+def test_card_preview_line_icon_align_200(client):
+    """200 con riga con icon + align sinistra: STL valida, dimensioni
+    invariate, height_mm = base + emboss; piu' facet della stessa riga
+    senza icona (celle del glifo stampate) e STL diversa dalla stessa
+    riga con align centro (testo spostato a sinistra)."""
+    r = client.post("/api/fdm/card/preview", json={
+        "name": "MI",
+        "lines": [{"text": "0331 123", "size_mm": 4.0,
+                   "icon": "telefono", "align": "sinistra"}],
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+    assert body["width_mm"] == 85.6
+    assert body["depth_mm"] == 54.0
+    assert body["height_mm"] == 3.0  # base 2.0 + emboss 1.0
+    plain = card3d.build_card_stl(
+        card3d.CardParams(name="MI", lines=[("0331 123", 4.0)]))
+    assert stl.count("facet normal") > plain.count("facet normal")
+    centered = card3d.build_card_stl(
+        card3d.CardParams(name="MI",
+                          lines=[("0331 123", 4.0, "telefono")]))
+    assert stl != centered
+
+
+def test_card_preview_line_align_destra_200(client):
+    """200 con riga con icon + align destra: STL valida, diversa dalla
+    stessa riga con align centro (testo allineato al bordo destro
+    dell'area)."""
+    r = client.post("/api/fdm/card/preview", json={
+        "name": "MI",
+        "lines": [{"text": "MI", "size_mm": 4.0, "icon": "stella",
+                   "align": "destra"}],
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+    assert body["height_mm"] == 3.0
+    centered = card3d.build_card_stl(
+        card3d.CardParams(name="MI", lines=[("MI", 4.0, "stella")]))
+    assert stl != centered
+
+
+def test_card_preview_line_icon_nessuna_same_as_no_icon(client):
+    """icon 'nessuna' = nessuna icona: STL byte-identica alla stessa
+    riga senza icon (None/'nessuna' -> nessuna icona)."""
+    r = client.post("/api/fdm/card/preview", json={
+        "lines": [{"text": "MI", "size_mm": 4.0, "icon": "nessuna"}]})
+    assert r.status_code == 200, r.text
+    plain = card3d.build_card_stl(
+        card3d.CardParams(lines=[("MI", 4.0)]))
+    assert base64.b64decode(r.json()["stl_b64"]).decode("utf-8") == plain
+
+
 # --- POST /api/fdm/card/job: lines + icona -----------------------------------
 
 
@@ -196,6 +256,45 @@ def test_card_job_lines_icon_202_ready(client):
     assert detail["gcode_path"]
 
 
+def test_card_job_line_icon_align_202_ready(client):
+    """202 con riga icon + align (stesso contratto di
+    test_card_job_lines_icon_202_ready): job DRAFT, .stl univoco con la
+    riga icona/allineata, worker (fake) porta il job a READY."""
+    r = client.post("/api/fdm/card/job", json={
+        "name": "MI",
+        "lines": [{"text": "0331 123", "size_mm": 4.0,
+                   "icon": "telefono", "align": "sinistra"}],
+        "machine_id": "fdm_generic",
+    })
+    assert r.status_code == 202, r.text
+    body = r.json()
+    job_id = body["id"]
+    assert job_id
+    assert body["process"] == "fdm"
+    assert body["status"] == "draft"
+    assert "preview" not in body
+    design = Path(body["design_file"])
+    assert design.exists()
+    assert design.name.startswith(f"fdm_{job_id}_card3d_")
+    stl = design.read_text(encoding="utf-8")
+    assert stl.startswith("solid")
+    # L'STL salvata ha la riga con icona: piu' facet della stessa riga
+    # senza icona (glifo stampato).
+    plain = card3d.build_card_stl(
+        card3d.CardParams(name="MI", lines=[("0331 123", 4.0)]))
+    assert stl.count("facet normal") > plain.count("facet normal")
+    # Il worker in background (fake) porta il job a READY.
+    detail = {}
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        detail = client.get(f"/api/fdm/jobs/{job_id}").json()
+        if detail["status"] != "draft":
+            break
+        time.sleep(0.05)
+    assert detail["status"] == "ready", detail
+    assert detail["gcode_path"]
+
+
 # --- 422: lines e icona non valide (mai 500) ----------------------------------
 
 
@@ -219,11 +318,37 @@ def test_card_preview_422_lines_icon(client, body):
     assert r.json()["detail"]
 
 
+@pytest.mark.parametrize("line", [
+    {"text": "A", "size_mm": 4.0, "icon": "sasso"},   # icona non valida
+    {"text": "A", "size_mm": 4.0, "align": "sopra"},  # align non valido
+])
+def test_card_preview_422_line_icon_align(client, line):
+    """Riga con icon fuori dai 7 nomi di card_icons o align fuori da
+    sinistra/centro/destra -> 422 col motivo (mai 500)."""
+    r = client.post("/api/fdm/card/preview", json={"lines": [line]})
+    assert r.status_code == 422
+    assert r.json()["detail"]
+
+
 def test_card_job_422_bad_lines(client):
     """lines non valide nel job -> 422 (mai 500), come nell'anteprima."""
     r = client.post("/api/fdm/card/job", json={
         "machine_id": "fdm_generic",
         "lines": [{"text": "A", "size_mm": 0.5}],
+    })
+    assert r.status_code == 422
+    assert r.json()["detail"]
+
+
+@pytest.mark.parametrize("line", [
+    {"text": "A", "size_mm": 4.0, "icon": "sasso"},   # icona non valida
+    {"text": "A", "size_mm": 4.0, "align": "sopra"},  # align non valido
+])
+def test_card_job_422_line_icon_align(client, line):
+    """Riga con icona/align non validi nel job -> 422 (mai 500), come
+    nell'anteprima (stessa validazione in _card_params)."""
+    r = client.post("/api/fdm/card/job", json={
+        "machine_id": "fdm_generic", "lines": [line],
     })
     assert r.status_code == 422
     assert r.json()["detail"]

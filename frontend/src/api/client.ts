@@ -730,15 +730,20 @@ export interface QrPreview {
 }
 
 // Riga aggiuntiva del biglietto (engine CardLineIn): text (vuoto -> la riga
-// viene saltata nel layout) e size_mm 1.5..10; max 4 righe.
+// viene saltata nel layout), size_mm 1.5..10, icon? = nome di una delle 7
+// icone dot-matrix {telefono,email,casa,palazzo,globo,stella,posizione}
+// (omessa = nessuna) e align? = {sinistra,centro,destra} (centro = default,
+// omesso); max 4 righe.
 export interface CardLine {
   text: string;
   size_mm: number;
+  icon?: string;
+  align?: string;
 }
 
 // Generatore biglietto da visita 3D (FDM): piastra base + nome/ruolo a
 // matrice 5x7 (uppercasati dall'engine) + QR + fino a 4 righe aggiuntive
-// (lines: {text, size_mm}) + icona PNG laterale in rilievo (icon_b64:
+// (lines: {text, size_mm, icon?, align?}) + icona PNG laterale in rilievo (icon_b64:
 // base64 puro senza prefisso data:, byte decodificati <= 512 KB, stampata
 // in una zona 14 mm sul lato sinistro). I campi opzionali, se assenti,
 // lasciano i default dell'engine (width 85.6, height 54.0, base 2.0, emboss

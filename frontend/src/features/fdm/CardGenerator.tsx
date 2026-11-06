@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type FdmPreviewColor, type CardParams, type CardPreview } from "../../api/client";
+import { api, type CardLine, type CardParams, type CardPreview, type FdmPreviewColor } from "../../api/client";
 import { RunPanel, baseName } from "../../components/Guided";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
@@ -26,6 +26,23 @@ const FDM_CHECKLIST = [
 // 0.5 (l'engine ammette 1.5..10).
 const LINE_SIZES = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
+// Icone dot-matrix per riga (engine card_icons.py): 7 nomi; default
+// "Nessuna" = icon assente (omessa nel payload).
+const LINE_ICONS: { value: string; label: string }[] = [
+  { value: "telefono", label: "Telefono" },
+  { value: "email", label: "Email" },
+  { value: "casa", label: "Casa" },
+  { value: "palazzo", label: "Palazzo" },
+  { value: "globo", label: "Globo" },
+  { value: "stella", label: "Stella" },
+  { value: "posizione", label: "Posizione" },
+];
+// Allineamento riga (engine): default "Centro" = allineamento omesso.
+const LINE_ALIGNS: { value: string; label: string }[] = [
+  { value: "sinistra", label: "Sinistra" },
+  { value: "destra", label: "Destra" },
+];
+
 export default function CardGenerator() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -48,10 +65,10 @@ export default function CardGenerator() {
   // "lines". Icona facoltativa: PNG in base64 puro (senza prefisso data:)
   // stampato in rilievo in una zona di 14 mm sul lato sinistro.
   const [lines, setLines] = useState([
-    { text: "", size: "4" },
-    { text: "", size: "4" },
-    { text: "", size: "4" },
-    { text: "", size: "4" },
+    { text: "", size: "4", icon: "", align: "" },
+    { text: "", size: "4", icon: "", align: "" },
+    { text: "", size: "4", icon: "", align: "" },
+    { text: "", size: "4", icon: "", align: "" },
   ]);
   const [iconB64, setIconB64] = useState("");
   // Campi colore/modo (engine PreviewColorIn): rilievo (default) = STL
@@ -109,12 +126,17 @@ export default function CardGenerator() {
     const qrT = qr.trim();
     // Righe aggiuntive: solo quelle con testo non vuoto e dimensione
     // valida (campo vuoto o non numerico = esclusa).
-    const cardLines: { text: string; size_mm: number }[] = [];
+    const cardLines: CardLine[] = [];
     for (const l of lines) {
       const lineText = l.text.trim();
       const lineSize = Number.parseFloat(l.size.replace(",", "."));
       if (lineText !== "" && Number.isFinite(lineSize)) {
-        cardLines.push({ text: lineText, size_mm: lineSize });
+        cardLines.push({
+          text: lineText,
+          size_mm: lineSize,
+          ...(l.icon !== "" ? { icon: l.icon } : {}),
+          ...(l.align !== "" ? { align: l.align } : {}),
+        });
       }
     }
     if (!nameT && !roleT && !qrT && iconB64 === "" && cardLines.length === 0)
@@ -197,7 +219,7 @@ export default function CardGenerator() {
     }
   }
 
-  function setLine(i: number, patch: { text?: string; size?: string }) {
+  function setLine(i: number, patch: { text?: string; size?: string; icon?: string; align?: string }) {
     setLines((cur) => cur.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   }
 
@@ -265,6 +287,28 @@ export default function CardGenerator() {
                   {LINE_SIZES.map((s) => (
                     <option key={s} value={s}>
                       {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("Icona")}
+                <select value={l.icon} onChange={(e) => setLine(i, { icon: e.target.value })}>
+                  <option value="">{t("Nessuna")}</option>
+                  {LINE_ICONS.map((ic) => (
+                    <option key={ic.value} value={ic.value}>
+                      {t(ic.label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("Allineamento")}
+                <select value={l.align} onChange={(e) => setLine(i, { align: e.target.value })}>
+                  <option value="">{t("Centro")}</option>
+                  {LINE_ALIGNS.map((a) => (
+                    <option key={a.value} value={a.value}>
+                      {t(a.label)}
                     </option>
                   ))}
                 </select>

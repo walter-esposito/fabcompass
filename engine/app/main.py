@@ -47,6 +47,7 @@ from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
+from .services.fdm import card_icons
 from .services.fdm import coaster3d
 from .services.fdm import color_export
 from .services.fdm import fullcontrol_gcode
@@ -1180,10 +1181,13 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
 # height_mm, filename} + campi colore/modo opzionali (mode rilievo|piano;
 # color con base_color/feature_color #rrggbb e px_per_mm 2..16 ->
 # color_3mf_b64 in rilievo, png_b64 in piano) + nuovi campi opzionali
-# lines (max 4 coppie {text, size_mm}, size 1.5..10, text vuoto saltato)
+# lines (max 4 righe {text, size_mm, icon?, align?}, size 1.5..10, text
+# vuoto saltato; icon = uno dei 7 nomi di card_icons o 'nessuna'/assente
+# = nessuna icona; align = sinistra|centro|destra, assente = centro)
 # e icon_b64 (base64 di PNG 8-bit, byte decodificati <= 512 KB, griglia
-# bool 28x28 via card3d.decode_icon_b64). ValueError (parametri, righe,
-# icona o campi colore/modo) -> 422 col motivo (mai 500).
+# bool 28x28 via card3d.decode_icon_b64). ValueError (parametri, righe o
+# icon/align di riga non validi, icona o campi colore/modo) -> 422 col
+# motivo (mai 500).
 # POST /api/fdm/card/job: 202 con job DRAFT + worker in background (stesso
 # contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR con nome
 # univoco (fdm_<job_id>_card3d_<primi 8 char safe>.stl), lo slicing va in
@@ -1194,19 +1198,25 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
 
 class CardLineIn(BaseModel):
     """Una riga aggiuntiva del body (lines): text (puo' essere vuoto: la
-    riga viene saltata nel layout) e size_mm (1.5..10; fuori range ->
-    422 via card3d)."""
+    riga viene saltata nel layout), size_mm (1.5..10; fuori range ->
+    422 via card3d), icon (uno dei 7 nomi di card_icons, o
+    'nessuna'/assente = nessuna icona) e align (sinistra/centro/destra;
+    assente = centro, comportamento precedente). icon/align non validi ->
+    422 col motivo (via _card_params; mai 500)."""
     text: str
     size_mm: float
+    icon: Optional[str] = None
+    align: Optional[str] = None
 
 
 class CardParamsIn(BaseModel):
     """Contratto CardParams: campi opzionali assenti/None -> default del
     dataclass card3d (width 85.6, height 54.0, base 2.0, emboss 1.0,
-    font 6.0, qr_cell 1.5). lines (max 4 coppie {text, size_mm} con
-    size 1.5..10) e icon_b64 (base64 di PNG 8-bit, byte decodificati
-    <= 512 KB) assenti -> nessuna riga aggiuntiva e nessuna icona
-    (comportamento originale invariato)."""
+    font 6.0, qr_cell 1.5). lines (max 4 righe {text, size_mm} con
+    size 1.5..10 e icon/align opzionali per riga, vedi CardLineIn) e
+    icon_b64 (base64 di PNG 8-bit, byte decodificati <= 512 KB) assenti
+    -> nessuna riga aggiuntiva e nessuna icona (comportamento originale
+    invariato)."""
     name: Optional[str] = None
     role: Optional[str] = None
     qr: Optional[str] = None
@@ -1246,11 +1256,44 @@ def _card_icon_grid(icon_b64: Optional[str]) -> Optional[List[List[bool]]]:
     return grid
 
 
+# Align validi di una riga aggiuntiva (stessi di card3d): assente =
+# centro (comportamento precedente).
+_CARD_ALIGNS = ("sinistra", "centro", "destra")
+
+
+def _card_line_tuple(ln: CardLineIn) -> Tuple[str, float, ...]:
+    """Una riga del body: valida icon/align e ritorna la tupla
+    (text, size_mm[, icon, align]) per card3d: icon None/'nessuna' =
+    nessuna icona, align None = centro; senza icon/align la riga resta
+    2-elementi (contratto precedente). ValueError col motivo (italiano
+    ASCII) se icon non e' uno dei 7 nomi di card_icons o align non e' in
+    sinistra/centro/destra."""
+    icon = None if ln.icon in (None, "nessuna") else ln.icon
+    if icon is not None and icon not in card_icons.ICON_NAMES:
+        raise ValueError(
+            f"icona di riga non valida: {icon!r} "
+            f"(validi: {', '.join(card_icons.ICON_NAMES)} o 'nessuna')")
+    align = "centro" if ln.align is None else ln.align
+    if align not in _CARD_ALIGNS:
+        raise ValueError(
+            f"align di riga non valido: {align!r} "
+            f"(validi: {', '.join(_CARD_ALIGNS)})")
+    if icon is None and align == "centro":
+        return (ln.text, ln.size_mm)
+    if icon is None:
+        return (ln.text, ln.size_mm, None, align)
+    if align == "centro":
+        return (ln.text, ln.size_mm, icon)
+    return (ln.text, ln.size_mm, icon, align)
+
+
 def _card_params(body: CardParamsIn) -> card3d.CardParams:
     """CardParams dal body: i campi assenti (None) lasciano i default del
-    dataclass; lines (coppie (text, size_mm)) e icon_b64 (griglia 28x28
+    dataclass; lines (tupla (text, size_mm[, icon, align]) per riga,
+    icon/align validati da _card_line_tuple) e icon_b64 (griglia 28x28
     via _card_icon_grid) passati solo se presenti. ValueError (righe
-    fuori range, max 4 righe, icona non valida) -> 422 all'endpoint."""
+    fuori range, max 4 righe, icon/align di riga non validi, icona non
+    valida) -> 422 all'endpoint."""
     kwargs: dict = {}
     if body.name is not None:
         kwargs["name"] = body.name
@@ -1271,7 +1314,7 @@ def _card_params(body: CardParamsIn) -> card3d.CardParams:
     if body.qr_cell is not None:
         kwargs["qr_cell"] = body.qr_cell
     if body.lines is not None:
-        kwargs["lines"] = [(ln.text, ln.size_mm) for ln in body.lines]
+        kwargs["lines"] = [_card_line_tuple(ln) for ln in body.lines]
     icon = _card_icon_grid(body.icon_b64)
     if icon is not None:
         kwargs["icon"] = icon
@@ -1290,7 +1333,7 @@ def _card_height_mm(p: card3d.CardParams) -> float:
     """Altezza complessiva del pezzo in mm: base + emboss se e' presente
     testo (name/role), QR, righe aggiuntive non vuote o icona, base sola
     altrimenti (solo la piastra)."""
-    has_lines = any(t for (t, _s) in (p.lines or []))
+    has_lines = any(ln[0] for ln in (p.lines or []))
     if p.name or p.role or p.qr or p.icon is not None or has_lines:
         return p.base + p.emboss
     return p.base
@@ -1304,8 +1347,8 @@ def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
     dello split, height_mm = base); color=true -> chiavi aggiuntive
     color_3mf_b64 + base_stl_b64 + features_stl_b64 (mode rilievo)
     o png_b64 (mode piano). ValueError di
-    build_card_stl, delle righe aggiuntive (max 4, size_mm 1.5..10) e
-    dell'icona (base64 non valida, > 512 KB, PNG non supportato) o dei
+    build_card_stl, delle righe aggiuntive (max 4, size_mm 1.5..10,
+    icon/align di riga non validi) e dell'icona (base64 non valida, > 512 KB, PNG non supportato) o dei
     campi colore/modo (carattere non supportato, misure non valide, testo
     troppo lungo per l'area/QR, mode/colori/px_per_mm invalidi) -> 422
     col motivo (mai 500)."""

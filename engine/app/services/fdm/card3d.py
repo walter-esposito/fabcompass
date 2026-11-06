@@ -7,8 +7,12 @@ box estrusi di altezza p.emboss, e un QR code (segno) sul lato destro,
 verticalmente centrato, con quiet zone di 4 moduli.
 
 Nuovi campi opzionali (default = comportamento originale invariato, output
-byte-identico): lines (fino a 4 righe aggiuntive (text, size_mm) sotto il
-ruolo, ognuna con il proprio size) e icon (icona laterale, griglia bool
+byte-identico): lines (fino a 4 righe aggiuntive sotto il ruolo,
+ognuna (text, size_mm[, icona, align]): size per riga, icona di riga
+opzionale da card_icons stampata a sinistra (quadrato size*1.5 clamp
+2..15 mm, 2mm di spazio, centrata verticalmente) e allineamento del
+testo sinistra/centro/destra nell'area rimanente; default = senza icona
+e centro, layout invariato) e icon (icona laterale, griglia bool
 n x n, resa come rilievo in una zona riservata di icon_size_mm al margine
 sinistro, verticalmente centrata; il blocco testo parte 3mm alla sua
 destra). decode_icon_b64 converte un'immagine caricata (PNG 8-bit in
@@ -30,6 +34,7 @@ from typing import Dict, List, Optional, Tuple
 
 import segno
 
+from app.services.fdm.card_icons import ICON_GRID, rasterize_icon
 from app.services.fdm.png_read import downsample_lum, read_png
 from app.services.fdm.qr3d import box_lines
 
@@ -103,6 +108,10 @@ _LINE_GAP = 2.0         # spazio verticale tra le righe aggiuntive (mm)
 _LMARGIN = 3.0          # margine sinistro della zona icona (mm)
 _ICON_GAP = 3.0         # spazio tra zona icona e blocco testo (mm)
 _ICON_GRID_DEFAULT = 28  # lato della griglia di decode_icon_b64
+_LINE_ICON_GAP = 2.0      # spazio tra icona di riga e testo (mm)
+_LINE_ICON_SIDE_MIN = 2.0  # lato minimo icona di riga (mm)
+_LINE_ICON_SIDE_MAX = 15.0 # lato massimo icona di riga (mm)
+_ALIGNS = frozenset({"sinistra", "centro", "destra"})
 
 
 def _rects_overlap(a: Tuple[float, float, float, float],
@@ -129,8 +138,12 @@ class CardParams:
     qr_cell: float = 1.5              # lato modulo QR (solo se qr non vuoto)
     # --- nuovi campi opzionali (default = comportamento originale) ---
     lines: Optional[List[Tuple[str, float]]] = None
-    # fino a 4 righe aggiuntive (text, size_mm) sotto il ruolo (size in
-    # 1.5..10; text vuoto = riga saltata)
+    # fino a 4 righe aggiuntive sotto il ruolo (size in 1.5..10; text
+    # vuoto = riga saltata); ogni riga e' una tupla di 2, 3 o 4 elementi:
+    # (text, size_mm), (text, size_mm, icon_name) o
+    # (text, size_mm, icon_name, align) con icon_name in ICON_GRID
+    # (None/'' = senza icona) e align in {sinistra, centro, destra}
+    # (default centro = testo centrato, comportamento originale)
     icon: Optional[List[List[bool]]] = None
     # icona laterale: griglia bool n x n (n >= 1), resa come rilievo
     # quadrato di lato icon_size_mm nella zona sinistra
@@ -156,12 +169,15 @@ def _check_charset(s: str, campo: str) -> str:
     return up
 
 
-def _check_lines(p: CardParams) -> List[Tuple[str, float]]:
-    """Valida lines: al massimo 4 coppie (text, size_mm), size in 1.5..10.
+def _check_lines(p: CardParams) -> List[Tuple[str, float, Optional[str],
+                                              str]]:
+    """Valida lines: al massimo 4 righe (text, size_mm[, icona, align]).
 
-    Ritorna la lista pulita [(text_upper, size)] (text vuoto conservato:
-    la riga viene saltata nel layout). ValueError se non e' una lista, se
-    supera 4 righe, se una coppia e' malformata o il size e' fuori range.
+    Ritorna la lista pulita [(text_upper, size, icon_name, align)] (text
+    vuoto conservato: la riga viene saltata nel layout). ValueError se
+    non e' una lista, se supera 4 righe, se una riga e' malformata, il
+    size e' fuori range, il nome icona e' sconosciuto o l'allineamento
+    non e' in {sinistra, centro, destra}.
     """
     if p.lines is None:
         return []
@@ -169,13 +185,14 @@ def _check_lines(p: CardParams) -> List[Tuple[str, float]]:
         raise ValueError("lines: lista di (text, size_mm) attesa")
     if len(p.lines) > _MAX_LINES:
         raise ValueError(f"lines: massimo {_MAX_LINES} righe aggiuntive")
-    out: List[Tuple[str, float]] = []
+    out: List[Tuple[str, float, Optional[str], str]] = []
     for i, item in enumerate(p.lines):
-        try:
-            text, size = item
-        except Exception as e:
+        if not isinstance(item, (list, tuple)) or not (2 <= len(item) <= 4):
             raise ValueError(
-                f"lines[{i}]: coppia (text, size_mm) attesa") from e
+                f"lines[{i}]: riga (text, size_mm[, icona, align]) attesa")
+        text, size = item[0], item[1]
+        icon_name: Optional[str] = item[2] if len(item) >= 3 else None
+        align = item[3] if len(item) == 4 else "centro"
         if not isinstance(text, str):
             raise ValueError(f"lines[{i}]: text deve essere str")
         if not isinstance(size, (int, float)) or isinstance(size, bool):
@@ -185,7 +202,16 @@ def _check_lines(p: CardParams) -> List[Tuple[str, float]]:
                 f"lines[{i}]: size_mm fuori range "
                 f"({_LINE_SIZE_MIN}..{_LINE_SIZE_MAX})"
             )
-        out.append((_check_charset(text, f"line {i + 1}"), float(size)))
+        if icon_name in (None, ""):
+            icon_name = None
+        elif not isinstance(icon_name, str) or icon_name not in ICON_GRID:
+            raise ValueError(
+                f"lines[{i}]: icona non supportata: {icon_name!r}")
+        if not isinstance(align, str) or align not in _ALIGNS:
+            raise ValueError(
+                f"lines[{i}]: align non supportato: {align!r}")
+        out.append((_check_charset(text, f"line {i + 1}"), float(size),
+                    icon_name, align))
     return out
 
 
@@ -220,8 +246,10 @@ def _card_layout(p: CardParams) -> \
     """Validazione + layout completo della carta (condiviso da STL/raster).
 
     Ritorna (name_rects, role_rects, lines_rects, icon_rects, qr_rects):
-    celle ON di nome/ruolo, celle delle righe aggiuntive (una lista per
-    riga), celle ON dell'icona e moduli scuri del QR come rettangoli 2D
+    celle ON di nome/ruolo, celle delle righe aggiuntive (per riga due
+    liste: celle del testo e celle dell'icona di riga, quest'ultima vuota
+    se assente), celle ON dell'icona laterale e moduli scuri del QR come
+    rettangoli 2D
     (x0, y0, x1, y1) in mm, con y verso l'alto (stesso piano dell'STL).
     Stesse regole e stessa validazione di build_card_stl: area libera a
     sinistra del QR (e a destra dell'icona se presente); ValueError se una
@@ -258,6 +286,9 @@ def _card_layout(p: CardParams) -> \
     area_w = p.width - qr_size       # area libera per il testo
     name_cy = p.height * 5.0 / 6.0   # centro riga nome: terzo alto
     role_cy = name_cy - pitch        # riga ruolo: sotto quella del nome
+    # box del QR (quiet zone inclusa); None se senza QR
+    qr_box = ((p.width - qr_size, (p.height - qr_size) / 2.0,
+               p.width, (p.height + qr_size) / 2.0) if n else None)
 
     # --- icona laterale opzionale: quadrato di icon_size_mm al margine
     #     sinistro (_LMARGIN), verticalmente centrato; il blocco testo
@@ -272,10 +303,8 @@ def _card_layout(p: CardParams) -> \
         iy1 = iy0 + p.icon_size_mm
         if ix1 > p.width + _EPS or iy0 < -_EPS or iy1 > p.height + _EPS:
             raise ValueError("icona troppo grande per la card")
-        if n and _rects_overlap((ix0, iy0, ix1, iy1),
-                                (p.width - qr_size,
-                                 (p.height - qr_size) / 2.0, p.width,
-                                 (p.height + qr_size) / 2.0)):
+        if qr_box is not None and _rects_overlap(
+                (ix0, iy0, ix1, iy1), qr_box):
             raise ValueError("icona troppo grande per la card")
         cell = p.icon_size_mm / icon_n
         for r in range(icon_n):
@@ -285,16 +314,41 @@ def _card_layout(p: CardParams) -> \
                     by1 = iy1 - r * cell
                     icon_rects.append((bx, by1 - cell, bx + cell, by1))
 
-    def line_box(cy: float, text: str, font: float,
-                 x0_start: float) -> Optional[_Rect]:
+    def line_x0(text: str, font: float, x0_start: float,
+                icon_side: float, align: str) -> float:
+        """Bordo sinistro del testo nella zona [x0_start, area_w].
+
+        Con icon_side > 0 il testo parte _LINE_ICON_GAP a destra del
+        quadrato icona (lato icon_side, allineato a x0_start); align
+        posiziona il testo nell'area rimanente: sinistra = a x0,
+        centro = centrato, destra = allineato a area_w. Senza icona e
+        con align centro riproduce il centrato originale (stessa
+        espressione in virgola mobile).
+        """
+        tx0 = x0_start if not icon_side else \
+            x0_start + icon_side + _LINE_ICON_GAP
+        avail = area_w - tx0
+        if align == "sinistra":
+            return tx0
+        if align == "destra":
+            return area_w - len(text) * font
+        if icon_side:
+            return tx0 + (avail - len(text) * font) / 2.0
+        return x0_start + (avail - len(text) * font) / 2.0
+
+    def line_box(cy: float, text: str, font: float, x0_start: float,
+                 icon_side: float = 0.0,
+                 align: str = "centro") -> Optional[_Rect]:
         """Box (x0, y0, x1, y1) della riga; ValueError se non sta in area."""
         if not text:
             return None
         lw = len(text) * font
-        avail = area_w - x0_start
+        tx0 = x0_start if not icon_side else \
+            x0_start + icon_side + _LINE_ICON_GAP
+        avail = area_w - tx0
         if lw > avail + _EPS:
             raise ValueError(long_msg)
-        x0 = x0_start + (avail - lw) / 2.0
+        x0 = line_x0(text, font, x0_start, icon_side, align)
         lh = 7.0 * (font / 5.0)
         y0 = cy - lh / 2.0
         y1 = cy + lh / 2.0
@@ -308,49 +362,83 @@ def _card_layout(p: CardParams) -> \
 
     # --- righe aggiuntive: impilate sotto il ruolo con spazio _LINE_GAP,
     #     ognuna col proprio size_mm (text vuoto = riga saltata) ---
-    lines_geo: List[Tuple[str, float, float]] = []
+    lines_geo: List[Tuple[str, float, float, Optional[str], str,
+                          float]] = []
     anchor_bottom = role_cy - line_h / 2.0
-    for (lt, ls) in lines:
+    for (lt, ls, li, la) in lines:
         if not lt:
             continue
         ldot = ls / 5.0
         lline_h = 7.0 * ldot
         cy = anchor_bottom - _LINE_GAP - lline_h / 2.0
-        boxes = boxes + (line_box(cy, lt, ls, x_start),)
-        lines_geo.append((lt, ls, cy))
+        icon_side = 0.0
+        if li is not None:
+            icon_side = min(_LINE_ICON_SIDE_MAX,
+                            max(_LINE_ICON_SIDE_MIN, ls * 1.5))
+        boxes = boxes + (line_box(cy, lt, ls, x_start, icon_side, la),)
+        lines_geo.append((lt, ls, cy, li, la, icon_side))
         anchor_bottom = cy - lline_h / 2.0
-    if n:
-        qr_box = (p.width - qr_size, (p.height - qr_size) / 2.0,
-                  p.width, (p.height + qr_size) / 2.0)
+    if qr_box is not None:
         for box in boxes:
             if box is not None and _rects_overlap(box, qr_box):
                 raise ValueError(long_msg)
 
-    return (_line_rects(name, name_cy, area_w, p.font, dot, line_h,
-                        x_start),
-            _line_rects(role, role_cy, area_w, p.font, dot, line_h,
-                        x_start),
-            [_line_rects(lt, cy, area_w, ls, ls / 5.0, 7.0 * (ls / 5.0),
-                         x_start)
-             for (lt, ls, cy) in lines_geo],
+    # righe aggiuntive: per ogni riga le celle del testo (bordo sinistro
+    # risolto da line_x0) e, se presente, le celle dell'icona di riga
+    # (quadrato icon_side a x_start, verticalmente centrato sulla riga)
+    lines_rects: List[List[_Rect]] = []
+    for (lt, ls, cy, li, la, icon_side) in lines_geo:
+        lines_rects.append(_line_rects(
+            lt, cy, line_x0(lt, ls, x_start, icon_side, la),
+            ls, ls / 5.0, 7.0 * (ls / 5.0)))
+        lic: List[_Rect] = []
+        if li is not None:
+            grid = rasterize_icon(li)
+            gn = len(grid)
+            ix0 = x_start
+            iy0 = cy - icon_side / 2.0
+            iy1 = iy0 + icon_side
+            if ix0 + icon_side > p.width + _EPS or iy0 < -_EPS \
+                    or iy1 > p.height + _EPS:
+                raise ValueError("icona troppo grande per la card")
+            if qr_box is not None and _rects_overlap(
+                    (ix0, iy0, ix0 + icon_side, iy1), qr_box):
+                raise ValueError(long_msg)
+            cell = icon_side / gn
+            for r in range(gn):
+                for c in range(gn):
+                    if grid[r][c]:
+                        bx = ix0 + c * cell
+                        by1 = iy1 - r * cell
+                        lic.append((bx, by1 - cell, bx + cell, by1))
+        lines_rects.append(lic)
+
+    return (_line_rects(name, name_cy,
+                        x_start + (area_w - x_start - len(name) * p.font)
+                        / 2.0,
+                        p.font, dot, line_h),
+            _line_rects(role, role_cy,
+                        x_start + (area_w - x_start - len(role) * p.font)
+                        / 2.0,
+                        p.font, dot, line_h),
+            lines_rects,
             icon_rects,
             _qr_module_rects(matrix, n, p, qr_size))
 
 
-def _line_rects(text: str, cy: float, area_w: float, font: float,
-                dot: float, line_h: float,
-                x_start: float = 0.0) -> List[_Rect]:
+def _line_rects(text: str, cy: float, x0_left: float, font: float,
+                dot: float, line_h: float) -> List[_Rect]:
     """Celle ON di una riga come rettangoli 2D (x0, y0, x1, y1), y in alto.
 
     Stessa geometria e stesso ordine delle celle estruse di build_card_stl
     (carattere per carattere, riga r = 0..6 dall'alto, colonna c = 0..4).
-    x_start: bordo sinistro dell'area libera (0 = bordo sinistro carta;
-    con icona laterale il blocco testo parte 3mm a destra dell'icona).
+    x0_left: bordo sinistro della riga (gia' risolto dall'allineamento;
+    per nome/ruolo e' il centro dell'area libera, come da sempre).
     """
     rects: List[_Rect] = []
     if not text:
         return rects
-    x0 = x_start + (area_w - x_start - len(text) * font) / 2.0
+    x0 = x0_left
     y_top = cy + line_h / 2.0
     for i, ch in enumerate(text):
         glyph = FONT[ch]
@@ -414,7 +502,9 @@ def build_card_stl(p: CardParams) -> str:
     terzo alto e ruolo sulla riga sottostante, entrambi nell'area libera a
     sinistra del QR (o su tutta la carta se senza QR); fino a 4 righe
     aggiuntive (p.lines) sotto il ruolo con spazio di 2mm, ognuna col
-    proprio size_mm; icona laterale opzionale (p.icon) come rilievo
+    proprio size_mm, con icona di riga opzionale (a sinistra della
+    riga, 2mm di spazio) e allineamento testo sinistra/centro/destra;
+    icona laterale opzionale (p.icon) come rilievo
     quadrato di lato p.icon_size_mm nella zona sinistra, verticalmente
     centrata, col blocco testo a 3mm alla sua destra; QR a destra,
     centrato verticalmente, con quiet zone di 4 moduli.
@@ -428,8 +518,9 @@ def build_card_stl(p: CardParams) -> str:
     # piastra base rettangolare: width x height, spessore = base
     out.extend(box_lines(0.0, 0.0, 0.0, p.width, p.height, p.base))
 
-    # celle ON del testo, righe aggiuntive, celle icona e moduli scuri del
-    # QR come box estrusi, nell'ordine nome, ruolo, righe 1-4, icona, QR
+    # celle ON del testo, righe aggiuntive (testo e icona di riga),
+    # celle icona e moduli scuri del QR come box estrusi, nell'ordine
+    # nome, ruolo, righe 1-4, icona, QR
     # (deterministico)
     for rects in (name_rects, role_rects, *lines_rects, icon_rects,
                   qr_rects):
@@ -475,8 +566,9 @@ def raster_card(p: CardParams, base_color: Tuple[int, int, int],
 
     La carta width x height mm a px_per_mm pixel/mm: ovunque base_color;
     testo (font 5x7, stesso layout e stessa regola dell'area libera di
-    build_card_stl), righe aggiuntive col proprio size per riga, icona
-    laterale e matrice QR in feature_color. Ritorna (pixels, width_px,
+    build_card_stl), righe aggiuntive col proprio size per riga, con
+    icona di riga e allineamento testo, icona laterale e matrice QR in
+    feature_color. Ritorna (pixels, width_px,
     height_px) con pixels in riga-major (alto->basso), pronti da passare a
     color_export.write_png. Senza testo, righe, icona e QR: solo il colore
     base uniforme.

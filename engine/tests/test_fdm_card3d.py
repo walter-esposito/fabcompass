@@ -502,3 +502,136 @@ def test_decode_icon_b64_png_ko():
     b64 = base64.b64encode(b"NON-PNG").decode("ascii")
     with pytest.raises(ValueError, match="PNG"):
         decode_icon_b64(b64)
+
+# --- lines: icona di riga e allineamento (nuovo) ---
+
+
+def test_righe_2tupla_eq_4tupla_centro():
+    a = build_card_stl(CardParams(qr=_QR, lines=[("TEL", 4.0)]))
+    b = build_card_stl(CardParams(qr=_QR, lines=[
+        ("TEL", 4.0, None, "centro")]))
+    assert a == b
+    c = build_card_stl(CardParams(qr=_QR, lines=[("TEL", 4.0,
+                                                 "telefono")]))
+    d = build_card_stl(CardParams(qr=_QR, lines=[
+        ("TEL", 4.0, "telefono", "centro")]))
+    assert c == d
+
+
+def test_riga_3tupla_senza_icona_eq_2tupla():
+    a = build_card_stl(CardParams(qr=_QR, lines=[("TEL", 4.0)]))
+    b = build_card_stl(CardParams(qr=_QR, lines=[("TEL", 4.0, None)]))
+    assert a == b
+
+
+def test_riga_icona_bbox_e_testo_a_destra():
+    p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", "sinistra")])
+    vs = _feat_verts(build_card_stl(p), p)
+    icon = [v for v in vs if v[0] < 7.5]
+    text = [v for v in vs if v[0] >= 7.5]
+    assert icon and text
+    # quadrato icona 6 mm (size 4.0 * 1.5), x in [0, 6], cy = 23.4
+    assert min(v[0] for v in icon) == pytest.approx(0.0, abs=1e-3)
+    assert max(v[0] for v in icon) == pytest.approx(6.0, abs=1e-3)
+    assert min(v[1] for v in icon) == pytest.approx(20.4, abs=1e-3)
+    assert max(v[1] for v in icon) == pytest.approx(26.4, abs=1e-3)
+    # testo: 6 mm icona + 2 mm di spazio -> bordo sinistro x = 8.0
+    assert min(v[0] for v in text) == pytest.approx(8.0, abs=1e-3)
+
+
+def test_riga_align_posizioni():
+    area_w = 85.6 - (_N + 8) * 1.5
+    lw = 3 * 4.0
+    minx = {}
+    for align in ("sinistra", "centro", "destra"):
+        p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", align)])
+        vs = [v for v in _feat_verts(build_card_stl(p), p)
+              if v[0] >= 7.5]
+        minx[align] = min(v[0] for v in vs)
+    assert minx["sinistra"] < minx["centro"] < minx["destra"]
+    assert minx["sinistra"] == pytest.approx(8.0, abs=1e-3)
+    assert minx["centro"] == pytest.approx(
+        8.0 + (area_w - 8.0 - lw) / 2.0, abs=1e-3)
+    assert minx["destra"] == pytest.approx(area_w - lw, abs=1e-3)
+
+
+def test_riga_align_centro_senza_icona_posizione_originale():
+    # senza icona il centro riproduce la posizione centrata originale
+    area_w = 85.6 - (_N + 8) * 1.5
+    x0 = (area_w - 3 * 4.0) / 2.0
+    p = CardParams(qr=_QR, lines=[("TEL", 4.0, None, "centro")])
+    vs = [v for v in _feat_verts(build_card_stl(p), p) if v[0] < 30.0]
+    assert min(v[0] for v in vs) == pytest.approx(x0, abs=1e-3)
+
+
+def test_riga_4_righe_icona_diverse():
+    p = CardParams(qr=_QR, lines=[
+        ("A", 2.0, "telefono", "sinistra"),
+        ("B", 3.0, "email", "centro"),
+        ("C", 4.0, "casa", "destra"),
+        ("D", 5.0, "stella"),
+    ])
+    stl = build_card_stl(p)
+    assert stl.count("facet normal") % 12 == 0
+
+
+def test_riga_icona_sconosciuta_valueerror():
+    with pytest.raises(ValueError, match="icona non supportata"):
+        build_card_stl(CardParams(lines=[("A", 3.0, "niente")]))
+    with pytest.raises(ValueError, match="icona non supportata"):
+        build_card_stl(CardParams(lines=[("A", 3.0, "TELEFONO")]))
+
+
+def test_riga_align_sconosciuto_valueerror():
+    with pytest.raises(ValueError, match="align non supportato"):
+        build_card_stl(CardParams(lines=[("A", 3.0, None, "basso")]))
+
+
+def test_riga_5_elementi_valueerror():
+    with pytest.raises(ValueError, match="lines"):
+        build_card_stl(CardParams(
+            lines=[("A", 3.0, "stella", "centro", "extra")]))
+
+
+def test_riga_icona_testo_troppo_lungo_valueerror():
+    # 20 x 3 = 60 mm: non sta nell'area libera a destra dell'icona
+    with pytest.raises(ValueError, match="testo troppo lungo per la card"):
+        build_card_stl(CardParams(
+            qr=_QR, lines=[("A" * 20, 3.0, "telefono")]))
+
+
+def test_riga_icona_split_features():
+    p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", "sinistra")])
+    base, feats = build_card_split(p)
+    bvs = _verts(base)
+    fvs = _verts(feats)
+    # base = solo piastre 0..base; icona e testo sono nelle features
+    assert max(v[2] for v in bvs) == pytest.approx(p.base, abs=1e-6)
+    assert any(v[0] < 6.0 for v in fvs)
+    assert any(8.0 <= v[0] < 30.0 for v in fvs)
+
+
+def test_raster_card_riga_icona():
+    p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", "sinistra")])
+    pixels, w, h = raster_card(p, (255, 255, 255), (0, 0, 0))
+    s = 4
+    # icona: y in [20.4, 26.4] mm -> righe y' = height - y
+    r0 = int(round((54.0 - 26.4) * s))
+    r1 = int(round((54.0 - 20.4) * s))
+    n_icon = sum(1 for r in range(r0, r1)
+                 for c in range(int(round(6.0 * s)))
+                 if pixels[r][c] == (0, 0, 0))
+    assert n_icon > 0
+    # il gap tra icona (6 mm) e testo (8 mm) e' tutto base_color
+    for r in range(r0, r1):
+        for c in range(int(round(6.0 * s)), int(round(8.0 * s))):
+            assert pixels[r][c] == (255, 255, 255)
+
+
+def test_snapshot_righe_2tupla_4righe():
+    # 4 righe come 2-tupla (forma pre-esistente): byte-identico al
+    # pre-cambiamento (hash misurato prima della modifica)
+    p = CardParams(qr=_QR, lines=_LINES4)
+    stl = build_card_stl(p)
+    assert _sha(stl) == \
+        "689ba66a3eff1d6d81142d559a78a6dfb7aece3a5580479b0f7dcc8872448c0f"
