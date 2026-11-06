@@ -6,8 +6,10 @@ Esecuzione:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 from __future__ import annotations
 
 import asyncio
+import base64
 import inspect
 import re
+import segno
 import json
 import logging
 import mimetypes
@@ -43,6 +45,7 @@ from .services.laser import pipeline as laser_pipeline
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
+from .services.fdm import qr3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
@@ -915,6 +918,135 @@ async def create_fdm_job(
     _prune_jobs()
     # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
     asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+
+    payload = _job_payload(job)
+    payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# QR 3D (fdm/qr3d): QR code dal testo -> STL generata in codice (piastra
+# base + moduli estrusi), poi affettata col flusso FDM normale.
+# POST /api/fdm/qr/preview: 200 con {stl_b64, width_mm, depth_mm, height_mm,
+# filename}; ValueError di QrParams (testo vuoto/troppo lungo, misure non
+# valide) -> 422 col motivo (mai 500).
+# POST /api/fdm/qr/job: 202 con job DRAFT + worker in background (stesso
+# contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR con nome
+# univoco (fdm_<job_id>_<name>.stl), lo slicing va in background e il job
+# passa a READY o ERROR (job.error; mai HTTP 500). Errori: 404 macchina
+# ignota o non FDM, 422 geometria non valida.
+# ---------------------------------------------------------------------------
+
+
+class QrParamsIn(BaseModel):
+    """Contratto QrParams: campi opzionali assenti/None -> default del
+    dataclass qr3d (height 12.0, cell 2.0, quiet 4, base 2.0)."""
+    text: str
+    height: Optional[float] = None
+    cell: Optional[float] = None
+    quiet: Optional[int] = None
+    base: Optional[float] = None
+
+
+class QrJobParamsIn(QrParamsIn):
+    machine_id: str
+
+
+def _qr_params(body: QrParamsIn) -> qr3d.QrParams:
+    """QrParams dal body: i campi assenti (None) lasciano i default del
+    dataclass."""
+    kwargs: dict = {"text": body.text}
+    if body.height is not None:
+        kwargs["height"] = body.height
+    if body.cell is not None:
+        kwargs["cell"] = body.cell
+    if body.quiet is not None:
+        kwargs["quiet"] = body.quiet
+    if body.base is not None:
+        kwargs["base"] = body.base
+    return qr3d.QrParams(**kwargs)
+
+
+def _qr_filename(text: str) -> str:
+    """Filename leggibile (basename del design): qr3d_<primi 8 char safe>.
+    stl (solo A-Za-z0-9_-; fallback "qr" se il testo non ne contiene)."""
+    safe = re.sub(r"[^A-Za-z0-9_\-]", "", text)
+    return f"qr3d_{safe[:8] or 'qr'}.stl"
+
+
+def _qr_span_mm(p: qr3d.QrParams) -> float:
+    """Impronta della piastra in mm: (n + 2*quiet) * cell, dove n e' il
+    lato della matrice QR scelta da segno (stessa versione usata da
+    build_qr_stl). ValueError se il testo non e' encodabile (es. troppo
+    lungo)."""
+    n = len(segno.make(p.text).matrix)
+    return (n + 2 * p.quiet) * p.cell
+
+
+@app.post("/api/fdm/qr/preview")
+def fdm_qr_preview(body: QrParamsIn) -> dict:
+    """Anteprima del pezzo QR 3D: STL ASCII in base64 + dimensioni
+    complessive in mm + filename. ValueError di QrParams (testo vuoto,
+    troppo lungo, misure non valide) -> 422 col motivo (mai 500)."""
+    try:
+        p = _qr_params(body)
+        stl = qr3d.build_qr_stl(p)
+        span_mm = _qr_span_mm(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
+        "width_mm": round(span_mm, 3),
+        "depth_mm": round(span_mm, 3),
+        "height_mm": round(p.height, 3),
+        "filename": _qr_filename(p.text),
+    }
+
+
+@app.post("/api/fdm/qr/job", status_code=202)
+async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
+    """Job FDM reale dall'STL QR generata (stesso flusso di
+    create_fdm_job): l'STL e' salvata in DESIGNS_DIR con nome univoco
+    (fdm_<job_id>_<name>.stl, stesso pattern degli upload), il job nasce
+    DRAFT e il worker in background (_run_fdm_job) lo affetta: lo stato
+    passa a READY (gcode_path + preview) o ERROR (job.error col messaggio;
+    mai HTTP 500). Risponde 202 col payload del job, stesso contratto di
+    POST /api/fdm/jobs (dettaglio su GET /api/fdm/jobs/{id}). Errori: 404
+    macchina ignota o non FDM, 422 geometria non valida."""
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    if machine.process != Process.FDM:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{machine.name} non e' una stampante FDM",
+        )
+    try:
+        p = _qr_params(body)
+        stl = qr3d.build_qr_stl(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    job_id = uuid.uuid4().hex[:8]
+    # Nome design univoco: il basename resta umano, il prefisso job_id
+    # evita sovrascritture tra job (stesso pattern degli upload).
+    design_name = f"fdm_{job_id}_{_qr_filename(p.text)}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
+
+    job = Job(
+        id=job_id,
+        name=design_name,
+        process=Process.FDM,
+        design_file=str(dest),
+        machine_id=body.machine_id,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+    # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
 
     payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel body 202

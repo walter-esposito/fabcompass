@@ -437,6 +437,23 @@ export const api = {
   fdmChecks: (jobId: string) =>
     http<FdmChecks>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/checks`),
 
+  // Generatore QR 3D (FDM): STL in codice (engine qr3d + segno). Anteprima
+  // 200 {stl_b64, width_mm, depth_mm, height_mm, filename}, 422 col motivo in
+  // {detail}; job 202 DRAFT + worker in background (stesso contratto di
+  // POST /api/fdm/jobs: poll su /api/fdm/jobs/{id}), 404 macchina ignota o
+  // non FDM, 422 geometria non valida.
+  qrPreview: (p: QrParams) =>
+    http<QrPreview>("/api/fdm/qr/preview", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
+  qrJob: (p: QrParams, machineId: string) =>
+    http<FdmJob>("/api/fdm/qr/job", {
+      method: "POST",
+      body: JSON.stringify({ ...p, machine_id: machineId }),
+    }),
+
   // Controllo guidato della connessione (rete di casa / VPN / porte).
   diagnoseConnection: (machineId: string) =>
     http<{
@@ -573,6 +590,26 @@ export interface BoxParams {
 export interface BoxFlatPreview {
   svg: string;
   width_mm: number;
+  height_mm: number;
+  filename: string;
+}
+
+// Generatore QR 3D (FDM): testo/URL -> STL in codice (engine qr3d + segno).
+// I campi opzionali, se assenti, lasciano i default dell'engine (height 12,
+// cell 2, quiet 4, base 2); altezza > base e misure valide (422 oltre).
+export interface QrParams {
+  text: string;
+  height?: number;
+  cell?: number;
+  quiet?: number;
+  base?: number;
+}
+
+// Anteprima QR 3D: STL ASCII in base64 + dimensioni complessive del pezzo.
+export interface QrPreview {
+  stl_b64: string;
+  width_mm: number;
+  depth_mm: number;
   height_mm: number;
   filename: string;
 }

@@ -7,6 +7,7 @@ import ToolpathViewer from "../cnc/ToolpathViewer";
 import { RunPanel, SourceBanner, baseName, useIncomingFile } from "../../components/Guided";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
+import QrGenerator from "./QrGenerator";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -20,6 +21,7 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
+  const [tab, setTab] = useState<"stampa" | "qr">("stampa");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -158,8 +160,22 @@ export default function FdmPage() {
     <section className="page">
       <h1>FDM</h1>
       <p className="muted">
-        {t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
+        {tab === "qr"
+          ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
+          : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
       </p>
+
+      <div className="tabs">
+        <button type="button" className={tab === "stampa" ? "tab tab-active" : "tab"} onClick={() => setTab("stampa")}>
+          {t("Stampa")}
+        </button>
+        <button type="button" className={tab === "qr" ? "tab tab-active" : "tab"} onClick={() => setTab("qr")}>
+          {t("QR 3D")}
+        </button>
+      </div>
+
+      {tab === "qr" ? <QrGenerator /> : (
+        <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>
         <ul>
@@ -321,6 +337,8 @@ export default function FdmPage() {
           </button>
           {showGcode && <pre className="gcode">{gcode}</pre>}
         </div>
+      )}
+        </>
       )}
     </section>
   );
