@@ -90,6 +90,17 @@ def _box_lines(x0: float, y0: float, z0: float,
     return lines
 
 
+def box_lines(x0: float, y0: float, z0: float,
+              x1: float, y1: float, z1: float) -> List[str]:
+    """Helper pubblico del writer STL (stesso output di _box_lines).
+
+    Esposizione minimale dell'API di qr3d (aggiunta, senza cambiare i nomi
+    esistenti): permette agli altri moduli FDM (es. card3d) di riusare lo
+    scrittore originale dei 12 triangoli di un box assi-parallelo.
+    """
+    return _box_lines(x0, y0, z0, x1, y1, z1)
+
+
 def build_qr_stl(p: QrParams) -> str:
     """Costruisce l'STL ASCII del pezzo QR 3D dai parametri."""
     # --- validazione parametri ---

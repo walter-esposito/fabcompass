@@ -8,6 +8,7 @@ import { RunPanel, SourceBanner, baseName, useIncomingFile } from "../../compone
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
 import QrGenerator from "./QrGenerator";
+import CardGenerator from "./CardGenerator";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -21,7 +22,7 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr">("stampa");
+  const [tab, setTab] = useState<"stampa" | "qr" | "card">("stampa");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -160,9 +161,11 @@ export default function FdmPage() {
     <section className="page">
       <h1>FDM</h1>
       <p className="muted">
-        {tab === "qr"
-          ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
-          : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
+        {tab === "card"
+          ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
+          : tab === "qr"
+            ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
+            : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
       </p>
 
       <div className="tabs">
@@ -172,9 +175,12 @@ export default function FdmPage() {
         <button type="button" className={tab === "qr" ? "tab tab-active" : "tab"} onClick={() => setTab("qr")}>
           {t("QR 3D")}
         </button>
+        <button type="button" className={tab === "card" ? "tab tab-active" : "tab"} onClick={() => setTab("card")}>
+          {t("Biglietto")}
+        </button>
       </div>
 
-      {tab === "qr" ? <QrGenerator /> : (
+      {tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : (
         <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>

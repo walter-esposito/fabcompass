@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, type CardParams, type CardPreview } from "../../api/client";
+import { RunPanel, baseName } from "../../components/Guided";
+import type { FdmJob, FdmMachine } from "./types";
+import { useFdmPolling } from "./useFdmPolling";
+
+// Generatore biglietto da visita 3D (FDM): da nome, ruolo e (opzionale)
+// QR/URL l'engine (modulo card3d + segno) genera l'STL in codice (piastra
+// base + testo a matrice 5x7 in rilievo + QR). "Genera anteprima" ->
+// POST /api/fdm/card/preview (200 {stl_b64, ...} o 422 col motivo);
+// "Avvia job" -> POST /api/fdm/card/job (202 draft) e poi lo stesso
+// polling del flusso FDM (useFdmPolling) fino a ready/error.
+
+// Checklist prima di stampare: stesse voci del flusso FDM (chiavi i18n
+// esistenti, duplicate qui per non accoppiare il componente a FdmPage).
+const FDM_CHECKLIST = [
+  "Il piatto è pulito (niente polvere o ditate: si pulisce con alcol isopropilico) e libero da stampe precedenti.",
+  "È caricato il filamento giusto (materiale e colore) e ce n'è abbastanza per tutta la stampa.",
+  "Nulla ostacola i movimenti della testina e del piatto.",
+  "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
+];
+
+export default function CardGenerator() {
+  const { t } = useTranslation();
+  const [machines, setMachines] = useState<FdmMachine[]>([]);
+  const [machineId, setMachineId] = useState("");
+  const [engineError, setEngineError] = useState("");
+
+  // Nome, ruolo e QR/URL come testo; misure come testo col default nel
+  // campo: campo vuoto o non numerico = default dell'engine (85.6, 54.0,
+  // 2.0, 1.0, 6.0).
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("");
+  const [qr, setQr] = useState("");
+  const [width, setWidth] = useState("85.6");
+  const [height, setHeight] = useState("54.0");
+  const [base, setBase] = useState("2.0");
+  const [emboss, setEmboss] = useState("1.0");
+  const [font, setFont] = useState("6.0");
+
+  const [preview, setPreview] = useState<CardPreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+
+  const [job, setJob] = useState<FdmJob | null>(null);
+  const [jobGcode, setJobGcode] = useState("");
+  const [showGcode, setShowGcode] = useState(false);
+  const [jobBusy, setJobBusy] = useState(false);
+  const [jobError, setJobError] = useState("");
+  const { poll, elapsed, resetElapsed } = useFdmPolling();
+
+  // Guardia unmount: blocca gli update di stato dopo l'abbandono della pagina.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // Macchine FDM: stessa selezione di FdmPage (filtro client-side per
+  // process "fdm" su GET /api/machines, che restituisce tutte le macchine).
+  useEffect(() => {
+    api
+      .machines()
+      .then((m) => {
+        const fdm = m.filter((x) => x.process === "fdm") as FdmMachine[];
+        if (!alive.current) return;
+        setMachines(fdm);
+        setMachineId((cur) => cur || fdm[0]?.id || "");
+      })
+      .catch(() => {
+        if (!alive.current) return;
+        setEngineError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Parametri per l'engine: i campi testo vuoti restano assenti e le misure
+  // vuote o non numeriche lasciano i default dell'engine. Senza nome, ruolo
+  // o QR non c'è nulla da generare (niente anteprima).
+  const params = useMemo<CardParams | null>(() => {
+    const nameT = name.trim();
+    const roleT = role.trim();
+    const qrT = qr.trim();
+    if (!nameT && !roleT && !qrT) return null;
+    const num = (s: string): number | undefined => {
+      const n = Number.parseFloat(s.replace(",", "."));
+      return Number.isFinite(n) ? n : undefined;
+    };
+    return {
+      ...(nameT ? { name: nameT } : {}),
+      ...(roleT ? { role: roleT } : {}),
+      ...(qrT ? { qr: qrT } : {}),
+      width: num(width),
+      height: num(height),
+      base: num(base),
+      emboss: num(emboss),
+      font: num(font),
+    };
+  }, [name, role, qr, width, height, base, emboss, font]);
+
+  async function generatePreview() {
+    if (!params) return;
+    setPreviewBusy(true);
+    setPreviewError("");
+    try {
+      const r = await api.cardPreview(params);
+      if (!alive.current) return;
+      setPreview(r);
+    } catch (e) {
+      if (!alive.current) return;
+      setPreview(null);
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setPreviewBusy(false);
+    }
+  }
+
+  // 202 draft + worker in background (stesso contratto di POST
+  // /api/fdm/jobs): si polla fino a ready/error col polling condiviso.
+  async function startJob() {
+    if (!params || !machineId) return;
+    setJobBusy(true);
+    setJobError("");
+    setJob(null);
+    setJobGcode("");
+    setShowGcode(false);
+    resetElapsed();
+    try {
+      const j = await api.cardJob(params, machineId);
+      if (!alive.current) return;
+      setJob(j);
+      await poll(j.id, {
+        onTimeout: () => setJobError(t("Timeout nello slicing (lavorazione non completata).")),
+        onError: (message) => setJobError(message),
+        onDone: async (jd) => {
+          if (!alive.current) return;
+          setJob(jd);
+          if (jd.status === "ready") {
+            const gc = await api.fdmGcode(jd.id);
+            if (!alive.current) return;
+            setJobGcode(gc);
+          } else {
+            setJobError(jd.error ?? t("La generazione del job è fallita."));
+          }
+        },
+      });
+    } catch (e) {
+      if (!alive.current) return;
+      setJobError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setJobBusy(false);
+    }
+  }
+
+  const machine = machines.find((m) => m.id === machineId);
+  const ready = params !== null && machineId !== "";
+  const stlUrl = preview ? "data:application/octet-stream;base64," + preview.stl_b64 : "";
+
+  return (
+    <>
+      {engineError && <div className="error">{engineError}</div>}
+      {machines.length === 0 && !engineError && (
+        <div className="muted">{t("Nessuna stampante FDM disponibile: aggiungi un profilo FDM in Profili.")}</div>
+      )}
+
+      <div className="grid2">
+        <div className="panel">
+          <h3>{t("Generatore biglietto da visita 3D")}</h3>
+          <p className="muted">
+            {t("Inserisci nome e ruolo e, se vuoi, un QR/URL: l'engine genera il biglietto in codice (piastra base + testo in rilievo + QR). I campi vuoti usano il valore di default.")}
+          </p>
+
+          <label>
+            {t("Nome")}
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            {t("Ruolo")}
+            <input type="text" value={role} onChange={(e) => setRole(e.target.value)} />
+          </label>
+          <label>
+            {t("QR / URL")}
+            <input type="text" value={qr} onChange={(e) => setQr(e.target.value)} />
+          </label>
+          <div className="muted">
+            {t("Il contenuto del QR sul biglietto: un URL, un testo o un codice (facoltativo).")}
+          </div>
+
+          <div className="guided-row">
+            <label>
+              {t("Larghezza (mm)")}
+              <input type="number" min={1} step={0.1} value={width} onChange={(e) => setWidth(e.target.value)} />
+            </label>
+            <label>
+              {t("Altezza card (mm)")}
+              <input type="number" min={1} step={0.1} value={height} onChange={(e) => setHeight(e.target.value)} />
+            </label>
+          </div>
+          <div className="guided-row">
+            <label>
+              {t("Base (mm)")}
+              <input type="number" min={0.5} step={0.5} value={base} onChange={(e) => setBase(e.target.value)} />
+            </label>
+            <label>
+              {t("Rilievo (mm)")}
+              <input type="number" min={0.2} step={0.2} value={emboss} onChange={(e) => setEmboss(e.target.value)} />
+            </label>
+            <label>
+              {t("Carattere (mm)")}
+              <input type="number" min={2} step={0.5} value={font} onChange={(e) => setFont(e.target.value)} />
+            </label>
+          </div>
+          <div className="muted">
+            {t("Default: 85,6 × 54 mm (formato carta di credito), base 2, rilievo 1, carattere 6.")}
+          </div>
+          <div className="muted">
+            {t("Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.")}
+          </div>
+
+          <button onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
+            {previewBusy ? t("Calcolo dell'anteprima…") : t("Genera anteprima")}
+          </button>
+          {previewError && <div className="error">{previewError}</div>}
+        </div>
+
+        <div className="panel">
+          <h3>{t("Anteprima")}</h3>
+          <div style={{ minHeight: 160, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {preview ? (
+              <div>
+                <div className="muted">
+                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", {
+                    w: preview.width_mm,
+                    d: preview.depth_mm,
+                    h: preview.height_mm,
+                  })}
+                </div>
+                <a href={stlUrl} download={preview.filename}>
+                  {t("Scarica la STL ({{name}})", { name: preview.filename })}
+                </a>
+              </div>
+            ) : (
+              <div className="muted">
+                {t("Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}
+              </div>
+            )}
+          </div>
+          {previewError && <div className="error">{previewError}</div>}
+        </div>
+      </div>
+
+      <div className="panel">
+        <label>
+          {t("Macchina (FDM)")}
+          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {machine && (
+          <div className="muted">
+            {t("Bed {{x}}×{{y}}×{{z}} mm · nozzle {{nozzle}} mm · slicer: {{slicer}}", {
+              x: machine.bed.x,
+              y: machine.bed.y,
+              z: machine.bed.z,
+              nozzle: machine.nozzle?.diameter ?? "?",
+              slicer: machine.slicer?.executable ?? "OrcaSlicer",
+            })}
+          </div>
+        )}
+        <button onClick={() => void startJob()} disabled={!ready || jobBusy}>
+          {jobBusy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Avvia job")}
+        </button>
+        {!ready && <span className="muted"> {t("Imposta il nome (o il QR) e scegli una stampante.")}</span>}
+        {jobError && <div className="error">{jobError}</div>}
+      </div>
+
+      {job && (
+        <div className="panel">
+          <h3>
+            {t("Job")} <span className="muted">{t(" · stato {{status}}", { status: job.status })}</span>
+          </h3>
+          <div className="muted">
+            {t("Id job: {{id}}", { id: job.id })} · {machine?.name ?? job.machine_id}
+          </div>
+          {job.status === "ready" && jobGcode && (
+            <div className="muted">
+              {t("G-code pronto: {{n}} righe", { n: jobGcode.split("\n").length })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {job && job.status === "ready" && jobGcode && (
+        <>
+          <RunPanel
+            process="fdm"
+            machineId={job.machine_id}
+            jobId={job.id}
+            gcode={jobGcode}
+            filename={baseName(job.name) + ".gcode"}
+            checklist={FDM_CHECKLIST.map((s) => t(s))}
+          />
+          <div className="panel">
+            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+              {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+            </button>
+            {showGcode && <pre className="gcode">{jobGcode}</pre>}
+          </div>
+        </>
+      )}
+    </>
+  );
+}

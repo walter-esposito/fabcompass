@@ -45,6 +45,7 @@ from .services.laser import pipeline as laser_pipeline
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
+from .services.fdm import card3d
 from .services.fdm import qr3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
@@ -1031,6 +1032,152 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
     design_name = f"fdm_{job_id}_{_qr_filename(p.text)}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
+
+    job = Job(
+        id=job_id,
+        name=design_name,
+        process=Process.FDM,
+        design_file=str(dest),
+        machine_id=body.machine_id,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+    # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
+
+    payload = _job_payload(job)
+    payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# Business card 3D (fdm/card3d): piastra base + testo a matrice 5x7 + QR ->
+# STL generata in codice, poi affettata col flusso FDM normale.
+# POST /api/fdm/card/preview: 200 con {stl_b64, width_mm, depth_mm,
+# height_mm, filename}; ValueError di build_card_stl (carattere non
+# supportato, misure non valide, testo troppo lungo per area/QR, segno
+# overflow) -> 422 col motivo (mai 500).
+# POST /api/fdm/card/job: 202 con job DRAFT + worker in background (stesso
+# contratto di POST /api/fdm/jobs): l'STL e' salvata in DESIGNS_DIR con nome
+# univoco (fdm_<job_id>_card3d_<primi 8 char safe>.stl), lo slicing va in
+# background e il job passa a READY o ERROR (job.error; mai HTTP 500).
+# Errori: 404 macchina ignota o non FDM, 422 geometria non valida.
+# ---------------------------------------------------------------------------
+
+
+class CardParamsIn(BaseModel):
+    """Contratto CardParams: campi opzionali assenti/None -> default del
+    dataclass card3d (width 85.6, height 54.0, base 2.0, emboss 1.0,
+    font 6.0, qr_cell 1.5)."""
+    name: Optional[str] = None
+    role: Optional[str] = None
+    qr: Optional[str] = None
+    width: Optional[float] = None
+    height: Optional[float] = None
+    base: Optional[float] = None
+    emboss: Optional[float] = None
+    font: Optional[float] = None
+    qr_cell: Optional[float] = None
+
+
+class CardJobParamsIn(CardParamsIn):
+    machine_id: str
+
+
+def _card_params(body: CardParamsIn) -> card3d.CardParams:
+    """CardParams dal body: i campi assenti (None) lasciano i default del
+    dataclass."""
+    kwargs: dict = {}
+    if body.name is not None:
+        kwargs["name"] = body.name
+    if body.role is not None:
+        kwargs["role"] = body.role
+    if body.qr is not None:
+        kwargs["qr"] = body.qr
+    if body.width is not None:
+        kwargs["width"] = body.width
+    if body.height is not None:
+        kwargs["height"] = body.height
+    if body.base is not None:
+        kwargs["base"] = body.base
+    if body.emboss is not None:
+        kwargs["emboss"] = body.emboss
+    if body.font is not None:
+        kwargs["font"] = body.font
+    if body.qr_cell is not None:
+        kwargs["qr_cell"] = body.qr_cell
+    return card3d.CardParams(**kwargs)
+
+
+def _card_filename(name: str) -> str:
+    """Filename leggibile (basename del design): card3d_<primi 8 char
+    safe>.stl (solo A-Za-z0-9_-; fallback "card" se il nome non ne
+    contiene)."""
+    safe = re.sub(r"[^A-Za-z0-9_\-]", "", name)
+    return f"card3d_{safe[:8] or 'card'}.stl"
+
+
+def _card_height_mm(p: card3d.CardParams) -> float:
+    """Altezza complessiva del pezzo in mm: base + emboss se e' presente
+    testo (name/role) o QR, base sola altrimenti (solo la piastra)."""
+    if p.name or p.role or p.qr:
+        return p.base + p.emboss
+    return p.base
+
+
+@app.post("/api/fdm/card/preview")
+def fdm_card_preview(body: CardParamsIn) -> dict:
+    """Anteprima della business card 3D: STL ASCII in base64 + dimensioni
+    complessive in mm + filename. ValueError di build_card_stl (carattere
+    non supportato, misure non valide, testo troppo lungo per l'area/QR)
+    -> 422 col motivo (mai 500)."""
+    try:
+        p = _card_params(body)
+        stl = card3d.build_card_stl(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
+        "width_mm": round(p.width, 3),
+        "depth_mm": round(p.height, 3),
+        "height_mm": round(_card_height_mm(p), 3),
+        "filename": _card_filename(p.name),
+    }
+
+
+@app.post("/api/fdm/card/job", status_code=202)
+async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
+    """Job FDM reale dall'STL business card generata (stesso flusso di
+    create_fdm_qr_job): l'STL e' salvata in DESIGNS_DIR con nome univoco
+    (fdm_<job_id>_card3d_<primi 8 char safe>.stl, stesso pattern degli
+    upload), il job nasce DRAFT e il worker in background (_run_fdm_job)
+    lo affetta: lo stato passa a READY (gcode_path + preview) o ERROR
+    (job.error col messaggio; mai HTTP 500). Risponde 202 col payload del
+    job, stesso contratto di POST /api/fdm/jobs (dettaglio su
+    GET /api/fdm/jobs/{id}). Errori: 404 macchina ignota o non FDM, 422
+    geometria non valida."""
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    if machine.process != Process.FDM:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{machine.name} non e' una stampante FDM",
+        )
+    try:
+        p = _card_params(body)
+        stl = card3d.build_card_stl(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    job_id = uuid.uuid4().hex[:8]
+    # Nome design univoco: il basename resta umano, il prefisso job_id
+    # evita sovrascritture tra job (stesso pattern degli upload).
+    design_name = f"fdm_{job_id}_{_card_filename(p.name)}"
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
 

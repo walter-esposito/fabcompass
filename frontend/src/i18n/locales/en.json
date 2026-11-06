@@ -1582,5 +1582,20 @@
   "Imposta il testo e scegli una stampante.": "Enter the text and select a printer.",
   "Job": "Job",
   "Id job: {{id}}": "Job id: {{id}}",
-  "G-code pronto: {{n}} righe": "G-code ready: {{n}} lines"
+  "G-code pronto: {{n}} righe": "G-code ready: {{n}} lines",
+
+  "Biglietto": "Card",
+  "Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.": "Generate a printable 3D business card: the engine builds the STL in code (base + embossed name and role + QR), then runs the FDM job like the normal flow.",
+  "Generatore biglietto da visita 3D": "3D business card generator",
+  "Inserisci nome e ruolo e, se vuoi, un QR/URL: l'engine genera il biglietto in codice (piastra base + testo in rilievo + QR). I campi vuoti usano il valore di default.": "Enter the name and the role and, if you want, a QR/URL: the engine generates the card in code (base plate + embossed text + QR). Empty fields use the default value.",
+  "Ruolo": "Role",
+  "QR / URL": "QR / URL",
+  "Il contenuto del QR sul biglietto: un URL, un testo o un codice (facoltativo).": "The content of the QR on the card: a URL, a text or a code (optional).",
+  "Altezza card (mm)": "Card height (mm)",
+  "Rilievo (mm)": "Emboss (mm)",
+  "Carattere (mm)": "Character (mm)",
+  "Default: 85,6 × 54 mm (formato carta di credito), base 2, rilievo 1, carattere 6.": "Defaults: 85.6 x 54 mm (credit-card size), base 2, emboss 1, character 6.",
+  "Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.": "The embossed text supports A-Z, 0-9 and the symbols space, . , - ( ) / @ & + ; : ! ? ' (no accents): the engine reports the offending character.",
+  "Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.": "Fill in the fields and press \"Generate preview\" to see the dimensions and download the STL.",
+  "Imposta il nome (o il QR) e scegli una stampante.": "Enter a name (or the QR) and select a printer."
 }

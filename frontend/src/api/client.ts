@@ -454,6 +454,23 @@ export const api = {
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
 
+  // Generatore biglietto da visita 3D (FDM): STL in codice (engine card3d:
+  // piastra base + nome/ruolo a matrice 5x7 + QR). Stesso contratto del
+  // generatore QR: anteprima 200 {stl_b64, width_mm, depth_mm, height_mm,
+  // filename}, 422 col motivo in {detail}; job 202 DRAFT + worker in
+  // background (poll su /api/fdm/jobs/{id}), 404 macchina ignota o non FDM,
+  // 422 geometria non valida.
+  cardPreview: (p: CardParams) =>
+    http<CardPreview>("/api/fdm/card/preview", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
+  cardJob: (p: CardParams, machineId: string) =>
+    http<FdmJob>("/api/fdm/card/job", {
+      method: "POST",
+      body: JSON.stringify({ ...p, machine_id: machineId }),
+    }),
   // Controllo guidato della connessione (rete di casa / VPN / porte).
   diagnoseConnection: (machineId: string) =>
     http<{
@@ -607,6 +624,32 @@ export interface QrParams {
 
 // Anteprima QR 3D: STL ASCII in base64 + dimensioni complessive del pezzo.
 export interface QrPreview {
+  stl_b64: string;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+  filename: string;
+}
+
+// Generatore biglietto da visita 3D (FDM): piastra base + nome/ruolo a
+// matrice 5x7 (uppercasati dall'engine) + QR. I campi opzionali, se assenti,
+// lasciano i default dell'engine (width 85.6, height 54.0, base 2.0, emboss
+// 1.0, font 6.0, qr_cell 1.5); misure non valide o carattere non supportato
+// -> 422 col motivo.
+export interface CardParams {
+  name?: string;
+  role?: string;
+  qr?: string;
+  width?: number;
+  height?: number;
+  base?: number;
+  emboss?: number;
+  font?: number;
+  qr_cell?: number;
+}
+
+// Anteprima biglietto 3D: STL ASCII in base64 + dimensioni complessive.
+export interface CardPreview {
   stl_b64: string;
   width_mm: number;
   depth_mm: number;
