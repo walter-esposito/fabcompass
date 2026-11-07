@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import { api } from "../../api/client";
+import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import type {
   Job,
   JobPlan,
@@ -37,6 +37,401 @@ interface OpState extends OpSettings {
   custom: boolean; // true = l'utente ha modificato i valori consigliati
 }
 
+﻿// Numero mm da campo testo (accetta sia il punto che la virgola).
+function parseMm(value: string): number {
+  const n = Number.parseFloat(value.replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+// Tab PCB (2026-11-07): generatore di basette PCB (engine pcbgen): misure +
+// fori + tracce (file SVG in mm o test pattern) -> anteprima SVG
+// (POST /api/cnc/pcb) -> job CNC reale (POST /api/cnc/pcb/job, pipeline
+// profile/drill/engrave_2d, subito ready) mostrato con lo stesso
+// meccanismo del flusso guidato (Risultato + anteprima 3D + RunPanel +
+// G-code).
+function PcbTab({
+  machines,
+  machineId,
+  setMachineId,
+}: {
+  machines: MachineProfile[];
+  machineId: string;
+  setMachineId: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  // Misure come testo, default dal contratto pcbgen.
+  const [width, setWidth] = useState("60");
+  const [height, setHeight] = useState("40");
+  const [radius, setRadius] = useState("2");
+  const [holeDiameter, setHoleDiameter] = useState("3");
+  const [holes, setHoles] = useState<[string, string][]>([]);
+  const [testPattern, setTestPattern] = useState(false);
+  const [traceSvg, setTraceSvg] = useState<string | null>(null);
+  const [traceName, setTraceName] = useState("");
+
+  const [preview, setPreview] = useState<PcbPreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+
+  const [jobId, setJobId] = useState("");
+  const [job, setJob] = useState<Job | null>(null);
+  const [jobGcode, setJobGcode] = useState("");
+  const [showGcode, setShowGcode] = useState(false);
+  const [jobBusy, setJobBusy] = useState(false);
+  const [jobError, setJobError] = useState("");
+
+  const machine = machines.find((m) => m.id === machineId);
+  const jobPreview = job?.preview ?? null;
+
+  // Parametri: misure/raggio/diametro finiti; righe foro incomplete
+  // ignorate (contratto pcbgen). Il test pattern vale solo senza SVG.
+  const params = useMemo<PcbParams | null>(() => {
+    const w = parseMm(width);
+    const h = parseMm(height);
+    const r = parseMm(radius);
+    const d = parseMm(holeDiameter);
+    if (![w, h, r, d].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+    const list: [number, number][] = [];
+    for (const [x, y] of holes) {
+      const px = parseMm(x);
+      const py = parseMm(y);
+      if (Number.isFinite(px) && Number.isFinite(py)) list.push([px, py]);
+    }
+    return {
+      width_mm: w,
+      height_mm: h,
+      corner_radius_mm: r,
+      hole_diameter_mm: d,
+      holes: list,
+      trace_svg: traceSvg ?? undefined,
+      test_pattern: traceSvg ? false : testPattern,
+    };
+  }, [width, height, radius, holeDiameter, holes, testPattern, traceSvg]);
+
+  // Raggio massimo = min(w, h) / 2 (vincolo pcbgen).
+  const maxRadius = useMemo(() => {
+    const w = parseMm(width);
+    const h = parseMm(height);
+    return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+      ? Math.min(w, h) / 2
+      : 150;
+  }, [width, height]);
+
+  function addHole() {
+    setHoles((cur) => [...cur, ["", ""]]);
+  }
+
+  function patchHole(i: number, which: 0 | 1, value: string) {
+    setHoles((cur) =>
+      cur.map((row, j) => {
+        if (j !== i) return row;
+        const next: [string, string] = which === 0 ? [value, row[1]] : [row[0], value];
+        return next;
+      }),
+    );
+  }
+
+  function removeHole(i: number) {
+    setHoles((cur) => cur.filter((_row, j) => j !== i));
+  }
+
+  // Anteprima: POST /api/cnc/pcb; 422 -> detail dell'errore (già estratto
+  // da http/parseError di client.ts), mostrato come nelle altre pagine.
+  async function doPreview() {
+    if (!params) return;
+    setPreviewLoading(true);
+    setPreviewError("");
+    try {
+      setPreview(await api.pcbPreview(params));
+    } catch (e) {
+      setPreview(null);
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  // Job: POST /api/cnc/pcb/job (201 {job_id}, subito ready) poi
+  // dettaglio/preview/G-code dagli endpoint esistenti /api/cnc/jobs/{id}.
+  async function startJob() {
+    if (!params || !machineId) return;
+    setJobBusy(true);
+    setJobError("");
+    setJobId("");
+    setJob(null);
+    setJobGcode("");
+    setShowGcode(false);
+    try {
+      const created = await api.pcbJob(params, machineId);
+      setJobId(created.job_id);
+      const j = await api.job(created.job_id);
+      setJob(j);
+      setJobGcode(await api.gcode(j.id));
+    } catch (e) {
+      setJobError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setJobBusy(false);
+    }
+  }
+
+  const checklist = useMemo(
+    () => [
+      t("Il materiale è fissato bene al piano (morsetti, viti o biadesivo) e i morsetti sono lontani dal percorso della fresa."),
+      t("Ho montato l'utensile giusto ben serrato nella pinza e verificato il diametro sul foro di prova."),
+      t("Ho occhiali di protezione, aspirazione/aria accesa, capelli e maniche raccolti, mani lontane dalla fresa."),
+      t("So dov'è il pulsante di arresto e resto vicino alla macchina durante il lavoro."),
+    ],
+    [t],
+  );
+
+  const ready = params !== null && machineId !== "";
+
+  return (
+    <>
+      {machines.length === 0 && (
+        <div className="muted">{t("Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.")}</div>
+      )}
+
+      <div className="grid2">
+        <div className="panel">
+          <h3>{t("Generatore di basette PCB")}</h3>
+          <p className="muted">
+            {t("Basetta 2D da misure: il contorno e i fori vengono fresati (taglio + trapano) e le tracce incise. Le tracce si caricano da un file SVG in millimetri, oppure si usa il test pattern per provare la macchina.")}
+          </p>
+
+          <div className="guided-row">
+            <label>
+              {t("Larghezza basetta (mm)")}
+              <input type="number" min={20} max={300} value={width} onChange={(e) => setWidth(e.target.value)} />
+            </label>
+            <label>
+              {t("Altezza basetta (mm)")}
+              <input type="number" min={20} max={300} value={height} onChange={(e) => setHeight(e.target.value)} />
+            </label>
+          </div>
+          <div className="guided-row">
+            <label>
+              {t("Raggio angoli (mm)")}
+              <input type="number" min={0} max={maxRadius} step={0.1} value={radius} onChange={(e) => setRadius(e.target.value)} />
+            </label>
+            <label>
+              {t("Diametro fori (mm)")}
+              <input type="number" min={1.5} max={8} step={0.1} value={holeDiameter} onChange={(e) => setHoleDiameter(e.target.value)} />
+            </label>
+          </div>
+
+          <div className="muted">
+            {t("Fori: coordinate del centro in millimetri (angolo in basso a sinistra = 0,0; Y verso l'alto). Le righe incomplete vengono ignorate.")}
+          </div>
+          {holes.map(([x, y], i) => (
+            <div className="guided-row" key={i}>
+              <label>
+                {t("Foro {{n}} X (mm)", { n: i + 1 })}
+                <input type="number" step={0.1} value={x} onChange={(e) => patchHole(i, 0, e.target.value)} />
+              </label>
+              <label>
+                {t("Foro {{n}} Y (mm)", { n: i + 1 })}
+                <input type="number" step={0.1} value={y} onChange={(e) => patchHole(i, 1, e.target.value)} />
+              </label>
+              <button className="mini" type="button" onClick={() => removeHole(i)}>
+                {t("Rimuovi foro")}
+              </button>
+            </div>
+          ))}
+          <button className="mini" type="button" onClick={addHole}>
+            {t("Aggiungi foro")}
+          </button>
+
+          <label>
+            {t("Tracce (SVG)")}
+            <input
+              type="file"
+              accept=".svg"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = ""; // permette di ricaricare lo stesso file
+                if (!f) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  setTraceSvg(String(reader.result ?? ""));
+                  setTraceName(f.name);
+                  setPreview(null);
+                  setPreviewError("");
+                };
+                reader.readAsText(f);
+              }}
+            />
+          </label>
+          {traceName !== "" && (
+            <div className="muted">
+              {t("SVG caricato: {{name}}", { name: traceName })}{" "}
+              <button
+                className="mini"
+                type="button"
+                onClick={() => {
+                  setTraceSvg(null);
+                  setTraceName("");
+                  setPreview(null);
+                  setPreviewError("");
+                }}
+              >
+                {t("Rimuovi file")}
+              </button>
+            </div>
+          )}
+          <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={testPattern && traceSvg === null}
+              disabled={traceSvg !== null}
+              onChange={(e) => setTestPattern(e.target.checked)}
+            />
+            <span>{t("Test pattern")}</span>
+          </label>
+          <div className="muted">
+            {t("Test pattern: 3 elementi di prova (linea, L, cerchio) per verificare taglio e incisione prima di caricare tracce vere (usato solo senza file SVG).")}
+          </div>
+          {traceSvg !== null && <div className="muted">{t("Con un file SVG il test pattern viene ignorato.")}</div>}
+
+          <button onClick={doPreview} disabled={params === null || previewLoading}>
+            {previewLoading ? t("Genero l'anteprima…") : t("Genera anteprima")}
+          </button>
+          {params === null && (
+            <span className="muted"> {t("Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.")}</span>
+          )}
+          {previewError !== "" && <div className="error">{previewError}</div>}
+        </div>
+
+        <div className="panel">
+          <h3>{t("Anteprima")}</h3>
+          {preview !== null && (
+            <div className="muted">
+              {preview.filename} · {t("Basetta {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })}
+            </div>
+          )}
+          <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {previewLoading && preview === null && <div className="muted">{t("Calcolo della basetta…")}</div>}
+            {preview === null && !previewLoading && previewError === "" && (
+              <div className="muted">{t("Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.")}</div>
+            )}
+            {preview !== null && (
+              <div
+                style={{
+                  width: "100%",
+                  maxWidth: 620,
+                  background: "#f4f2ec",
+                  borderRadius: 8,
+                  border: "1px solid #d8d4c8",
+                  padding: 8,
+                }}
+                // L'SVG dell'engine ha width/height in mm e viewBox 1:1:
+                // le sostituisco con 100%/auto per fare il contenitore.
+                dangerouslySetInnerHTML={{
+                  __html: preview.svg.replace(
+                    /width="[^"]*mm"\s+height="[^"]*mm"/,
+                    'width="100%" height="auto"',
+                  ),
+                }}
+              />
+            )}
+          </div>
+          {preview !== null && <WarningList warnings={preview.warnings} />}
+        </div>
+      </div>
+
+      <div className="panel">
+        <label>
+          {t("Macchina (CNC)")}
+          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {machine !== undefined && (
+          <div className="muted">
+            {t("Area di lavoro {{x}} × {{y}} mm, corsa Z {{z}} mm", {
+              x: machine.bed.x,
+              y: machine.bed.y,
+              z: machine.bed.z,
+            })}
+          </div>
+        )}
+        <button onClick={startJob} disabled={!ready || jobBusy}>
+          {jobBusy ? t("Creo il job…") : t("Avvia job")}
+        </button>
+        {!ready && <span className="muted"> {t("Imposta le misure e scegli una macchina CNC.")}</span>}
+        {jobError !== "" && <div className="error">{jobError}</div>}
+      </div>
+
+      {jobId !== "" && (
+        <div className="panel">
+          <h3>{t("Job creato")}</h3>
+          <div>
+            <strong>{jobId}</strong>{" "}
+            <span className="muted">
+              {job !== null
+                ? t("job pronto: percorso, anteprima 3D, G-code e invio sotto.")
+                : t("creazione del job in corso…")}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {job !== null && jobPreview !== null && (
+        <>
+          <div className="panel">
+            <h3>{t("Risultato")}</h3>
+            <div className="muted">
+              {jobPreview.bounds &&
+                t("percorso utensile {{w}} × {{h}} mm (da X{{minx}} Y{{miny}} a X{{maxx}} Y{{maxy}}) · ", {
+                  w: jobPreview.bounds.width,
+                  h: jobPreview.bounds.height,
+                  minx: jobPreview.bounds.min_x,
+                  miny: jobPreview.bounds.min_y,
+                  maxx: jobPreview.bounds.max_x,
+                  maxy: jobPreview.bounds.max_y,
+                })}
+              {t("circa {{min}} min", { min: Math.max(1, Math.round(jobPreview.est_time_min ?? 0)) })}
+            </div>
+            <WarningList warnings={jobPreview.warnings} />
+          </div>
+          <div className="grid2">
+            <div className="panel">
+              <h3>{t("Anteprima 3D")}</h3>
+              <ToolpathViewer preview={jobPreview} mode="cnc" />
+              <div className="legend">
+                <span className="legend-item">
+                  <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
+                </span>
+                <span className="legend-item">
+                  <span className="legend-swatch legend-swatch-cut" /> {t("taglio")}
+                </span>
+              </div>
+            </div>
+            <RunPanel
+              process="cnc"
+              machineId={machineId}
+              jobId={job.id}
+              gcode={jobGcode}
+              filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
+              checklist={checklist}
+            />
+          </div>
+          <div className="panel">
+            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+              {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+            </button>
+            {showGcode && <pre className="gcode">{jobGcode}</pre>}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 export default function CncPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<MachineProfile[]>([]);
@@ -61,6 +456,8 @@ export default function CncPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Tab della pagina: flusso guidato (disegno 2D) o generatore basette PCB.
+  const [tab, setTab] = useState<"guida" | "pcb">("guida");
   // Materiale scelto dalla guida Materiali ("Usalo nella CNC")
   const location = useLocation();
   const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
@@ -70,6 +467,8 @@ export default function CncPage() {
     setFile(f);
     setSourceMeta(meta ?? null);
     setJob(null);
+    // Il file in arrivo (Cerca) serve il flusso guidato.
+    setTab("guida");
   });
 
   useEffect(() => {
@@ -195,8 +594,24 @@ export default function CncPage() {
     <section className="page">
       <h1>CNC</h1>
       <p className="muted">
-        {t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
+        {tab === "pcb"
+          ? t("Progetta una basetta PCB 2D (contorno, fori e tracce) da misure e caricala come job CNC: il contorno e i fori vengono fresati, le tracce incise.")
+          : t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
       </p>
+
+      <div className="tabs">
+        <button type="button" className={tab === "guida" ? "tab tab-active" : "tab"} onClick={() => setTab("guida")}>
+          {t("Guidata")}
+        </button>
+        <button type="button" className={tab === "pcb" ? "tab tab-active" : "tab"} onClick={() => setTab("pcb")}>
+          {t("PCB")}
+        </button>
+      </div>
+
+      {tab === "pcb" ? (
+        <PcbTab machines={machines} machineId={machineId} setMachineId={setMachineId} />
+      ) : (
+        <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla stampa 3D: cosa cambia con la CNC?")}</summary>
         <ul>
@@ -479,6 +894,8 @@ export default function CncPage() {
             </button>
             {showGcode && <pre className="gcode">{gcode}</pre>}
           </div>
+        </>
+      )}
         </>
       )}
     </section>

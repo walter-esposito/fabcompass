@@ -11,10 +11,13 @@ Si esegue da engine/ con:  python -m pytest tests/test_fdm_coaster3d.py -q
 (Stile e convenzioni come tests/test_fdm_card3d.py; offline e veloce.)
 """
 
+import base64
 import math
 import os
 import re
+import struct
 import sys
+import zlib
 
 import pytest
 
@@ -22,6 +25,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app.services.fdm.coaster3d import (
     CoasterParams,
+    _layout,
+    _square_points,
     boolean_circle_minus_circle,
     build_coaster_stl,
     build_coaster_split,
@@ -433,3 +438,299 @@ def test_raster_validazione_valueerror():
         raster_coaster(CoasterParams(), _BASE, (1, 2, 300))
     with pytest.raises(ValueError):
         raster_coaster(CoasterParams(hole=25.0), _BASE, _FEAT)
+
+
+def test_shape_validation():
+    with pytest.raises(ValueError) as ei:
+        build_coaster_stl(CoasterParams(shape="oval"))
+    assert "shape deve essere 'tondo' o 'quadrato'" in str(ei.value)
+
+
+def test_text_pos_validation():
+    with pytest.raises(ValueError) as ei:
+        build_coaster_stl(CoasterParams(text_pos="x"))
+    assert "text_pos deve essere 'lato', 'sopra' o 'sotto'" in str(ei.value)
+
+
+def test_icona_validation():
+    with pytest.raises(ValueError) as ei:
+        build_coaster_stl(CoasterParams(icona="foo"))
+    assert "icona non valida: foo" in str(ei.value)
+
+# ---------------------------------------------------------------------------
+# shape="quadrato": base quadrata (step 2)
+# ---------------------------------------------------------------------------
+
+
+def test_square_points_n4():
+    # 4 punti: i centri dei 4 lati, CCW dal centro del lato +x
+    pts = _square_points(0.0, 0.0, 25.0, 4)
+    expected = [(25.0, 0.0), (0.0, 25.0), (-25.0, 0.0), (0.0, -25.0)]
+    assert len(pts) == 4
+    for (x, y), (ex, ey) in zip(pts, expected):
+        assert abs(x - ex) <= 1e-6
+        assert abs(y - ey) <= 1e-6
+
+
+def test_square_points_72():
+    # 72 punti distinti: ogni punto sta su uno dei 4 lati del quadrato
+    pts = _square_points(0.0, 0.0, 25.0, 72)
+    assert len(pts) == 72
+    assert len(set(pts)) == 72
+    for x, y in pts:
+        assert abs(max(abs(x), abs(y)) - 25.0) <= 1e-6
+
+
+def test_quadrato_stl_smoke():
+    # base quadrata senza foro: STL ASCII valido (solid/endsolid/facet)
+    stl = build_coaster_stl(CoasterParams(text="A", qr="", shape="quadrato",
+                                          side=50.0, hole=0.0))
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert "facet normal" in stl
+
+
+def test_quadrato_with_hole():
+    # base quadrata col foro concentrico (6 mm): STL ASCII valido
+    stl = build_coaster_stl(CoasterParams(shape="quadrato", side=50.0,
+                                          hole=6.0))
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert len(_facets(stl)) > 0
+
+# ---------------------------------------------------------------------------
+# text_pos sopra/sotto: layout impilato (step 3)
+# ---------------------------------------------------------------------------
+
+
+def test_stacked_block_taller():
+    # impilato: il blocco e' piu' alto e non piu' largo del layout lato
+    pl = _layout(CoasterParams(text="A", qr="https://x.y", diameter=80.0,
+                               hole=0.0, text_pos="lato"))
+    ps = _layout(CoasterParams(text="A", qr="https://x.y", diameter=80.0,
+                               hole=0.0, text_pos="sopra"))
+    assert ps.block_h > pl.block_h
+    assert ps.block_w <= pl.block_w
+
+
+def test_sopra_smoke():
+    # sopra: testo sopra il QR -> STL ASCII valido
+    stl = build_coaster_stl(CoasterParams(text="HI", qr="https://x.y",
+                                          diameter=80.0, hole=0.0,
+                                          text_pos="sopra"))
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert "facet normal" in stl
+
+
+def test_sotto_smoke():
+    # sotto: testo sotto il QR -> STL ASCII valido
+    stl = build_coaster_stl(CoasterParams(text="HI", qr="https://x.y",
+                                          diameter=80.0, hole=0.0,
+                                          text_pos="sotto"))
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert "facet normal" in stl
+
+
+def test_no_qr_textpos_noop():
+    # senza QR: text_pos e' un no-op, la riga resta centrata nell'origine
+    p = CoasterParams(text="HI", qr="", diameter=80.0, hole=0.0,
+                      text_pos="sotto")
+    L = _layout(p)
+    assert L.block_h == L.line_h
+    assert build_coaster_stl(p).startswith("solid")
+
+# ---------------------------------------------------------------------------
+# logo: PNG base64 -> griglia 28x28 (decode_icon_b64 di card3d)
+# ---------------------------------------------------------------------------
+
+
+def _logo_px():
+    """Griglia 28x28 8-bit (riga 0 = alto): quadranti TL/BR bianchi (255),
+    TR/BL neri (0) -> 392 celle ON nella griglia bool 28x28 (1:1)."""
+    return [[255 if (r < 14) == (c < 14) else 0
+             for c in range(28)] for r in range(28)]
+
+
+def _png_b64(px):
+    """PNG 8-bit grayscale 28x28 in base64, solo stdlib (struct+zlib).
+
+    px: 28 righe di 28 int 0..255 (riga 0 = alto); IHDR colortype 0
+    (grayscale), bit depth 8, filtro 0 per riga, IDAT compresso con zlib
+    (livello 9), CRC32 per chunk.
+    """
+    w = h = len(px)
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    raw = b"".join(b"\x00" + bytes(row) for row in px)
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+           + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    return base64.b64encode(png).decode("ascii")
+
+
+_LOGO_B64 = _png_b64(_logo_px())
+
+
+def _n_features(canvas):
+    """Numero di pixel feature_color (0,0,0) nel canvas."""
+    return sum(1 for row in canvas for v in row if v == (0, 0, 0))
+
+
+def test_logo_lato_smoke():
+    # lato: testo+QR+logo -> STL valido, piu' facet del caso senza logo e
+    # 2 build byte-identiche
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=100.0, hole=0.0,
+                      logo_b64=_LOGO_B64)
+    stl = build_coaster_stl(p)
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert len(_facets(stl)) > len(_facets(build_coaster_stl(
+        CoasterParams(text="HI", qr="https://x.y", diameter=100.0,
+                      hole=0.0))))
+    assert stl == build_coaster_stl(p)
+
+
+def test_logo_sopra_smoke():
+    # sopra: testo+QR+logo -> STL valido, piu' facet, 2 build identiche
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=100.0, hole=0.0,
+                      text_pos="sopra", logo_b64=_LOGO_B64)
+    stl = build_coaster_stl(p)
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert len(_facets(stl)) > len(_facets(build_coaster_stl(
+        CoasterParams(text="HI", qr="https://x.y", diameter=100.0,
+                      hole=0.0, text_pos="sopra"))))
+    assert stl == build_coaster_stl(p)
+
+
+def test_logo_sotto_smoke():
+    # sotto: testo+QR+logo -> STL valido, piu' facet, 2 build identiche
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=100.0, hole=0.0,
+                      text_pos="sotto", logo_b64=_LOGO_B64)
+    stl = build_coaster_stl(p)
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert len(_facets(stl)) > len(_facets(build_coaster_stl(
+        CoasterParams(text="HI", qr="https://x.y", diameter=100.0,
+                      hole=0.0, text_pos="sotto"))))
+    assert stl == build_coaster_stl(p)
+
+
+def test_logo_only_centered():
+    # solo logo (senza testo/QR): i pixel feature del raster stanno dentro
+    # la zona centrale di lato logo_size (15 mm), centrata nell'origine
+    p = CoasterParams(text="", qr="", diameter=80.0, hole=0.0,
+                      logo_b64=_LOGO_B64, logo_size=15.0)
+    canvas, size, _ = raster_coaster(p, base_color=(255, 255, 255),
+                                     feature_color=(0, 0, 0), px_per_mm=4)
+    cm = (size - 1) / 2.0
+    r = p.logo_size / 2.0
+    assert _n_features(canvas) > 0
+    for py in range(size):
+        for px in range(size):
+            if canvas[py][px] == (0, 0, 0):
+                assert abs(px - cm) / 4.0 <= r + 0.25
+                assert abs(cm - py) / 4.0 <= r + 0.25
+
+
+def test_logo_b64_invalid():
+    # base64 non valido: ValueError (messaggio in italiano di card3d)
+    with pytest.raises(ValueError):
+        build_coaster_stl(CoasterParams(logo_b64="!!!!"))
+
+
+def test_logo_size_zero():
+    # logo_size = 0: ValueError col messaggio esatto
+    with pytest.raises(ValueError) as ei:
+        build_coaster_stl(CoasterParams(logo_b64=_LOGO_B64, logo_size=0.0))
+    assert str(ei.value) == "logo_size deve essere > 0"
+
+
+def test_logo_overflow():
+    # diametro 50 + logo 40 mm + testo: il fit alzza "testo troppo lungo"
+    with pytest.raises(ValueError) as ei:
+        build_coaster_stl(CoasterParams(text="HI", qr="", diameter=50.0,
+                                        hole=0.0, logo_b64=_LOGO_B64,
+                                        logo_size=40.0))
+    assert str(ei.value) == "testo troppo lungo"
+
+
+def test_logo_raster():
+    # lato con testo+QR+logo: pixel feature sopra la banda (il logo) e
+    # conteggio feature > caso senza logo
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=100.0, hole=0.0,
+                      logo_b64=_LOGO_B64)
+    canvas, size, _ = raster_coaster(p, base_color=(255, 255, 255),
+                                     feature_color=(0, 0, 0), px_per_mm=4)
+    c0, _, _ = raster_coaster(CoasterParams(text="HI", qr="https://x.y",
+                                            diameter=100.0, hole=0.0),
+                              base_color=(255, 255, 255),
+                              feature_color=(0, 0, 0), px_per_mm=4)
+    assert _n_features(canvas) > _n_features(c0)
+    # banda testo/QR centrata nell'origine: bordo superiore =
+    # (block_h senza logo)/2 = (block_h - gap - logo_size)/2; il logo
+    # sta sopra la banda
+    L = _layout(p)
+    top = (L.block_h - (2.0 + p.logo_size)) / 2.0
+    cm = (size - 1) / 2.0
+    sopra = 0
+    for py in range(size):
+        if (cm - py) / 4.0 <= top:
+            continue
+        sopra += sum(1 for v in canvas[py] if v == (0, 0, 0))
+    assert sopra > 0
+
+
+# ---------------------------------------------------------------------------
+# icona: glifo dot-matrix di card_icons (28x28) a sinistra della riga testo
+# ---------------------------------------------------------------------------
+
+
+def test_icona_lato_smoke():
+    # lato: testo+QR+icona -> STL ok, piu' facet del caso equivalente senza
+    # icona, e 2 build byte-identiche (determinismo)
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=100.0, hole=0.0,
+                      icona="stella")
+    stl = build_coaster_stl(p)
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert len(_facets(stl)) > len(_facets(build_coaster_stl(
+        CoasterParams(text="HI", qr="https://x.y", diameter=100.0,
+                      hole=0.0))))
+    assert stl == build_coaster_stl(p)
+
+
+def test_icona_sopra_smoke():
+    # sopra: testo+QR+icona -> si costruisce ed e' deterministico
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=100.0, hole=0.0,
+                      text_pos="sopra", icona="stella")
+    stl = build_coaster_stl(p)
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert stl == build_coaster_stl(p)
+
+
+def test_icona_no_text_noop():
+    # senza testo l'icona e' ignorata: STL byte-identico al caso senza
+    # icona
+    a = build_coaster_stl(CoasterParams(text="", qr="", diameter=80.0,
+                                         hole=0.0, icona="stella"))
+    b = build_coaster_stl(CoasterParams(text="", qr="", diameter=80.0,
+                                         hole=0.0))
+    assert a == b
+
+
+def test_icon_logo_combined():
+    # icona + logo + testo + QR (sopra, quadrato): si costruisce ed e'
+    # deterministico
+    p = CoasterParams(text="HI", qr="https://x.y", diameter=120.0, hole=0.0,
+                      side=120.0, shape="quadrato", text_pos="sopra",
+                      icona="telefono", logo_b64=_LOGO_B64)
+    stl = build_coaster_stl(p)
+    assert stl.startswith("solid")
+    assert stl.splitlines()[-1].startswith("endsolid")
+    assert stl == build_coaster_stl(p)

@@ -31,6 +31,9 @@ export default function BoxGenerator() {
   const [kerf, setKerf] = useState("0.1");
   const [fingerSize, setFingerSize] = useState("");
   const [lid, setLid] = useState(false);
+  // Divisori interni (engine boxgen, 2026-11-07): 0 = nessuno; l'UI limita a
+  // 12 e l'engine 422 se la cassa non contiene i pannelli.
+  const [dividers, setDividers] = useState("0");
 
   const [preview, setPreview] = useState<BoxFlatPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -68,6 +71,7 @@ export default function BoxGenerator() {
     if ([w, d, h, th].some((n) => !Number.isFinite(n) || n <= 0)) return null;
     const k = parseMm(kerf);
     const f = parseMm(fingerSize);
+    const dv = Math.round(parseMm(dividers));
     return {
       width: w,
       depth: d,
@@ -76,8 +80,9 @@ export default function BoxGenerator() {
       kerf: Number.isFinite(k) ? k : undefined,
       finger_size: Number.isFinite(f) ? f : null,
       lid,
+      dividers: Number.isFinite(dv) && dv > 0 ? Math.min(12, dv) : 0,
     };
-  }, [width, depth, height, thickness, kerf, fingerSize, lid]);
+  }, [width, depth, height, thickness, kerf, fingerSize, lid, dividers]);
 
   // Anteprima live: debounce 400 ms + scarto delle risposte vecchie.
   useEffect(() => {
@@ -204,11 +209,20 @@ export default function BoxGenerator() {
               <input type="checkbox" checked={lid} onChange={(e) => setLid(e.target.checked)} />
               <span>{t("Coperchio")}</span>
             </label>
-            <label style={{ flexDirection: "row", alignItems: "center", gap: 8, opacity: 0.55 }}>
-              <input type="checkbox" disabled />
-              <span>{t("Divisori")}</span>
-              <span className="badge badge-muted">{t("in arrivo")}</span>
+            <label>
+              {t("Divisori interni (0 = nessuno)")}
+              <input
+                type="number"
+                min={0}
+                max={12}
+                step={1}
+                value={dividers}
+                onChange={(e) => setDividers(e.target.value)}
+              />
             </label>
+          </div>
+          <div className="muted">
+            {t("I divisori sono pannelli verticali che dividono la cassa in scomparti (max 12): l'engine verifica che ci sia lo spazio.")}
           </div>
 
           <label>

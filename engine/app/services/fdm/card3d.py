@@ -21,9 +21,10 @@ base64, reader stdlib-only in png_read) in una griglia bool 28x28.
 Ogni box (piatta, celle di testo, moduli QR, celle icona) e' 12 triangoli,
 scritti riusando lo scrittore STL originale di qr3d (box_lines). Il layout
 e' deterministico e senza sovrapposizioni: il testo e' centrato nell'area
-libera (a sinistra del QR se presente, e a destra dell'icona se presente);
-se una riga non sta nell'area o fuori dai bordi della carta, o collide con
-il QR, si alza ValueError.
+libera (a sinistra del QR se presente, e a destra dell'icona se presente;
+senza icona laterale l'area parte da un margine sinistro di 2 mm,
+_CONTENT_MARGIN, e non dal bordo); se una riga non sta nell'area o fuori
+dai bordi della carta, o collide con il QR, si alza ValueError.
 """
 
 from __future__ import annotations
@@ -106,6 +107,7 @@ _LINE_SIZE_MIN = 1.5    # size_mm minimo di una riga aggiuntiva
 _LINE_SIZE_MAX = 10.0   # size_mm massimo di una riga aggiuntiva
 _LINE_GAP = 2.0         # spazio verticale tra le righe aggiuntive (mm)
 _LMARGIN = 3.0          # margine sinistro della zona icona (mm)
+_CONTENT_MARGIN = 2.0   # margine sinistro del contenuto, senza icona (mm)
 _ICON_GAP = 3.0         # spazio tra zona icona e blocco testo (mm)
 _ICON_GRID_DEFAULT = 28  # lato della griglia di decode_icon_b64
 _LINE_ICON_GAP = 2.0      # spazio tra icona di riga e testo (mm)
@@ -292,8 +294,11 @@ def _card_layout(p: CardParams) -> \
 
     # --- icona laterale opzionale: quadrato di icon_size_mm al margine
     #     sinistro (_LMARGIN), verticalmente centrato; il blocco testo
-    #     (nome, ruolo, righe) parte _ICON_GAP alla sua destra ---
-    x_start = 0.0
+    #     (nome, ruolo, righe) parte _ICON_GAP alla sua destra; senza
+    #     icona laterale il blocco contenuto (nome, ruolo, righe e icone
+    #     di riga) parte dal margine sinistro _CONTENT_MARGIN, non a filo
+    #     del bordo della carta ---
+    x_start = _CONTENT_MARGIN
     icon_rects: List[_Rect] = []
     if icon_grid is not None:
         x_start = _LMARGIN + p.icon_size_mm + _ICON_GAP
@@ -500,7 +505,8 @@ def build_card_stl(p: CardParams) -> str:
 
     Layout: piastra base width x height (spessore base); nome centrato nel
     terzo alto e ruolo sulla riga sottostante, entrambi nell'area libera a
-    sinistra del QR (o su tutta la carta se senza QR); fino a 4 righe
+    sinistra del QR (o su tutta la carta se senza QR, col margine
+    sinistro _CONTENT_MARGIN); fino a 4 righe
     aggiuntive (p.lines) sotto il ruolo con spazio di 2mm, ognuna col
     proprio size_mm, con icona di riga opzionale (a sinistra della
     riga, 2mm di spazio) e allineamento testo sinistra/centro/destra;

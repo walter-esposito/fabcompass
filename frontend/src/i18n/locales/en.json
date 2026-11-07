@@ -38,7 +38,6 @@
   "Nessuna macchina compatibile con questo formato file.": "No machine compatible with this file format.",
   "Scaricando e preparando…": "Downloading and preparing…",
   "Scarica e carica": "Download and load",
-
   "Bambu LAN": "Bambu LAN",
   "slicer del produttore": "manufacturer's slicer",
   "nessuna": "none",
@@ -93,7 +92,6 @@
   "Qualsiasi stampante collegata a OctoPrint (di solito un Raspberry Pi con OctoPi). 1) Indirizzo: quello che usi nel browser per aprire OctoPrint (es. 192.168.1.30 o octopi.local); porta 80 se non l'hai cambiata (5000 se OctoPrint gira su un PC). 2) Chiave API: in OctoPrint apri Impostazioni (chiave inglese) → Application Keys → scrivi 'OrcaForge' e premi Generate, poi copiala qui. 3) La stampante deve risultare collegata in OctoPrint (Connection → Connect). 4) Premi 'Prova connessione'.": "Any printer connected to OctoPrint (usually a Raspberry Pi with OctoPi). 1) Address: the one you use in the browser to open OctoPrint (e.g. 192.168.1.30 or octopi.local); port 80 if you didn't change it (5000 if OctoPrint runs on a PC). 2) API key: in OctoPrint open Settings (wrench) → Application Keys → type 'OrcaForge' and press Generate, then copy it here. 3) The printer must show as connected in OctoPrint (Connection → Connect). 4) Press 'Test connection'.",
   "Anycubic Kobra 3 / S1: di serie accettano solo Anycubic Slicer Next. Con il firmware open Rinkhals (github.com/rinkhals-community/Rinkhals) diventano stampanti Moonraker e OrcaForge le comanda come le altre. Installazione: 1) scarica dalla pagina Releases il file per la tua stampante e rinominalo update.swu; 2) copialo in una cartella chiamata aGVscF9zb3Nf su una chiavetta USB FAT32; 3) inserisci la chiavetta nella stampante e attendi. Poi qui: IP della stampante e porta 7125. Rinkhals è un progetto della community, non di Anycubic: leggi le istruzioni del progetto prima di installarlo.": "Anycubic Kobra 3 / S1: out of the box they only accept Anycubic Slicer Next. With the open Rinkhals firmware (github.com/rinkhals-community/Rinkhals) they become Moonraker printers and OrcaForge controls them like the others. Installation: 1) download from the Releases page the file for your printer and rename it update.swu; 2) copy it into a folder called aGVscF9zb3Nf on a FAT32 USB stick; 3) insert the stick into the printer and wait. Then here: the printer's IP and port 7125. Rinkhals is a community project, not Anycubic's: read the project's instructions before installing it.",
   "La stampante usa Bambu-LAN (rete privata). Serve IP, numero di serie e codice di accesso LAN. 1) IP e codice di accesso: touchscreen della stampante → Impostazioni → WLAN (A1/A1 mini) o Rete. 2) Numero di serie: touchscreen → Impostazioni → Dispositivo, o app Bambu Handy. 3) Premi 'Prova connessione', poi 'Salva'. Con firmware recenti, per comandare la stampa da qui può servire attivare 'Modalità sviluppatore' nelle impostazioni LAN.": "The printer uses Bambu-LAN (private network). You need the IP, serial number and LAN access code. 1) IP and access code: printer touchscreen → Settings → WLAN (A1/A1 mini) or Network. 2) Serial number: touchscreen → Settings → Device, or the Bambu Handy app. 3) Press 'Test connection', then 'Save'. With recent firmware, to control printing from here you may need to enable 'Developer mode' in the LAN settings.",
-
   "spoolman.intro": "Connect your <b>Spoolman</b> server: OrcaForge shows the spool inventory (material, colour, grams left) and can deduct the filament used after a print. Spoolman is a separate open-source program you manage; the data stays there.",
   "Aggiorno…": "Refreshing…",
   "Aggiorna inventario": "Refresh inventory",
@@ -142,7 +140,6 @@
   "Aggiungo…": "Adding…",
   "Aggiungi bobina": "Add spool",
   "Chiudi": "Close",
-
   "Nome": "Name",
   "Tipo": "Type",
   "Processo": "Process",
@@ -180,7 +177,6 @@
   "Punta elicoidale 3 mm — fori": "Twist drill 3 mm — holes",
   "Modulo laser 5 W": "Laser module 5 W",
   "Modulo laser 10 W": "Laser module 10 W",
-
   "Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file già pronto nella pagina guidata e finisce con un quiz. Guadagni punti, sblocchi la lezione successiva e, se realizzi davvero il pezzo, ottieni un bonus.": "Learn the basics with small practice projects: each lesson explains a concept, opens the ready file in the guided page and ends with a quiz. You earn points, unlock the next lesson and, if you actually make the part, you get a bonus.",
   "{{xp}} punti": "{{xp}} points",
   " · {{n}} al livello {{name}}": " · {{n}} to level {{name}}",
@@ -207,7 +203,6 @@
   "{{min}} min · {{xp}}/{{max}} punti": "{{min}} min · {{xp}}/{{max}} points",
   "Lezione: {{title}}": "Lesson: {{title}}",
   "file di prova OrcaForge, uso libero": "OrcaForge sample file, free to use",
-
   "Thingiverse: chiave API (gratuita)": "Thingiverse: API key (free)",
   "Sblocca ricerca e download da Thingiverse, la raccolta più ampia di modelli 3D e di disegni SVG/DXF per CNC e laser.": "Unlocks search and download from Thingiverse, the largest collection of 3D models and SVG/DXF drawings for CNC and laser.",
   "Apri Thingiverse Developers": "Open Thingiverse Developers",
@@ -253,7 +248,6 @@
   "Salvataggio…": "Saving…",
   "Salva": "Save",
   "Rimuovi": "Remove",
-
   "Importa un progetto (es. Makerables) con file, istruzioni e allegati: l'engine crea il job per il processo della macchina scelta e genera G-code + preview 3D; da qui si invia alla macchina in dry run o in trasmissione reale.": "Import a project (e.g. Makerables) with files, instructions and attachments: the engine creates the job for the chosen machine's process and generates G-code + 3D preview; from here you send it to the machine in dry run or for real.",
   "Job: {{name}} · processo {{process}} · stato {{status}}": "Job: {{name}} · process {{process}} · status {{status}}",
   "Fonte progetto (Makerables)": "Project source (Makerables)",
@@ -274,7 +268,6 @@
   "default: profile (cnc) / engrave_2d,profile (laser) — usato solo per DXF": "default: profile (cnc) / engrave_2d,profile (laser) — used only for DXF",
   "Preparazione…": "Preparing…",
   "Prepara job": "Prepare job",
-
   "Ritaglia la forma": "Cut out the shape",
   "La fresa gira attorno al contorno e stacca il pezzo dal materiale. I fori interni vengono ritagliati della misura giusta (la fresa resta dentro il foro).": "The bit goes around the outline and frees the part from the material. Inner holes are cut to the right size (the bit stays inside the hole).",
   "La punta segue le linee del disegno a poca profondità: scritte, decori, segni di piegatura. Ideale con punta a V.": "The tip follows the drawing's lines at shallow depth: lettering, decorations, fold marks. Ideal with a V-bit.",
@@ -332,7 +325,6 @@
   "Ho azzerato Z sulla superficie del materiale (sonda, oppure foglio di carta tra fresa e materiale).": "I've zeroed Z on the material's surface (probe, or a sheet of paper between bit and material).",
   "Ho occhiali di protezione, aspirazione/aria accesa, capelli e maniche raccolti, mani lontane dalla fresa.": "I have safety goggles, extraction/air on, hair and sleeves tied back, hands away from the bit.",
   "So dov'è il pulsante di arresto e resto vicino alla macchina durante il lavoro.": "I know where the stop button is and I stay near the machine during the job.",
-
   "Incidi le linee": "Engrave the lines",
   "Il laser segue le linee del disegno con poca potenza: marca la superficie senza attraversarla.": "The laser follows the drawing's lines at low power: it marks the surface without cutting through.",
   "Taglia la forma": "Cut the shape",
@@ -378,7 +370,6 @@
   "circa {{min}} min": "about {{min}} min",
   "Anteprima": "Preview",
   "spostamento a vuoto": "rapid move",
-
   "Il piatto è pulito (niente polvere o ditate: si pulisce con alcol isopropilico) e libero da stampe precedenti.": "The plate is clean (no dust or fingerprints: wipe with isopropyl alcohol) and free of previous prints.",
   "È caricato il filamento giusto (materiale e colore) e ce n'è abbastanza per tutta la stampa.": "The right filament is loaded (material and colour) and there's enough for the whole print.",
   "Nulla ostacola i movimenti della testina e del piatto.": "Nothing blocks the movement of the toolhead and the plate.",
@@ -416,7 +407,6 @@
   "I supporti ad albero (tree) sono un'impalcatura sottile che sorregge quelle parti e poi si stacca a mano: un po' di materiale e tempo in più. Se invece sono solo ponti corti tra due pareti, spesso si stampano bene anche senza.": "Tree supports are a thin scaffold that holds those parts up and then peels off by hand: a bit of extra material and time. If instead they're just short bridges between two walls, they often print fine without.",
   "Sto rifacendo lo slicing…": "Re-slicing…",
   "Rifai con i supporti (ad albero)": "Re-slice with supports (tree)",
-
   "Makerables (Makera) · assistito": "Makerables (Makera) · assisted",
   "Progetti gratuiti per Carvera e Makera Z1. I termini di Makera non permettono all'app di cercare o scaricare dal sito in automatico: lo fai tu dal browser in pochi passi, poi l'app ti porta nel percorso giusto.": "Free projects for Carvera and Makera Z1. Makera's terms don't allow the app to search or download from the site automatically: you do it from your browser in a few steps, then the app takes you to the right place.",
   "makerables.step1": "Open Makerables, find the project and press <strong>Download</strong> (you may need to sign in with a Makera account).",
@@ -430,7 +420,6 @@
   "Apri nel laser guidato": "Open in the guided laser",
   "Apri nella stampa 3D guidata": "Open in guided 3D printing",
   "Licenza {{lic}}: \"NC\" = niente uso commerciale, \"ND\" = niente modifiche al file da ridistribuire. Va bene per uso personale; cita sempre l'autore.": "License {{lic}}: \"NC\" = no commercial use, \"ND\" = no modified file to redistribute. Fine for personal use; always credit the author.",
-
   "Controllo in corso…": "Checking…",
   "Ricontrolla": "Check again",
   "Controlla connessione": "Check connection",
@@ -462,7 +451,6 @@
   "Se la rete dove ti trovi usa gli stessi indirizzi di casa (es. anche lì {{net}}), il PC non sa quale scegliere: in quel caso collegati da un'altra rete (es. hotspot del telefono).": "If the network you're on uses the same addresses as home (e.g. also {{net}} there), the PC doesn't know which to choose: in that case connect from another network (e.g. your phone's hotspot).",
   "Verifica": "Check",
   "Configura prima almeno una stampante.": "Configure at least one printer first.",
-
   " e ": " and ",
   "Il file": "The file",
   "File": "File",
@@ -473,7 +461,6 @@
   "Non si possono usare insieme il supporto esterno e le bobine dell'AMS: carica tutti i colori nell'AMS.": "You can't use the external spool and the AMS spools together: load all the colours in the AMS.",
   "Il file usa {{n}} colori: per ognuno scegli la bobina caricata sulla stampante. Ti ho proposto l'abbinamento con lo stesso materiale e il colore più simile.": "The file uses {{n}} colours: for each one choose the spool loaded on the printer. I've suggested the match with the same material and the closest colour.",
   "Da quale bobina stampo? Ti ho proposto quella con lo stesso materiale e il colore più simile.": "Which spool do I print from? I've suggested the one with the same material and the closest colour.",
-
   "Genera supporti": "Generate supports",
   "Nessun supporto": "No supports",
   "Default stampante (profilo macchina)": "Printer default (machine profile)",
@@ -483,7 +470,6 @@
   "Supporti ad albero (più facili da rimuovere)": "Tree supports (easier to remove)",
   "Normali": "Normal",
   "Ad albero": "Tree",
-
   "di {{author}}": "by {{author}}",
   "File: {{file}} · da {{source}}": "File: {{file}} · from {{source}}",
   "licenza: {{lic}}": "license: {{lic}}",
@@ -496,7 +482,6 @@
   "Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.": "You can download the file and load it onto the machine (USB stick, SD card or the manufacturer's app), or send it from here. Tick all the items to unlock sending.",
   "Scarica {{file}}": "Download {{file}}",
   "Completa la checklist per inviare alla macchina.": "Complete the checklist to send to the machine.",
-
   "Questa stampante non accetta comandi da altri programmi: il file è pronto (profilo ufficiale) e lo porti alla stampante in uno di questi due modi.": "This printer doesn't accept commands from other programs: the file is ready (official profile) and you take it to the printer in one of these two ways.",
   "Dalla rete con {{app}}": "Over the network with {{app}}",
   "— la stampante in modalità LAN, stessa rete del PC": "— the printer in LAN mode, same network as the PC",
@@ -516,7 +501,6 @@
   "Premi qui sotto: OrcaForge salva il file e apre la cartella con il file già selezionato.": "Press below: OrcaForge saves the file and opens the folder with the file already selected.",
   "Trascina il file sulla chiavetta, poi rimuovila in sicurezza.": "Drag the file onto the stick, then eject it safely.",
   "— si sta aprendo {{app}} (può metterci qualche secondo).": "— {{app}} is opening (it may take a few seconds).",
-
   "{{name}}: restano {{g}} g": "{{name}}: {{g}} g left",
   "bobina {{id}}": "spool {{id}}",
   "Scalato.": "Deducted.",
@@ -533,7 +517,6 @@
   "Scalo…": "Deducting…",
   "Scalato": "Deducted",
   "Scala dalle bobine": "Deduct from spools",
-
   "Avviare la stampa di \"{{remote}}\"?\n\nPrima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia caricato.": "Start printing \"{{remote}}\"?\n\nFirst check that the plate is clean and empty and that the right filament is loaded.",
   "Stampa avviata: la stampante si scalda e prepara il piatto (qualche minuto), poi parte. Guarda il primo strato qui sotto.": "Print started: the printer heats up and prepares the plate (a few minutes), then it begins. Watch the first layer below.",
   "Invio alla macchina": "Send to machine",
@@ -548,7 +531,6 @@
   "Avvia stampa": "Start print",
   "File sulla stampante: {{name}}": "File on the printer: {{name}}",
   "Mostra fotocamera": "Show camera",
-
   "n/d": "n/a",
   "auto (default stampante)": "auto (printer default)",
   "attivati": "enabled",
@@ -575,7 +557,6 @@
   "a vuoto": "rapid",
   "G-code": "G-code",
   "refresh": "refresh",
-
   "Stampa 3D": "3D printing",
   "Adatto": "Suitable",
   "Con limiti": "With limits",
@@ -650,20 +631,17 @@
   "A 4 taglienti": "4 flutes",
   "Una punta a V": "A V-bit",
   "Un solo tagliente scarica bene il truciolo ed evita che la plastica fonda e si incolli.": "A single flute clears chips well and keeps the plastic from melting and sticking.",
-
   "Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.": "Engine not reachable: start `python -m uvicorn app.main:app`.",
   "Macchine": "Machines",
   "Utensili": "Tools",
   "non sicuro": "not safe",
   "Connessioni": "Connections",
-
   "Pronta": "Ready",
   "In stampa": "Printing",
   "In pausa": "Paused",
   "Annullamento": "Cancelling",
   "Errore": "Error",
   "Offline": "Offline",
-
   "Controllo completo": "Full control",
   "Completo con add-on": "Full with add-on",
   "Prepara il file": "Prepares the file",
@@ -682,7 +660,6 @@
   "Perché alcune stampanti sono limitate?": "Why are some printers limited?",
   "Alcuni produttori permettono di comandare la stampante solo dal loro programma o dal loro cloud. Esistono metodi non ufficiali che si spacciano per il programma del produttore usando chiavi estratte: OrcaForge non li usa, perché aggirano le protezioni e possono smettere di funzionare a ogni aggiornamento. Dove esiste un firmware aperto installabile dall'utente (es. Rinkhals per Anycubic) lo indichiamo.": "Some manufacturers only let you command the printer from their own program or cloud. There are unofficial methods that impersonate the manufacturer's program using extracted keys: OrcaForge does not use them, because they bypass the protections and can stop working at every update. Where an open firmware exists that the user can install (e.g. Rinkhals for Anycubic) we point it out.",
   "Hai una stampante con un'interfaccia aperta non ancora supportata? I collegamenti sono moduli separati (engine/app/services/connections): contributi benvenuti.": "Do you have a printer with an open interface that isn't supported yet? The connections are separate modules (engine/app/services/connections): contributions welcome.",
-
   "Snapmaker U1, Qidi, Voron, RatRig, Sovol SV08, Elegoo Neptune 4, Creality K1/K2 (con root)": "Snapmaker U1, Qidi, Voron, RatRig, Sovol SV08, Elegoo Neptune 4, Creality K1/K2 (rooted)",
   "Klipper / Moonraker": "Klipper / Moonraker",
   "Invio, avvio, pausa, stato, fotocamere; U1: scelta delle testine e fotocamera interna.": "Send, start, pause, status, cameras; U1: toolhead selection and internal camera.",
@@ -705,7 +682,6 @@
   "File affettato con il profilo ufficiale (Anycubic Slicer Next) e aperto nello slicer Anycubic per l'invio in LAN, oppure salvato per la chiavetta USB.": "File sliced with the official profile (Anycubic Slicer Next) and opened in the Anycubic slicer for LAN sending, or saved for a USB stick.",
   "Tutte le altre stampanti FDM": "All other FDM printers",
   "G-code da scaricare e copiare su chiavetta/scheda SD.": "G-code to download and copy to a USB stick / SD card.",
-
   "CNC con Grbl: Genmitsu 3018 e simili, Sainsmart, CNC hobbistiche cinesi": "Grbl CNCs: Genmitsu 3018 and similar, Sainsmart, Chinese hobby CNCs",
   "G-code Grbl, USB seriale": "Grbl G-code, serial USB",
   "Percorsi utensile e G-code Grbl. Invio via USB seriale di base (con prova a vuoto) oppure con Candle / Universal G-code Sender / chiavetta.": "Toolpaths and Grbl G-code. Basic sending over serial USB (with a dry run) or via Candle / Universal G-code Sender / USB stick.",
@@ -726,7 +702,6 @@
   "xTool, Glowforge e laser con software proprietario": "xTool, Glowforge and lasers with proprietary software",
   "nessuna interfaccia aperta (Glowforge: solo cloud)": "no open interface (Glowforge: cloud only)",
   "Esporta SVG/DXF da OrcaForge e aprili nel programma del produttore (xTool Creative Space, ecc.).": "Export SVG/DXF from OrcaForge and open them in the manufacturer's program (xTool Creative Space, etc.).",
-
   "Guida": "Guide",
   "Accademia": "Academy",
   "Materiali": "Materials",
@@ -740,41 +715,33 @@
   "Compatibilità": "Compatibility",
   "Account portali": "Portal accounts",
   "Lingua": "Language",
-
   "Da dove inizio? Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i valori consigliati già compilati e una checklist di sicurezza prima di partire.": "Where do I start? Pick what you want to do: each page walks you through it step by step, with the recommended values already filled in and a safety checklist before you begin.",
-
   "Fresare con la CNC": "Milling with the CNC",
   "Ricavare un pezzo da una lastra di legno, MDF o plexiglass.": "Cut a part out of a sheet of wood, MDF or acrylic.",
   "Serve un disegno 2D (DXF o SVG in millimetri).": "You need a 2D drawing (DXF or SVG, in millimetres).",
   "Il materiale va fissato al piano; lo zero (X, Y e Z) lo imposti tu.": "The stock must be clamped to the bed; you set the zero (X, Y and Z).",
   "La fresa scende a passate: profondità e velocità te le proponiamo noi.": "The bit cuts in passes: we suggest the depth and speed for you.",
   "Vai alla CNC": "Go to CNC",
-
   "Incidere o tagliare al laser": "Engraving or cutting with the laser",
   "Scritte e decori, oppure tagliare forme sottili.": "Lettering and decorations, or cutting thin shapes.",
   "Potenza e velocità decidono se incidi o tagli: si parte da valori prudenti.": "Power and speed decide whether you engrave or cut: we start from cautious values.",
   "Occhiali specifici, aspirazione e mai incustodito. Niente PVC.": "Proper goggles, fume extraction, never leave it unattended. No PVC.",
   "Vai al laser": "Go to laser",
-
   "Stampare in 3D": "3D printing",
   "Costruire un oggetto strato per strato con il filamento.": "Build an object layer by layer with filament.",
   "Serve un modello 3D (.3mf o .stl): lo trovi anche in Cerca.": "You need a 3D model (.3mf or .stl): you can also find one in Search.",
   "La stampante si azzera da sola; tu scegli solo se servono i supporti.": "The printer homes itself; you only choose whether supports are needed.",
   "Piatto pulito e occhio al primo strato.": "Clean plate, and keep an eye on the first layer.",
   "Vai alla stampa 3D": "Go to 3D printing",
-
   "Prima volta? Parti dall'Accademia": "First time? Start with the Academy",
   "Piccoli progetti di prova (un quadrato da fresare, un cerchio da incidere, un cubo da stampare…) con spiegazioni, quiz e punti: impari le basi di ogni macchina un passo alla volta.": "Small practice projects (a square to mill, a circle to engrave, a cube to print…) with explanations, quizzes and points: you learn the basics of each machine one step at a time.",
   "Vai all'Accademia": "Go to the Academy",
   "Non sai quale materiale usare?": "Not sure which material to use?",
   "spiega cosa realizzare con legni, plastiche, metalli, basette PCB e filamenti, e come lavorarli.": "explains what you can make with wood, plastics, metals, PCB boards and filaments, and how to work them.",
-
   "Vuoi scaricare progetti già pronti?": "Want to download ready-made projects?",
   "guida.scarica": "In <search>Search</search> you'll find models and drawings from Thingiverse, MakerOnline, Snapmaker Space and SVGRepo. To download them straight from the app, some portals require a free personal key: in <account>Portal accounts</account> we explain step by step how to get one (5 minutes).",
-
   "Primo collegamento di una stampante 3D": "First time connecting a 3D printer",
   "Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o con Indietro/Avanti.": "A 5-step path, from turning the machine on to sending the job. Move with the bar at the top or with Back/Next.",
-
   "Macchina": "Machine",
   "Connessione": "Connection",
   "Modello": "Model",
@@ -784,31 +751,25 @@
   "Indietro": "Back",
   "Passo {{step}} di {{total}}": "Step {{step}} of {{total}}",
   "Avanti": "Next",
-
   "1. Macchina": "1. Machine",
   "Una macchina è il profilo di una stampante reale: dice a OrcaForge che bed ha e come preparare i file per lei. I profili FDM sono già inclusi; il badge mostra se la macchina è \"Configurata\" (ha i dettagli di comunicazione) o \"Non configurata\" (si aggiungono al passo 2).": "A machine is the profile of a real printer: it tells OrcaForge what bed it has and how to prepare files for it. FDM profiles are already included; the badge shows whether the machine is \"Configured\" (it has the communication details) or \"Not configured\" (you add them in step 2).",
   "Caricamento macchine…": "Loading machines…",
   "Nessuna macchina FDM nei profili.": "No FDM machines in the profiles.",
   "Configurata": "Configured",
   "Non configurata": "Not configured",
-
   "2. Connessione": "2. Connection",
   "Segui le istruzioni passo-passo nel modulo: scegli il tipo di connessione, inserisci l'IP della stampante (e UUID/codice di accesso, se richiesti), premi \"Prova connessione\" per verificare e poi \"Salva\". Quando la connessione funziona, il pallino di stato diventa verde = online. Se resta grigio, controlla l'IP e che la stampante sia accesa. In seguito le impostazioni si possono modificare col pulsante \"Modifica\".": "Follow the step-by-step instructions in the form: choose the connection type, enter the printer's IP (and UUID/access code, if required), press \"Test connection\" to check it, then \"Save\". When the connection works, the status dot turns green = online. If it stays grey, check the IP and that the printer is on. You can change the settings later with the \"Edit\" button.",
   "Stato live (macchine configurate)": "Live status (configured machines)",
-
   "3. Modello": "3. Model",
   "Il programma ha bisogno di un file da stampare. I file si trovano nei cataloghi online (\"Cerca un modello\") o sul tuo computer (\"Importa un progetto\"). Per FDM il formato preferito è .3mf (contiene già le impostazioni di stampa); gli altri formati (.stl, .obj, .ply) usano il profilo della macchina.": "The program needs a file to print. You can get files from the online catalogues (\"Search for a model\") or from your computer (\"Import a project\"). For FDM the preferred format is .3mf (it already contains the print settings); the other formats (.stl, .obj, .ply) use the machine profile.",
   "Cerca un modello": "Search for a model",
   "Importa un progetto": "Import a project",
-
   "4. Preparazione": "4. Preparation",
   "I supporti sono strutture temporanee che il programma aggiunge sotto i punti che sporgono, affinché non stampino a vuoto. OFF = nessun supporto (pezzi semplici), ON = genera sempre i supporti, AUTO = affida la scelta al profilo della stampante. Con ON scegli tra \"Normali\" (griglia compatta) e \"Ad albero\" (più sottili, più facili da rimuovere).": "Supports are temporary structures the program adds under overhanging areas, so they don't print into thin air. OFF = no supports (simple parts), ON = always generate supports, AUTO = let the printer profile decide. With ON you choose between \"Normal\" (a compact grid) and \"Tree\" (thinner, easier to remove).",
-
   "5. Invio": "5. Sending",
   "L'invio passa il G-code già pronto alla macchina. Il \"dry run\" è un invio simulato: conta le righe del G-code senza trasmettere nulla e senza coinvolgere la macchina, quindi è sicuro provarlo. Nella scheda job (da Cerca o Importa) il pannello \"Invio alla macchina\" è dry run di default; se la porta USB è configurata è possibile anche l'invio reale.": "Sending hands the ready G-code to the machine. The \"dry run\" is a simulated send: it counts the G-code lines without transmitting anything and without involving the machine, so it's safe to try. In the job card (from Search or Import) the \"Send to machine\" panel is dry run by default; if the USB port is configured, a real send is also possible.",
   "Vai a Cerca": "Go to Search",
   "Vai a Importa": "Go to Import",
-
   "Nota": "Note",
   "Le macchine sono profili gia' inclusi in OrcaForge: qui non serve fare nulla. La prima azione vera e' nel passo 2.": "The machines are profiles already included in OrcaForge: there's nothing to do here. The first real action is in step 2.",
   "Pallino verde = stampante online. E' normale che resti grigio mentre provi, se la stampante e' spenta o l'IP e' sbagliato.": "Green dot = printer online. It's normal for it to stay grey while you test, if the printer is off or the IP is wrong.",
@@ -816,7 +777,6 @@
   "Il toggle qui sotto e' una demo: non incide su alcun job. La scelta vera si fa alla creazione del job in FDM, Cerca o Importa.": "The toggle below is a demo: it doesn't affect any job. The real choice is made when you create the job in FDM, Search or Import.",
   "Nella scheda job il pannello 'Invio alla macchina' e' dry run di default: puoi provare l'invio senza coinvolgere la stampante.": "In the job card the 'Send to machine' panel is dry run by default: you can try sending without involving the printer.",
   "Solo demo: questo toggle è locale a questa pagina e non influenza alcun job. Il reale slice e la scelta dei supporti avvengono in FDM, Importa o Cerca, alla creazione del job.": "Demo only: this toggle is local to this page and does not affect any job. The real slicing and support choice happen in FDM, Import or Search, when you create the job.",
-
   "Disegno": "Drawing",
   "Casse": "Boxes",
   "Genera una cassa a diti incrociati dalle misure in millimetri: la piattina 2D si aggiorna da sola e da lì avvia il job laser.": "Generate a finger-joint box from its dimensions in millimetres: the 2D flat pattern updates automatically, and you start the laser job from there.",
@@ -1583,7 +1543,6 @@
   "Job": "Job",
   "Id job: {{id}}": "Job id: {{id}}",
   "G-code pronto: {{n}} righe": "G-code ready: {{n}} lines",
-
   "Biglietto": "Card",
   "Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.": "Generate a printable 3D business card: the engine builds the STL in code (base + embossed name and role + QR), then runs the FDM job like the normal flow.",
   "Generatore biglietto da visita 3D": "3D business card generator",
@@ -1665,7 +1624,6 @@
   "Applica texture": "Apply texture",
   "Applicazione in corso…": "Applying…",
   "{{n}} vertici · {{m}} triangoli": "{{n}} vertices · {{m}} triangles",
-  "Scarica la STL ({{name}})": "Download the STL ({{name}})",
   "Carica un modello e premi \"Applica texture\" per vedere le statistiche e il download.": "Load a model and press \"Apply texture\" to see the statistics and the download.",
   "Nota: la STL con la texture applicata può essere importata dalla pagina \"Importa\" per creare un job macchina (scegli la stampante e carica questo file .stl).": "Note: the STL with the applied texture can be imported via the \"Import\" page to create a machine job (select the printer and load this .stl file).",
   "Modalità": "Mode",
@@ -1692,5 +1650,51 @@
   "Stella": "Star",
   "Centro": "Center",
   "Sinistra": "Left",
-  "Destra": "Right"
-}
+  "Destra": "Right",
+  "Tondo": "Round",
+  "Quadrato": "Square",
+  "Lato (mm)": "Side (mm)",
+  "Lato": "Side",
+  "Sopra": "Top",
+  "Sotto": "Bottom",
+  "Posizione del testo": "Text position",
+  "Col quadrato il diametro viene ignorato: conta il lato.": "With a square shape the diameter is ignored: the side length is used.",
+  "Icona: glifo dot-matrix stampato in rilievo accanto al testo (lo stesso set del biglietto).": "Icon: dot-matrix glyph printed in relief next to the text (same set as the business card).",
+  "Logo (PNG)": "Logo (PNG)",
+  "Logo": "Logo",
+  "Dimensione logo (mm)": "Logo size (mm)",
+  "Logo: PNG stampato in rilievo in una zona quadrata di lato indicato (2..40 mm, default 15).": "Logo: PNG printed in relief in a square area with the given side length (2..40 mm, default 15).",
+  "Divisori interni (0 = nessuno)": "Internal dividers (0 = none)",
+  "I divisori sono pannelli verticali che dividono la cassa in scomparti (max 12): l'engine verifica che ci sia lo spazio.": "Dividers are vertical panels that split the box into compartments (max 12): the engine checks there is enough space.",
+  "Progetta una basetta PCB 2D (contorno, fori e tracce) da misure e caricala come job CNC: il contorno e i fori vengono fresati, le tracce incise.": "Design a 2D PCB base (outline, holes and traces) from measurements and load it as a CNC job: the outline and holes are milled, the traces engraved.",
+  "Guidata": "Guided",
+  "PCB": "PCB",
+  "Generatore di basette PCB": "PCB base generator",
+  "Basetta 2D da misure: il contorno e i fori vengono fresati (taglio + trapano) e le tracce incise. Le tracce si caricano da un file SVG in millimetri, oppure si usa il test pattern per provare la macchina.": "2D base from measurements: the outline and holes are milled (cut + drill) and the traces engraved. Load the traces from an SVG file in millimeters, or use the test pattern to try the machine.",
+  "Larghezza basetta (mm)": "Board width (mm)",
+  "Altezza basetta (mm)": "Board height (mm)",
+  "Raggio angoli (mm)": "Corner radius (mm)",
+  "Diametro fori (mm)": "Hole diameter (mm)",
+  "Foro {{n}} X (mm)": "Hole {{n}} X (mm)",
+  "Foro {{n}} Y (mm)": "Hole {{n}} Y (mm)",
+  "Aggiungi foro": "Add hole",
+  "Fori: coordinate del centro in millimetri (angolo in basso a sinistra = 0,0; Y verso l'alto). Le righe incomplete vengono ignorate.": "Holes: center coordinates in millimeters (bottom-left corner = 0,0; Y upward). Incomplete rows are ignored.",
+  "Tracce (SVG)": "Traces (SVG)",
+  "Test pattern": "Test pattern",
+  "Test pattern: 3 elementi di prova (linea, L, cerchio) per verificare taglio e incisione prima di caricare tracce vere (usato solo senza file SVG).": "Test pattern: 3 test elements (line, L, circle) to verify cutting and engraving before loading real traces (used only without an SVG file).",
+  "Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.": "Set the measurements and press \"Generate preview\" to see the board.",
+  "Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.": "No CNC machine available: add a CNC profile in Profiles.",
+  "Macchina (CNC)": "Machine (CNC)",
+  "Area di lavoro {{x}} × {{y}} mm, corsa Z {{z}} mm": "Work area {{x}} × {{y}} mm, Z travel {{z}} mm",
+  "Basetta {{w}} × {{h}} mm": "Board {{w}} × {{h}} mm",
+  "Imposta le misure e scegli una macchina CNC.": "Set the measurements and choose a CNC machine.",
+  "Ho montato l'utensile giusto ben serrato nella pinza e verificato il diametro sul foro di prova.": "I have mounted the right tool, tightly clamped in the chuck, and verified the diameter on a test hole.",
+  "Rimuovi foro": "Remove hole",
+  "Rimuovi file": "Remove file",
+  "Genero l'anteprima…": "Generating preview…",
+  "Calcolo della basetta…": "Computing the board…",
+  "SVG caricato: {{name}}": "SVG loaded: {{name}}",
+  "Con un file SVG il test pattern viene ignorato.": "With an SVG file the test pattern is ignored.",
+  "Job creato": "Job created",
+  "job pronto: percorso, anteprima 3D, G-code e invio sotto.": "Job ready: toolpath, 3D preview, G-code and send are below.",
+  "creazione del job in corso…": "Creating the job…"}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type FdmPreviewColor, type CoasterParams, type CoasterPreview } from "../../api/client";
 import { RunPanel, baseName } from "../../components/Guided";
@@ -22,6 +22,18 @@ const FDM_CHECKLIST = [
   "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
 ];
 
+// Icone dot-matrix opzionali accanto al testo (stesso set del biglietto,
+// modulo card_icons dell'engine): valore = nome icona, vuoto = nessuna.
+const COASTER_ICONS: { value: string; label: string }[] = [
+  { value: "telefono", label: "Telefono" },
+  { value: "email", label: "Email" },
+  { value: "casa", label: "Casa" },
+  { value: "palazzo", label: "Palazzo" },
+  { value: "globo", label: "Globo" },
+  { value: "stella", label: "Stella" },
+  { value: "posizione", label: "Posizione" },
+];
+
 export default function CoasterGenerator() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -42,6 +54,15 @@ export default function CoasterGenerator() {
   // (0,0 = foro centrato, default dell'engine).
   const [holeX, setHoleX] = useState("0");
   const [holeY, setHoleY] = useState("0");
+  // Forma/posizione del testo e grafiche opzionali (engine coaster3d,
+  // 2026-11-07): il quadrato usa il lato invece del diametro; icona =
+  // glifo dot-matrix; logo = PNG stampato in rilievo in una zona quadrata.
+  const [shape, setShape] = useState<"tondo" | "quadrato">("tondo");
+  const [side, setSide] = useState("50.0");
+  const [textPos, setTextPos] = useState<"lato" | "sopra" | "sotto">("lato");
+  const [icona, setIcona] = useState("");
+  const [logoB64, setLogoB64] = useState("");
+  const [logoSize, setLogoSize] = useState("15.0");
   // Campi colore/modo (engine PreviewColorIn): rilievo (default) = STL
   // completa, piano = solo la base piatta (altezza ridotta); colore = 3MF
   // a 2 colori (rilievo) o PNG del disegno piatto (piano).
@@ -108,8 +129,13 @@ export default function CoasterGenerator() {
       font: num(font),
       hole_x_mm: num(holeX),
       hole_y_mm: num(holeY),
+      shape,
+      side: shape === "quadrato" ? num(side) : undefined,
+      text_pos: textPos,
+      ...(icona !== "" ? { icona } : {}),
+      ...(logoB64 !== "" ? { logo_b64: logoB64, logo_size: num(logoSize) } : {}),
     };
-  }, [text, qr, diameter, thickness, hole, emboss, font, holeX, holeY]);
+  }, [text, qr, diameter, thickness, hole, emboss, font, holeX, holeY, shape, side, textPos, icona, logoB64, logoSize]);
 
   async function generatePreview() {
     if (!params) return;
@@ -169,6 +195,21 @@ export default function CoasterGenerator() {
     } finally {
       if (alive.current) setJobBusy(false);
     }
+  }
+
+  // Logo PNG: si legge come data URL e si passa all'engine in base64 puro.
+  function onLogoFile(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!alive.current) return;
+      const dataUrl = String(reader.result ?? "");
+      const comma = dataUrl.indexOf(",");
+      if (comma >= 0) setLogoB64(dataUrl.slice(comma + 1));
+    };
+    reader.readAsDataURL(f);
   }
 
   const machine = machines.find((m) => m.id === machineId);
@@ -246,6 +287,88 @@ export default function CoasterGenerator() {
           <div className="muted">
             {t("Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.")}
           </div>
+          <div className="guided-row">
+            <label>
+              {t("Forma")}
+              <select value={shape} onChange={(e) => setShape(e.target.value as "tondo" | "quadrato")}>
+                <option value="tondo">{t("Tondo")}</option>
+                <option value="quadrato">{t("Quadrato")}</option>
+              </select>
+            </label>
+            <label style={shape === "quadrato" ? undefined : { opacity: 0.55 }}>
+              {t("Lato (mm)")}
+              <input
+                type="number"
+                min={20}
+                max={150}
+                step={1}
+                value={side}
+                disabled={shape !== "quadrato"}
+                onChange={(e) => setSide(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("Posizione del testo")}
+              <select value={textPos} onChange={(e) => setTextPos(e.target.value as "lato" | "sopra" | "sotto")}>
+                <option value="lato">{t("Lato")}</option>
+                <option value="sopra">{t("Sopra")}</option>
+                <option value="sotto">{t("Sotto")}</option>
+              </select>
+            </label>
+          </div>
+          {shape === "quadrato" && (
+            <div className="muted">{t("Col quadrato il diametro viene ignorato: conta il lato.")}</div>
+          )}
+          <div className="guided-row">
+            <label>
+              {t("Icona")}
+              <select value={icona} onChange={(e) => setIcona(e.target.value)}>
+                <option value="">{t("Nessuna")}</option>
+                {COASTER_ICONS.map((ic) => (
+                  <option key={ic.value} value={ic.value}>
+                    {t(ic.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Logo (PNG)")}
+              <input type="file" accept=".png" onChange={(e) => onLogoFile(e)} />
+            </label>
+          </div>
+          {icona !== "" && (
+            <div className="muted">
+              {t("Icona: glifo dot-matrix stampato in rilievo accanto al testo (lo stesso set del biglietto).")}
+            </div>
+          )}
+          {logoB64 !== "" && (
+            <div>
+              <div className="guided-row" style={{ alignItems: "center" }}>
+                <img
+                  src={"data:image/png;base64," + logoB64}
+                  alt={t("Logo")}
+                  style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 6 }}
+                />
+                <button className="mini" onClick={() => setLogoB64("")}>
+                  {t("Rimuovi")}
+                </button>
+              </div>
+              <label>
+                {t("Dimensione logo (mm)")}
+                <input
+                  type="number"
+                  min={2}
+                  max={40}
+                  step={0.5}
+                  value={logoSize}
+                  onChange={(e) => setLogoSize(e.target.value)}
+                />
+              </label>
+              <div className="muted">
+                {t("Logo: PNG stampato in rilievo in una zona quadrata di lato indicato (2..40 mm, default 15).")}
+              </div>
+            </div>
+          )}
 
 
           <div className="guided-row">

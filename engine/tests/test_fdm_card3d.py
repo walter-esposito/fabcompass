@@ -24,15 +24,16 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import segno
-from app.services.fdm.card3d import (FONT, CardParams, build_card_stl,
-                                     build_card_split, decode_icon_b64,
-                                     raster_card)
+from app.services.fdm.card3d import (FONT, _CONTENT_MARGIN, CardParams,
+                                     build_card_stl, build_card_split,
+                                     decode_icon_b64, raster_card)
 from app.services.fdm.color_export import write_png
 
-# Parametri di riferimento del pezzo d'esempio (ID-1 + QR)
+# Parametri di riferimento del pezzo d'esempio (ID-1 + QR; font 5.0: col
+# margine contenuto di 2 mm l'area libera col QR e' ~34.1 mm)
 _QR = "https://example.com"
 _N = len(segno.make(_QR).matrix)  # lato matrice (25, v2)
-_P = CardParams(name="WALTER", role="CEO", qr=_QR)
+_P = CardParams(name="WALTER", role="CEO", qr=_QR, font=5.0)
 
 
 def _stl():
@@ -136,9 +137,10 @@ def test_font_charset():
 
 
 def test_nome_fitta_area_con_qr():
-    # 6 caratteri x font(6) = 36.0 mm <= area libera ~36.1 mm: nessuna eccezione
-    p = CardParams(name="WALTER", qr=_QR)
-    assert (p.width - (_N + 2 * 4) * p.qr_cell) - 36.0 > 1e-3
+    # 6 caratteri x font(5.5) = 33.0 mm <= area libera ~34.1 mm (36.1 -
+    # margine contenuto 2 mm): nessuna eccezione
+    p = CardParams(name="WALTER", qr=_QR, font=5.5)
+    assert (p.width - (_N + 2 * 4) * p.qr_cell) - 2.0 - 33.0 > 1e-3
     build_card_stl(p)
 
 
@@ -262,16 +264,17 @@ def _sha(s):
 
 
 _SNAP = {
-    # (stl, base, feats): sha256 dell'output dell'originale pre-cambiamento
+    # (stl, base, feats): sha256 rimisurati col margine contenuto
+#     _CONTENT_MARGIN (base plate e s3_empty invariati)
     "s1_default": (
-        "8a48d7a6a426672686641c5d22d86ace18d750f0dfc7bbd03187bdbf8d0f10d1",
+        "179d7de83842b782a9913fd4e6c3c268f5f9afe5e3765c1815ae778310e66f77",
         "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
-        "aa2423dec31311c3aae71a2c68fe3ca9d794a427826b798b5827a14662dd515d",
+        "6648e859dbf95dfeb69e24265ee60766ac2c00d4d5080447390288a466f88bf1",
     ),
     "s2_only_A": (
-        "8bba313df4ed8a7f7621caa142654da78b8328d277ea3fa058f136654022731b",
+        "be2843ec166dee3e278d90e8a5f1f45a5442a222c5a9c976a1b2b8f7837c3391",
         "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
-        "debdf8afdb0cdf76fe3e27e00b0a52b3f6ea6248c1f843fda37620f6ff4179a5",
+        "b55456f92418259c07d8c622e1f071d64f3bfd1014f7697b3f1d52c4ec8502e5",
     ),
     "s3_empty": (
         "4769aa975baa9b48585588426f1e6939225ad8f09d5f45e437d949178bb78fdb",
@@ -527,16 +530,33 @@ def test_riga_3tupla_senza_icona_eq_2tupla():
 def test_riga_icona_bbox_e_testo_a_destra():
     p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", "sinistra")])
     vs = _feat_verts(build_card_stl(p), p)
-    icon = [v for v in vs if v[0] < 7.5]
-    text = [v for v in vs if v[0] >= 7.5]
+    icon = [v for v in vs if v[0] < 9.0]
+    text = [v for v in vs if v[0] >= 9.0]
     assert icon and text
-    # quadrato icona 6 mm (size 4.0 * 1.5), x in [0, 6], cy = 23.4
-    assert min(v[0] for v in icon) == pytest.approx(0.0, abs=1e-3)
-    assert max(v[0] for v in icon) == pytest.approx(6.0, abs=1e-3)
+    # quadrato icona 6 mm (size 4.0 * 1.5), x in [2, 8] (margine
+    # _CONTENT_MARGIN senza icona laterale), cy = 23.4
+    assert min(v[0] for v in icon) == pytest.approx(2.0, abs=1e-3)
+    assert max(v[0] for v in icon) == pytest.approx(8.0, abs=1e-3)
     assert min(v[1] for v in icon) == pytest.approx(20.4, abs=1e-3)
     assert max(v[1] for v in icon) == pytest.approx(26.4, abs=1e-3)
-    # testo: 6 mm icona + 2 mm di spazio -> bordo sinistro x = 8.0
-    assert min(v[0] for v in text) == pytest.approx(8.0, abs=1e-3)
+    # testo: margine 2 + icona 6 mm + spazio 2 mm -> bordo sinistro x = 10.0
+    assert min(v[0] for v in text) == pytest.approx(10.0, abs=1e-3)
+
+
+def test_riga_icona_margine_senza_icona_laterale():
+    # senza icona laterale l'icona di riga (e il testo accanto) non e' a
+    # filo del bordo sinistro: il bordo sinistro dell'icona sta a
+    # _CONTENT_MARGIN dal bordo della carta (prima 0.0)
+    p = CardParams(lines=[("TEL", 4.0, "telefono", "sinistra")])
+    vs = _feat_verts(build_card_stl(p), p)
+    icon = [v for v in vs if v[0] < 9.0]
+    assert icon
+    assert min(v[0] for v in icon) == pytest.approx(
+        _CONTENT_MARGIN, abs=1e-3)
+    assert max(v[0] for v in icon) == pytest.approx(
+        _CONTENT_MARGIN + 6.0, abs=1e-3)
+    # minimo x di tutti i rilievi = il margine (non 0.0)
+    assert min(v[0] for v in vs) == pytest.approx(_CONTENT_MARGIN, abs=1e-3)
 
 
 def test_riga_align_posizioni():
@@ -546,19 +566,23 @@ def test_riga_align_posizioni():
     for align in ("sinistra", "centro", "destra"):
         p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", align)])
         vs = [v for v in _feat_verts(build_card_stl(p), p)
-              if v[0] >= 7.5]
+              if v[0] >= 9.0]
         minx[align] = min(v[0] for v in vs)
+    # zona testo: margine 2 + icona 6 + spazio 2 = 10 mm (x_start =
+    # _CONTENT_MARGIN senza icona laterale)
+    tx0 = _CONTENT_MARGIN + 6.0 + 2.0
     assert minx["sinistra"] < minx["centro"] < minx["destra"]
-    assert minx["sinistra"] == pytest.approx(8.0, abs=1e-3)
+    assert minx["sinistra"] == pytest.approx(tx0, abs=1e-3)
     assert minx["centro"] == pytest.approx(
-        8.0 + (area_w - 8.0 - lw) / 2.0, abs=1e-3)
+        tx0 + (area_w - tx0 - lw) / 2.0, abs=1e-3)
     assert minx["destra"] == pytest.approx(area_w - lw, abs=1e-3)
 
 
 def test_riga_align_centro_senza_icona_posizione_originale():
-    # senza icona il centro riproduce la posizione centrata originale
+    # senza icona il centro e' il centro dell'area libera
+    # [_CONTENT_MARGIN, area_w] (margine sinistro del contenuto)
     area_w = 85.6 - (_N + 8) * 1.5
-    x0 = (area_w - 3 * 4.0) / 2.0
+    x0 = _CONTENT_MARGIN + (area_w - _CONTENT_MARGIN - 3 * 4.0) / 2.0
     p = CardParams(qr=_QR, lines=[("TEL", 4.0, None, "centro")])
     vs = [v for v in _feat_verts(build_card_stl(p), p) if v[0] < 30.0]
     assert min(v[0] for v in vs) == pytest.approx(x0, abs=1e-3)
@@ -606,32 +630,34 @@ def test_riga_icona_split_features():
     bvs = _verts(base)
     fvs = _verts(feats)
     # base = solo piastre 0..base; icona e testo sono nelle features
+    # (icona di riga x in [2, 8] col margine _CONTENT_MARGIN, testo da 10)
     assert max(v[2] for v in bvs) == pytest.approx(p.base, abs=1e-6)
-    assert any(v[0] < 6.0 for v in fvs)
-    assert any(8.0 <= v[0] < 30.0 for v in fvs)
+    assert any(v[0] < 9.0 for v in fvs)
+    assert any(10.0 <= v[0] < 30.0 for v in fvs)
 
 
 def test_raster_card_riga_icona():
     p = CardParams(qr=_QR, lines=[("TEL", 4.0, "telefono", "sinistra")])
     pixels, w, h = raster_card(p, (255, 255, 255), (0, 0, 0))
     s = 4
-    # icona: y in [20.4, 26.4] mm -> righe y' = height - y
+    # icona: y in [20.4, 26.4] mm, x in [2, 8] mm (margine _CONTENT_MARGIN)
+    # -> righe y' = height - y
     r0 = int(round((54.0 - 26.4) * s))
     r1 = int(round((54.0 - 20.4) * s))
     n_icon = sum(1 for r in range(r0, r1)
-                 for c in range(int(round(6.0 * s)))
+                 for c in range(int(round(2.0 * s)), int(round(8.0 * s)))
                  if pixels[r][c] == (0, 0, 0))
     assert n_icon > 0
-    # il gap tra icona (6 mm) e testo (8 mm) e' tutto base_color
+    # il gap tra icona (8 mm) e testo (10 mm) e' tutto base_color
     for r in range(r0, r1):
-        for c in range(int(round(6.0 * s)), int(round(8.0 * s))):
+        for c in range(int(round(8.0 * s)), int(round(10.0 * s))):
             assert pixels[r][c] == (255, 255, 255)
 
 
 def test_snapshot_righe_2tupla_4righe():
-    # 4 righe come 2-tupla (forma pre-esistente): byte-identico al
-    # pre-cambiamento (hash misurato prima della modifica)
+    # 4 righe come 2-tupla (forma pre-esistente): snapshot dell'output
+    # (hash rimisurato col margine contenuto _CONTENT_MARGIN)
     p = CardParams(qr=_QR, lines=_LINES4)
     stl = build_card_stl(p)
     assert _sha(stl) == \
-        "689ba66a3eff1d6d81142d559a78a6dfb7aece3a5580479b0f7dcc8872448c0f"
+        "54e7a1df9a3fc615c0bbf8890e11a0b4ef181432767362f6f7a0414c8accbc9b"

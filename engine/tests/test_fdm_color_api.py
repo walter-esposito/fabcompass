@@ -37,7 +37,10 @@ from app import main as main_mod
 # centro alzerrebbero ValueError "foro sovrapposto".
 QR = {"text": "https://example.com", "height": 12, "cell": 2, "quiet": 4,
       "base": 2}
-CARD = {"name": "Walter", "role": "CEO", "qr": "https://example.com"}
+# CARD: col QR l'area libera e' 36.1 - margine contenuto 2 mm = 34.1 mm,
+# quindi font 5.0 ("Walter" 6 char = 30 mm).
+CARD = {"name": "Walter", "role": "CEO", "qr": "https://example.com",
+        "font": 5.0}
 COASTER = {"text": "WALTER", "qr": "https://example.com",
           "diameter": 120.0, "hole_y_mm": -55.0}
 

@@ -38,6 +38,7 @@ from pydantic import BaseModel
 from .config import DESIGNS_DIR, EXPORT_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
 from .models import Job, JobStatus, MachineProfile, Material, Operation, OperationType, Process, Tool
 from .services.cnc import machine as cnc_machine
+from .services.cnc import pcbgen
 from .services.cnc import pipeline as cnc_pipeline
 from .services.laser import boxgen
 from .services.laser import machine as laser_machine
@@ -413,6 +414,167 @@ def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dic
 
 
 # ---------------------------------------------------------------------------
+# Generatore basette PCB (CNC, 2026-11-07): pcbgen.build_pcb produce la
+# basetta in SVG (unita' mm, Y verso l'alto) da misure + fori + tracce.
+# POST /api/cnc/pcb: anteprima 200 {svg, width_mm, height_mm, filename,
+# holes, traces, warnings} (contratto PcbPreview di pcbgen). POST
+# /api/cnc/pcb/job: 201 {job_id} con job CNC gia' READY (stesso flusso di
+# create_laser_box_job: SVG salvato in DESIGNS_DIR con nome univoco
+# pcb_<job_id>_<filename>, G-code in GCODE_DIR, piano CNC fisso su FR4
+# 1.6 mm). Errori: 404 macchina ignota, 422 parametri non validi
+# (ValueError pcbgen) o toolpath fallito (mai 500 su input non validi).
+#
+# Piano CNC fisso (materiale mat_fr4_16, max_stepdown 0.5; utensili di
+# default):
+#   1. profile    tool_endmill_3  depth 1.6 stepdown 0.5  (contorno rosso;
+#      col drill presente il profile salta i cerchi rossi <= punta + 0.5)
+#   2. drill      tool_drill_3    depth 1.6 stepdown 0.5  (fori: cerchi
+#      rossi del disegno)
+#   3. engrave_2d tool_endmill_3  depth 0.1 stepdown 0.5  (tracce blu)
+# depth 1.6 = spessore FR4 (profilo mat_fr4_16); stepdown 0.5 =
+# max_stepdown del materiale (nessun passo piu' profondo).
+# ---------------------------------------------------------------------------
+
+
+class PcbParamsIn(BaseModel):
+    """Misure e contenuto della basetta (contratto PcbParams di pcbgen):
+    i campi assenti (None) lasciano i default del dataclass (60.0 x 40.0
+    mm, raggio angoli 2.0, fori d=3.0, nessun foro/traccia, nessun test
+    pattern). holes: lista di [x_mm, y_mm] (Y verso l'alto); trace_svg:
+    markup SVG delle tracce (solo elementi blu di incisione)."""
+    width_mm: Optional[float] = None
+    height_mm: Optional[float] = None
+    corner_radius_mm: Optional[float] = None
+    hole_diameter_mm: Optional[float] = None
+    holes: Optional[List[List[float]]] = None
+    trace_svg: Optional[str] = None
+    test_pattern: Optional[bool] = None
+
+
+class PcbJobParamsIn(PcbParamsIn):
+    """Body di POST /api/cnc/pcb/job: contratto PcbParams + machine_id
+    (default "makera_z1pro", come per POST /api/cnc/jobs)."""
+    machine_id: str = "makera_z1pro"
+
+
+# Costanti del piano CNC fisso della basetta (vedi sezione qui sopra):
+# FR4 1.6 mm (profilo mat_fr4_16) con gli utensili di default.
+_PCB_MATERIAL_ID = "mat_fr4_16"
+_PCB_PROFILE_TOOL = "tool_endmill_3"
+_PCB_DRILL_TOOL = "tool_drill_3"
+_PCB_DEPTH_MM = 1.6
+_PCB_ENGRAVE_DEPTH_MM = 0.1
+_PCB_STEPDOWN_MM = 0.5
+
+
+def _pcb_params(body: PcbParamsIn) -> pcbgen.PcbParams:
+    """PcbParams dal body: i campi assenti (None) lasciano i default del
+    dataclass pcbgen (stesso pattern di _box_params/_coaster_params)."""
+    kwargs: dict = {}
+    if body.width_mm is not None:
+        kwargs["width_mm"] = body.width_mm
+    if body.height_mm is not None:
+        kwargs["height_mm"] = body.height_mm
+    if body.corner_radius_mm is not None:
+        kwargs["corner_radius_mm"] = body.corner_radius_mm
+    if body.hole_diameter_mm is not None:
+        kwargs["hole_diameter_mm"] = body.hole_diameter_mm
+    if body.holes is not None:
+        kwargs["holes"] = tuple(tuple(h) for h in body.holes)
+    if body.trace_svg is not None:
+        kwargs["trace_svg"] = body.trace_svg
+    if body.test_pattern is not None:
+        kwargs["test_pattern"] = body.test_pattern
+    return pcbgen.PcbParams(**kwargs)
+
+
+def _pcb_ops() -> List[Operation]:
+    """Piano CNC fisso della basetta: contorno (profile), fori (drill),
+    tracce (engrave_2d) su FR4 1.6 mm."""
+    return [
+        Operation(type=OperationType.PROFILE, tool_id=_PCB_PROFILE_TOOL,
+                  depth=_PCB_DEPTH_MM, stepdown=_PCB_STEPDOWN_MM),
+        Operation(type=OperationType.DRILL, tool_id=_PCB_DRILL_TOOL,
+                  depth=_PCB_DEPTH_MM, stepdown=_PCB_STEPDOWN_MM),
+        Operation(type=OperationType.ENGRAVE_2D, tool_id=_PCB_PROFILE_TOOL,
+                  depth=_PCB_ENGRAVE_DEPTH_MM, stepdown=_PCB_STEPDOWN_MM),
+    ]
+
+
+@app.post("/api/cnc/pcb")
+def cnc_pcb_preview(body: PcbParamsIn) -> dict:
+    """Anteprima della basetta: SVG (unita' mm, Y verso l'alto) +
+    dimensioni + filename + fori/tracce/avvisi (contratto PcbPreview di
+    pcbgen). ValueError di pcbgen (misure/raggio/diametro foro fuori
+    intervallo, foro malformato o troppo vicino al bordo, fori
+    sovrapposti, trace_svg non valida o fuori dai limiti) -> 422 col
+    motivo (mai 500)."""
+    try:
+        return pcbgen.build_pcb(_pcb_params(body))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/cnc/pcb/job", status_code=201)
+def create_cnc_pcb_job(body: PcbJobParamsIn) -> dict:
+    """Job CNC reale dalla basetta generata (stesso flusso di
+    create_laser_box_job): l'SVG e' salvato in DESIGNS_DIR con nome
+    univoco (pcb_<job_id>...), il G-code in GCODE_DIR e il job nasce
+    subito READY col piano CNC fisso profile/drill/engrave_2d sul FR4
+    1.6 mm (materiale mat_fr4_16, utensili tool_endmill_3 +
+    tool_drill_3). Risponde {job_id} (contratto frontend): dettaglio,
+    preview e G-code sugli endpoint esistenti GET /api/cnc/jobs/{id}
+    [/preview|/gcode]; invio su POST /api/cnc/machines/{id}/send.
+    Errori: 404 macchina ignota, 422 parametri non validi (ValueError
+    pcbgen) o toolpath fallito (mai 500 su input non validi)."""
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    try:
+        pcb = pcbgen.build_pcb(_pcb_params(body))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    ops = _pcb_ops()
+    material = MATERIALS.get(_PCB_MATERIAL_ID)
+    material = material.model_dump() if material is not None else None
+    job_id = uuid.uuid4().hex[:8]
+    # Nome design univoco: prefisso pcb_<job_id> anti-sovrascrittura,
+    # suffisso leggibile (stesso pattern di box_<id>_ / fdm_<id>_).
+    design_name = f"pcb_{job_id}_{pcb['filename']}"
+    dest = DESIGNS_DIR / design_name
+    dest.write_text(pcb["svg"], encoding="utf-8")
+
+    job = Job(
+        id=job_id,
+        name=pcb["filename"].removesuffix(".svg"),
+        process=Process.CNC,
+        design_file=str(dest),
+        machine_id=body.machine_id,
+        operations=ops,
+        status=JobStatus.DRAFT,
+        created=_now(),
+    )
+    _JOBS[job_id] = job
+    _prune_jobs()
+
+    try:
+        result = cnc_pipeline.generate(dest, machine, ops, TOOLS,
+                                       material=material,
+                                       origin="design")
+    except Exception as exc:
+        job.status = JobStatus.FAILED
+        raise HTTPException(
+            status_code=422, detail=f"toolpath failed: {exc}") from exc
+
+    gcode_file = GCODE_DIR / f"{job_id}.nc"
+    gcode_file.write_text(result["gcode"], encoding="utf-8")
+    job.gcode_path = str(gcode_file)
+    job.preview = result["preview"]
+    job.status = JobStatus.READY
+    return {"job_id": job_id}
+
+# ---------------------------------------------------------------------------
 # Laser (fase 2): endpoint speculare al CNC, prefisso /api/laser.
 # I job laser vivono nello stesso _JOBS (process=Process.LASER); il G-code e'
 # in GCODE_DIR con estensione .nc.
@@ -555,7 +717,9 @@ class BoxParamsIn(BaseModel):
     """Misure della cassa in mm (contratto BoxParams di client.ts):
     kerf/finger_size assenti o None = default del dataclass BoxParams
     (0.2 / 10.0); il frontend manda finger_size=null per "vuoto = auto".
-    lid=True aggiunge il pannello piatto del coperchio."""
+    lid=True aggiunge il pannello piatto del coperchio; dividers
+    (assente/None = default 0 del dataclass) aggiunge i pannelli
+    divisori interni che attraversano la depth."""
     width: float
     depth: float
     height: float
@@ -563,6 +727,7 @@ class BoxParamsIn(BaseModel):
     kerf: Optional[float] = None
     finger_size: Optional[float] = None
     lid: bool = False
+    dividers: Optional[int] = None
 
 
 class BoxJobParamsIn(BoxParamsIn):
@@ -583,6 +748,8 @@ def _box_params(body: BoxParamsIn) -> boxgen.BoxParams:
         kwargs["kerf"] = body.kerf
     if body.finger_size is not None:
         kwargs["finger_size"] = body.finger_size
+    if body.dividers is not None:
+        kwargs["dividers"] = body.dividers
     return boxgen.BoxParams(**kwargs)
 
 
@@ -1448,7 +1615,8 @@ class CoasterParamsIn(BaseModel):
     """Contratto CoasterParams: campi opzionali assenti/None -> default del
     dataclass coaster3d (text "", qr "", diameter 50.0, thickness 3.0,
     hole 6.0, emboss 1.0, font 5.0, qr_cell 1.5, hole_x_mm/hole_y_mm
-    0.0 = foro centrato)."""
+    0.0 = foro centrato, shape "tondo", side 50.0, text_pos "lato",
+    logo_b64 None, logo_size 15.0, icona None)."""
     text: Optional[str] = None
     qr: Optional[str] = None
     diameter: Optional[float] = None
@@ -1459,6 +1627,12 @@ class CoasterParamsIn(BaseModel):
     qr_cell: Optional[float] = None
     hole_x_mm: Optional[float] = None
     hole_y_mm: Optional[float] = None
+    shape: Optional[str] = None        # "tondo" (default) o "quadrato"
+    side: Optional[float] = None       # lato in mm del quadrato (default 50.0)
+    text_pos: Optional[str] = None     # "lato" (default), "sopra" o "sotto"
+    logo_b64: Optional[str] = None     # logo PNG in base64 (assente = no logo)
+    logo_size: Optional[float] = None  # lato in mm della zona logo (default 15.0)
+    icona: Optional[str] = None        # nome icona dot-matrix (assente = no icona)
 
 
 class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
@@ -1495,6 +1669,18 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["hole_x_mm"] = body.hole_x_mm
     if body.hole_y_mm is not None:
         kwargs["hole_y_mm"] = body.hole_y_mm
+    if body.shape is not None:
+        kwargs["shape"] = body.shape
+    if body.side is not None:
+        kwargs["side"] = body.side
+    if body.text_pos is not None:
+        kwargs["text_pos"] = body.text_pos
+    if body.logo_b64 is not None:
+        kwargs["logo_b64"] = body.logo_b64
+    if body.logo_size is not None:
+        kwargs["logo_size"] = body.logo_size
+    if body.icona is not None:
+        kwargs["icona"] = body.icona
     return coaster3d.CoasterParams(**kwargs)
 
 

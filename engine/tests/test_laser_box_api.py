@@ -181,3 +181,75 @@ def test_box_job_422_bad_params(client, body):
         json={**BOX, "machine_id": "mecpow_x5pro", **body})
     assert r.status_code == 422
     assert r.json()["detail"]
+
+# --- Divisori (2026-11-07): pannelli divisori interni --------------------
+# (contratto esteso del dataclass boxgen.BoxParams: i dettagli della
+#  geometria sono in tests/test_laser_boxgen.py)
+
+
+def test_box_preview_200_dividers(client):
+    """200 con dividers=2: 7 pannelli (fondo + 4 pareti + 2 divisori)
+    con stroke rosso di taglio."""
+    r = client.post("/api/laser/box", json={**BOX, "dividers": 2})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["svg"].count("<path") == 7
+    assert body["svg"].count('stroke="#ff0000"') == 7
+
+
+def test_box_preview_200_dividers_con_lid(client):
+    """200 con dividers=2 + lid=True: 8 pannelli (fondo + 4 pareti +
+    2 divisori + pannello coperchio)."""
+    r = client.post("/api/laser/box",
+                    json={**BOX, "dividers": 2, "lid": True})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["svg"].count("<path") == 8
+    assert body["svg"].count('stroke="#ff0000"') == 8
+
+
+def test_box_job_201_dividers(client):
+    """201 con dividers=2: job READY, disegno con 7 pannelli, G-code
+    Grbl laser."""
+    r = client.post("/api/laser/box/job",
+                    json={**BOX, "dividers": 2,
+                          "machine_id": "mecpow_x5pro"})
+    assert r.status_code == 201, r.text
+    job_id = r.json()["job_id"]
+    job = client.get(f"/api/laser/jobs/{job_id}").json()
+    assert job["status"] == "ready"
+    design = Path(job["design_file"])
+    assert design.read_text(encoding="utf-8").count("<path") == 7
+    gc = client.get(f"/api/laser/jobs/{job_id}/gcode").text
+    assert "M3 S60" in gc and "M2" in gc
+    assert "G94" not in gc and "M30" not in gc
+
+
+@pytest.mark.parametrize(
+    ("dividers", "detail"),
+    [
+        (-1, "dividers non puo' essere negativo"),
+        (40, "width insufficiente per 40 divisori"),
+    ],
+)
+def test_box_preview_422_dividers(client, dividers, detail):
+    """dividers non valido -> 422 col motivo (mai 500)."""
+    r = client.post("/api/laser/box", json={**BOX, "dividers": dividers})
+    assert r.status_code == 422
+    assert detail in r.json()["detail"]
+
+
+def test_box_preview_422_dividers_non_intero(client):
+    """dividers non intero (float) -> 422 pydantic (campo intero)."""
+    r = client.post("/api/laser/box", json={**BOX, "dividers": 1.5})
+    assert r.status_code == 422
+    assert r.json()["detail"]
+
+
+def test_box_job_422_dividers_negativo(client):
+    """dividers negativo -> 422 anche nel job (mai 500)."""
+    r = client.post("/api/laser/box/job",
+                    json={**BOX, "dividers": -1,
+                          "machine_id": "mecpow_x5pro"})
+    assert r.status_code == 422
+    assert "dividers non puo' essere negativo" in r.json()["detail"]

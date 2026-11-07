@@ -31,8 +31,10 @@ from app import main as main_mod
 from app.services.fdm import card3d, color_export
 
 # Pezzo d'esempio con testo (stessi parametri di test_fdm_card_api.py):
-# con il QR l'area libera e' ~36 mm, font 6 -> "WALTER" sta (36 mm).
-CARD = {"name": "WALTER", "role": "CEO", "qr": "https://example.com"}
+# con il QR l'area libera e' 36.1 - margine contenuto 2 mm = 34.1 mm,
+# quindi font 5.0 -> "WALTER" sta (30 mm).
+CARD = {"name": "WALTER", "role": "CEO", "qr": "https://example.com",
+        "font": 5.0}
 
 # 3 righe aggiuntive, la seconda vuota (deve essere saltata nel layout).
 LINES = [
@@ -113,7 +115,7 @@ def test_card_preview_lines_200(client):
     # non vuote).
     plain = card3d.build_card_stl(
         card3d.CardParams(name=CARD["name"], role=CARD["role"],
-                          qr=CARD["qr"]))
+                          qr=CARD["qr"], font=CARD["font"]))
     assert stl.count("facet normal") > plain.count("facet normal")
 
 

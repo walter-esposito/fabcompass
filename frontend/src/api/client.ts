@@ -156,6 +156,31 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
+
+  // ------------------------------------------------------------------
+  // Basette PCB (CNC, 2026-11-07): generatore 2D in codice (engine
+  // pcbgen): basetta rettangolare 20..300 mm con angoli arrotondati +
+  // fori (drill, Y verso l'alto) + tracce in incisione (SVG utente in
+  // mm o test pattern, solo senza trace_svg). Anteprima = POST
+   // /api/cnc/pcb (200 {svg,
+  // width_mm, height_mm, filename, holes, traces, warnings} (422 col
+  // motivo: misure/raggio/diametro fuori range, foro vicino al bordo o
+  // sovrapposto, SVG non leggibile, traccia fuori dai limiti); job =
+  // job CNC reale {job_id} col pipeline esistente (profile sul
+  // contorno, drill sui fori, engrave_2d sulle tracce).
+  // ------------------------------------------------------------------
+  pcbPreview: (p: PcbParams) =>
+    http<PcbPreviewResponse>("/api/cnc/pcb", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
+  pcbJob: (p: PcbParams, machineId?: string) =>
+    http<{ job_id: string }>("/api/cnc/pcb/job", {
+      method: "POST",
+      body: JSON.stringify(machineId ? { ...p, machine_id: machineId } : p),
+    }),
+
   // ------------------------------------------------------------------
   // FDM (fase 3): endpoint speculari al laser con prefisso /api/fdm.
   // POST /api/fdm/jobs risponde 202 con job status "draft": un worker in
@@ -671,6 +696,10 @@ export interface BoxParams {
   kerf?: number;
   finger_size?: number | null;
   lid?: boolean;
+  // 2026-11-07 (engine boxgen): N pannelli di divisore che dividono la
+  // width in N+1 scomparti (0 = nessuno; intero >= 0; l'engine 422 se
+  // la width o la depth non contengono i pannelli).
+  dividers?: number;
 }
 
 export interface BoxFlatPreview {
@@ -678,6 +707,36 @@ export interface BoxFlatPreview {
   width_mm: number;
   height_mm: number;
   filename: string;
+}
+
+// Basette PCB (CNC, 2026-11-07): parametri per POST /api/cnc/pcb (anteprima)
+// (engine pcbgen.PcbParams): larghezza/altezza 20..300 mm, raggio angoli
+// 0..min(w,h)/2 (default 2), fori (x_mm, y_mm) col Y verso l'alto e
+// diametro 1.5..8 mm (default 3.0 = trapano di riferimento), tracce come
+// markup SVG in mm (path/line/polyline/polygon/circle/ellipse/rect) o
+// test pattern (3 elementi di prova, solo se trace_svg assente).
+export interface PcbParams {
+  width_mm?: number;
+  height_mm?: number;
+  corner_radius_mm?: number;
+  hole_diameter_mm?: number;
+  holes?: [number, number][];
+  trace_svg?: string;
+  test_pattern?: boolean;
+}
+
+// Anteprima basetta PCB: SVG autonomo in mm (contorno + fori rossi,
+// tracce blu) + dimensioni + nome file + fori (x, y, diametro_mm) +
+// tracce ({d, points [[x, y]] in mm col Y verso l'alto, closed}) +
+// avvisi leggibili.
+export interface PcbPreviewResponse {
+  svg: string;
+  width_mm: number;
+  height_mm: number;
+  filename: string;
+  holes: [number, number, number][];
+  traces: { d: string; points: [number, number][]; closed: boolean }[];
+  warnings: string[];
 }
 
 // Campi colore/modo condivisi dai 3 endpoint preview FDM (QR 3D, Biglietto,
@@ -806,6 +865,19 @@ export interface CoasterParams {
   qr_cell?: number;
   hole_x_mm?: number;
   hole_y_mm?: number;
+  // 2026-11-07 (engine coaster3d): shape "tondo" (default, diametro) o
+  // "quadrato" (lato side); text_pos "lato"|"sopra"|"sotto" = posizione
+  // del testo; icona = nome di una delle 7 icone dot-matrix (stesse del
+  // biglietto: telefono/email/casa/palazzo/globo/stella/posizione);
+  // logo_b64 = PNG in base64 puro (senza prefisso data:, <= 512 KB)
+  // stampato in rilievo in una zona quadrata di lato logo_size (2..40
+  // mm, default 15). Valori non validi -> 422 col motivo.
+  shape?: "tondo" | "quadrato";
+  side?: number;
+  text_pos?: "lato" | "sopra" | "sotto";
+  icona?: string;
+  logo_b64?: string;
+  logo_size?: number;
 }
 
 // Body di POST /api/fdm/coaster/preview: contratto CoasterParams + campi

@@ -20,6 +20,16 @@ espliciti. Deterministico: stesso input -> stesso testo byte per byte.
 Aggiunte: build_coaster_split (base e rilievi come due STL separati, per
 l'export multi-colore 3MF) e raster_coaster (canvas 2D a colori per la
 modalita' piatta senza rilievo).
+Logo: logo_b64 e' il base64 di un PNG decodificato in griglia bool 28x28
+(decode_icon_b64 di card3d); ogni cella ON e' un box estruso in una zona
+quadrata di lato logo_size mm centrata su x=0 (opposta al testo in
+sopra/sotto, sopra la banda in lato, centrata nell'origine se e' l'unica
+feature); ValueError se logo_size <= 0 o se il base64 non e' un PNG valido.
+Icona: icona e' il nome di uno dei 7 glifi dot-matrix di card_icons
+(rasterize_icon, griglia bool 28x28); ogni cella ON e' un box estruso in una
+zona quadrata di lato max(2.0, min(15.0, font*1.5)) mm a sinistra della riga
+di testo, resa solo se text non e' vuoto (senza testo e' ignorata); il box
+conta nel fit (stesso messaggio "testo troppo lungo") e nel check del foro.
 """
 
 from __future__ import annotations
@@ -30,10 +40,12 @@ from typing import List, Optional, Tuple
 
 import segno
 
-from app.services.fdm.card3d import FONT
+from app.services.fdm.card3d import FONT, decode_icon_b64
+from app.services.fdm.card_icons import rasterize_icon
 from app.services.fdm.qr3d import box_lines
 
 _QUIET = 4      # quiet zone del QR, in moduli (come card3d)
+_GAP = 2.0     # gap (mm) tra bordo QR e bordo testo (sopra/sotto)
 _EPS = 1e-6     # tolleranza geometrica (mm)
 _CHARSET = frozenset(FONT)
 _WALL_MIN = 1.5  # parete minima tra foro e bordo del disco (mm)
@@ -50,6 +62,37 @@ def circle_points(cx: float, cy: float, r: float, n: int = 72
     for i in range(n):
         a = 2.0 * math.pi * i / n
         pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def _square_points(cx: float, cy: float, half: float, n: int = 72
+                   ) -> List[Tuple[float, float]]:
+    """n punti sul contorno di un quadrato di semilato half centrato in
+    (cx, cy), in senso anti-orario (CCW).
+
+    Il punto 0 sta al centro del lato +x (destra), (cx+half, cy); il
+    punto i (i = 0..n-1) sta a distanza di perimetro (i/n)*8*half dal
+    punto di partenza, in senso CCW e in proporzione alla lunghezza
+    dei lati: su per il lato destro fino all'angolo in alto a destra,
+    verso sinistra sul lato superiore, in giu' sul lato sinistro, verso
+    destra sul lato inferiore e di nuovo su sul lato destro fino al
+    punto di partenza.
+    """
+    per = 8.0 * half
+    pts: List[Tuple[float, float]] = []
+    for i in range(n):
+        d = (per * i / n) % per
+        if d < half:
+            x, y = cx + half, cy + d
+        elif d < 3.0 * half:
+            x, y = cx + half - (d - half), cy + half
+        elif d < 5.0 * half:
+            x, y = cx - half, cy + half - (d - 3.0 * half)
+        elif d < 7.0 * half:
+            x, y = cx - half + (d - 5.0 * half), cy - half
+        else:
+            x, y = cx + half, cy - half + (d - 7.0 * half)
+        pts.append((x, y))
     return pts
 
 
@@ -246,6 +289,12 @@ class CoasterParams:
     qr_cell: float = 1.5    # lato modulo QR (solo se qr non vuoto)
     hole_x_mm: float = 0.0  # offset X del centro foro dal centro disco (mm)
     hole_y_mm: float = 0.0  # offset Y del centro foro dal centro disco (mm)
+    shape: str = "tondo"           # forma del disco (tondo/quadrato)
+    side: float = 50.0             # lato del quadrato (se shape=quadrato)
+    text_pos: str = "lato"         # posizione del testo (lato/sopra/sotto)
+    logo_b64: str | None = None    # logo PNG base64 (None = assente)
+    logo_size: float = 15.0        # lato della zona logo in mm
+    icona: str | None = None       # icona card_icons (None = assente)
 
 
 def _check_charset(s: str, campo: str) -> str:
@@ -284,6 +333,8 @@ class _Layout:
     inner: Optional[List[Tuple[float, float]]]
     hole_x: float
     hole_y: float
+    logo_grid: Optional[List[List[bool]]] = None
+    icon_grid: Optional[List[List[bool]]] = None
 
 
 def _check_hole_rect(hx: float, hy: float, r: float,
@@ -307,10 +358,33 @@ def _layout(p: CoasterParams) -> _Layout:
     ValueError("foro sovrapposto al contenuto: sposta il foro con
     foro_x/foro_y") se il cerchio del foro tocca il box della riga di testo
     o il blocco QR (stessi rettangoli del layout dei rilievi).
+    Con logo_b64: griglia decodificata con decode_icon_b64 (ValueError in
+    italiano se il base64 non e' un PNG valido); logo_size <= 0 alza
+    ValueError("logo_size deve essere > 0"); il box del logo conta nel fit
+    e nel check del foro. Con icona (nome gia' validato come enum, griglia
+    rasterize_icon 28x28 di card_icons): resa solo se text non e' vuoto
+    (senza testo e' ignorata); il box dell'icona conta nel fit (stesso
+    messaggio "testo troppo lungo") e nel check del foro.
     """
+    if p.shape not in ("tondo", "quadrato"):
+        raise ValueError("shape deve essere 'tondo' o 'quadrato'")
+    if p.text_pos not in ("lato", "sopra", "sotto"):
+        raise ValueError("text_pos deve essere 'lato', 'sopra' o 'sotto'")
+    if p.icona is not None and p.icona not in (
+            "telefono", "email", "casa", "palazzo", "globo", "stella",
+            "posizione"):
+        raise ValueError("icona non valida: " + str(p.icona))
+    icon_grid: Optional[List[List[bool]]] = None
+    if p.icona is not None:
+        # glifo dot-matrix di card_icons (28x28, riga 0 = alto); l'icona
+        # e' resa solo se text non e' vuoto, altrimenti e' ignorata
+        icon_grid = rasterize_icon(p.icona, n=28)
+    logo_grid: Optional[List[List[bool]]] = None
+    if p.logo_b64 is not None:
+        logo_grid, _ = decode_icon_b64(p.logo_b64)
     for label, v in (("diameter", p.diameter), ("thickness", p.thickness),
                      ("emboss", p.emboss), ("font", p.font),
-                     ("qr_cell", p.qr_cell)):
+                     ("qr_cell", p.qr_cell), ("logo_size", p.logo_size)):
         if v <= 0:
             raise ValueError(f"{label} deve essere > 0")
     if p.hole < 0:
@@ -328,7 +402,7 @@ def _layout(p: CoasterParams) -> _Layout:
             # segno.DataOverflowError se il testo supera la capacita' max
             raise ValueError(f"testo QR troppo lungo: {e}") from e
 
-    r_out = p.diameter / 2.0
+    r_out = p.side / 2.0 if p.shape == "quadrato" else p.diameter / 2.0
     r_hole = p.hole / 2.0 if p.hole > 0 else 0.0
     r_free = r_out - 2.0
 
@@ -338,31 +412,59 @@ def _layout(p: CoasterParams) -> _Layout:
     text_w = len(text) * p.font if text else 0.0
     n = len(matrix) if matrix is not None else 0
     qr_size = (n + 2 * _QUIET) * p.qr_cell if n else 0.0
-    block_w = text_w + qr_size
-    block_h = max(line_h if text else 0.0, qr_size)
+    if p.text_pos == "lato":
+        block_w = text_w + qr_size
+        block_h = max(line_h if text else 0.0, qr_size)
+    else:
+        # sopra/sotto: blocco impilato (QR nell'origine, testo sopra/sotto)
+        if text and matrix:
+            block_w = max(text_w, qr_size)
+            block_h = line_h + qr_size + _GAP
+        elif text:
+            block_w = text_w
+            block_h = line_h
+        elif matrix:
+            block_w = qr_size
+            block_h = qr_size
+        else:
+            block_w = 0.0
+            block_h = 0.0
+    icon_side = max(2.0, min(15.0, p.font * 1.5))
+    if icon_grid is not None and text:
+        # icona: zona quadrata a sinistra della riga di testo, resa solo
+        # con testo (senza testo e' ignorata e non entra nel blocco)
+        if p.text_pos == "lato":
+            block_w += icon_side + _GAP
+        else:
+            # stacked: icona a sinistra della riga di testo centrata su x=0
+            block_w = max(text_w + icon_side + _GAP, qr_size)
+    if logo_grid is not None:
+        # il logo entra nel blocco: zona quadrata di lato logo_size
+        # (se e' l'unica feature, il blocco coincide col logo)
+        if not text and matrix is None:
+            block_w = p.logo_size
+            block_h = p.logo_size
+        else:
+            block_w = max(block_w, p.logo_size)
+            block_h += _GAP + p.logo_size
     if block_w > 0.0 or block_h > 0.0:
         # il blocco centrato sta nel cerchio di raggio r_free solo se
         # l'angolo piu' esterno (punto piu' lontano del blocco) e' dentro
         if math.hypot(block_w / 2.0, block_h / 2.0) > r_free + _EPS:
             raise ValueError("testo troppo lungo")
 
-    # --- foro: centro a (hole_x_mm, hole_y_mm) dal centro del disco ---
+    # --- anelli del disco (outer/inner) ---
     hx, hy = p.hole_x_mm, p.hole_y_mm
-    if r_hole > 0.0:
-        # parete minima tra foro e bordo del disco
-        if math.hypot(hx, hy) + r_hole > r_out - _WALL_MIN + _EPS:
-            raise ValueError("foro troppo vicino al bordo")
-        # il foro non deve toccare i rilievi: box della riga di testo e
-        # blocco QR (stessi rettangoli di _feature_boxes)
-        bx0 = -block_w / 2.0
-        if text:
-            _check_hole_rect(hx, hy, r_hole, bx0, -line_h / 2.0,
-                             bx0 + text_w, line_h / 2.0)
-        if matrix is not None:
-            _check_hole_rect(hx, hy, r_hole, bx0 + text_w, -qr_size / 2.0,
-                             bx0 + text_w + qr_size, qr_size / 2.0)
-
-    if r_hole > 0.0 and math.hypot(hx, hy) > _EPS:
+    if p.shape == "quadrato":
+        # base quadrata: contorno CCW dal centro del lato +x, ripartito
+        # in proporzione al perimetro (8*half); foro, se presente,
+        # circolare con lo stesso numero di punti del contorno
+        # npts: n e' il lato della matrice QR (L.n), qui serve solo il
+        # numero di punti del contorno e non va sovrascritto
+        npts = 64 if (hx != 0.0 or hy != 0.0) else 72
+        outer = _square_points(0.0, 0.0, r_out, npts)
+        inner = circle_points(hx, hy, r_hole, npts) if r_hole > 0.0 else None
+    elif r_hole > 0.0 and math.hypot(hx, hy) > _EPS:
         # foro spostato: disco e foro come 64-goni con lo stesso passo
         # angolare (stesso indice = stesso angolo attorno al proprio centro)
         outer = circle_points(0.0, 0.0, r_out, 64)
@@ -371,22 +473,216 @@ def _layout(p: CoasterParams) -> _Layout:
         # concentrico (o senza foro): 72-goni, output byte-identico
         outer = circle_points(0.0, 0.0, r_out)
         inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
-    return _Layout(text=text, matrix=matrix, r_out=r_out, r_hole=r_hole,
-                   r_free=r_free, dot=dot, line_h=line_h, text_w=text_w,
-                   n=n, qr_size=qr_size, block_w=block_w, block_h=block_h,
-                   outer=outer, inner=inner, hole_x=hx, hole_y=hy)
+
+    L = _Layout(text=text, matrix=matrix, r_out=r_out, r_hole=r_hole,
+                r_free=r_free, dot=dot, line_h=line_h, text_w=text_w,
+                n=n, qr_size=qr_size, block_w=block_w, block_h=block_h,
+                outer=outer, inner=inner, hole_x=hx, hole_y=hy,
+                logo_grid=logo_grid, icon_grid=icon_grid)
+
+    # --- foro: centro a (hole_x_mm, hole_y_mm) dal centro del disco ---
+    if r_hole > 0.0:
+        # parete minima tra foro e bordo del disco
+        if math.hypot(hx, hy) + r_hole > r_out - _WALL_MIN + _EPS:
+            raise ValueError("foro troppo vicino al bordo")
+        # il foro non deve toccare i rilievi: box della riga di testo,
+        # blocco QR, box dell'icona e box del logo (stessi rettangoli di
+        # _feature_boxes)
+        bx0 = -block_w / 2.0
+        ibox = _icon_box(L, p)
+        # in lato con icona la riga di testo (e il QR) parte da dopo la
+        # zona icona
+        tshift = 0.0
+        if ibox is not None and p.text_pos == "lato":
+            tshift = icon_side + _GAP
+        if text:
+            _check_hole_rect(hx, hy, r_hole, bx0 + tshift, -line_h / 2.0,
+                             bx0 + tshift + text_w, line_h / 2.0)
+        if matrix is not None:
+            _check_hole_rect(hx, hy, r_hole, bx0 + tshift + text_w,
+                             -qr_size / 2.0,
+                             bx0 + tshift + text_w + qr_size,
+                             qr_size / 2.0)
+        lbox = _logo_box(L, p)
+        if lbox is not None:
+            _check_hole_rect(hx, hy, r_hole, *lbox)
+        if ibox is not None:
+            _check_hole_rect(hx, hy, r_hole, *ibox)
+    return L
+
+def _logo_box(L: _Layout, p: CoasterParams
+              ) -> Optional[Tuple[float, float, float, float]]:
+    """Rettangolo (x0, y0, x1, y1) in mm della zona logo, None se la
+    griglia e' assente (L.logo_grid None): quadrata di lato p.logo_size,
+    centrata su x=0.
+
+    Posizione: centrata nell'origine se e' l'unica feature; in lato sopra
+    la banda (testo/QR) con gap _GAP dal bordo; in sopra/sotto opposta al
+    testo, con gap _GAP dal bordo del QR (o dalla riga, senza QR).
+    """
+    if L.logo_grid is None:
+        return None
+    ls = p.logo_size
+    if not L.text and L.matrix is None:
+        # unica feature: centrata nell'origine
+        return (-ls / 2.0, -ls / 2.0, ls / 2.0, ls / 2.0)
+    if p.text_pos == "lato":
+        # sopra la banda: bordo superiore = block_h SENZA logo / 2
+        banda = max(L.line_h if L.text else 0.0, L.qr_size)
+        y0 = banda / 2.0 + _GAP
+        return (-ls / 2.0, y0, ls / 2.0, y0 + ls)
+    if L.matrix is not None:
+        # stacked con QR (o QR senza testo): gap dal bordo del QR
+        if p.text_pos == "sopra":
+            y1 = -(L.qr_size / 2.0 + _GAP)
+            return (-ls / 2.0, y1 - ls, ls / 2.0, y1)
+        y0 = L.qr_size / 2.0 + _GAP
+        return (-ls / 2.0, y0, ls / 2.0, y0 + ls)
+    # stacked senza QR (riga centrata nell'origine): gap dal bordo della
+    # riga
+    if p.text_pos == "sopra":
+        y1 = -(L.line_h / 2.0 + _GAP)
+        return (-ls / 2.0, y1 - ls, ls / 2.0, y1)
+    y0 = L.line_h / 2.0 + _GAP
+    return (-ls / 2.0, y0, ls / 2.0, y0 + ls)
+
+
+def _append_logo_boxes(L: _Layout, p: CoasterParams,
+                       boxes: List[Tuple[float, float, float, float]]) -> None:
+    """Aggiunge a boxes i box delle celle ON della griglia logo (28x28):
+    cella di lato p.logo_size/28 dentro il rettangolo di _logo_box (riga 0
+    in alto, y verso l'alto, come testo e QR); no-op se il logo e' assente.
+    """
+    if L.logo_grid is None:
+        return
+    lx0, _, _, ly1 = _logo_box(L, p)
+    cella = p.logo_size / 28.0
+    for row in range(28):
+        grow = L.logo_grid[row]
+        for col in range(28):
+            if not grow[col]:
+                continue
+            bx = lx0 + col * cella
+            by1 = ly1 - row * cella
+            boxes.append((bx, by1 - cella, bx + cella, by1))
+
+
+def _icon_box(L: _Layout, p: CoasterParams
+              ) -> Optional[Tuple[float, float, float, float]]:
+    """Rettangolo (x0, y0, x1, y1) in mm della zona icona, None se la
+    griglia e' assente o se text e' vuoto (l'icona e' resa solo accanto al
+    testo): quadrata di lato max(2.0, min(15.0, font*1.5)), a sinistra
+    della riga di testo.
+
+    Posizione: in lato a sinistra del testo (x da -block_w/2, block_w gia'
+    incluso della zona icona), centrata verticalmente; in sopra/sotto a
+    sinistra della riga di testo centrata su x=0, centrata sull'altezza
+    della riga (c = centro verticale della riga, come in _feature_boxes).
+    """
+    if L.icon_grid is None or not L.text:
+        return None
+    s = max(2.0, min(15.0, p.font * 1.5))
+    if p.text_pos == "lato":
+        x0 = -L.block_w / 2.0
+        return (x0, -s / 2.0, x0 + s, s / 2.0)
+    # stacked: riga di testo centrata su x=0; c = centro verticale della
+    # riga (ty1 - line_h/2 con ty1 come in _feature_boxes)
+    if L.matrix is not None:
+        if p.text_pos == "sopra":
+            c = L.qr_size / 2.0 + _GAP + L.line_h / 2.0
+        else:
+            c = -(L.qr_size / 2.0 + _GAP) - L.line_h / 2.0
+    else:
+        c = 0.0
+    tx0 = -L.text_w / 2.0
+    return (tx0 - _GAP - s, c - s / 2.0, tx0, c + s / 2.0)
+
+
+def _append_icon_boxes(L: _Layout, p: CoasterParams,
+                       boxes: List[Tuple[float, float, float, float]]) -> None:
+    """Aggiunge a boxes i box delle celle ON della griglia icona (28x28):
+    cella di lato icon_side/28 dentro il rettangolo di _icon_box (riga 0 in
+    alto, y verso l'alto, come testo e QR); no-op se l'icona e' assente o
+    se text e' vuoto.
+    """
+    ibox = _icon_box(L, p)
+    if ibox is None:
+        return
+    ix0, _, _, iy1 = ibox
+    cella = max(2.0, min(15.0, p.font * 1.5)) / 28.0
+    for row in range(28):
+        grow = L.icon_grid[row]
+        for col in range(28):
+            if not grow[col]:
+                continue
+            bx = ix0 + col * cella
+            by1 = iy1 - row * cella
+            boxes.append((bx, by1 - cella, bx + cella, by1))
+
 
 def _feature_boxes(L: _Layout,
                    p: CoasterParams) -> List[Tuple[float, float, float, float]]:
     """Rettangoli (x0, y0, x1, y1) in mm dei rilievi, stesso layout di
     build_coaster_stl: prima i box del testo 5x7 (riga centrata nell'origine),
-    poi i box dei moduli QR ON (quiet zone inclusa) alla destra del testo.
-    Vuoto se non c'e' ne' testo ne' QR.
+    poi i box dei moduli QR ON (quiet zone inclusa) alla destra del testo;
+    i box delle celle ON dell'icona (se presente e con testo) stanno nella
+    zona quadrata a sinistra della riga di testo e sono emessi PRIMA dei
+    box del testo (che in lato parte da dopo la zona icona); poi i box
+    delle celle ON del logo (se presente): zona quadrata di lato logo_size
+    mm centrata su x=0. Vuoto se non c'e' ne' testo, ne' QR ne' logo ne'
+    icona.
     """
     if not (L.block_w > 0.0 or L.block_h > 0.0):
         return []
     boxes: List[Tuple[float, float, float, float]] = []
+    if p.text_pos != "lato":
+        # sopra/sotto: QR centrato nell'origine; testo centrato su x=0
+        # sopra (sopra) o sotto (sotto) il QR con gap _GAP; senza QR
+        # la riga resta centrata nell'origine (no-op, come lato)
+        if L.matrix is not None:
+            qx0 = -L.qr_size / 2.0
+            qy1 = L.qr_size / 2.0
+            for row in range(L.n):
+                mrow = L.matrix[row]
+                for col in range(L.n):
+                    if not mrow[col]:
+                        continue
+                    mx = qx0 + (_QUIET + col) * p.qr_cell
+                    my1 = qy1 - (_QUIET + row) * p.qr_cell
+                    boxes.append((mx, my1 - p.qr_cell, mx + p.qr_cell, my1))
+        if L.icon_grid is not None and L.text:
+            # icona: a sinistra della riga di testo (il testo resta
+            # centrato su x=0); i box icona sono emessi prima dei box
+            # del testo
+            _append_icon_boxes(L, p, boxes)
+        if L.text:
+            tx0 = -L.text_w / 2.0
+            if L.matrix is not None:
+                if p.text_pos == "sopra":
+                    ty1 = L.qr_size / 2.0 + _GAP + L.line_h
+                else:
+                    ty1 = -(L.qr_size / 2.0 + _GAP)
+            else:
+                ty1 = L.line_h / 2.0
+            for i, ch in enumerate(L.text):
+                glyph = FONT[ch]
+                gx = tx0 + i * p.font
+                for r in range(7):
+                    bits = glyph[r]
+                    for c in range(5):
+                        if bits & (1 << c):
+                            bx = gx + c * L.dot
+                            by1 = ty1 - r * L.dot
+                            boxes.append((bx, by1 - L.dot, bx + L.dot, by1))
+        _append_logo_boxes(L, p, boxes)
+        return boxes
     x0 = -L.block_w / 2.0
+    if L.icon_grid is not None and L.text:
+        # icona: a sinistra della riga di testo; i box icona sono emessi
+        # prima dei box del testo, che parte da dopo la zona icona (e il
+        # QR resta alla destra del testo)
+        _append_icon_boxes(L, p, boxes)
+        x0 = x0 + max(2.0, min(15.0, p.font * 1.5)) + _GAP
     if L.text:
         # riga di testo centrata verticalmente nell'origine
         ty1 = L.line_h / 2.0
@@ -412,6 +708,7 @@ def _feature_boxes(L: _Layout,
                 mx = qx0 + (_QUIET + col) * p.qr_cell
                 my1 = qy1 - (_QUIET + row) * p.qr_cell
                 boxes.append((mx, my1 - p.qr_cell, mx + p.qr_cell, my1))
+    _append_logo_boxes(L, p, boxes)
     return boxes
 
 

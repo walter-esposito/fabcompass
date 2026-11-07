@@ -12,8 +12,10 @@ Si esegue da engine/ con:  python -m pytest tests/test_fdm_coaster_api.py -q
 
 import base64
 import os
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import pytest
@@ -212,5 +214,119 @@ def test_coaster_job_422_bad_geometry(client, body):
     """Geometria non valida -> 422 (mai 500), come nell'anteprima."""
     r = client.post("/api/fdm/coaster/job",
                     json={**body, "machine_id": "fdm_generic"})
+    assert r.status_code == 422
+    assert r.json()["detail"]
+
+# --- Nuovi campi coaster (2026-11-07): shape/side/text_pos/logo/icona ---
+# (contratto esteso del dataclass coaster3d.CoasterParams: qui si copre
+#  l'API, i dettagli della geometria sono in tests/test_fdm_coaster3d.py)
+
+
+def _logo_px():
+    """Griglia 28x28 8-bit (riga 0 = alto): quadranti TL/BR bianchi
+    (255), TR/BL neri (0) (stesso pattern di test_fdm_coaster3d.py)."""
+    return [[255 if (r < 14) == (c < 14) else 0
+             for c in range(28)] for r in range(28)]
+
+
+def _png_b64(px):
+    """PNG 8-bit grayscale 28x28 in base64, solo stdlib (struct+zlib):
+    IHDR colortype 0 (grayscale), bit depth 8, filtro 0 per riga, IDAT
+    compresso con zlib (livello 9), CRC32 per chunk."""
+    w = h = len(px)
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    raw = b"".join(b"\x00" + bytes(row) for row in px)
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+           + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    return base64.b64encode(png).decode("ascii")
+
+
+_LOGO_B64 = _png_b64(_logo_px())
+
+
+def test_coaster_preview_200_quadrato_icona_logo(client):
+    """200 con shape="quadrato" + icona + logo: STL valida,
+    width_mm=depth_mm=diameter (100.0), height_mm = thickness + emboss
+    (testo presente)."""
+    r = client.post("/api/fdm/coaster/preview", json={
+        "shape": "quadrato", "side": 100.0, "diameter": 100.0,
+        "icona": "stella", "logo_b64": _LOGO_B64, "text": "WALTER",
+        "hole": 0.0})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+    assert body["width_mm"] == 100.0 and body["depth_mm"] == 100.0
+    assert body["height_mm"] == 4.0  # thickness 3.0 + emboss 1.0
+
+
+def test_coaster_preview_200_text_pos_sotto(client):
+    """200 con text_pos="sotto": STL valida (testo sul lato inferiore)."""
+    r = client.post("/api/fdm/coaster/preview",
+                    json={**COASTER, "text_pos": "sotto"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+
+
+@pytest.mark.parametrize(
+    ("body", "detail"),
+    [
+        ({"shape": "ovale"}, "shape deve essere 'tondo' o 'quadrato'"),
+        ({"text_pos": "diagonale"},
+         "text_pos deve essere 'lato', 'sopra' o 'sotto'"),
+        ({"icona": "cuore"}, "icona non valida"),
+        ({"logo_size": -5.0}, "logo_size deve essere > 0"),
+        ({"logo_b64": "!!!!"}, "base64 non valido"),
+    ],
+)
+def test_coaster_preview_422_new_fields(client, body, detail):
+    """Nuovi campi non validi -> 422 col motivo (mai 500)."""
+    r = client.post("/api/fdm/coaster/preview", json={**COASTER, **body})
+    assert r.status_code == 422
+    assert detail in r.json()["detail"]
+
+
+def test_coaster_job_202_new_fields(client):
+    """202 con i nuovi campi (shape quadrato + icona + logo): job DRAFT
+    -> READY, .stl salvata col nome univoco
+    fdm_<job_id>_coaster3d_*.stl."""
+    r = client.post("/api/fdm/coaster/job", json={
+        "shape": "quadrato", "side": 100.0, "diameter": 100.0,
+        "icona": "stella", "logo_b64": _LOGO_B64, "text": "WALTER",
+        "hole": 0.0, "machine_id": "fdm_generic"})
+    assert r.status_code == 202, r.text
+    body = r.json()
+    job_id = body["id"]
+    design = Path(body["design_file"])
+    assert design.name.startswith(f"fdm_{job_id}_coaster3d_")
+    assert design.read_text(encoding="utf-8").startswith("solid")
+    # Il worker in background (fake) porta il job a READY.
+    detail = {}
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        detail = client.get(f"/api/fdm/jobs/{job_id}").json()
+        if detail["status"] != "draft":
+            break
+        time.sleep(0.05)
+    assert detail["status"] == "ready", detail
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {**COASTER, "shape": "ovale", "machine_id": "fdm_generic"},
+        {**COASTER, "icona": "cuore", "machine_id": "fdm_generic"},
+        {**COASTER, "logo_size": -5.0, "machine_id": "fdm_generic"},
+    ],
+)
+def test_coaster_job_422_new_fields(client, body):
+    """Nuovi campi non validi -> 422 (mai 500), come nell'anteprima."""
+    r = client.post("/api/fdm/coaster/job", json=body)
     assert r.status_code == 422
     assert r.json()["detail"]

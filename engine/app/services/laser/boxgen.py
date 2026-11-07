@@ -40,6 +40,20 @@ Assegnazione (ogni angolo ha una spalla + un intaglio): pareti
 fronte, sx, dx -> spalla sul bordo SINISTRO, intaglio sul bordo DESTRO.
 Parete retro -> spalla sul bordo DESTRO, intaglio sul bordo SINISTRO.
 
+Divisori interni (dividers > 0): N pannelli aggiuntivi che attraversano
+la depth (fronte-retro) e dividono la width in N+1 scomparti uguali
+affiancati (spessore del divisore = thickness). Posizione di
+assemblaggio: la larghezza di ogni scomparto e'
+c = (width - 2*thickness - N*thickness) / (N+1) e il centro del
+divisore i (i = 1..N) sta in
+x = thickness + c + thickness/2 + (i-1)*(c + thickness). Ogni
+divisore e' ridotto del kerf come tutti gli altri pannelli; e'
+leggermente piu' basso dell'altezza interna (gioco _DIV_CLEARANCE)
+per poterlo pressare dall'alto a filo del fondo: incastro semplice
+(v1), senza sedi aggiuntive sul fondo. Sul telaio i divisori sono
+rettangoli piatti in una colonna propria, a destra delle pareti,
+impilati in righe separate.
+
 Convenzioni SVG come in academy.py:
 - root <svg> con width/height in mm + viewBox 1:1 (unita' = mm);
 - ogni pannello e' un <path> chiuso (M/L/Z) con stroke di taglio (CUT)
@@ -65,6 +79,12 @@ CUT = "#ff0000"
 _MARGIN = 5.0
 _GAP = 5.0
 
+# Gioco di inserimento dei divisori (mm): il divisore e' alto
+# (height - kerf - _DIV_CLEARANCE), leggermente piu' basso
+# dell'altezza interna della scatola, per poterlo pressare dall'alto
+# sul fondo senza forzare (incastro semplice, v1).
+_DIV_CLEARANCE = 0.5
+
 
 @dataclass
 class BoxParams:
@@ -74,7 +94,9 @@ class BoxParams:
     pareti; thickness: spessore del pannello; kerf: larghezza del
     taglio laser (compensata su ogni pannello); finger_size: misura
     delle spalle di giunzione angolari (intaglio e linguetta);
-    lid: True -> coperchio piatto aggiuntivo.
+    lid: True -> coperchio piatto aggiuntivo; dividers: numero di
+    pannelli interni (divisori) che attraversano la depth e dividono
+    la width in dividers+1 scomparti (0 = nessuno).
     """
 
     width: float
@@ -84,6 +106,7 @@ class BoxParams:
     kerf: float = 0.2
     finger_size: float = 10.0
     lid: bool = False
+    dividers: int = 0
 
 
 def _validate(p: BoxParams) -> None:
@@ -100,6 +123,33 @@ def _validate(p: BoxParams) -> None:
         raise ValueError("misure non valide: finger_size deve stare tra 0 e height")
     if p.kerf < 0.0:
         raise ValueError("misure non valide: kerf non puo' essere negativo")
+    if isinstance(p.dividers, bool) or not isinstance(p.dividers, int):
+        raise ValueError(
+            "misure non valide: dividers deve essere un intero"
+        )
+    if p.dividers < 0:
+        raise ValueError(
+            "misure non valide: dividers non puo' essere negativo"
+        )
+    if p.dividers > 0:
+        n = p.dividers
+        # La width deve contenere i N pannelli divisori oltre alle
+        # pareti laterali: scomparto utile > 0 (width - 2*thickness -
+        # N*thickness > 0); la depth e la height devono lasciar
+        # spazio al pannello del divisore (ridotto del kerf).
+        if not (p.width - 2.0 * p.thickness > n * p.thickness):
+            plur = "divisore" if n == 1 else "divisori"
+            raise ValueError(
+                f"misure non valide: width insufficiente per {n} {plur}"
+            )
+        if not (p.depth - 2.0 * p.thickness > p.kerf):
+            raise ValueError(
+                "misure non valide: depth insufficiente per i divisori"
+            )
+        if not (p.height - p.kerf - _DIV_CLEARANCE > 0.0):
+            raise ValueError(
+                "misure non valide: height insufficiente per i divisori"
+            )
 
 
 def _fmt(v: float) -> str:
@@ -286,7 +336,12 @@ def _panels(p: BoxParams) -> List[_Panel]:
     (parete retro / parete dx) e il gap tra righe tiene le linguette
     inferiori (altezza = thickness) lontane dalla riga sotto, cosi'
     le bounding box (sporgenze incluse) restano disgiunte a due a due
-    e ogni pannello sta dentro il telaio.
+    e ogni pannello sta dentro il telaio. Con dividers > 0 i
+    divisori (rettangoli piatti, larghezza = depth - 2*thickness -
+    kerf, altezza = height - kerf - _DIV_CLEARANCE) stanno in una
+    colonna propria a destra delle pareti, impilati in righe separate
+    sotto la riga delle pareti: essendo piatti (nessuna sporgenza) il
+    gioco con la colonna adiacente e' il solo _GAP.
     """
     wk = p.width - p.kerf     # lato lungo: fondo/coperchio e pareti fronte/retro
     dk = p.depth - p.kerf     # lato corto: fondo/coperchio e pareti laterali
@@ -311,13 +366,26 @@ def _panels(p: BoxParams) -> List[_Panel]:
     panels.append(("parete_retro", x1, y3, wk, hk))
     panels.append(("parete_sx", x2, y2, dk, hk))
     panels.append(("parete_dx", x2, y3, dk, hk))
+    if p.dividers > 0:
+        # Divisori: larghezza = apertura tra le pareti fronte/retro
+        # (depth - 2*thickness) ridotta del kerf; altezza = altezza
+        # interna (height - kerf) meno il gioco di inserimento.
+        # Colonna a destra dell'estensione delle pareti
+        # (x2 + dk + fd = bordo destro di parete_dx) con il solo
+        # _GAP (pannelli piatti); una riga separata per divisore.
+        dw = p.depth - 2.0 * p.thickness - p.kerf
+        dh = p.height - p.kerf - _DIV_CLEARANCE
+        x3 = x2 + dk + fd + _GAP
+        for i in range(p.dividers):
+            y4 = y3 + hk + rgap + i * (dh + rgap)
+            panels.append((f"div_{i + 1}", x3, y4, dw, dh))
     return panels
 
 
 def _path_d(name: str, x: float, y: float, pw: float, ph: float, p: BoxParams) -> str:
     """Path d= di un pannello: pareti con spalla + intaglio e
-    linguette inferiori, fondo con sedi di giunzione, coperchio come
-    rettangolo piatto."""
+    linguette inferiori, fondo con sedi di giunzione; coperchio e
+    divisori come rettangoli piatti (fallthrough su _rect)."""
     f, k = p.finger_size, p.kerf
     if name in _WALL_FINGER_LEFT:
         tabs = _joint_marks(pw, f, k)
@@ -342,7 +410,8 @@ def _extent(
 ) -> Tuple[float, float, float, float]:
     """(minx, maxx, miny, maxy) reali del percorso disegnato, incluse
     le sporgenze (spalle laterali e linguette inferiori delle
-    pareti; l'intaglio e le sedi restano dentro il pannello)."""
+    pareti; l'intaglio e le sedi restano dentro il pannello; i
+    divisori sono piatti, senza sporgenze)."""
     fd = p.finger_size - p.kerf
     if name in _WALL_FINGER_LEFT:
         return (x - fd, x + pw, y, y + ph + p.thickness)
@@ -355,8 +424,10 @@ def build_box(p: BoxParams) -> str:
     """Genera l'SVG completo (unita' mm) dello scatolo da ritagliare.
 
     5 pannelli chiusi in rosso di taglio (fondo con sedi + 4 pareti
-    con spalle angolari e linguette inferiori), o 6 se lid=True
-    (coperchio piatto). I pannelli stanno su un unico telaio, disposti
+    con spalle angolari e linguette inferiori), 6 se lid=True
+    (coperchio piatto) e, se dividers > 0, i N pannelli di divisore
+    aggiuntivi (rettangoli piatti in una colonna propria). I
+    pannelli stanno su un unico telaio, disposti
     senza sovrapposizioni e ridotti del kerf. Deterministico: stesso
     input, output byte-identico. Solleva ValueError se le misure
     violano i vincoli (vedi _validate).

@@ -24,8 +24,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app import main as main_mod
 
 # Parametri del pezzo d'esempio (stessi di test_fdm_card3d.py: nome/ruolo
-# corti: con il QR l'area libera e' ~36 mm, font 6 -> max 6 char/riga).
-CARD = {"name": "WALTER", "role": "CEO", "qr": "https://example.com"}
+# corti; con il QR l'area libera e' ~34.1 mm = 36.1 - margine 2 mm del
+# contenuto, quindi font 5.0: name 6 char = 30 mm).
+CARD = {"name": "WALTER", "role": "CEO", "qr": "https://example.com",
+        "font": 5.0}
 
 
 @pytest.fixture()

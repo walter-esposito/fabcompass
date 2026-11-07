@@ -3,10 +3,11 @@
 Verifica l'API pubblica di app.services.laser.boxgen (BoxParams +
 build_box) senza toccare il resto del pipeline. Copre: forma dell'output
 SVG, parsibilita' con svgpathtools.svg2paths, chiusura dei path, numero
-di pannelli (con/senza coperchio), rientro nel viewBox e disgiunzione
-delle bounding box, sensibilita' al kerf, validazione (ValueError),
-determinismo e geometria delle giunzioni (sedi del fondo, spalle e
-linguette delle pareti).
+di pannelli (con/senza coperchio, con/senza divisori interni),
+rientro nel viewBox e disgiunzione delle bounding box, sensibilita' al
+kerf, validazione (ValueError, divisori inclusi), determinismo e
+geometria delle giunzioni (sedi del fondo, spalle e linguette delle
+pareti, divisori piatti con gioco di inserimento).
 
 Si esegue da engine/ con:  python -m pytest tests/test_laser_boxgen.py -q
 (Stile e convenzioni come tests/test_laser.py.)
@@ -32,6 +33,10 @@ _P = dict(width=100.0, depth=80.0, height=40.0, thickness=3.0,
 
 def _svg(lid=False):
     return build_box(BoxParams(lid=lid, **_P))
+
+
+def _svg_div(dividers, lid=False):
+    return build_box(BoxParams(lid=lid, dividers=dividers, **_P))
 
 
 def _parse(tmp_path, svg, name="box.svg"):
@@ -104,12 +109,9 @@ def test_numero_pannelli_con_coperchio(tmp_path):
     assert len(_parse(tmp_path, _svg(True))) == 6
 
 
-@pytest.mark.parametrize("lid", [False, True])
-def test_dentro_viewbox_e_disgiunti(tmp_path, lid):
-    """Ogni punto sta dentro il viewBox e le bounding box dei pannelli
-    sono disgiunte a due a due (layout senza sovrapposizioni)."""
-    svg = _svg(lid)
-    paths = _parse(tmp_path, svg)
+def _check_layout(svg, paths):
+    """Ogni punto dentro il viewBox e bounding box dei pannelli
+    disgiunte a due a due (layout senza sovrapposizioni)."""
     vmin, vmax, ymin, ymax = _viewbox(svg)
     for cp in paths:
         for p in _verts(cp):
@@ -123,6 +125,14 @@ def test_dentro_viewbox_e_disgiunti(tmp_path, lid):
             # disgiunti se su almeno un asse i box non si sovrappongono
             separati = (b[0] - a[1], a[0] - b[1], b[2] - a[3], a[2] - b[3])
             assert any(g > -eps for g in separati), (i, j, a, b)
+
+
+@pytest.mark.parametrize("lid", [False, True])
+def test_dentro_viewbox_e_disgiunti(tmp_path, lid):
+    """Ogni punto sta dentro il viewBox e le bounding box dei pannelli
+    sono disgiunte a due a due (layout senza sovrapposizioni)."""
+    svg = _svg(lid)
+    _check_layout(svg, _parse(tmp_path, svg))
 
 
 def test_sensibilita_kerf():
@@ -163,3 +173,99 @@ def test_geometria_giunzioni(tmp_path, lid):
     assert _distinct(bottom) > 4, _distinct(bottom)
     n = sum(1 for w in walls if _distinct(w) > 9)
     assert n >= 3, (n, [_distinct(w) for w in walls])
+
+
+# ---------------------------------------------------------------------
+# Divisori interni (dividers): pannelli piatti che attraversano la
+# depth e dividono la width in dividers+1 scomparti.
+
+# Misure attese del divisore col setup di riferimento (mm):
+# larghezza = depth - 2*thickness - kerf (apertura fronte/retro);
+# altezza = height - kerf - 0.5 (gioco di inserimento _DIV_CLEARANCE).
+_DIV_W = _P["depth"] - 2.0 * _P["thickness"] - _P["kerf"]
+_DIV_H = _P["height"] - _P["kerf"] - 0.5
+
+
+@pytest.mark.parametrize("dividers", [1, 2])
+@pytest.mark.parametrize("lid", [False, True])
+def test_divisori_numero_pannelli(tmp_path, dividers, lid):
+    """dividers=N -> 5 + lid + N pannelli chiusi (ordine fisso: fondo,
+    [coperchio], 4 pareti, poi div_1..div_N)."""
+    paths = _parse(tmp_path, _svg_div(dividers, lid))
+    assert len(paths) == 5 + (1 if lid else 0) + dividers
+
+
+@pytest.mark.parametrize("dividers", [1, 2, 3])
+def test_divisori_dentro_viewbox_e_disgiunti(tmp_path, dividers):
+    """Con i divisori tutti i punti stanno nel viewBox e le bounding
+    box restano disgiunte a due a due (layout senza sovrapposizioni)."""
+    svg = _svg_div(dividers)
+    _check_layout(svg, _parse(tmp_path, svg))
+
+
+@pytest.mark.parametrize("dividers", [1, 2])
+def test_divisori_misure(tmp_path, dividers):
+    """I divisori sono gli ultimi pannelli, rettangoli piatti
+    (4 vertici distinti) con la misura attesa: (depth - 2*thickness -
+    kerf) x (height - kerf - 0.5)."""
+    paths = _parse(tmp_path, _svg_div(dividers))
+    divs = paths[-dividers:]
+    assert len(divs) == dividers
+    for cp in divs:
+        assert _distinct(cp) == 4, _distinct(cp)
+        mn_x, mx_x, mn_y, mx_y = _bbox(cp)
+        assert abs((mx_x - mn_x) - _DIV_W) < 1e-6
+        assert abs((mx_y - mn_y) - _DIV_H) < 1e-6
+
+
+def test_divisori_sheet_cresce():
+    """Con i divisori il telaio cresce: width (colonna propria) e
+    height (righe aggiuntive) maggiori che con dividers=0, e l'height
+    cresce col numero di divisori."""
+    base = _viewbox(_svg(False))
+    w1 = _viewbox(_svg_div(1))
+    w2 = _viewbox(_svg_div(2))
+    assert w1[1] > base[1]      # width telaio maggiore
+    assert w1[3] > base[3]      # height telaio maggiore
+    assert w2[3] > w1[3]        # un divisore in piu' -> riga in piu'
+
+
+def test_divisori_zero_identico():
+    """dividers=0 (o campo assente) -> output byte-identico
+    all'output originale, con e senza coperchio."""
+    assert build_box(BoxParams(**_P)) == build_box(
+        BoxParams(dividers=0, **_P))
+    assert build_box(BoxParams(lid=True, **_P)) == build_box(
+        BoxParams(lid=True, dividers=0, **_P))
+
+
+@pytest.mark.parametrize("dividers", [1, 2])
+def test_divisori_determinismo(dividers):
+    """Stesse misure con divisori -> output byte-identico."""
+    a = build_box(BoxParams(dividers=dividers, **_P))
+    b = build_box(BoxParams(dividers=dividers, **_P))
+    assert a.encode("utf-8") == b.encode("utf-8")
+
+
+@pytest.mark.parametrize("overrides", [
+    dict(dividers=-1),                         # negativo
+    dict(dividers=1.5),                        # non intero
+    dict(dividers="2"),                        # non intero
+    dict(dividers=True),                       # bool, non un int
+    dict(width=8.5, dividers=1),               # width insufficiente (1)
+    dict(width=11.0, dividers=2),              # width insufficiente (2)
+    dict(depth=6.1, dividers=1),               # depth: apertura < kerf
+    dict(height=0.7, finger_size=0.5,
+         dividers=1),                          # height < kerf + gioco
+])
+def test_divisori_validazione(overrides):
+    """I vincoli sui divisori violati sollevano ValueError."""
+    with pytest.raises(ValueError):
+        build_box(BoxParams(**{**_P, **overrides}))
+
+
+def test_divisori_messaggio_width():
+    """Il vincolo di width riporta un messaggio chiaro (ASCII, senza
+    accenti)."""
+    with pytest.raises(ValueError, match="width insufficiente"):
+        build_box(BoxParams(**{**_P, "width": 8.5, "dividers": 1}))
