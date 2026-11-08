@@ -1700,5 +1700,12 @@
   "creazione del job in corso…": "Creating the job…",
   "Errore di lettura del file SVG": "Error reading the SVG file",
   "Il job {{id}} è stato creato ma la lettura ha fallito.": "Job {{id}} was created but reading it failed.",
-  "Rileggi job": "Reload job"
+  "Rileggi job": "Reload job",
+  "Importa da file KiCad": "Import from a KiCad file",
+  "Importa le misure e le tracce da un file KiCad (.kicad_pcb): il contorno, i fori e le tracce del layer scelto (F.Cu o B.Cu) precompilano il form.": "Import the measurements and the traces from a KiCad file (.kicad_pcb): the outline, the holes and the traces of the chosen layer (F.Cu or B.Cu) prefill the form.",
+  "File KiCad (.kicad_pcb)": "KiCad file (.kicad_pcb)",
+  "Layer (F.Cu / B.Cu)": "Layer (F.Cu / B.Cu)",
+  "Importo la basetta…": "Importing the board…",
+  "File KiCad: {{name}}": "KiCad file: {{name}}",
+  "importato: {{name}}": "imported: {{name}}"
 }

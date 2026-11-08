@@ -44,5 +44,5 @@
 - **OrcaSlicer**: build/binary per il motore FDM (fase 3).
 
 ## Aperto
-- Import `.kicad_pcb` (endpoint `POST /api/cnc/pcb/kicad`): progettato, non
-  implementato (vedi `docs/pcb.md`).
+- Import `.kicad_pcb` (endpoint `POST /api/cnc/pcb/kicad`): COMPLETATO
+  2026-11-08 (vedi `docs/pcb.md`).

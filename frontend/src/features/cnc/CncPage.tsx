@@ -68,6 +68,12 @@ function PcbTab({
   const [testPattern, setTestPattern] = useState(false);
   const [traceSvg, setTraceSvg] = useState<string | null>(null);
   const [traceName, setTraceName] = useState("");
+  // Import da file KiCad: file scelto + layer (F.Cu default) e stato in
+  // volo; l'errore di import va in previewError (stessa area errori del
+  // 422 dell'anteprima).
+  const [kicadFile, setKicadFile] = useState<File | null>(null);
+  const [kicadLayer, setKicadLayer] = useState("F.Cu");
+  const [kicadBusy, setKicadBusy] = useState(false);
 
   const [preview, setPreview] = useState<PcbPreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -157,6 +163,43 @@ function PcbTab({
       setPreviewError(e instanceof Error ? e.message : String(e));
     } finally {
       setPreviewLoading(false);
+    }
+  }
+
+  // Import da file KiCad (POST /api/cnc/pcb/kicad): precompila il form
+  // dai params restituiti (misure/raggio/diametro/fori in formato testo
+  // come gli input, trace_svg dal layer) e mostra subito l'anteprima
+  // restituita (stessa forma di PcbPreviewResponse, warnings di import
+  // inclusi). Sostituisce l'eventuale SVG manuale caricato prima; il
+  // form resta modificabile e il test pattern resta disabilitato (c'è la
+  // trace importata, comportamento esistente).
+  async function doKicadImport(file: File, layer: string) {
+    setKicadBusy(true);
+    setPreviewError("");
+    try {
+      const res = await api.pcbKiCad(file, layer);
+      setKicadFile(file);
+      const p = res.params;
+      setWidth(String(p.width_mm));
+      setHeight(String(p.height_mm));
+      setRadius(String(p.corner_radius_mm));
+      setHoleDiameter(String(p.hole_diameter_mm));
+      setHoles(
+        (p.holes ?? []).map(([x, y]) => [String(x), String(y)] as [string, string]),
+      );
+      setTestPattern(false);
+      setTraceSvg(p.trace_svg ?? "");
+      setTraceName(
+        t("importato: {{name}}", {
+          name: `${file.name} (${Math.max(1, Math.ceil(file.size / 1024))} kB)`,
+        }),
+      );
+      setPreview(res.preview);
+    } catch (e) {
+      setPreview(null);
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setKicadBusy(false);
     }
   }
 
@@ -313,6 +356,57 @@ function PcbTab({
               </button>
             </div>
           )}
+
+          <div>
+            <strong>{t("Importa da file KiCad")}</strong>{" "}
+            <span className="muted">
+              {t("Importa le misure e le tracce da un file KiCad (.kicad_pcb): il contorno, i fori e le tracce del layer scelto (F.Cu o B.Cu) precompilano il form.")}
+            </span>
+          </div>
+          <div className="guided-row">
+            <label>
+              {t("File KiCad (.kicad_pcb)")}
+              <input
+                type="file"
+                accept=".kicad_pcb"
+                disabled={kicadBusy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = ""; // permette di ricaricare lo stesso file
+                  if (!f) return;
+                  setKicadFile(f);
+                  setPreview(null);
+                  setPreviewError("");
+                  void doKicadImport(f, kicadLayer);
+                }}
+              />
+            </label>
+            <label>
+              {t("Layer (F.Cu / B.Cu)")}
+              <select
+                value={kicadLayer}
+                disabled={kicadBusy}
+                onChange={(e) => {
+                  const l = e.target.value;
+                  setKicadLayer(l);
+                  if (kicadFile) void doKicadImport(kicadFile, l);
+                }}
+              >
+                <option value="F.Cu">F.Cu</option>
+                <option value="B.Cu">B.Cu</option>
+              </select>
+            </label>
+          </div>
+          {kicadFile !== null && (
+            <div className="muted">
+              {t("File KiCad: {{name}}", { name: kicadFile.name })}{" "}
+              <button className="mini" type="button" onClick={() => setKicadFile(null)}>
+                {t("Rimuovi file")}
+              </button>
+            </div>
+          )}
+          {kicadBusy && <div className="muted">{t("Importo la basetta…")}</div>}
+
           <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <input
               type="checkbox"
@@ -345,6 +439,7 @@ function PcbTab({
           )}
           <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center" }}>
             {previewLoading && preview === null && <div className="muted">{t("Calcolo della basetta…")}</div>}
+            {kicadBusy && preview === null && <div className="muted">{t("Importo la basetta…")}</div>}
             {preview === null && !previewLoading && previewError === "" && (
               <div className="muted">{t("Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.")}</div>
             )}

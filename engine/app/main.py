@@ -37,6 +37,7 @@ from pydantic import BaseModel
 
 from .config import DESIGNS_DIR, EXPORT_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
 from .models import Job, JobStatus, MachineProfile, Material, Operation, OperationType, Process, Tool
+from .services.cnc import kicad_import
 from .services.cnc import machine as cnc_machine
 from .services.cnc import pcbgen
 from .services.cnc import pipeline as cnc_pipeline
@@ -418,6 +419,15 @@ def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dic
 # basetta in SVG (unita' mm, Y verso l'alto) da misure + fori + tracce.
 # POST /api/cnc/pcb: anteprima 200 {svg, width_mm, height_mm, filename,
 # holes, traces, warnings} (contratto PcbPreview di pcbgen). POST
+# /api/cnc/pcb/kicad: import di una basetta da file .kicad_pcb
+# (multipart: file + layer F.Cu|B.Cu) via kicad_import: 200
+# {params, preview} con preview della stessa forma di
+# POST /api/cnc/pcb (i warning di import sono aggregati in
+# preview.warnings) e params pronto per POST /api/cnc/pcb/job
+# (nessun endpoint job nuovo). Verifiche in ordine: estensione,
+# layer, dimensione (max 5 MB), encoding UTF-8, file non vuoto,
+# poi KicadImportError (parser/mapping) e ValueError (pcbgen)
+# (tutte 422, mai 500). POST
 # /api/cnc/pcb/job: 201 {job_id} con job CNC gia' READY (stesso flusso di
 # create_laser_box_job: SVG salvato in DESIGNS_DIR con nome univoco
 # pcb_<job_id>_<filename>, G-code in GCODE_DIR, piano CNC fisso su FR4
@@ -465,6 +475,7 @@ _PCB_DRILL_TOOL = "tool_drill_3"
 _PCB_DEPTH_MM = 1.6
 _PCB_ENGRAVE_DEPTH_MM = 0.1
 _PCB_STEPDOWN_MM = 0.5
+_KICAD_MAX_MB = 5  # cap import .kicad_pcb (POST /api/cnc/pcb/kicad)
 
 
 def _pcb_params(body: PcbParamsIn) -> pcbgen.PcbParams:
@@ -501,6 +512,18 @@ def _pcb_ops() -> List[Operation]:
     ]
 
 
+def _pcb_preview_from_params(params: pcbgen.PcbParams) -> dict:
+    """build_pcb -> dict di anteprima (stessa semantica 422 di POST
+    /api/cnc/pcb): ValueError di pcbgen (misure/raggio/diametro foro
+    fuori intervallo, foro che esce dal contorno (bordo dritto o angolo
+    arrotondato), fori sovrapposti, trace_svg troppo grande/non valida o
+    fuori dai limiti) -> 422 col motivo (mai 500)."""
+    try:
+        return pcbgen.build_pcb(params)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/cnc/pcb")
 def cnc_pcb_preview(body: PcbParamsIn) -> dict:
     """Anteprima della basetta: SVG (unita' mm, Y verso l'alto) +
@@ -510,10 +533,63 @@ def cnc_pcb_preview(body: PcbParamsIn) -> dict:
     arrotondato), fori sovrapposti, trace_svg troppo grande/non valida o
     fuori dai limiti) -> 422 col
     motivo (mai 500)."""
+    return _pcb_preview_from_params(_pcb_params(body))
+
+
+@app.post("/api/cnc/pcb/kicad")
+def cnc_pcb_kicad(file: UploadFile = File(...),
+                  layer: str = Form("F.Cu")) -> dict:
+    """Import di una basetta da file KiCad .kicad_pcb (multipart:
+    file + layer F.Cu|B.Cu): kicad_import.parse_kicad_pcb converte
+    contorno/fori/tracce in PcbParams (basetta traslata sull'origine)
+    e l'anteprima usa lo stesso helper di POST /api/cnc/pcb. 200
+    {params, preview}: preview della stessa forma di POST /api/cnc/pcb
+    con i warning di import aggregati in preview.warnings; params nel
+    contratto PcbParams (body di POST /api/cnc/pcb/job, nessun endpoint
+    job nuovo). Verifiche in ordine: estensione .kicad_pcb, layer,
+    dimensione (max 5 MB), encoding UTF-8, file non vuoto, poi
+    KicadImportError (parser/mapping) e ValueError (pcbgen) - tutte 422
+    con dettaglio italiano (mai 500)."""
+    filename = file.filename or ""
+    if not filename.lower().endswith(".kicad_pcb"):
+        raise HTTPException(
+            status_code=422, detail="il file deve essere .kicad_pcb")
+    if layer not in ("F.Cu", "B.Cu"):
+        raise HTTPException(
+            status_code=422, detail="layer non valido: usa F.Cu o B.Cu")
+    data = file.file.read()
+    if len(data) > _KICAD_MAX_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=422, detail="file troppo grande (max 5 MB)")
     try:
-        return pcbgen.build_pcb(_pcb_params(body))
-    except ValueError as exc:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=422, detail="file non valido (encoding)") from exc
+    if not text.strip():
+        raise HTTPException(status_code=422, detail="file vuoto")
+    try:
+        params, import_warnings = kicad_import.parse_kicad_pcb(
+            text, layer=layer)
+    except kicad_import.KicadImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    preview = _pcb_preview_from_params(params)
+    # I warning di import (foro obround / pad esclusi / zone) vanno in
+    # preview.warnings dopo quelli di pcbgen (contratto frontend).
+    preview["warnings"] = list(preview.get("warnings", [])) \
+        + list(import_warnings)
+    return {
+        "params": {
+            "width_mm": params.width_mm,
+            "height_mm": params.height_mm,
+            "corner_radius_mm": params.corner_radius_mm,
+            "hole_diameter_mm": params.hole_diameter_mm,
+            "holes": [[x, y] for (x, y) in params.holes],
+            "trace_svg": params.trace_svg,
+            "test_pattern": params.test_pattern,
+        },
+        "preview": preview,
+    }
 
 
 @app.post("/api/cnc/pcb/job", status_code=201)

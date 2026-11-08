@@ -181,6 +181,31 @@ export const api = {
       body: JSON.stringify(machineId ? { ...p, machine_id: machineId } : p),
     }),
 
+  // Import da file KiCad (2026-11-08): POST /api/cnc/pcb/kicad in
+  // multipart (campo "file" = .kicad_pcb + campo opzionale "layer"
+  // F.Cu|B.Cu, default "F.Cu"): 200 {params, preview} con params pronto
+  // per il job (misure/fori/raggio/diametro dal file, tracce dal layer,
+  // test_pattern false) e preview con la stessa forma di
+  // PcbPreviewResponse (warnings di import inclusi: pad esclusi, zone,
+  // drill obround). 422 col motivo in {detail} (estensione, layer, file
+  // >5 MB, encoding, versione file, contorno non rettangolare, raggi non
+  // uniformi, fori, misure o tracce fuori limiti): parseError lo
+  // restituisce come messaggio dell'Error, mostrato in UI.
+  pcbKiCad: async (
+    file: File,
+    layer?: string,
+  ): Promise<{ params: PcbParams; preview: PcbPreviewResponse }> => {
+    const form = new FormData();
+    form.append("file", file);
+    if (layer) form.append("layer", layer);
+    const res = await fetch(`${BASE}/api/cnc/pcb/kicad`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as { params: PcbParams; preview: PcbPreviewResponse };
+  },
+
   // ------------------------------------------------------------------
   // FDM (fase 3): endpoint speculari al laser con prefisso /api/fdm.
   // POST /api/fdm/jobs risponde 202 con job status "draft": un worker in
