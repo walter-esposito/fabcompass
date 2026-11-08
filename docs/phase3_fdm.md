@@ -241,7 +241,7 @@ gli E2E vengono skippati). Build frontend (tsc + vite) OK (62 moduli).
 
 Note in ogni JSON con fonte e confidenza; nozzle 0.4 per tutte.
 Autoscoperti via glob (`main.py._load_profiles`) e subito disponibili in
-`GET /api/machines` (8 profili totali).
+`GET /api/machines` (10 profili totali).
 
 | Stampante | Bed (mm) | Fonte | ID |
 |---|---|---|---|

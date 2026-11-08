@@ -1,8 +1,10 @@
 """Pipeline CNC: import design -> toolpath (Move) -> G-code + preview.
 
-MVP: operazione `profile` (contorno) completamente implementata con offset
-parallelo del raggio utensile. `pocket`/`drill`/`engrave` sono stub (emettono
-un commento e non producono movimenti non validati) da completare in fase 1.
+Operazioni implementate: `profile` (contorno, offset parallelo del raggio
+utensile), `drill` (fori a beccate solo sui cerchi INTERNI al contorno,
+cioe' i fori; i contorni esterni non vengono forati) e `engrave_2d`
+(incisione sulla linea). `pocket` resta stub (commento, nessun movimento)
+da completare in fase 1.
 
 Preview "dry run" (contratto additivo, backward compatible): ogni path della
 preview ha `rapid` (True = a vuoto/G0). I paths rapid sono derivati dalla
@@ -19,7 +21,9 @@ Limitazioni scaffold da documentare:
   VERTEX, stesso ordine/chiusura; POLYLINE 3D/mesh ignorati).
 - DXF: entita' LINE separate NON vengono fuse in anelli chiusi; per profili
   chiusi usa LWPOLYLINE (fusore di segmenti -> fase 1).
-- SVG: la mappatura di coordinate (y-down, DPI->mm) e' un TODO; usa DXF (mm).
+- SVG: mappatura coordinate (y-down) da width/height + viewBox (unita' mm,
+  cm, in, pt, pc, px); senza unita' leggibili 96 DPI (1 px = 25.4/96 mm),
+  con avviso in preview.warnings se la scala non e' 1.0.
 - Offset del contorno: approssimazione a vertice (spigoli miter); per offset
   robusti su geometrie complesse usare pymill (fase 1).
 - G-code: il post-processor e' scelto dal profilo macchina (`postprocessor`);
@@ -277,6 +281,15 @@ def _svg_transform(path: Path) -> Tuple[float, float, float, float]:
         sy = (h_mm / vh) if (h_mm and vh) else sx
         return sx, sy, vx, vy + vh
     return px, px, 0.0, (h_mm / px) if h_mm else 0.0
+
+
+def _svg_scale_note(sx: float, sy: float) -> Optional[str]:
+    """Avviso se l'SVG non e' 1:1 in mm: la scala e' stata applicata senza
+    unita' mm esplicite (96 DPI) e le misure reali possono differire."""
+    if abs(sx - 1.0) <= 1e-6 and abs(sy - 1.0) <= 1e-6:
+        return None
+    return (f"SVG: scala {sx:g} x {sy:g} invece di 1:1 (misure non in mm "
+            "esplicite, convertite a 96 DPI): verifica le dimensioni reali")
 
 
 _NAMED_COLORS = {"red": (255, 0, 0), "blue": (0, 0, 255)}
@@ -703,7 +716,8 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
       fori restano della misura del disegno). Forme aperte: seguite sulla
       linea, con avviso.
     - engrave_2d: incisione sulla linea (nessun offset), poco profonda.
-    - drill: foratura al centro dei cerchi del disegno (a beccate).
+    - drill: foratura a beccate al centro dei cerchi INTERNI al contorno
+      (i fori): i contorni esterni non vengono forati.
     - pocket: non ancora disponibile (nessun movimento + avviso).
     Ogni operazione rispetta depth/stepdown (passate multiple) e feed.
     origin="bottom_left": il disegno viene spostato in modo che il
@@ -720,6 +734,16 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         raise ValueError("nessun contorno 2D trovato nel file (usa DXF/SVG con contorni chiusi)")
 
     warnings: List[str] = []
+    if design_path.suffix.lower() == ".svg":
+        # La scala SVG e' gia' applicata da load_shapes; se non e' 1:1 in
+        # mm (unita' non leggibili -> 96 DPI) l'avviso va in preview.
+        try:
+            sx, sy, _ox, _top = _svg_transform(design_path)
+        except Exception:
+            sx = sy = 25.4 / 96.0
+        note = _svg_scale_note(sx, sy)
+        if note:
+            warnings.append(note)
     design_box = _bbox([p for pts, _c in shapes for p in pts])
     if origin == "bottom_left":
         max_r = max(
@@ -750,6 +774,9 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
     work_paths: List[dict] = []
     rapid_paths: List[dict] = []
     pos: Optional[List[float]] = None   # None = prima op: partenza da home (origine)
+    # Feed preferenziale del materiale (chiavi "profile"/"engrave"/"drill"):
+    # usato quando l'operazione non specifica un feed proprio.
+    material_feeds = (material or {}).get("feeds") or {}
 
     for idx, op in enumerate(operations):
         tool = tools.get(op.tool_id) or Tool(id=op.tool_id, name=op.tool_id, diameter=3.0)
@@ -759,7 +786,8 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         levels = depth_levels(depth, op.stepdown or 0.0)
         feed_key = {"engrave_2d": "engrave"}.get(kind, kind)
         feed = op.feed if op.feed else float(
-            tool.feeds.get(feed_key) or tool.feeds.get("profile") or 1000.0
+            material_feeds.get(feed_key)
+            or tool.feeds.get(feed_key) or tool.feeds.get("profile") or 1000.0
         )
         if max_feed and feed > max_feed:
             warnings.append(
@@ -817,12 +845,15 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
                 op_moves.extend(_path_moves("op: engrave_2d", pts, closed,
                                             levels, feed, plunge, op.clear_z, rpm))
         elif op.type == OperationType.DRILL:
-            circles = [c for (pts, closed) in cut_shapes if closed
+            # Solo i cerchi INTERNI al contorno (flag foro): il contorno
+            # esterno non viene forato (es. basetta rotonda senza fori).
+            circles = [c for (pts, closed), hole in zip(cut_shapes, holes)
+                       if closed and hole
                        for c in [_circle_of(pts)] if c]
             if not circles:
                 warnings.append("drill: nessun cerchio nel disegno, nessun foro generato")
             else:
-                off = [c for c in circles if abs(c[2] - tool.diameter) > 0.5]
+                off = [c for c in circles if abs(c[2] - tool.diameter) > 0.001]
                 if off:
                     warnings.append(
                         f"drill: {len(off)} cerchio/i di diametro diverso dalla punta "

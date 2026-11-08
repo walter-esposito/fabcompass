@@ -41,6 +41,14 @@ PCB = {
     ),
 }
 
+# Nota fisica sulle tracce (stesso testo di _NOTE_TRACCE in
+# test_cnc_pcbgen.py): compare in warnings quando il disegno ha tracce.
+_NOTE_TRACCE = (
+    "engrave 0.1 mm con fresa 3 mm: non adatto a tracce reali "
+    "(tipicamente 0.1-0.2 mm); per tracce fini usa un utensile "
+    "sottile o il laser"
+)
+
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
@@ -97,7 +105,8 @@ def test_pcb_preview_200_holes_traces(client):
     assert len(body["traces"]) == 1
     assert body["traces"][0]["closed"] is False
     assert body["traces"][0]["points"] == [[10.0, 30.0], [25.0, 30.0]]
-    assert body["warnings"] == []
+    # tracce presenti: l'unico avviso e' la nota fisica sulle tracce
+    assert body["warnings"] == [_NOTE_TRACCE]
 
 
 @pytest.mark.parametrize(
@@ -109,7 +118,9 @@ def test_pcb_preview_200_holes_traces(client):
          "corner_radius_mm fuori dall'intervallo"),
         ({"hole_diameter_mm": 1.0},
          "hole_diameter_mm fuori dall'intervallo 1.5..8.0 mm"),
-        ({"holes": [[0.5, 20.0]]}, "troppo vicino al bordo"),
+        ({"holes": [[0.5, 20.0]]}, "esce oltre il bordo"),
+        ({"holes": [[1.6, 1.6]]}, "angolo arrotondato"),
+        ({"trace_svg": "x" * 1_000_001}, "trace_svg troppo grande"),
         ({"holes": [[30.0, 20.0], [30.5, 20.0]]}, "sovrapposti"),
         ({"trace_svg": "!!"}, "trace_svg non puo' essere letta"),
         ({"holes": [[30.0]]}, "foro malformato"),
@@ -157,19 +168,26 @@ def test_pcb_job_201_ready_makera(client):
     assert design.name.startswith(f"pcb_{job_id}_")
     # G-code: dialetto Makera (air assist M7, fine M30, niente G94),
     # mandrino spento (M5) tra i cambi utensile, rapid del drill sui
-    # centri dei fori.
+    # centri dei fori (spostati di +2.5 mm dal margine di origine in
+    # basso a sinistra: raggio max utensile 1.5 + 1.0).
     gc = client.get(f"/api/cnc/jobs/{job_id}/gcode").text
     assert "M7" in gc and "M30" in gc
     assert "G94" not in gc and "M2" not in gc
-    assert "G0 X30 Y15 Z5" in gc and "G0 X40 Y25 Z5" in gc
+    assert "G0 X32.5 Y17.5 Z5" in gc and "G0 X42.5 Y27.5 Z5" in gc
+    assert "G0 X30 Y15 Z5" not in gc
     assert len([l for l in gc.splitlines() if l.strip() == "M5"]) >= 2
     # Preview: work path di contorno (profile) e tracce (engrave_2d),
-    # i movimenti del drill sono rapid; avvisi presenti (coordinate
-    # negative con origine "design").
+    # i movimenti del drill sono rapid; origine in basso a sinistra:
+    # nessun avviso di coordinate negative, l'unico e' la nota fisica
+    # sulle tracce (portata da pcbgen).
     types = {p["type"] for p in job["preview"]["paths"]
              if p.get("rapid") is False}
     assert {"profile", "engrave_2d"} <= types
-    assert job["preview"]["warnings"]
+    assert job["preview"]["warnings"] == [_NOTE_TRACCE]
+    # Ingresso del contorno a 1.0 mm dal bordo (margine 2.5 meno
+    # offset 1.5 della fresa): niente coordinate negative.
+    assert job["preview"]["bounds"]["min_x"] == 1.0
+    assert job["preview"]["bounds"]["min_y"] == 1.0
     # Il job e' nella lista CNC, non in quella laser.
     assert any(j["id"] == job_id for j in client.get("/api/cnc/jobs").json())
     assert all(j["id"] != job_id for j in client.get("/api/laser/jobs").json())
@@ -185,7 +203,8 @@ def test_pcb_job_201_genmitsu_grbl(client):
     gc = client.get(f"/api/cnc/jobs/{job_id}/gcode").text
     assert "G94" in gc and "M2" in gc
     assert "M30" not in gc and "M7" not in gc
-    assert "G0 X30 Y15 Z5" in gc and "G0 X40 Y25 Z5" in gc
+    # Origine in basso a sinistra: fori spostati di +2.5 mm
+    assert "G0 X32.5 Y17.5 Z5" in gc and "G0 X42.5 Y27.5 Z5" in gc
 
 
 def test_pcb_job_201_defaults_no_holes(client):
@@ -226,3 +245,32 @@ def test_pcb_job_422_bad_params(client, body):
                     json={**body, "machine_id": "makera_z1pro"})
     assert r.status_code == 422
     assert r.json()["detail"]
+
+
+def test_pcb_job_422_board_bigger_than_bed(client):
+    # Basetta 250x150 mm fuori dal piano Makera (200x200): 422 col
+    # motivo, prima di generare il toolpath.
+    r = client.post("/api/cnc/pcb/job",
+                    json={"width_mm": 250.0, "height_mm": 150.0,
+                          "machine_id": "makera_z1pro"})
+    assert r.status_code == 422
+    assert ("basetta 250x150 mm esce dall'area di lavoro di makera_z1pro "
+            "(200 x 200 mm)") in r.json()["detail"]
+
+
+def test_pcb_job_201_board_fits_genmitsu_bed(client):
+    # La stessa basetta 250x150 mm sta sul piano Genmitsu (300x180):
+    # 201 READY, nessun avviso di area di lavoro in preview.
+    r = client.post("/api/cnc/pcb/job",
+                    json={"width_mm": 250.0, "height_mm": 150.0,
+                          "machine_id": "genmitsu_3018_rex"})
+    assert r.status_code == 201, r.text
+    job_id = r.json()["job_id"]
+    job = client.get(f"/api/cnc/jobs/{job_id}").json()
+    assert job["status"] == "ready"
+    # nessun foro nel disegno: il drill vuoto e' solo un avviso; la
+    # basetta sta nel piano: nessun avviso di area di lavoro
+    assert any("drill: nessun cerchio" in w
+               for w in job["preview"]["warnings"])
+    assert not any("area di lavoro" in w
+                   for w in job["preview"]["warnings"])

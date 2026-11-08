@@ -43,17 +43,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from .pipeline import CLOSE_TOL, _svg_transform
+from .pipeline import CLOSE_TOL, _svg_role, _svg_scale_note, _svg_transform
 
 Point = Tuple[float, float]
 
 # Colori/ruoli (stessa convenzione dei software laser usata dal pipeline).
 CUT = "#ff0000"        # contorno + fori -> operazione profile / drill
 ENGRAVE = "#0000ff"    # tracce -> operazione engrave_2d
-
-# Distanza minima dal bordo della basetta per il centro di un foro (mm).
-_MIN_HOLE_EDGE_MM = 1.0
-
 
 def _fmt(v: float) -> str:
     """Formatta una misura a 3 decimali fissi (5.5 -> 5.500)."""
@@ -101,8 +97,9 @@ def build_pcb(params: PcbParams) -> dict:
 
     Solleva ValueError (messaggi ASCII) sui vincoli violati:
     dimensioni 20..300 mm, raggio angoli 0..min(w,h)/2, diametro fori
-    1.5..8.0 mm, foro a meno di 1.0 mm dal bordo, fori sovrapposti,
-    trace_svg non leggibile, foro malformato, traccia fuori dai limiti.
+    1.5..8.0 mm, foro che esce dal contorno (bordo dritto o angolo
+    arrotondato), fori sovrapposti, trace_svg troppo grande (max 1 MB) o
+    non leggibile, foro malformato, traccia fuori dai limiti.
     """
     _validate(params)
     w, h = params.width_mm, params.height_mm
@@ -119,7 +116,8 @@ def build_pcb(params: PcbParams) -> dict:
             warnings.append(
                 "test_pattern: ignorato (e' presente una trace_svg personalizzata)"
             )
-        traces = _parse_traces(params.trace_svg)
+        traces, trace_warnings = _parse_traces(params.trace_svg)
+        warnings.extend(trace_warnings)
         if not traces:
             warnings.append("trace_svg: nessun elemento di traccia riconosciuto")
     elif params.test_pattern:
@@ -132,6 +130,15 @@ def build_pcb(params: PcbParams) -> dict:
             if (x < -CLOSE_TOL or x > w + CLOSE_TOL
                     or y < -CLOSE_TOL or y > h + CLOSE_TOL):
                 raise ValueError(f"traccia {i + 1} fuori dai limiti della basetta")
+
+    if traces:
+        # Nota fisica: un'incisione da 0.1 mm con una fresa da 3 mm non e'
+        # un circuito vero, e' il massimo che questo piano CNC puo' fare.
+        warnings.append(
+            "engrave 0.1 mm con fresa 3 mm: non adatto a tracce reali "
+            "(tipicamente 0.1-0.2 mm); per tracce fini usa un utensile "
+            "sottile o il laser"
+        )
 
     elems = [(_trace_d(pts, h, closed), pts, closed) for (pts, closed) in traces]
     svg = _render_svg(params, elems)
@@ -172,36 +179,57 @@ def _validate(p: PcbParams) -> None:
     if not (1.5 <= p.hole_diameter_mm <= 8.0):
         raise ValueError("hole_diameter_mm fuori dall'intervallo 1.5..8.0 mm")
 
+    w, h = p.width_mm, p.height_mm
+    r_c = p.corner_radius_mm
+    r_h = p.hole_diameter_mm / 2.0
+    # Angoli arrotondati: il materiale nell'angolo e' un quarto di disco di
+    # raggio r_c centrato in (r_c, r_c) (e simmetrici).
+    corners = ((r_c, r_c), (w - r_c, r_c), (r_c, h - r_c), (w - r_c, h - r_c))
     holes = list(p.holes)
     for i, hole in enumerate(holes):
         if not isinstance(hole, (tuple, list)) or len(hole) != 2:
             raise ValueError("foro malformato: attese le coordinate (x_mm, y_mm)")
         x, y = float(hole[0]), float(hole[1])
-        d_edge = min(x, p.width_mm - x, y, p.height_mm - y)
-        if d_edge < _MIN_HOLE_EDGE_MM:
-            raise ValueError(
-                f"foro {i + 1} troppo vicino al bordo della basetta "
-                f"(meno di {_MIN_HOLE_EDGE_MM:g} mm dal contorno)"
+        # Bordo dritto: il disco del foro (raggio r_h) non deve uscire.
+        if min(x, w - x, y, h - y) - r_h < -1e-9:
+            raise ValueError(f"foro {i + 1} esce oltre il bordo della basetta")
+        # Angolo arrotondato: nel quadrante dell'angolo il foro e' dentro al
+        # materiale solo se dist(centro foro, centro arco) <= r_c - r_h.
+        if r_c > 0:
+            in_quadrant = (
+                x <= r_c and y <= r_c,               # in basso a sinistra
+                x >= w - r_c and y <= r_c,           # in basso a destra
+                x <= r_c and y >= h - r_c,           # in alto a sinistra
+                x >= w - r_c and y >= h - r_c,       # in alto a destra
             )
+            for (cx, cy), near in zip(corners, in_quadrant):
+                if near and math.hypot(x - cx, y - cy) > r_c - r_h + 1e-9:
+                    raise ValueError(
+                        f"foro {i + 1} esce dal contorno (angolo arrotondato)"
+                    )
     for i in range(len(holes)):
         for j in range(i + 1, len(holes)):
             ax, ay = (float(v) for v in holes[i])
             bx, by = (float(v) for v in holes[j])
             if math.hypot(ax - bx, ay - by) < p.hole_diameter_mm - 1e-9:
                 raise ValueError(f"fori {i + 1} e {j + 1} sovrapposti")
+    if p.trace_svg is not None and len(p.trace_svg) > 1_000_000:
+        raise ValueError("trace_svg troppo grande (max 1 MB)")
 
 
 # --------------------------------------------------------------------------
 # Lettura e ri-serializzazione delle tracce (trace_svg)
 # --------------------------------------------------------------------------
 
-def _parse_traces(trace_svg: str) -> List[Tuple[List[Point], bool]]:
-    """Legge trace_svg e ritorna le tracce in mm (Y verso l'alto).
+def _parse_traces(trace_svg: str) -> Tuple[List[Tuple[List[Point], bool]],
+                                           List[str]]:
+    """Legge trace_svg e ritorna (tracce, avvisi).
 
-    Ritorna una lista di (punti_mm, chiuso) nell'ordine in cui
-    svgpathtools ritrova gli elementi (per tipo, deterministico per lo
-    stesso input). Solleva ValueError (ASCII) se il markup non e'
-    leggibile o non ha un elemento <svg> radice.
+    tracce: lista di (punti_mm, chiuso) in mm (Y verso l'alto) nell'ordine
+    in cui svgpathtools ritrova gli elementi (deterministico per lo stesso
+    input). avvisi: scala SVG non 1:1 in mm e tracce col colore non blu.
+    Solleva ValueError (ASCII) se il markup non e' leggibile o non ha un
+    elemento <svg> radice.
     """
     import svgpathtools
 
@@ -216,15 +244,29 @@ def _parse_traces(trace_svg: str) -> List[Tuple[List[Point], bool]]:
         tmp = Path(td) / "traces.svg"
         tmp.write_text(trace_svg, encoding="utf-8")
         try:
-            paths, _attrs = svgpathtools.svg2paths(str(tmp))
+            paths, attrs = svgpathtools.svg2paths(str(tmp))
             sx, sy, ox, top = _svg_transform(tmp)
         except Exception as e:  # XML ok per ET ma non per minidom, viewBox ecc.
             raise ValueError(
                 "trace_svg non puo' essere letta (SVG non valido)"
             ) from e
 
+    # Scala non 1:1 in mm (unita' non leggibili -> 96 DPI): avviso.
+    warnings: List[str] = []
+    note = _svg_scale_note(sx, sy)
+    if note:
+        warnings.append(note)
+
     out: List[Tuple[List[Point], bool]] = []
-    for cp in paths:
+    for idx, cp in enumerate(paths):
+        # Colore atteso per le tracce: blu (ruolo engrave). Un colore
+        # diverso (es. rosso = cut) viene comunque inciso: solo avviso.
+        role = _svg_role((attrs or [{}] * len(paths))[idx] or {})
+        if role is not None and role != "engrave":
+            warnings.append(
+                f"traccia {idx + 1}: colore non blu (solo il blu #0000ff e' "
+                "previsto per le tracce): verra' comunque incisa"
+            )
         subpaths = cp.continuous_subpaths()
         for sub in subpaths:
             segs = list(sub)
@@ -246,7 +288,7 @@ def _parse_traces(trace_svg: str) -> List[Tuple[List[Point], bool]]:
             mm = _drop_collinear(mm)
             if len(mm) >= 2:
                 out.append((mm, closed))
-    return out
+    return out, warnings
 
 
 def _same(a: Point, b: Point) -> bool:

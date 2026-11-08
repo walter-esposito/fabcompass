@@ -41,7 +41,7 @@ from typing import List, Optional, Tuple
 import segno
 
 from app.services.fdm.card3d import FONT, decode_icon_b64
-from app.services.fdm.card_icons import rasterize_icon
+from app.services.fdm.card_icons import ICON_NAMES, rasterize_icon
 from app.services.fdm.qr3d import box_lines
 
 _QUIET = 4      # quiet zone del QR, in moduli (come card3d)
@@ -370,9 +370,7 @@ def _layout(p: CoasterParams) -> _Layout:
         raise ValueError("shape deve essere 'tondo' o 'quadrato'")
     if p.text_pos not in ("lato", "sopra", "sotto"):
         raise ValueError("text_pos deve essere 'lato', 'sopra' o 'sotto'")
-    if p.icona is not None and p.icona not in (
-            "telefono", "email", "casa", "palazzo", "globo", "stella",
-            "posizione"):
+    if p.icona is not None and p.icona not in ICON_NAMES:
         raise ValueError("icona non valida: " + str(p.icona))
     icon_grid: Optional[List[List[bool]]] = None
     if p.icona is not None:

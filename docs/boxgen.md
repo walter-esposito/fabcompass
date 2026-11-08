@@ -35,9 +35,12 @@ pannello: niente CAD esterno. Frontend: pagina Laser (`/laser`, tab "Casse").
 `engine/app/services/laser/boxgen.py`:
 
 - `BoxParams(width, depth, height, thickness, kerf=0.2, finger_size=10.0,
-  lid=False)` - misure in mm. Vincoli (ValueError): width/depth/height/
+  lid=False, dividers=0)` - misure in mm. `dividers`: N pannelli divisori
+  interni press-fit che attraversano la depth (UI: 0..12, default 0 =
+  nessuno: output invariato). Vincoli (ValueError): width/depth/height/
   thickness > 0; width e depth > 2*thickness; 0 < finger_size < height;
-  kerf >= 0.
+  kerf >= 0; dividers intero non negativo (con dividers > 0 la width deve
+  contenere i N pannelli).
 - `build_box(p: BoxParams) -> str` - SVG completo (root `<svg>` con
   width/height in mm, un `<path>` chiuso per pannello, stroke rosso `#ff0000`
   come convenzione di taglio LightBurn). Solleva `ValueError` su misure non
@@ -46,7 +49,7 @@ pannello: niente CAD esterno. Frontend: pagina Laser (`/laser`, tab "Casse").
 ### Endpoint (engine/app/main.py)
 
 - `POST /api/laser/box` - body `{width, depth, height, thickness, kerf?,
-  finger_size?, lid?}` (stessi default di BoxParams; `finger_size: null` =
+  finger_size?, lid?, dividers?}` (stessi default di BoxParams; `finger_size: null` =
   auto). Risposta 200: `{svg, width_mm, height_mm, filename}` (contratto
   `BoxFlatPreview` atteso dal frontend). Misure non valide -> 422 col motivo
   (mai 500).
@@ -70,7 +73,8 @@ Pagina Laser (`/laser`, tab "Casse",
 `frontend/src/features/laser/BoxGenerator.tsx`):
 
 - Larghezza/Profondita'/Altezza + Spessore (mm), Kerf e "Dimensione linguetta"
-  (vuoto = auto: 10 mm), opzionale "Coperchio".
+  (vuoto = auto: 10 mm), opzionale "Coperchio" e "Divisori interni"
+  (0..12, 0 = nessuno).
 - Anteprima live (debounce 400 ms): piattina `W x H mm` + filename, SVG
   renderizzato come immagine.
 - "Inizia job": crea il job sulla macchina laser scelta, attende il READY e

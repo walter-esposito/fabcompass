@@ -117,6 +117,15 @@ function PcbTab({
       : 150;
   }, [width, height]);
 
+  // Se cambiano le misure cambia maxRadius: ri-clampa il raggio, altrimenti
+  // il campo potrebbe tenere un valore oltre il nuovo max e l'invio darebbe 422.
+  useEffect(() => {
+    setRadius((cur) => {
+      const n = parseMm(cur);
+      return Number.isFinite(n) && n > maxRadius ? String(maxRadius) : cur;
+    });
+  }, [maxRadius]);
+
   function addHole() {
     setHoles((cur) => [...cur, ["", ""]]);
   }
@@ -153,6 +162,9 @@ function PcbTab({
 
   // Job: POST /api/cnc/pcb/job (201 {job_id}, subito ready) poi
   // dettaglio/preview/G-code dagli endpoint esistenti /api/cnc/jobs/{id}.
+  // Se la creazione riesce ma la lettura fallisce, il job_id resta in stato:
+  // il pannello lo mostra con l'errore e "Rileggi job" rilancia solo la
+  // lettura di quel job (niente job orfano invisibile, nessun job duplicato).
   async function startJob() {
     if (!params || !machineId) return;
     setJobBusy(true);
@@ -161,10 +173,29 @@ function PcbTab({
     setJob(null);
     setJobGcode("");
     setShowGcode(false);
+    let id = "";
     try {
       const created = await api.pcbJob(params, machineId);
-      setJobId(created.job_id);
-      const j = await api.job(created.job_id);
+      id = created.job_id;
+      setJobId(id);
+    } catch (e) {
+      setJobError(e instanceof Error ? e.message : String(e));
+      setJobBusy(false);
+      return;
+    }
+    await readJob(id);
+  }
+
+  // Rilegge un job gia' creato (dettaglio + G-code) senza crearne uno nuovo:
+  // lo usa "Rileggi job" se la lettura iniziale e' fallita.
+  async function readJob(id: string) {
+    setJobBusy(true);
+    setJobError("");
+    setJob(null);
+    setJobGcode("");
+    setShowGcode(false);
+    try {
+      const j = await api.job(id);
       setJob(j);
       setJobGcode(await api.gcode(j.id));
     } catch (e) {
@@ -253,11 +284,14 @@ function PcbTab({
                 if (!f) return;
                 const reader = new FileReader();
                 reader.onload = () => {
-                  setTraceSvg(String(reader.result ?? ""));
+                  const txt = String(reader.result ?? "");
+                  if (!txt.trim()) return; // file vuoto: nessun cambio di stato
+                  setTraceSvg(txt);
                   setTraceName(f.name);
                   setPreview(null);
                   setPreviewError("");
                 };
+                reader.onerror = () => setPreviewError(t("Errore di lettura del file SVG"));
                 reader.readAsText(f);
               }}
             />
@@ -374,9 +408,16 @@ function PcbTab({
             <span className="muted">
               {job !== null
                 ? t("job pronto: percorso, anteprima 3D, G-code e invio sotto.")
-                : t("creazione del job in corso…")}
+                : jobBusy
+                  ? t("creazione del job in corso…")
+                  : t("Il job {{id}} è stato creato ma la lettura ha fallito.", { id: jobId })}
             </span>
           </div>
+          {job === null && !jobBusy && (
+            <button className="mini" onClick={() => readJob(jobId)}>
+              {t("Rileggi job")}
+            </button>
+          )}
         </div>
       )}
 
@@ -608,9 +649,13 @@ export default function CncPage() {
         </button>
       </div>
 
-      {tab === "pcb" ? (
+      {/* PcbTab resta sempre montato (solo nascosto): misure, fori e SVG
+          sopravvivono al cambio tab; la tab guidata non subisce effetti
+          (stato in CncPage, render condizionale invariato). */}
+      <div style={{ display: tab === "pcb" ? "" : "none" }}>
         <PcbTab machines={machines} machineId={machineId} setMachineId={setMachineId} />
-      ) : (
+      </div>
+      {tab === "guida" && (
         <>
       <details className="panel guided-intro">
         <summary>{t("Vengo dalla stampa 3D: cosa cambia con la CNC?")}</summary>

@@ -506,8 +506,9 @@ def cnc_pcb_preview(body: PcbParamsIn) -> dict:
     """Anteprima della basetta: SVG (unita' mm, Y verso l'alto) +
     dimensioni + filename + fori/tracce/avvisi (contratto PcbPreview di
     pcbgen). ValueError di pcbgen (misure/raggio/diametro foro fuori
-    intervallo, foro malformato o troppo vicino al bordo, fori
-    sovrapposti, trace_svg non valida o fuori dai limiti) -> 422 col
+    intervallo, foro che esce dal contorno (bordo dritto o angolo
+    arrotondato), fori sovrapposti, trace_svg troppo grande/non valida o
+    fuori dai limiti) -> 422 col
     motivo (mai 500)."""
     try:
         return pcbgen.build_pcb(_pcb_params(body))
@@ -526,7 +527,8 @@ def create_cnc_pcb_job(body: PcbJobParamsIn) -> dict:
     preview e G-code sugli endpoint esistenti GET /api/cnc/jobs/{id}
     [/preview|/gcode]; invio su POST /api/cnc/machines/{id}/send.
     Errori: 404 macchina ignota, 422 parametri non validi (ValueError
-    pcbgen) o toolpath fallito (mai 500 su input non validi)."""
+    pcbgen) o basetta fuori dall'area di lavoro, o toolpath fallito
+    (mai 500 su input non validi)."""
     if body.machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     machine = MACHINES[body.machine_id]
@@ -534,6 +536,18 @@ def create_cnc_pcb_job(body: PcbJobParamsIn) -> dict:
         pcb = pcbgen.build_pcb(_pcb_params(body))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # La basetta deve stare dentro il piano di lavoro della macchina.
+    bed = machine.bed or {}
+    bed_x, bed_y = float(bed.get("x") or 0), float(bed.get("y") or 0)
+    if (bed_x and bed_y
+            and (pcb["width_mm"] > bed_x or pcb["height_mm"] > bed_y)):
+        raise HTTPException(
+            status_code=422,
+            detail=(f"basetta {pcb['width_mm']:g}x{pcb['height_mm']:g} mm esce "
+                    f"dall'area di lavoro di {machine.id} "
+                    f"({bed_x:g} x {bed_y:g} mm)"),
+        )
 
     ops = _pcb_ops()
     material = MATERIALS.get(_PCB_MATERIAL_ID)
@@ -561,7 +575,7 @@ def create_cnc_pcb_job(body: PcbJobParamsIn) -> dict:
     try:
         result = cnc_pipeline.generate(dest, machine, ops, TOOLS,
                                        material=material,
-                                       origin="design")
+                                       origin="bottom_left")
     except Exception as exc:
         job.status = JobStatus.FAILED
         raise HTTPException(
@@ -571,6 +585,10 @@ def create_cnc_pcb_job(body: PcbJobParamsIn) -> dict:
     gcode_file.write_text(result["gcode"], encoding="utf-8")
     job.gcode_path = str(gcode_file)
     job.preview = result["preview"]
+    # Avvisi di progetto (pcbgen: es. nota fisica sulle tracce) prima di
+    # quelli del toolpath (pipeline).
+    job.preview["warnings"] = (list(pcb["warnings"])
+                               + list(job.preview["warnings"]))
     job.status = JobStatus.READY
     return {"job_id": job_id}
 

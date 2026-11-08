@@ -483,3 +483,23 @@ def test_colori_linee_separano_taglio_e_incisione(tmp_path):
     p = tmp_path / "c.dxf"
     doc.saveas(str(p))
     assert [pipeline.role_of(s) for s in pipeline.load_shapes(p)] == ["cut", "engrave", None]
+
+
+def test_svg_silent_scale_warning(tmp_path):
+    # SVG senza unita' mm (width/height in px) + viewBox: la scala
+    # implicita 96 DPI e' applicata in load_shapes e segnalata in
+    # preview.warnings da generate (prima era un silenzio totale).
+    from app.models import Operation, OperationType, Tool
+
+    svg = tmp_path / "no_mm.svg"
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1440" '
+        'viewBox="0 0 100 60">'
+        '<path d="M 10 10 L 40 10 L 40 30 L 10 30 Z" fill="none" '
+        'stroke="black"/></svg>',
+        encoding="utf-8",
+    )
+    tools = {"e": Tool(id="e", name="Fresa", diameter=1.0)}
+    ops = [Operation(type=OperationType.PROFILE, tool_id="e", depth=3.0)]
+    res = pipeline.generate(svg, _grbl_machine(), ops, tools)
+    assert any("scala" in w for w in res["preview"]["warnings"])

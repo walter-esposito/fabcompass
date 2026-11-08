@@ -1697,4 +1697,8 @@
   "Con un file SVG il test pattern viene ignorato.": "With an SVG file the test pattern is ignored.",
   "Job creato": "Job created",
   "job pronto: percorso, anteprima 3D, G-code e invio sotto.": "Job ready: toolpath, 3D preview, G-code and send are below.",
-  "creazione del job in corso…": "Creating the job…"}
+  "creazione del job in corso…": "Creating the job…",
+  "Errore di lettura del file SVG": "Error reading the SVG file",
+  "Il job {{id}} è stato creato ma la lettura ha fallito.": "Job {{id}} was created but reading it failed.",
+  "Rileggi job": "Reload job"
+}

@@ -48,6 +48,14 @@ _FR4_16 = {
     "processes": ["cnc"],
 }
 
+# Nota fisica sulle tracce (testo fisso, unica occorrenza in pcbgen):
+# compare in warnings ogni volta che il disegno contiene tracce.
+_NOTE_TRACCE = (
+    "engrave 0.1 mm con fresa 3 mm: non adatto a tracce reali "
+    "(tipicamente 0.1-0.2 mm); per tracce fini usa un utensile "
+    "sottile o il laser"
+)
+
 
 def _count_stroke(svg: str, stroke: str) -> int:
     return svg.count(f'stroke="{stroke}"')
@@ -149,7 +157,8 @@ def test_holes_rendered_as_red_circles():
 
 def test_test_pattern_three_blue():
     res = build_pcb(PcbParams(test_pattern=True))
-    assert res["warnings"] == []
+    # con le tracce presenti l'unico avviso e' la nota fisica
+    assert res["warnings"] == [_NOTE_TRACCE]
     assert _count_stroke(res["svg"], "#0000ff") == 3
     tr = res["traces"]
     assert len(tr) == 3
@@ -219,6 +228,33 @@ def test_trace_svg_no_traces_warning():
     assert any("nessun elemento di traccia" in w for w in res["warnings"])
 
 
+def test_trace_svg_non_blue_warning():
+    # colore non blu (rosso): la traccia viene comunque incisa, ma c'e'
+    # un avviso esplicito oltre alla nota fisica
+    res = build_pcb(PcbParams(trace_svg=(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" '
+        'viewBox="0 0 60 40">'
+        '<line x1="10" y1="10" x2="25" y2="10" stroke="red" fill="none"/>'
+        '</svg>'
+    )))
+    assert len(res["traces"]) == 1
+    assert any("colore non blu" in w for w in res["warnings"])
+    assert _NOTE_TRACCE in res["warnings"]
+
+
+def test_trace_svg_silent_scale_warning():
+    # width/height senza unita' mm (px) + viewBox: la scala 96 DPI e'
+    # applicata (sx = sy = 6.35) e segnalata con un avviso esplicito
+    res = build_pcb(PcbParams(trace_svg=(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" '
+        'viewBox="0 0 60 40">'
+        '<line x1="2" y1="35" x2="4" y2="35" stroke="#0000ff" fill="none"/>'
+        '</svg>'
+    )))
+    assert len(res["traces"]) == 1
+    assert any("scala" in w for w in res["warnings"])
+
+
 # ---------------------------------------------------------------------------
 # Validazione (ValueError con messaggi ASCII)
 # ---------------------------------------------------------------------------
@@ -277,13 +313,42 @@ def test_validation_hole_diameter(d):
     (30.0, 39.5),   # alto
 ])
 def test_hole_too_close_to_edge(hole):
-    with pytest.raises(ValueError, match="troppo vicino al bordo"):
+    # il disco del foro (raggio d/2 = 1.5) esce oltre il bordo dritto
+    with pytest.raises(ValueError, match="esce oltre il bordo"):
         build_pcb(PcbParams(holes=(hole,)))
 
 
-def test_hole_exactly_1mm_from_edge_ok():
-    # limite incluso: centro a 1.0 mm dal bordo e' ammesso
-    res = build_pcb(PcbParams(holes=((1.0, 20.0),)))
+def test_hole_half_diameter_from_edge_ok():
+    # limite incluso: bordo del disco tangente al bordo (centro a d/2)
+    res = build_pcb(PcbParams(holes=((1.5, 20.0),)))
+    assert res["warnings"] == []
+
+
+@pytest.mark.parametrize("hole", [
+    (1.6, 1.6),     # angolo in basso a sinistra
+    (58.4, 1.6),    # angolo in basso a destra
+    (1.6, 38.4),    # angolo in alto a sinistra
+    (58.4, 38.4),   # angolo in alto a destra
+])
+def test_hole_in_air_rounded_corner(hole):
+    # bordo dritto ok (1.6 > d/2 = 1.5) ma il foro sporge nel vuoto
+    # dell'angolo arrotondato (r_c = 3): dist(centro foro, centro arco)
+    # = 1.98 > r_c - r_h = 1.5
+    with pytest.raises(ValueError, match="angolo arrotondato"):
+        build_pcb(PcbParams(holes=(hole,)))
+
+
+def test_hole_in_air_corner_1_2():
+    # (1.2, 1.2): il disco esce anche dal bordo dritto (1.2 < d/2 = 1.5):
+    # il controllo del bordo dritto scatta prima di quello dell'angolo
+    with pytest.raises(ValueError, match="esce oltre il bordo"):
+        build_pcb(PcbParams(holes=((1.2, 1.2),)))
+
+
+def test_hole_at_arc_center_ok():
+    # (2.0, 2.0): a dist 1.41 <= r_c - r_h = 1.5 dal centro dell'arco,
+    # il disco e' tutto dentro al materiale dell'angolo arrotondato
+    res = build_pcb(PcbParams(holes=((2.0, 2.0),)))
     assert res["warnings"] == []
 
 
@@ -430,3 +495,55 @@ def test_e2e_genmitsu_3018_rex(tmp_path):
     assert "M30" not in gc
     assert "M2" in gc
     _assert_e2e_paths(res, ["G0 X30 Y15 Z5", "G0 X40 Y25 Z5"])
+
+
+def test_e2e_material_feeds_beat_tool_feeds(tmp_path):
+    # Feed del materiale (chiavi profile/engrave) usato quando
+    # l'operazione non ha un feed proprio: batte il feed dell'utensile.
+    _pcb, path = _e2e_design(tmp_path, "pcb_e2e_feeds.svg")
+    ops, tools = _e2e_ops_and_tools()
+    material = dict(_FR4_16, feeds={"profile": 500, "engrave": 2000,
+                                    "drill": 400})
+    res = pipeline.generate(path, _e2e_machine("makera_z1pro"), ops, tools,
+                            material=material)
+    gc = res["gcode"]
+    # contorno F500 e incisione F2000 (dal materiale, non 300/1500
+    # dell'utensile); la plunge resta al feed dell'utensile (F300)
+    assert "F500" in gc
+    assert "F2000" in gc
+    assert "F1500" not in gc
+
+
+def test_e2e_drill_round_board_without_holes(tmp_path):
+    # Basetta rotonda senza fori: il contorno esterno NON viene forato:
+    # il drill non produce rapid, il profilo resta intatto.
+    params = PcbParams(width_mm=20.0, height_mm=20.0,
+                       corner_radius_mm=10.0)
+    pcb = build_pcb(params)
+    path = tmp_path / "pcb_round.svg"
+    path.write_text(pcb["svg"], encoding="utf-8")
+    ops, tools = _e2e_ops_and_tools()
+    res = pipeline.generate(path, _e2e_machine("makera_z1pro"), ops, tools,
+                            material=_FR4_16)
+    # nessun rapid di foratura al centro (10,10) del contorno
+    assert "G0 X10 Y10 Z5" not in res["gcode"]
+    assert any("drill: nessun cerchio" in w
+               for w in res["preview"]["warnings"])
+    assert [p for p in res["preview"]["paths"]
+            if p["type"] == "profile" and p.get("rapid") is False], \
+        "manca il toolpath di contorno"
+
+
+def test_e2e_drill_diameter_mismatch_warning(tmp_path):
+    # Foro d=3.4 con punta da 3.0: il mismatch (soglia 0.001) e'
+    # segnalato in preview.warnings; il foro viene comunque forato.
+    params = PcbParams(holes=((30.0, 20.0),), hole_diameter_mm=3.4)
+    pcb = build_pcb(params)
+    path = tmp_path / "pcb_mismatch.svg"
+    path.write_text(pcb["svg"], encoding="utf-8")
+    ops, tools = _e2e_ops_and_tools()
+    res = pipeline.generate(path, _e2e_machine("makera_z1pro"), ops, tools,
+                            material=_FR4_16)
+    assert any("diametro diverso dalla punta" in w
+               for w in res["preview"]["warnings"])
+    assert "G0 X30 Y20 Z5" in res["gcode"]

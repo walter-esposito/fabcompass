@@ -24,7 +24,7 @@ Capacitor per mobile) che parla a engine specializzati (CNC, laser, FDM).
 | Layer | Tecnologia |
 |---|---|
 | Frontend | React + TypeScript + Vite, **Tauri** (desktop Win/mac/Linux), **Capacitor** (iOS/Android), three.js (preview 3D/2D) |
-| Engine | Python 3.12 + FastAPI, **pymill** (CNC), ezdxf/svgpathtools (DXF/SVG), trimesh (3D), pygrbl/pyserial (macchine), OrcaSlicer CLI (FDM) |
+| Engine | Python 3.12 + FastAPI, **pymill** (CNC), ezdxf/svgpathtools (DXF/SVG), trimesh (3D), pyserial (macchine), OrcaSlicer CLI (FDM) |
 | Dato | SQLite + file (design + G-code) |
 | API | REST (job) + WebSocket (stato macchina/progresso live) |
 
@@ -43,7 +43,7 @@ orcaforge/
     profiles/           # profili macchina/utensile/materiale (JSON)
     tests/
   frontend/     # app web (React/Tauri/Capacitor) — fase 4
-  docs/         # ARCHITECTURE.md, machine_research.md, roadmap.md
+  docs/         # machine_research.md, roadmap.md, guide per modulo
 ```
 
 ## Avvio motore CNC (MVP)
@@ -68,9 +68,10 @@ Endpoint di prova:
 - `GET  /api/cnc/jobs/{id}/preview` (toolpath per visualizzazione 3D)
 - `POST /api/cnc/machines/{id}/send` (con `dry_run=true` per non toccare la macchina)
 
-> **Toolchain attuale:** Python 3.12 + pip disponibili. **Node, Rust (Cargo) e Git
-> non sono installati** → il frontend/desktop/mobile e il versioning si attivano
-> quando avrai Node + Rust + Git installati.
+> **Toolchain attuale:** Python 3.12 + pip, **Node portatile** v26 e **MinGit**
+> attivi (%LOCALAPPDATA%\orcaforge-tools); **Rust (Cargo) non installato** →
+> i wrapper nativi (desktop/mobile) restano fuori scope: la validazione
+> frontend è `npm run build` (vedi docs/install_windows.md).
 
 ## Macchine compatibili
 

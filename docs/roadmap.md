@@ -6,7 +6,7 @@
   post-processor Grbl → G-code, profilo macchina Makera Z1 Pro (placeholder),
   I/O macchina (dry-run), endpoint API.
 
-## Fase 1 — CNC MVP (prossima)
+## Fase 1 — CNC MVP (completata 2026-10-29)
 - Import DXF/SVG affidabile (contorni, archi, fori).
 - Operazioni: `profile`, `pocket`, `drill`, `engrave_2d`.
 - Post-processor Makera Z1 Pro **allineato** al post-processor ufficiale (quando
@@ -15,18 +15,18 @@
 - Invio reale Grbl (USB serial) con dry-run di default e stop.
 - Test automatizzati (pipeline + post-processor).
 
-## Fase 2 — Laser
+## Fase 2 — Laser (completata)
 - Import 2D (vettoriale/raster) → `cut` + `engrave` → G-code Grbl/LightBurn.
 - Profili laser per **Mecpow** e **modulo laser Makera** (potenza/velocità per
   materiale).
 - Blocco materiali pericolosi (PVC/ABS) + avvisi.
 - Invio Grbl (dry-run + reale).
 
-## Fase 3 — FDM
+## Fase 3 — FDM (completata)
 - Integrazione **OrcaSlicer headless** (CLI) come motore FDM (AGPL, separato).
 - Profili macchina + materiale FDM; invio (USB/rete: Klipper/OctoPrint/Bambu).
 
-## Fase 4 — Frontend unificato
+## Fase 4 — Frontend unificato (completata)
 - React + TypeScript + Vite.
 - Tauri (desktop) + Capacitor (iOS/Android).
 - UI: import → scelta processo/macchina/profilo → "Genera job" (1 clic) →
@@ -40,5 +40,9 @@
 ## Blocchi / dipendenze esterne
 - **Makera Z1 Pro**: specifiche + post-processor ufficiale (da Makera Wiki).
 - **Mecpow**: modello esatto + parametri Grbl.
-- **Toolchain**: Node + Rust (Cargo) per frontend/desktop/mobile; Git.
+- **Toolchain**: Rust (Cargo) per i wrapper nativi (Node portatile e MinGit attivi).
 - **OrcaSlicer**: build/binary per il motore FDM (fase 3).
+
+## Aperto
+- Import `.kicad_pcb` (endpoint `POST /api/cnc/pcb/kicad`): progettato, non
+  implementato (vedi `docs/pcb.md`).
