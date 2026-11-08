@@ -267,6 +267,18 @@ def test_kicad_api_e2e_file_to_job(client):
         ["profile", "drill", "engrave_2d"]
 
 
+def test_kicad_api_200_with_utf8_bom(client):
+    """Caso 13: fixture con BOM UTF-8 in testa (tooling Windows) -> 200
+    con i params corretti (il BOM non e' contenuto KiCad: va scartato)."""
+    r = _upload(client, b"\xef\xbb\xbf" + _BASE.encode("utf-8"))
+    assert r.status_code == 200, r.text
+    p = r.json()["params"]
+    assert p["width_mm"] == 60.0 and p["height_mm"] == 40.0
+    assert p["corner_radius_mm"] == pytest.approx(2.0, abs=0.01)
+    assert p["hole_diameter_mm"] == 3.2
+    assert p["holes"] == [[5.0, 5.0], [55.0, 35.0]]
+
+
 def test_kicad_api_422_unsupported_version(client):
     """Caso 2 (parte b): versione 20170608 -> 422 con invito all'upgrade."""
     r = _upload(client, _BASE_V2017.encode("utf-8"))

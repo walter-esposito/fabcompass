@@ -293,6 +293,7 @@ def parse_kicad_pcb(text: str,
     vincoli fisici di pcbgen restano a carico di build_pcb
     (ValueError -> 422 in main.py).
     """
+    text = text.lstrip("\ufeff")  # BOM UTF-8 tollerato (tooling Windows); KiCad non ne scrive
     # 1. Versione e layer.
     root = _parse_sexpr(text)
     if not isinstance(root, list) or not root or root[0] != "kicad_pcb":
