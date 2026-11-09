@@ -533,30 +533,40 @@ def test_riga_icona_bbox_e_testo_a_destra():
     icon = [v for v in vs if v[0] < 9.0]
     text = [v for v in vs if v[0] >= 9.0]
     assert icon and text
-    # quadrato icona 6 mm (size 4.0 * 1.5), x in [2, 8] (margine
-    # _CONTENT_MARGIN senza icona laterale), cy = 23.4
-    assert min(v[0] for v in icon) == pytest.approx(2.0, abs=1e-3)
-    assert max(v[0] for v in icon) == pytest.approx(8.0, abs=1e-3)
-    assert min(v[1] for v in icon) == pytest.approx(20.4, abs=1e-3)
-    assert max(v[1] for v in icon) == pytest.approx(26.4, abs=1e-3)
+    # quadrato icona 6 mm (size 4.0 * 1.5) contenente il glifo Material
+    # (icone Material Symbols (2026-11-09): celle ON colonne 4..24 e righe
+    # 3..23 su 28, cell = 6/28 mm): vertici = celle ON del glifo
+    cell = 6.0 / 28.0
+    assert min(v[0] for v in icon) == pytest.approx(2.0 + 4.0 * cell,
+                                                    abs=1e-3)
+    assert max(v[0] for v in icon) == pytest.approx(2.0 + 25.0 * cell,
+                                                    abs=1e-3)
+    assert min(v[1] for v in icon) == pytest.approx(20.4 + 3.0 * cell,
+                                                    abs=1e-3)
+    assert max(v[1] for v in icon) == pytest.approx(26.4 - 4.0 * cell,
+                                                    abs=1e-3)
     # testo: margine 2 + icona 6 mm + spazio 2 mm -> bordo sinistro x = 10.0
     assert min(v[0] for v in text) == pytest.approx(10.0, abs=1e-3)
 
 
 def test_riga_icona_margine_senza_icona_laterale():
     # senza icona laterale l'icona di riga (e il testo accanto) non e' a
-    # filo del bordo sinistro: il bordo sinistro dell'icona sta a
-    # _CONTENT_MARGIN dal bordo della carta (prima 0.0)
+    # filo del bordo sinistro: il quadrato icona parte da _CONTENT_MARGIN
+    # dal bordo della carta (prima 0.0). Con il glifo Material (icone
+    # Material Symbols (2026-11-09): celle ON colonne 4..24 su 28,
+    # cell = 6/28 mm) il bordo ON del glifo sta a _CONTENT_MARGIN + 4*cell
     p = CardParams(lines=[("TEL", 4.0, "telefono", "sinistra")])
     vs = _feat_verts(build_card_stl(p), p)
     icon = [v for v in vs if v[0] < 9.0]
     assert icon
+    cell = 6.0 / 28.0
     assert min(v[0] for v in icon) == pytest.approx(
-        _CONTENT_MARGIN, abs=1e-3)
+        _CONTENT_MARGIN + 4.0 * cell, abs=1e-3)
     assert max(v[0] for v in icon) == pytest.approx(
-        _CONTENT_MARGIN + 6.0, abs=1e-3)
-    # minimo x di tutti i rilievi = il margine (non 0.0)
-    assert min(v[0] for v in vs) == pytest.approx(_CONTENT_MARGIN, abs=1e-3)
+        _CONTENT_MARGIN + 25.0 * cell, abs=1e-3)
+    # minimo x di tutti i rilievi = il bordo ON del glifo (non il margine)
+    assert min(v[0] for v in vs) == pytest.approx(
+        _CONTENT_MARGIN + 4.0 * cell, abs=1e-3)
 
 
 def test_riga_align_posizioni():

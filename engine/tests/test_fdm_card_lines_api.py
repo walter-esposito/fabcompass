@@ -354,3 +354,83 @@ def test_card_job_422_line_icon_align(client, line):
     })
     assert r.status_code == 422
     assert r.json()["detail"]
+
+
+# --- icona SVG in icon_b64 (nuovo 2026-11-09) ---------------------------------
+
+
+def _svg_icon_b64() -> str:
+    """SVG con un quadrato 20x20 in viewBox 24 in base64: decodifica in
+    griglia 28x28 via card_icons.svg_icon_grid (centro ON, angoli OFF)."""
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+           '<path d="M2 2 H22 V22 H2 Z"/></svg>')
+    return base64.b64encode(svg.encode("ascii")).decode("ascii")
+
+
+def test_card_preview_line_icon_telefono_deterministica(client):
+    """200 con riga icona 'telefono' (glifo Material, 2026-11-09): STL
+    deterministica (byte-identica in due chiamate) e diversa dalla
+    stessa riga senza icona (il glifo e' stampato)."""
+    payload = {"name": "MI",
+               "lines": [{"text": "0331 123", "size_mm": 4.0,
+                          "icon": "telefono"}]}
+    a = client.post("/api/fdm/card/preview", json=payload)
+    assert a.status_code == 200, a.text
+    b = client.post("/api/fdm/card/preview", json=payload)
+    assert b.status_code == 200, b.text
+    assert b.json()["stl_b64"] == a.json()["stl_b64"]
+    stl = base64.b64decode(a.json()["stl_b64"]).decode("utf-8")
+    plain = card3d.build_card_stl(
+        card3d.CardParams(name="MI", lines=[("0331 123", 4.0)]))
+    assert stl != plain
+
+
+def test_card_preview_icon_svg_b64_200(client):
+    """200 con icon_b64 SVG (nuovo 2026-11-09: oltre al PNG e' accettato
+    un SVG, decodificato in griglia 28x28): STL valida, dimensioni
+    invariate, height_mm = base + emboss, deterministica, diversa dalla
+    stessa card con icona PNG (griglie diverse)."""
+    r = client.post("/api/fdm/card/preview",
+                    json={"name": "MI", "icon_b64": _svg_icon_b64()})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    stl = base64.b64decode(body["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+    assert body["width_mm"] == 85.6
+    assert body["depth_mm"] == 54.0
+    assert body["height_mm"] == 3.0  # base 2.0 + emboss 1.0
+    again = client.post(
+        "/api/fdm/card/preview",
+        json={"name": "MI", "icon_b64": _svg_icon_b64()})
+    assert again.json()["stl_b64"] == body["stl_b64"]
+    png = client.post("/api/fdm/card/preview",
+                      json={"name": "MI",
+                             "icon_b64": _tiny_icon_b64()})
+    assert png.json()["stl_b64"] != body["stl_b64"]
+
+
+def test_card_preview_icon_png_regressione(client):
+    """Regressione icona PNG (2026-11-06) dopo l'aggiunta del supporto
+    SVG: 200 con icon_b64 PNG, STL valida e diversa dalla card senza
+    icona."""
+    r = client.post("/api/fdm/card/preview",
+                    json={"name": "MI", "icon_b64": _tiny_icon_b64()})
+    assert r.status_code == 200, r.text
+    stl = base64.b64decode(r.json()["stl_b64"]).decode("utf-8")
+    assert stl.startswith("solid") and "endsolid" in stl
+    plain = card3d.build_card_stl(card3d.CardParams(name="MI"))
+    assert stl != plain
+
+
+@pytest.mark.parametrize("icon_b64", [
+    base64.b64encode(b"ciao").decode("ascii"),     # ne' PNG ne' SVG
+    base64.b64encode(b"<svg>" + b"0" * (600 * 1024)
+                     + b"</svg>").decode("ascii"),  # SVG > 512 KB
+])
+def test_card_preview_422_icon_garbage_e_svg_grosso(client, icon_b64):
+    """icon_b64 con payload non PNG e non SVG, o SVG con byte
+    decodificati > 512 KB -> 422 col motivo (mai 500)."""
+    r = client.post("/api/fdm/card/preview",
+                    json={"icon_b64": icon_b64})
+    assert r.status_code == 422
+    assert r.json()["detail"]

@@ -1513,8 +1513,16 @@ def _card_icon_grid(icon_b64: Optional[str]) -> Optional[List[List[bool]]]:
         raise ValueError("icona: base64 non valido") from e
     if len(raw) > 512 * 1024:
         raise ValueError("icona: immagine troppo grande (max 512 KB)")
-    grid, _n = card3d.decode_icon_b64(icon_b64)
-    return grid
+    if raw[:4] == bytes([0x89, 0x50, 0x4E, 0x47]):
+        grid, _n = card3d.decode_icon_b64(icon_b64)
+        return grid
+    try:
+        text = raw.decode("utf-8")
+    except Exception as e:
+        raise ValueError("l\'icona deve essere un PNG o un SVG valido") from e
+    if "<svg" in text.lower():
+        return card_icons.svg_icon_grid(text)
+    raise ValueError("l\'icona deve essere un PNG o un SVG valido")
 
 
 # Align validi di una riga aggiuntiva (stessi di card3d): assente =

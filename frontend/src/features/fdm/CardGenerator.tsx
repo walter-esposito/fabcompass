@@ -62,7 +62,7 @@ export default function CardGenerator() {
   const [font, setFont] = useState("6.0");
   // Righe aggiuntive facoltative (max 4): testo + dimensione (mm, default
   // 4); solo le righe con testo non vuoto sono inviate all'engine come
-  // "lines". Icona facoltativa: PNG in base64 puro (senza prefisso data:)
+  // "lines". Icona facoltativa: PNG o SVG in base64 puro (senza prefisso data:)
   // stampato in rilievo in una zona di 14 mm sul lato sinistro.
   const [lines, setLines] = useState([
     { text: "", size: "4", icon: "", align: "" },
@@ -71,6 +71,7 @@ export default function CardGenerator() {
     { text: "", size: "4", icon: "", align: "" },
   ]);
   const [iconB64, setIconB64] = useState("");
+  const [iconPreviewUrl, setIconPreviewUrl] = useState("");
   // Campi colore/modo (engine PreviewColorIn): rilievo (default) = STL
   // completa, piano = solo la base piatta (altezza ridotta); colore = 3MF
   // a 2 colori (rilievo) o PNG del disegno piatto (piano).
@@ -223,18 +224,28 @@ export default function CardGenerator() {
     setLines((cur) => cur.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   }
 
-  // Icona PNG: FileReader in data URL e rimozione del prefisso "data:..."
-  // (l'engine attende il base64 puro); field resettato per poter
-  // ricaricare lo stesso file.
-  function onIconFile(e: ChangeEvent<HTMLInputElement>) {
+  // Icona PNG/SVG: PNG via FileReader in data URL e rimozione del prefisso "data:..."
+  // (l'engine attende il base64 puro); SVG letto come testo in base64 puro
+  // (stesso contratto API). field resettato per poter ricaricare lo stesso file.
+  async function onIconFile(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    if (f.name.toLowerCase().endsWith(".svg")) {
+      const text = await f.text();
+      if (!alive.current) return;
+      const b64 = btoa(unescape(encodeURIComponent(text)));
+      setIconB64(b64);
+      setIconPreviewUrl("data:image/svg+xml;base64," + b64);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const s = String(reader.result ?? "");
       const comma = s.indexOf(",");
-      if (alive.current) setIconB64(comma >= 0 ? s.slice(comma + 1) : s);
+      if (!alive.current) return;
+      setIconB64(comma >= 0 ? s.slice(comma + 1) : s);
+      setIconPreviewUrl(s);
     };
     reader.readAsDataURL(f);
   }
@@ -316,23 +327,23 @@ export default function CardGenerator() {
             </div>
           ))}
           <label>
-            {t("Icona (PNG)")}
-            <input type="file" accept=".png" onChange={(e) => onIconFile(e)} />
+            {t("Icona (PNG o SVG)")}
+            <input type="file" accept=".png,.svg" onChange={(e) => void onIconFile(e)} />
           </label>
-          {iconB64 !== "" && (
+          {iconPreviewUrl !== "" && (
             <div className="guided-row">
               <img
-                src={"data:image/png;base64," + iconB64}
-                alt={t("Icona (PNG)")}
+                src={iconPreviewUrl}
+                alt={t("Icona (PNG o SVG)")}
                 style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 8 }}
               />
-              <button className="mini" onClick={() => setIconB64("")}>
+              <button className="mini" onClick={() => { setIconB64(""); setIconPreviewUrl(""); }}>
                 {t("Rimuovi")}
               </button>
             </div>
           )}
           <div className="muted">
-            {t("Icona facoltativa: PNG, stampata in rilievo in una zona di 14 mm sul lato sinistro.")}
+            {t("Icona facoltativa: PNG o SVG, stampata in rilievo in una zona di 14 mm sul lato sinistro.")}
           </div>
 
           <div className="guided-row">
