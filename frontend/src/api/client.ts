@@ -47,6 +47,32 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+// ------------------------------------------------------------------
+// CNC - Stato e comandi macchina. Base: /api/cnc/machines/{machineId}
+// (machineId semplice nell'URL). Stato: Makera Z1 via TCP framed; le
+// altre macchine restituiscono 502 ("host non configurato") e
+// `parseError` mette gia' il dettaglio in Error.message.
+// ------------------------------------------------------------------
+export interface CncMachineStatus {
+  state: string;
+  mpos: number[];
+  wpos: number[];
+  /** feed[2] = override feed (%). */
+  feed: number[];
+  /** spindle[2] = override mandrino (%). */
+  spindle: number[];
+  /** [0] = numero utensile attivo (0 = nessuno). */
+  tool: number[] | null;
+  /** [0] = avanzamento job (%); null se non in riproduzione. */
+  progress: number[] | null;
+  model: string | null;
+  absolute: boolean;
+  /** Motivo del blocco (es. allarme), null se in esecuzione. */
+  halt_reason: string | null;
+  /** Compensazione utensile attiva ("none" | "length" | ...). */
+  compensation: string | null;
+}
+
 export const api = {
   health: () => http<Health>("/health"),
   machines: () => http<MachineProfile[]>("/api/machines"),
@@ -103,6 +129,53 @@ export const api = {
       `/api/cnc/machines/${machineId}/send?job_id=${encodeURIComponent(jobId)}&dry_run=${dryRun}`,
       { method: "POST" },
     ),
+
+  // ---- Stato e comandi macchina (CNC). Base: /api/cnc/machines/{id}. ----
+  // GET /status -> stato corrente; POST /pause /resume /stop /clear-alarm
+  // /home -> comandi (nessun body); POST /overrides?feed=N&spindle=M.
+  cncMachineStatus: (machineId: string) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/status`),
+
+  cncMachinePause: (machineId: string) =>
+    http<Record<string, unknown>>(`/api/cnc/machines/${machineId}/pause`, {
+      method: "POST",
+    }),
+
+  cncMachineResume: (machineId: string) =>
+    http<Record<string, unknown>>(`/api/cnc/machines/${machineId}/resume`, {
+      method: "POST",
+    }),
+
+  cncMachineStop: (machineId: string) =>
+    http<Record<string, unknown>>(`/api/cnc/machines/${machineId}/stop`, {
+      method: "POST",
+    }),
+
+  cncMachineClearAlarm: (machineId: string) =>
+    http<Record<string, unknown>>(
+      `/api/cnc/machines/${machineId}/clear-alarm`,
+      { method: "POST" },
+    ),
+
+  cncMachineHome: (machineId: string) =>
+    http<Record<string, unknown>>(`/api/cnc/machines/${machineId}/home`, {
+      method: "POST",
+    }),
+
+  cncMachineOverrides: (
+    machineId: string,
+    feed?: number,
+    spindle?: number,
+  ) => {
+    const q = new URLSearchParams();
+    if (feed !== undefined) q.set("feed", String(feed));
+    if (spindle !== undefined) q.set("spindle", String(spindle));
+    const qs = q.toString();
+    const path = qs
+      ? `/api/cnc/machines/${machineId}/overrides?${qs}`
+      : `/api/cnc/machines/${machineId}/overrides`;
+    return http<Record<string, unknown>>(path, { method: "POST" });
+  },
 
   // ------------------------------------------------------------------
   // Laser (fase 2): endpoint speculari al CNC con prefisso /api/laser.
