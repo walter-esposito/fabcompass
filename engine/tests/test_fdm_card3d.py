@@ -671,3 +671,47 @@ def test_snapshot_righe_2tupla_4righe():
     stl = build_card_stl(p)
     assert _sha(stl) == \
         "54e7a1df9a3fc615c0bbf8890e11a0b4ef181432767362f6f7a0414c8accbc9b"
+
+# --- char_spacing: spaziatura orizzontale tra caratteri (mm, 0..5) ---
+
+
+def test_char_spacing_default_zero():
+    assert CardParams().char_spacing == 0.0
+
+
+def test_char_spacing_nonzero_cambia_geometria():
+    # con spaziatura non nulla i glifi non sono piu' a contatto:
+    # l'output STL e' diverso
+    assert build_card_stl(CardParams(name="ABC", char_spacing=2.0)) != \
+        build_card_stl(CardParams(name="ABC"))
+
+
+def test_char_spacing_negativo_valueerror():
+    with pytest.raises(ValueError, match="char_spacing"):
+        build_card_stl(CardParams(char_spacing=-0.1))
+
+
+def test_char_spacing_eccessivo_valueerror():
+    with pytest.raises(ValueError, match="char_spacing"):
+        build_card_stl(CardParams(char_spacing=5.1))
+
+
+def test_char_spacing_estremi_validi():
+    # i due estremi del range 0..5 sono validi: nessuna eccezione
+    build_card_stl(CardParams(name="ABC", char_spacing=5.0))
+    build_card_stl(CardParams(name="ABC", char_spacing=0.0))
+
+
+def test_char_spacing_allarga_testo():
+    # stesso nome senza QR: il blocco testo e' centrato (si estende in
+    # ambo i sensi) quindi si misura l'estensione X dei rilievi
+    # (max_x - min_x dai vertici dell'STL, niente valori incostati):
+    # e' strettamente maggiore con la spaziatura
+    pa = CardParams(name="ABC")
+    pb = CardParams(name="ABC", char_spacing=2.0)
+    a = build_card_stl(pa)
+    b = build_card_stl(pb)
+    assert a != b
+    xa = [v[0] for v in _feat_verts(a, pa)]
+    xb = [v[0] for v in _feat_verts(b, pb)]
+    assert (max(xb) - min(xb)) > (max(xa) - min(xa))

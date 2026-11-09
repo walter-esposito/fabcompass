@@ -1553,6 +1553,7 @@
   "Altezza card (mm)": "Card height (mm)",
   "Rilievo (mm)": "Emboss (mm)",
   "Carattere (mm)": "Character (mm)",
+  "Spaziatura caratteri (mm)": "Character spacing (mm)",
   "Default: 85,6 × 54 mm (formato carta di credito), base 2, rilievo 1, carattere 6.": "Defaults: 85.6 x 54 mm (credit-card size), base 2, emboss 1, character 6.",
   "Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.": "The embossed text supports A-Z, 0-9 and the symbols space, . , - ( ) / @ & + ; : ! ? ' (no accents): the engine reports the offending character.",
   "Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.": "Fill in the fields and press \"Generate preview\" to see the dimensions and download the STL.",

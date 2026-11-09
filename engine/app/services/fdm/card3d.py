@@ -150,6 +150,8 @@ class CardParams:
     # icona laterale: griglia bool n x n (n >= 1), resa come rilievo
     # quadrato di lato icon_size_mm nella zona sinistra
     icon_size_mm: float = 14.0        # lato della zona icona (mm)
+    char_spacing: float = 0.0         # spaziatura orizzontale tra
+    # caratteri (mm); 0.0 = comportamento originale (glifi a contatto)
 
 
 def _check_measures(p: CardParams) -> None:
@@ -160,6 +162,8 @@ def _check_measures(p: CardParams) -> None:
                      ("icon_size_mm", p.icon_size_mm)):
         if v <= 0:
             raise ValueError(f"{label} deve essere > 0")
+    if not (0.0 <= p.char_spacing <= 5.0):
+        raise ValueError("char_spacing deve essere nel range 0..5 mm")
 
 
 def _check_charset(s: str, campo: str) -> str:
@@ -284,6 +288,7 @@ def _card_layout(p: CardParams) -> \
     # --- metriche del layout ---
     dot = p.font / 5.0               # lato di una cella della matrice
     line_h = 7.0 * dot               # altezza riga (7/5*font)
+    gap = p.char_spacing             # spaziatura orizzontale tra caratteri
     pitch = 1.5 * line_h             # passo verticale tra le due righe
     area_w = p.width - qr_size       # area libera per il testo
     name_cy = p.height * 5.0 / 6.0   # centro riga nome: terzo alto
@@ -328,18 +333,21 @@ def _card_layout(p: CardParams) -> \
         posiziona il testo nell'area rimanente: sinistra = a x0,
         centro = centrato, destra = allineato a area_w. Senza icona e
         con align centro riproduce il centrato originale (stessa
-        espressione in virgola mobile).
+        espressione in virgola mobile). Larghezza testo =
+        len(text)*font + (len(text)-1)*gap (niente gap dopo l'ultimo
+        carattere).
         """
+        lw = len(text) * font + max(0, len(text) - 1) * gap
         tx0 = x0_start if not icon_side else \
             x0_start + icon_side + _LINE_ICON_GAP
         avail = area_w - tx0
         if align == "sinistra":
             return tx0
         if align == "destra":
-            return area_w - len(text) * font
+            return area_w - lw
         if icon_side:
-            return tx0 + (avail - len(text) * font) / 2.0
-        return x0_start + (avail - len(text) * font) / 2.0
+            return tx0 + (avail - lw) / 2.0
+        return x0_start + (avail - lw) / 2.0
 
     def line_box(cy: float, text: str, font: float, x0_start: float,
                  icon_side: float = 0.0,
@@ -347,7 +355,7 @@ def _card_layout(p: CardParams) -> \
         """Box (x0, y0, x1, y1) della riga; ValueError se non sta in area."""
         if not text:
             return None
-        lw = len(text) * font
+        lw = len(text) * font + max(0, len(text) - 1) * gap
         tx0 = x0_start if not icon_side else \
             x0_start + icon_side + _LINE_ICON_GAP
         avail = area_w - tx0
@@ -395,7 +403,7 @@ def _card_layout(p: CardParams) -> \
     for (lt, ls, cy, li, la, icon_side) in lines_geo:
         lines_rects.append(_line_rects(
             lt, cy, line_x0(lt, ls, x_start, icon_side, la),
-            ls, ls / 5.0, 7.0 * (ls / 5.0)))
+            ls, ls / 5.0, 7.0 * (ls / 5.0), gap))
         lic: List[_Rect] = []
         if li is not None:
             grid = rasterize_icon(li)
@@ -418,27 +426,29 @@ def _card_layout(p: CardParams) -> \
                         lic.append((bx, by1 - cell, bx + cell, by1))
         lines_rects.append(lic)
 
+    name_lw = len(name) * p.font + max(0, len(name) - 1) * gap
+    role_lw = len(role) * p.font + max(0, len(role) - 1) * gap
     return (_line_rects(name, name_cy,
-                        x_start + (area_w - x_start - len(name) * p.font)
-                        / 2.0,
-                        p.font, dot, line_h),
+                        x_start + (area_w - x_start - name_lw) / 2.0,
+                        p.font, dot, line_h, gap),
             _line_rects(role, role_cy,
-                        x_start + (area_w - x_start - len(role) * p.font)
-                        / 2.0,
-                        p.font, dot, line_h),
+                        x_start + (area_w - x_start - role_lw) / 2.0,
+                        p.font, dot, line_h, gap),
             lines_rects,
             icon_rects,
             _qr_module_rects(matrix, n, p, qr_size))
 
 
 def _line_rects(text: str, cy: float, x0_left: float, font: float,
-                dot: float, line_h: float) -> List[_Rect]:
+                dot: float, line_h: float, gap: float = 0.0) -> List[_Rect]:
     """Celle ON di una riga come rettangoli 2D (x0, y0, x1, y1), y in alto.
 
     Stessa geometria e stesso ordine delle celle estruse di build_card_stl
     (carattere per carattere, riga r = 0..6 dall'alto, colonna c = 0..4).
     x0_left: bordo sinistro della riga (gia' risolto dall'allineamento;
     per nome/ruolo e' il centro dell'area libera, come da sempre).
+    gap: spaziatura orizzontale tra caratteri (mm); 0.0 = glifi a
+    contatto (avanzamento font).
     """
     rects: List[_Rect] = []
     if not text:
@@ -447,7 +457,7 @@ def _line_rects(text: str, cy: float, x0_left: float, font: float,
     y_top = cy + line_h / 2.0
     for i, ch in enumerate(text):
         glyph = FONT[ch]
-        gx = x0 + i * font
+        gx = x0 + i * (font + gap)
         for r in range(7):
             bits = glyph[r]
             for c in range(5):

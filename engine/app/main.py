@@ -392,6 +392,89 @@ def get_preview(job_id: str) -> dict:
     return job.preview or {}
 
 
+# ---------------------------------------------------------------------------
+# Controllo macchina CNC (fase 1 Makera, 2026-11-09): status, pause/resume,
+# stop, clear-alarm, home e feed/spindle override via cnc_machine (nessuna
+# reimplementazione del layer). Macchina risolta con _effective_machine
+# (connection store sul profilo; 404 se sconosciuta); errori del layer -> 502.
+# ---------------------------------------------------------------------------
+@app.get("/api/cnc/machines/{machine_id}/status")
+def cnc_machine_status(machine_id: str) -> dict:
+    """Stato macchina (state, MPos, feed, spindle, model, progress)."""
+    machine = _effective_machine(machine_id)
+    try:
+        return cnc_machine.machine_status(machine)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/pause")
+def cnc_machine_pause(machine_id: str) -> dict:
+    """Mette in pausa il G-code in esecuzione."""
+    machine = _effective_machine(machine_id)
+    try:
+        return cnc_machine.machine_pause(machine)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/resume")
+def cnc_machine_resume(machine_id: str) -> dict:
+    """Riprende l'esecuzione del G-code in pausa."""
+    machine = _effective_machine(machine_id)
+    try:
+        return cnc_machine.machine_resume(machine)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/stop")
+def cnc_machine_stop(machine_id: str) -> dict:
+    """Ferma la macchina (halt)."""
+    machine = _effective_machine(machine_id)
+    try:
+        return cnc_machine.machine_stop(machine)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/clear-alarm")
+def cnc_machine_clear_alarm(machine_id: str) -> dict:
+    """Risolleva l'allarme corrente (clear alarm)."""
+    machine = _effective_machine(machine_id)
+    try:
+        return cnc_machine.machine_clear_alarm(machine)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/home")
+def cnc_machine_home(machine_id: str) -> dict:
+    """Riporta la macchina all'origine (home)."""
+    machine = _effective_machine(machine_id)
+    try:
+        return cnc_machine.machine_home(machine)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/overrides")
+def cnc_machine_overrides(machine_id: str, feed: int | None = None,
+                          spindle: int | None = None) -> dict:
+    """Feed e/o spindle override (M220/M222): almeno uno dei due."""
+    if feed is None and spindle is None:
+        raise HTTPException(status_code=400, detail="feed o spindle richiesto")
+    machine = _effective_machine(machine_id)
+    try:
+        if feed is not None:
+            out = cnc_machine.machine_feed_override(machine, feed)
+        if spindle is not None:
+            out = cnc_machine.machine_spindle_override(machine, spindle)
+        return out
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
 @app.post("/api/cnc/machines/{machine_id}/send")
 def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
     if machine_id not in MACHINES:
@@ -1477,7 +1560,8 @@ class CardParamsIn(BaseModel):
     size 1.5..10 e icon/align opzionali per riga, vedi CardLineIn) e
     icon_b64 (base64 di PNG 8-bit, byte decodificati <= 512 KB) assenti
     -> nessuna riga aggiuntiva e nessuna icona (comportamento originale
-    invariato)."""
+    invariato); char_spacing (spaziatura orizzontale tra caratteri,
+    0..5 mm, default 0.0 = glifi a contatto) assente -> default 0.0."""
     name: Optional[str] = None
     role: Optional[str] = None
     qr: Optional[str] = None
@@ -1489,6 +1573,7 @@ class CardParamsIn(BaseModel):
     qr_cell: Optional[float] = None
     lines: Optional[List[CardLineIn]] = None
     icon_b64: Optional[str] = None
+    char_spacing: Optional[float] = None
 
 
 class CardPreviewParamsIn(CardParamsIn, PreviewColorIn):
@@ -1560,9 +1645,10 @@ def _card_params(body: CardParamsIn) -> card3d.CardParams:
     """CardParams dal body: i campi assenti (None) lasciano i default del
     dataclass; lines (tupla (text, size_mm[, icon, align]) per riga,
     icon/align validati da _card_line_tuple) e icon_b64 (griglia 28x28
-    via _card_icon_grid) passati solo se presenti. ValueError (righe
-    fuori range, max 4 righe, icon/align di riga non validi, icona non
-    valida) -> 422 all'endpoint."""
+    via _card_icon_grid) passati solo se presenti; char_spacing passato
+    solo se presente. ValueError (righe fuori range, max 4 righe,
+    icon/align di riga non validi, icona non valida, char_spacing fuori
+    range 0..5) -> 422 all'endpoint."""
     kwargs: dict = {}
     if body.name is not None:
         kwargs["name"] = body.name
@@ -1587,6 +1673,8 @@ def _card_params(body: CardParamsIn) -> card3d.CardParams:
     icon = _card_icon_grid(body.icon_b64)
     if icon is not None:
         kwargs["icon"] = icon
+    if body.char_spacing is not None:
+        kwargs["char_spacing"] = body.char_spacing
     return card3d.CardParams(**kwargs)
 
 

@@ -33,6 +33,12 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 | [PrusaLink](https://github.com/prusa3d/Prusa-Link) | API stampanti Prusa | GPL-3.0 |
 | [OctoPrint](https://github.com/OctoPrint/OctoPrint) | API server OctoPrint | AGPL-3.0 |
 
+## Riferimenti concettuali
+
+| Progetto | Uso in OrcaForge | Licenza |
+| --- | --- | --- |
+| [OpenSpindle](https://github.com/openspindle/openspindle) | reference concettuale per framing/protocollo Makera Z1 (z1proto.py, makera_link.py, z1_sim.py) | MIT |
+
 ## Principali librerie software
 
 Il backend e il frontend usano librerie open con licenze permissive; ognuna

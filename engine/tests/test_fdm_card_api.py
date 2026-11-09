@@ -159,3 +159,44 @@ def test_card_job_422_bad_geometry(client, body):
         "/api/fdm/card/job", json={**body, "machine_id": "fdm_generic"})
     assert r.status_code == 422
     assert r.json()["detail"]
+
+
+# --- char_spacing (spaziatura tra caratteri, 0..5 mm) ----------------------
+
+
+def test_card_preview_200_char_spacing(client):
+    """200 con char_spacing=2.0: STL decodificabile e diversa dall'anteprima
+    dello stesso body senza char_spacing (default 0.0 = glifi a
+    contatto)."""
+    body = {"name": "ABC"}
+    r0 = client.post("/api/fdm/card/preview", json=body)
+    assert r0.status_code == 200, r0.text
+    r = client.post("/api/fdm/card/preview",
+                    json={**body, "char_spacing": 2.0})
+    assert r.status_code == 200, r.text
+    assert r.json()["stl_b64"] != r0.json()["stl_b64"]
+
+
+def test_card_preview_422_char_spacing_negativo(client):
+    """char_spacing < 0 -> 422 col motivo in detail (char_spacing)."""
+    r = client.post("/api/fdm/card/preview",
+                    json={"name": "A", "char_spacing": -1})
+    assert r.status_code == 422
+    assert "char_spacing" in r.json()["detail"]
+
+
+def test_card_preview_422_char_spacing_eccessivo(client):
+    """char_spacing > 5 -> 422 col motivo in detail (char_spacing)."""
+    r = client.post("/api/fdm/card/preview",
+                    json={"name": "A", "char_spacing": 6})
+    assert r.status_code == 422
+    assert "char_spacing" in r.json()["detail"]
+
+
+def test_card_job_202_char_spacing(client):
+    """202 con char_spacing=2.0: job DRAFT (stesso contratto)."""
+    r = client.post("/api/fdm/card/job",
+                    json={"name": "ABC", "char_spacing": 2.0,
+                          "machine_id": "fdm_generic"})
+    assert r.status_code == 202, r.text
+    assert r.json()["status"] == "draft"

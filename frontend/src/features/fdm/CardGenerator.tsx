@@ -60,6 +60,7 @@ export default function CardGenerator() {
   const [base, setBase] = useState("2.0");
   const [emboss, setEmboss] = useState("1.0");
   const [font, setFont] = useState("6.0");
+  const [charSpacing, setCharSpacing] = useState("1.0");
   // Righe aggiuntive facoltative (max 4): testo + dimensione (mm, default
   // 4); solo le righe con testo non vuoto sono inviate all'engine come
   // "lines". Icona facoltativa: PNG o SVG in base64 puro (senza prefisso data:)
@@ -155,10 +156,11 @@ export default function CardGenerator() {
       base: num(base),
       emboss: num(emboss),
       font: num(font),
+      char_spacing: num(charSpacing),
       ...(cardLines.length > 0 ? { lines: cardLines } : {}),
       ...(iconB64 !== "" ? { icon_b64: iconB64 } : {}),
     };
-  }, [name, role, qr, width, height, base, emboss, font, lines, iconB64]);
+  }, [name, role, qr, width, height, base, emboss, font, charSpacing, lines, iconB64]);
 
   async function generatePreview() {
     if (!params) return;
@@ -368,6 +370,10 @@ export default function CardGenerator() {
             <label>
               {t("Carattere (mm)")}
               <input type="number" min={2} step={0.5} value={font} onChange={(e) => setFont(e.target.value)} />
+            </label>
+            <label>
+              {t("Spaziatura caratteri (mm)")}
+              <input type="number" min={0} max={5} step={0.1} value={charSpacing} onChange={(e) => setCharSpacing(e.target.value)} />
             </label>
           </div>
           <div className="muted">

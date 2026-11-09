@@ -843,6 +843,7 @@ export interface CardParams {
   base?: number;
   emboss?: number;
   font?: number;
+  char_spacing?: number;
   qr_cell?: number;
   lines?: CardLine[];
   icon_b64?: string;
