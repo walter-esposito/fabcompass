@@ -50,6 +50,7 @@ Motivazione comune: su questa macchina non c'era git/node di sistema e gli insta
 | ORCASLICER_PATH | Path all'exe OrcaSlicer o alla cartella che lo contiene (E2E FDM reali) | no | E2E FDM/imports vengono SKIPPATI; job FDM -> status=error con hint, MAI 500 |
 | ORCAFORGE_MO_TOKEN | Token download MakerOnline (riserva: di norma si inserisce dall'app, pagina **Account portali**) | no | load MakerOnline -> 502 assistito (scarica dal sito e scegli il file) |
 | ORCAFORGE_THINGIVERSE_KEY | Chiave API Thingiverse (riserva: di norma si inserisce dall'app, pagina **Account portali**) | no | -> 401 offline (no rete) -> 502 assistito; le altre fonti restano operative |
+| ORCAFORGE_MAKERWORLD_TOKEN | Token download MakerWorld (riserva: di norma si inserisce dall'app, pagina **Account portali**) | no | anonimo: visibili solo preview 3D firmate; load file -> 502 assistito con URL makerworld.com da cui scaricare |
 | VITE_ORCA_ENGINE / VITE_ORCA_ENGINE_WS | URL engine (build-time frontend, per Tauri/Capacitor) | no | default: stesso host (proxy) / ws://127.0.0.1:8000 |
 
 Credenziali dei portali: ogni utente le recupera e inserisce dalla pagina **Account portali** (procedura guidata con verifica); sono salvate in `~/.orcaforge/credentials.json` e hanno la precedenza sulle variabili d'ambiente.
@@ -61,11 +62,19 @@ Nota: `CONNECTIONS_CONFIG_PATH` NON e' una variabile d'ambiente ma una costante 
 - Frontend (da `frontend/`): `npm run build` -> tsc strict + vite verdi, **129 moduli**.
 - Avvio: engine su `:8000`, frontend dev su `:5173` (proxy verso l'engine).
 
+## Avvio rapido (e verifica)
+- Due terminali separati: (1) engine `cd engine` + `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`; (2) frontend `cd frontend` + `npm run dev` (Vite :5173, proxy /api e /health -> :8000; se npm.ps1 e' bloccato usare il pattern portable node della sez. 5).
+- Verifica: `GET http://127.0.0.1:8000/health` -> 200 `{"ok":true,...}`; `GET http://localhost:5173/api/machines` -> 200 con 10 macchine.
+- Aprire **http://localhost:5173/** — nota: Vite ascolta sul loopback IPv6 `[::1]:5173`, quindi `127.0.0.1:5173` rifiuta la connessione: usare sempre `localhost`.
+
 ## 8. Note e blocchi tipici Windows
 - Execution policy: se `npm.ps1` e' bloccato, usare `npm.cmd`.
 - Percorso nome-corto `C:\Users\WALTER~1\...`: problema specifico della macchina di riferimento (il nome lungo non si risolve a FS); su una macchina pulita usare il percorso reale dell'utente.
 - Se ricompare il symlink velenoso `%TEMP%\pytest-current` (WinError 5), lanciare pytest con `--basetemp` isolato.
 - I profili FDM dichiarano `search_paths` Windows-only (`profiles/machines/*.json`).
 - Wrapper nativi (Tauri v2 / Capacitor 7): fuori scope (manca cargo + Android SDK; `@tauri-apps/cli` nemmeno in devDependencies) -> sola validazione web `npm run build`.
+- Pagina si apre ma ogni azione da errore (500 nel browser; nel log Vite `http proxy error ... ECONNREFUSED 127.0.0.1:8000`) -> l'engine su :8000 non e' avviato: lanciarlo (Avvio rapido, punto 1) e ricaricare.
+- Porta gia' occupata (`Address already in use`): individuare il PID con `netstat -ano | findstr :8000` (o `:5173`), verificarlo con `tasklist`, poi `taskkill /F /PID <pid>`.
+- MakerWorld senza token: ricerca e dettaglio funzionano, ma il load dei file raw -> 502 assistito con l'URL makerworld.com (by design: i file raw richiedono login). Inserire il token dalla pagina **Account portali**.
 
-> Aggiornato 2026-11-09 (stato verificato: suite 857 passed, build 129 moduli).
+> Aggiornato 2026-11-10 (aggiunti: variabile MakerWorld, avvio rapido + verifica, troubleshooting; stato verificato: suite 857 passed, build 129 moduli, avvio :8000+:5173 healthy).
