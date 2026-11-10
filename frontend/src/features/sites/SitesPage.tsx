@@ -24,6 +24,7 @@ function sourceLabel(s: string): string {
   if (s === "thingiverse") return "Thingiverse";
   if (s === "svgrepo") return "SVGRepo";
   if (s === "wikimedia") return "Wikimedia Commons";
+  if (s === "makerworld") return "MakerWorld";
   return s;
 }
 
@@ -71,7 +72,7 @@ function Thumb({ src, title }: { src: string | null; title: string }) {
   );
 }
 // Portali i cui download si sbloccano con una credenziale personale.
-const NEEDS_ACCOUNT = new Set(["thingiverse", "makeronline"]);
+const NEEDS_ACCOUNT = new Set(["thingiverse", "makeronline", "makerworld"]);
 
 // Ricerca sul sito nel browser, quando dall'app il sito non risponde
 // (rete bloccata dall'anti-bot o troppe richieste): si scarica il file a
@@ -83,6 +84,7 @@ const BROWSER_SEARCH: Record<string, (q: string) => string> = {
   snapmaker: (q) => `https://space.snapmaker.com/en/search?keyword=${encodeURIComponent(q)}`,
   wikimedia: (q) =>
     `https://commons.wikimedia.org/w/index.php?search=${encodeURIComponent(q + " filetype:svg")}`,
+  makerworld: (q) => `https://makerworld.com/en/search/models?keyword=${encodeURIComponent(q)}`,
 };
 
 const GUIDED_LABEL: Record<Process, string> = {

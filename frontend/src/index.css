@@ -687,6 +687,12 @@ li {
   border-color: rgba(155, 226, 155, 0.35);
 }
 
+.sites-badge--makerworld {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
 /* Errore per-source nella ricerca parziale (chip di warning). */
 .sites-warn {
   display: inline-block;

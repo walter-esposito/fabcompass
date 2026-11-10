@@ -57,7 +57,7 @@ Credenziali dei portali: ogni utente le recupera e inserisce dalla pagina **Acco
 Nota: `CONNECTIONS_CONFIG_PATH` NON e' una variabile d'ambiente ma una costante (`~/.orcaforge/connections.json`).
 
 ## 7. Validazione su macchina pulita
-- Engine (da `engine/`): `python -m pytest tests -q` -> atteso **838 passed / 0 failed / 0 skipped** in offline; con `ORCASLICER_PATH` impostata anche gli E2E FDM/imports reali girano.
+- Engine (da `engine/`): `python -m pytest tests -q` -> atteso **857 passed / 0 failed / 0 skipped** in offline; con `ORCASLICER_PATH` impostata anche gli E2E FDM/imports reali girano.
 - Frontend (da `frontend/`): `npm run build` -> tsc strict + vite verdi, **129 moduli**.
 - Avvio: engine su `:8000`, frontend dev su `:5173` (proxy verso l'engine).
 
@@ -68,4 +68,4 @@ Nota: `CONNECTIONS_CONFIG_PATH` NON e' una variabile d'ambiente ma una costante 
 - I profili FDM dichiarano `search_paths` Windows-only (`profiles/machines/*.json`).
 - Wrapper nativi (Tauri v2 / Capacitor 7): fuori scope (manca cargo + Android SDK; `@tauri-apps/cli` nemmeno in devDependencies) -> sola validazione web `npm run build`.
 
-> Aggiornato 2026-11-09 (stato verificato: suite 838 passed, build 129 moduli).
+> Aggiornato 2026-11-09 (stato verificato: suite 857 passed, build 129 moduli).

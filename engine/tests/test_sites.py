@@ -3,7 +3,8 @@
 Test offline: nessun accesso di rete (adapter e download monkeypatchati;
 l'unico adapter REALE usato e' snapmaker.detail su httpx.MockTransport,
 per la regressione point A). Copre:
-- search (4 sorgenti: snapmaker/makeronline/thingiverse/svgrepo):
+- search (6 sorgenti: snapmaker/makeronline/thingiverse/svgrepo/
+  wikimedia/makerworld):
   200 interleave round-robin + errors vuoti / 400 query < 2 caratteri
   (contratto client: e' 400 e non 422) / 502 tutte le sorgenti fallite
   (detail col motivo per sito);
@@ -35,6 +36,7 @@ from fastapi.testclient import TestClient
 from app import main as main_mod
 from app.services.sites import base as sites_base
 from app.services.sites import makeronline as sites_makeronline
+from app.services.sites import makerworld as sites_makerworld
 from app.services.sites import snapmaker as sites_snapmaker
 from app.services.sites import svgrepo as sites_svgrepo
 from app.services.sites import thingiverse as sites_thingiverse
@@ -91,6 +93,16 @@ def _sr_result(i: int) -> dict:
     }
 
 
+def _mw_result(i: int) -> dict:
+    return {
+        "source": "makerworld",
+        "id": str(900 + i),
+        "title": f"MW {i}", "author": "Marta", "thumbnail": None,
+        "license": None, "kind": "3d_model", "downloads": None,
+        "url": f"https://makerworld.com/en/models/{900 + i}-mw-{i}",
+    }
+
+
 def test_search_200_interleaved_400_502(client, monkeypatch):
     async def sp_search(query, limit=20, client=None):
         return [_sp_result(i) for i in range(3)]
@@ -107,28 +119,35 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     async def wm_search(query, limit=20, client=None):
         return []
 
+    async def mw_search(query, limit=20, client=None):
+        # makerworld e' l'ultima sorgente in SOURCES: i suoi item
+        # entrano nell'interleave per ultimi.
+        return [_mw_result(i) for i in range(2)]
+
     monkeypatch.setattr(sites_wikimedia, "search", wm_search)
+    monkeypatch.setattr(sites_makerworld, "search", mw_search)
     monkeypatch.setattr(sites_snapmaker, "search", sp_search)
     monkeypatch.setattr(sites_makeronline, "search", mo_search)
     monkeypatch.setattr(sites_thingiverse, "search", tv_search)
     monkeypatch.setattr(sites_svgrepo, "search", sr_search)
 
-    # 200: 4 sorgenti mescolate per rango (sp1, mo1, tv1, sr1, sp2,
-    # mo2, sp3).
+    # 200: 6 sorgenti mescolate per rango (sp1, mo1, tv1, sr1, mw1,
+    # sp2, mo2, mw2, sp3; wikimedia vuota).
     resp = client.get("/api/sites/search", params={"q": "clamp"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["query"] == "clamp"
     assert [r["source"] for r in body["results"]] == [
         "snapmaker", "makeronline", "thingiverse", "svgrepo",
-        "snapmaker", "makeronline", "snapmaker",
+        "makerworld", "snapmaker", "makeronline", "makerworld",
+        "snapmaker",
     ]
     assert body["errors"] == []
 
     # query < 2 caratteri -> 400 (contratto client, non 422).
     assert client.get("/api/sites/search", params={"q": "x"}).status_code == 400
 
-    # Tutte e 4 le sorgenti fallite -> 502 col dettaglio per sito.
+    # Tutte e 6 le sorgenti fallite -> 502 col dettaglio per sito.
     async def fail_sp(query, limit=20, client=None):
         raise SiteError("HTTP 500 su snapmaker", status=500)
 
@@ -144,7 +163,11 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     async def fail_wm(query, limit=20, client=None):
         raise SiteError("HTTP 500 su wikimedia", status=500)
 
+    async def fail_mw(query, limit=20, client=None):
+        raise SiteError("HTTP 500 su makerworld", status=500)
+
     monkeypatch.setattr(sites_wikimedia, "search", fail_wm)
+    monkeypatch.setattr(sites_makerworld, "search", fail_mw)
 
     monkeypatch.setattr(sites_snapmaker, "search", fail_sp)
     monkeypatch.setattr(sites_makeronline, "search", fail_mo)
@@ -156,7 +179,8 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     assert resp.status_code == 502, resp.text
     detail = resp.json()["detail"]
     assert "nessuna sorgente raggiungibile" in detail
-    for s in ("snapmaker", "makeronline", "thingiverse", "svgrepo", "wikimedia"):
+    for s in ("snapmaker", "makeronline", "thingiverse", "svgrepo",
+              "wikimedia", "makerworld"):
         assert s in detail
 
 

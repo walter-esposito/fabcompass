@@ -8,7 +8,9 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app import main as main_mod
-from app.services.sites import makeronline, search, snapmaker, svgrepo, thingiverse, wikimedia
+from app.services.sites import (makeronline, makerworld, search,
+                                   snapmaker, svgrepo, thingiverse,
+                                   wikimedia)
 
 
 def _run(handler, fn):
@@ -61,6 +63,26 @@ def test_wikimedia_offset():
 
     _run(handler, lambda c: wikimedia.search("gear", limit=8, client=c, page=3))
     assert seen[0]["gsrlimit"] == "16" and seen[0]["gsroffset"] == "32"
+
+
+def test_makerworld_page_offset():
+    """MakerWorld: entrambi i designType (0 e 1) con offset =
+    (page-1)*limit (page 3, limit 8 -> offset 16, limit 8)."""
+    seen = []
+
+    def handler(req):
+        assert req.url.host == "makerworld.com"
+        assert req.url.path == "/api/v1/search-service/select/design2"
+        seen.append(dict(req.url.params))
+        return httpx.Response(200, json={"total": 0, "hits": []})
+
+    _run(handler, lambda c: makerworld.search("laser", limit=8, client=c,
+                                              page=3))
+    assert len(seen) == 2
+    assert {p["designType"] for p in seen} == {"0", "1"}
+    for p in seen:
+        assert p["offset"] == "16" and p["limit"] == "8"
+        assert p["keyword"] == "laser" and p["orderBy"] == "hotScore"
 
 
 def test_svgrepo_una_richiesta_per_tutte_le_pagine():

@@ -7,7 +7,7 @@ Pubblico:
 - combined_search(): ricerca multi-sito parallela con errori separati
 """
 
-from . import makeronline, snapmaker
+from . import makeronline, makerworld, snapmaker
 from .base import SiteError, download_to_file, fetch_json, fetch_raw
 from .search import combined_search
 
@@ -18,5 +18,6 @@ __all__ = [
     "fetch_json",
     "fetch_raw",
     "makeronline",
+    "makerworld",
     "snapmaker",
 ]

@@ -1,31 +1,33 @@
 ﻿# Fase 5 — Cerca sorgenti (Snapmaker Space + MakerOnline + Thingiverse + SVGRepo) + load in macchina
 
-Aggiornato: 2026-11-01. Flusso "ricerca keyword → dettaglio progetto → load
+Aggiornato: 2026-11-09. Flusso "ricerca keyword → dettaglio progetto → load
 diretto in macchina": **q → risultati mescolati (Snapmaker + MakerOnline +
-Thingiverse + SVGRepo) → dettaglio (metadati + file) → POST load →
-job**, con la stessa pipeline di `/api/imports/prepare` (staging
-`~/.orcaforge/designs/imp_<job_id>/`, metadati source/notes/dimensions/tools).
-MakerOnline senza token e Thingiverse senza chiave = **502 assistito**
-(messaggio con la pagina del progetto e il punto verso la pagina Importa,
-import assistito, Fase 4). Le sorgenti laser (Thingiverse/SVGRepo)
-restituiscono `kind = laser_vector`: file vettoriali SVG, formato supportato
-sia da CNC che da LASER.
+Thingiverse + SVGRepo + Wikimedia Commons + MakerWorld) → dettaglio
+(metadati + file) → POST load → job**, con la stessa pipeline di
+`/api/imports/prepare` (staging `~/.orcaforge/designs/imp_<job_id>/`,
+metadati source/notes/dimensions/tools). MakerOnline senza token,
+Thingiverse senza chiave e MakerWorld senza token (file grezzi) = **502
+assistito** (messaggio con la pagina del progetto e il punto verso la
+pagina Importa, import assistito, Fase 4). Le sorgenti laser
+(Thingiverse/SVGRepo/MakerWorld laser) restituiscono `kind = laser_vector`:
+file vettoriali SVG/DXF, formato supportato sia da CNC che da LASER.
 
 ## 1. Obiettivo e flusso utente
 
-Obiettivo: portare modelli 3D e file laser vettoriali (SVG) da quattro
-sorgenti pubbliche (Snapmaker Space, MakerOnline, Thingiverse, SVGRepo)
-dentro OrcaForge usando le **API pubbliche ufficiali** (nessuno scraping;
-Snapmaker e Thingiverse espone download pubblici, MakerOnline richiede token
-solo per il download firmato, SVGRepo e' no-auth single-file).
+Obiettivo: portare modelli 3D e file laser vettoriali (SVG/DXF) da sei
+sorgenti pubbliche (Snapmaker Space, MakerOnline, Thingiverse, SVGRepo,
+Wikimedia Commons, MakerWorld) dentro OrcaForge usando le **API pubbliche
+ufficiali** (nessuno scraping; Snapmaker e Thingiverse espone download
+pubblici, MakerOnline e MakerWorld richiedono token solo per il download
+firmato dei file grezzi, SVGRepo e' no-auth single-file).
 
 Flusso:
 1. Pagina **Cerca sorgenti** (route `/cerca`): query (2..100 caratteri).
-2. Engine interroga **in parallelo** le quattro sorgenti con un solo client
-   httpx e restituisce i risultati **mescolati per rango** (round-robin: sp1,
-   mo1, tv1, sr1, sp2, ...), al massimo `limit` (1..30, default 12). Un
-   guasto di una sorgente va in `errors` senza bloccare le altre; 502 solo
-   se tutte le sorgenti falliscono.
+2. Engine interroga **in parallelo** le sei sorgenti con un solo client
+   httpx e restituisce i risultati **mescolati per rango** (round-robin:
+   sp1, mo1, tv1, sr1, wm1, mw1, sp2, ...), al massimo `limit` (1..30,
+   default 12). Un guasto di una sorgente va in `errors` senza bloccare
+   le altre; 502 solo se tutte le sorgenti falliscono.
 3. Il risultato espone: sorgente, titolo, autore, thumbnail, licenza,
    download (quando noto), URL della pagina progetto.
 4. Dettaglio del progetto: metadati + **files[]** (nome, dimensione, formato;
@@ -94,18 +96,18 @@ Flusso:
 | Endpoint | Metodo | Descrizione | Codici |
 |---|---|---|---|
 | `/api/sites/search?q=&limit=` | GET | Ricerca combinata (q 2..100, limit 1..30 default 12) → `{query, results, errors}` | 400 (q troppo breve) · 502 (tutte le sorgenti falliscono) |
-| `/api/sites/{source}/{id:path}` | GET | Dettaglio progetto (source: `snapmaker` \| `makeronline` \| `thingiverse` \| `svgrepo`; `id` puo' contenere slash — SVGRepo usa l'URL .svg) | 404 (sorgente sconosciuta / progetto inesistente / id SVGRepo non in cache) · 422 (id non valido) · 502 (errore adapter/HTTP, es. Thingiverse senza chiave) |
-| `/api/sites/{source}/{id:path}/load` | POST | Scarica il file e crea il job della macchina (id come sopra: puo' contenere slash) | 201 (cnc/laser ready) · 202 (fdm draft + worker) · 400 (file_id assente / nessun file compatibile) · 404 (sorgente/macchina/progetto ignoti) · 422 (id non valido) · 502 (download non riuscito, es. MakerOnline 401 senza token, Thingiverse senza chiave) |
+| `/api/sites/{source}/{id:path}` | GET | Dettaglio progetto (source: `snapmaker` \| `makeronline` \| `thingiverse` \| `svgrepo` \| `wikimedia` \| `makerworld`; `id` puo' contenere slash — SVGRepo usa l'URL .svg) | 404 (sorgente sconosciuta / progetto inesistente / id SVGRepo non in cache) · 422 (id non valido) · 502 (errore adapter/HTTP, es. Thingiverse senza chiave) |
+| `/api/sites/{source}/{id:path}/load` | POST | Scarica il file e crea il job della macchina (id come sopra: puo' contenere slash) | 201 (cnc/laser ready) · 202 (fdm draft + worker) · 400 (file_id assente / nessun file compatibile) · 404 (sorgente/macchina/progetto ignoti) · 422 (id non valido) · 502 (download non riuscito, es. MakerOnline/MakerWorld senza token sui file grezzi, Thingiverse senza chiave) |
 
 Risposta load: `{"process", "job"}` SENZA preview (come gli altri POST
 job: la preview arriva dagli endpoint dedicati del processo).
 
 Gli adapter vivono in `engine/app/services/sites/` (`snapmaker.py`,
-`makeronline.py`, `thingiverse.py`, `svgrepo.py`, `search.py` con
-`combined_search` parallela + interleave round-robin sull'ordine di `SOURCES`
-(snapmaker, makeronline, thingiverse, svgrepo), `base.py` con
-`fetch_json`/`fetch_raw`/`download_to_file` a retry e `SiteError` con
-status).
+`makeronline.py`, `thingiverse.py`, `svgrepo.py`, `wikimedia.py`,
+`makerworld.py`, `search.py` con `combined_search` parallela + interleave
+round-robin sull'ordine di `SOURCES` (snapmaker, makeronline, thingiverse,
+svgrepo, wikimedia, makerworld), `base.py` con `fetch_json`/`fetch_raw`/
+`download_to_file` a retry e `SiteError` con status).
 
 ## 4. Comportamento reale delle API esterne (verificato E2E 2026-10-31)
 
@@ -181,7 +183,8 @@ status).
   allegati, preview 3D, G-code, invio) con lo stesso contratto di Importa.
 - `sourceLabel` (`SitesPage.tsx`): `snapmaker` → "Snapmaker",
   `makeronline` → "MakerOnline", `thingiverse` → "Thingiverse",
-  `svgrepo` → "SVGRepo".
+  `svgrepo` → "SVGRepo", `wikimedia` → "Wikimedia Commons",
+  `makerworld` → "MakerWorld".
 - `CNC_LASER_FORMATS` (mappatura client-side per il select macchine) include
   `cnc` e `svg`: l'engine accetta `.cnc` (tra `.mpg` e `.dxf`) e `.svg`
   (ultima priorita' cnc/laser) nel load; SVG e' un formato CNC e LASER.
@@ -189,8 +192,9 @@ status).
   `sitesLoad(source, id, body)` — `id` sempre via `encodeURIComponent`
   (l'URL .svg di SVGRepo contiene slash; la route engine e' `{id:path}`).
   `src/types.ts`: `SitesSearchResponse`, `SiteSource`
-  (`snapmaker | makeronline | thingiverse | svgrepo`),
-  `SiteResult.kind` (`"3d_model" | "laser_vector"`) + shape item/dettaglio.
+  (`snapmaker | makeronline | thingiverse | svgrepo | wikimedia |
+  makerworld`), `SiteResult.kind` (`"3d_model" | "laser_vector"`) + shape
+  item/dettaglio.
 
 ## 6. Risultati E2E (live, 2026-10-31; uvicorn 127.0.0.1:8012, ORCASLICER_PATH impostato)
 
@@ -294,3 +298,71 @@ automatico permesso dai termini):
 | Cults3D | L'API espone solo metadati, non i file. |
 | 3axis.co, freepatternsarea, VectorsArt, DXFDownloads, Craftmanspace, Ameede | Nessuna API: al massimo assistiti (apri il sito, scarica, scegli il file). |
 | Makerables | Termini Makera vietano scraping: pannello assistito dedicato. |
+
+## Aggiornamento 2026-11-09 — sesta fonte: MakerWorld
+
+Sesta sorgente di "Cerca sorgenti" (dopo Snapmaker, MakerOnline, Thingiverse,
+SVGRepo e Wikimedia Commons): **MakerWorld** (`sites/makerworld.py`), API
+web pubblica `https://makerworld.com/api/v1` con gli header del client web
+ufficiale (`X-BBL-Client-Type: web`, `X-BBL-Client-Version: 00.00.00.01`,
+`X-BBL-App-Source: makerworld`, `X-BBL-Client-Name: MakerWorld`),
+verificata live 2026-11-09.
+
+**search** — `GET /api/v1/search-service/select/design2?keyword={q}&offset={o}&limit={n}&orderBy=hotScore&designType={0|1}`
+(pubblica, no auth). L'adapter interroga **entrambi i designType in
+parallelo** (0 = modelli 3D → `kind = 3d_model`; 1 = Laser & Cut 2D →
+`kind = laser_vector`), mescola i risultati round-robin e tronca a
+`limit`; pagina → `offset = (page-1)*limit` per tipo. Risposta piatta
+`{total, hits[], keywordBlock, blockedMessage}`: query bloccata → risultati
+vuoti, **mai errore**; un designType in errore → risultato parziale,
+entrambi in errore → SiteError. Item: `id` (stringa), `title`,
+`author` = `designCreator.name`, `thumbnail` = `cover`, `license`,
+`downloads` = `downloadCount` (int o stringa numerica), `url` =
+`makerworld.com/en/models/{id}-{slug}` (slug assente → `.../models/{id}`).
+
+**detail** — `GET /api/v1/design-service/design/{id}` (id int; non numerico
+→ 422, inesistente → 404). `files[]` da `designExtension.model_files` (uno
+per file: `id` = `unikey`, `name` = `modelName`, `size` = `modelSize`,
+`format` = `modelType` o estensione, più `design_id` del modello); l'URL
+firmata (OSS) arriva da `instances[].extention.extensionModelFileList[].modelFile`
+(il refuso "extention" è dell'API) e viene abbinata al file per nome (stem,
+case-insensitive; fallback: prima firmata non usata con la stessa
+estensione; assente se non abbinabile con certezza).
+
+**file grezzo (login-gated)** —
+`GET /api/v1/design-service/design/{id}/model?type=download&key={unikey}&modelName={name}&modelType={type}`.
+Anonimo → 403 `{"error": "Please log in to download models."}`; con token
+di sessione (header `Cookie`) → 200 `{"url": <URL firmata>}`.
+
+**Metadati senza auth, token solo per i download grezzi**: la credenziale
+`makerworld_token` (pagina **Account portali**; env
+`ORCAFORGE_MAKERWORLD_TOKEN`) serve **solo** per scaricare i file grezzi
+(STL/DXF/SVG): senza token `download_url()` risponde 401 **senza chiamata
+di rete** (offline-safe, come Thingiverse) → la route load risponde **502
+assistito** ("download MakerWorld non autorizzato (401): serve l'accesso
+al sito. Scarica da <url> e poi scegli il file qui (o usa la pagina
+Importa)"). Token scaduto/rifiutato (401/403) → SiteError(401) "aggiorna
+il token in Account portali". Se il file espone già l'URL firmata dal
+detail (es. preview), il download procede senza token.
+
+**Limitazione**: senza token, i file esposti nel detail sono in gran parte
+i **preview zip firmati** (scaricabili ma non sempre la mesh reale di
+stampa); le mesh STL e i DXF/SVG laser reali richiedono il token di
+sessione.
+
+**Verifica token** (`verify_token`, endpoint
+`POST /api/credentials/makerworld_token/test`): token vuoto →
+SiteError(401); altrimenti verifica la raggiungibilità con una ricerca
+anonima minima (2 richieste, designType 0+1) — il token viene validato in
+modo definitivo solo dal primo download di file grezzo (l'unico endpoint
+che richiede la sessione). Sfida anti-bot Cloudflare → messaggio
+"protezione anti-bot ... il token NON risulta sbagliato".
+
+**Frontend**: `sourceLabel` "MakerWorld" (badge `.sites-badge--makerworld`),
+`NEEDS_ACCOUNT` include `makerworld` (token), link apri-browser
+`makerworld.com/en/search/models?keyword=`.
+
+**Test**: `engine/tests/test_sites_makerworld.py` (18 test offline,
+`httpx.MockTransport`); `test_sites.py` (interleave a 6 sorgenti),
+`test_sites_adapters.py` (combined_search a 6 sorgenti) e
+`test_sites_paging.py` (offset MakerWorld) aggiornati.

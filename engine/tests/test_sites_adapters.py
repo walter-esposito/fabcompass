@@ -1,5 +1,6 @@
-"""Adapter siti 3D (Snapmaker + MakerOnline + Thingiverse + SVGRepo) +
-ricerca combinata (4 sorgenti) + download_url uniforme: test OFFLINE.
+"""Adapter siti (Snapmaker + MakerOnline + Thingiverse + SVGRepo +
+Wikimedia + MakerWorld) + ricerca combinata (6 sorgenti) + download_url
+uniforme: test OFFLINE.
 
 Tutti i test usano httpx.MockTransport (nessun accesso di rete) e
 funzioni sincronhe che eseguono i coroutines con asyncio.run. Coprono:
@@ -15,10 +16,11 @@ funzioni sincronhe che eseguono i coroutines con asyncio.run. Coprono:
   tag); download_url senza token (401 -> SiteError) e con token (URL
   firmata).
 - base.download_to_file: streaming 1MB + 1 retry su 5xx.
-- combined_search (4 sorgenti): interleave round-robin sp/mo/tv/sr per
-  rango + raccolta errori per sito;
-- download_url uniforme: download_url(file dict) per tutti e 4 gli
-  adapter (snapmaker/thingiverse/svgrepo = URL gia' nel file, senza rete;
+- combined_search (6 sorgenti): interleave round-robin sp/mo/tv/sr/wm/mw
+  per rango + raccolta errori per sito (wikimedia e makerworld vuote nei
+  mock: makerworld 200 {"total": 0, "hits": []});
+- download_url uniforme: download_url(file dict) per gli adapter
+  (snapmaker/thingiverse/svgrepo = URL gia' nel file, senza rete;
   makeronline = campo "id" + chiamata firmata by-rid).
 """
 
@@ -471,8 +473,9 @@ def test_download_to_file_streams_and_retries(tmp_path):
 
 
 def test_combined_search_collects_site_errors(monkeypatch):
-    """3 sorgenti ok (snapmaker/thingiverse/svgrepo), MakerOnline 500:
-    errore raccolto, risultati interleave delle sole riuscite."""
+    """3 sorgenti con risultati (snapmaker/thingiverse/svgrepo) +
+    wikimedia/makerworld vuote, MakerOnline 500: errore raccolto,
+    risultati interleave delle sole riuscite."""
     monkeypatch.setenv("ORCAFORGE_THINGIVERSE_KEY", "TEST_KEY")
 
     def handler(request):
@@ -510,6 +513,10 @@ def test_combined_search_collects_site_errors(monkeypatch):
             })
         if host == "commons.wikimedia.org":
             return httpx.Response(200, json={"batchcomplete": ""})   # 0 risultati
+        if host == "makerworld.com":
+            assert request.url.path == (
+                "/api/v1/search-service/select/design2")
+            return httpx.Response(200, json={"total": 0, "hits": []})
         raise AssertionError(host)
 
     async def _run():
@@ -530,8 +537,8 @@ def test_combined_search_collects_site_errors(monkeypatch):
 
 
 def test_combined_search_interleaves_results(monkeypatch):
-    """Tutte e 4 le sorgenti ok: interleave round-robin per rango
-    (sp0, mo0, tv0, sr0, sp1, mo1, sp2)."""
+    """Tutte le sorgenti ok (wikimedia e makerworld vuote): interleave
+    round-robin per rango (sp0, mo0, tv0, sr0, sp1, mo1, sp2)."""
     monkeypatch.setenv("ORCAFORGE_THINGIVERSE_KEY", "TEST_KEY")
 
     def handler(request):
@@ -581,6 +588,10 @@ def test_combined_search_interleaves_results(monkeypatch):
             })
         if host == "commons.wikimedia.org":
             return httpx.Response(200, json={"batchcomplete": ""})   # 0 risultati
+        if host == "makerworld.com":
+            assert request.url.path == (
+                "/api/v1/search-service/select/design2")
+            return httpx.Response(200, json={"total": 0, "hits": []})
         raise AssertionError(host)
 
     async def _run():
@@ -599,7 +610,7 @@ def test_combined_search_interleaves_results(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# download_url uniforme (4 sorgenti)
+# download_url uniforme (4 adapter testati)
 # ---------------------------------------------------------------------------
 
 

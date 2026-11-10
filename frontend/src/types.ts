@@ -200,7 +200,9 @@ export type SiteSource =
   | "snapmaker"
   | "makeronline"
   | "thingiverse"
-  | "svgrepo";
+  | "svgrepo"
+  | "wikimedia"
+  | "makerworld";
 
 export interface SiteResult {
   source: SiteSource;

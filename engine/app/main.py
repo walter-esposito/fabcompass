@@ -59,6 +59,7 @@ from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
 from .services.sites import filamentcolors as sites_filamentcolors
 from .services.sites import makeronline as sites_makeronline
+from .services.sites import makerworld as sites_makerworld
 from .services.sites import snapmaker as sites_snapmaker
 from .services.sites import svgrepo as sites_svgrepo
 from .services.sites import thingiverse as sites_thingiverse
@@ -2732,6 +2733,7 @@ _SITE_ADAPTERS: dict[str, object] = {
     "thingiverse": sites_thingiverse,
     "svgrepo": sites_svgrepo,
     "wikimedia": sites_wikimedia,
+    "makerworld": sites_makerworld,
 }
 
 # Nome display per sorgente (messaggi assistiti, es. 401 download).
@@ -2741,6 +2743,7 @@ _SITE_DISPLAY: dict[str, str] = {
     "thingiverse": "Thingiverse",
     "svgrepo": "SVGRepo",
     "wikimedia": "Wikimedia Commons",
+    "makerworld": "MakerWorld",
 }
 
 # Priorita' file per il load (primario implicito se body.file_id e'
@@ -2794,6 +2797,7 @@ class _CredentialBody(BaseModel):
 _CRED_VERIFY = {
     "thingiverse_key": lambda v: sites_thingiverse.verify_key(v),
     "makeronline_token": lambda v: sites_makeronline.verify_token(v),
+    "makerworld_token": lambda v: sites_makerworld.verify_token(v),
 }
 
 

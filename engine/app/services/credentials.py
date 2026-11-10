@@ -8,7 +8,7 @@ config.CREDENTIALS_PATH (default ~/.orcaforge/credentials.json):
 
 Precedenza: valore salvato dall'app, poi variabile d'ambiente (per
 installazioni gia' configurate con ORCAFORGE_THINGIVERSE_KEY /
-ORCAFORGE_MO_TOKEN). Il valore non viene mai restituito in chiaro dalle
+ORCAFORGE_MO_TOKEN / ORCAFORGE_MAKERWORLD_TOKEN). Il valore non viene mai restituito in chiaro dalle
 API: solo stato + versione mascherata.
 """
 
@@ -26,6 +26,7 @@ from .. import config
 CREDENTIALS: Dict[str, str] = {
     "thingiverse_key": "ORCAFORGE_THINGIVERSE_KEY",
     "makeronline_token": "ORCAFORGE_MO_TOKEN",
+    "makerworld_token": "ORCAFORGE_MAKERWORLD_TOKEN",
 }
 
 

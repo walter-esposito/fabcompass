@@ -1,4 +1,4 @@
-"""Ricerca combinata multi-sito (Snapmaker + MakerOnline + Thingiverse + SVGRepo).
+"""Ricerca combinata multi-sito (Snapmaker + MakerOnline + Thingiverse + SVGRepo + Wikimedia + MakerWorld).
 
 combined_search() interroga tutte le sorgenti in PARALLELO con un solo
 client httpx condiviso, mescola i risultati per rango (round-robin:
@@ -24,7 +24,7 @@ import time
 import httpx
 
 from .base import SiteError
-from . import makeronline, snapmaker, svgrepo, thingiverse, wikimedia
+from . import makeronline, makerworld, snapmaker, svgrepo, thingiverse, wikimedia
 
 # Sorgenti (nome, modulo adapter): l'ordine definisce l'interleave
 # round-robin e la sequenza delle voci in "errors". Ogni modulo adapter
@@ -35,6 +35,7 @@ SOURCES: list[tuple[str, object]] = [
     ("thingiverse", thingiverse),
     ("svgrepo", svgrepo),
     ("wikimedia", wikimedia),
+    ("makerworld", makerworld),
 ]
 
 # Nomi delle sorgenti nell'ordine di SOURCES (per il contratto HTTP).
