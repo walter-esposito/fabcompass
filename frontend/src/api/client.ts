@@ -221,13 +221,13 @@ export const api = {
   laserBox: (p: BoxParams) =>
     http<BoxFlatPreview>("/api/laser/box", {
       method: "POST",
-      body: JSON.stringify(p),
+      body: JSON.stringify({ ...p, dividers_horiz: p.dividers_horiz ?? 0 }),
     }),
 
   laserBoxJob: (p: BoxParams, machineId: string) =>
     http<{ job_id: string }>("/api/laser/box/job", {
       method: "POST",
-      body: JSON.stringify({ ...p, machine_id: machineId }),
+      body: JSON.stringify({ ...p, dividers_horiz: p.dividers_horiz ?? 0, machine_id: machineId }),
     }),
 
   // ------------------------------------------------------------------
@@ -798,6 +798,10 @@ export interface BoxParams {
   // width in N+1 scomparti (0 = nessuno; intero >= 0; l'engine 422 se
   // la width o la depth non contengono i pannelli).
   dividers?: number;
+  // 2026-11-12 (engine boxgen): N pannelli orizzontali che dividono la
+  // depth in N+1 scomparti (0 = nessuno; intero >= 0; l'engine 422 se
+  // la depth o la width non contiene i pannelli).
+  dividers_horiz?: number;
 }
 
 export interface BoxFlatPreview {

@@ -253,3 +253,62 @@ def test_box_job_422_dividers_negativo(client):
                           "machine_id": "mecpow_x5pro"})
     assert r.status_code == 422
     assert "dividers non puo' essere negativo" in r.json()["detail"]
+
+# --- Divisori orizzontali + incrociati (dividers_horiz) ------------------
+# (dettagli della geometria in tests/test_laser_boxgen.py)
+
+
+def test_box_preview_200_dividers_horiz_incrociati(client):
+    """200 con dividers=2 + dividers_horiz=2 (incrociati): 13 pannelli
+    (fondo + 4 pareti + 2*3 segmenti verticali + 2 orizzontali) con
+    stroke rosso di taglio."""
+    r = client.post(
+        "/api/laser/box",
+        json={**BOX, "dividers": 2, "dividers_horiz": 2})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["svg"].count("<path") == 13
+    assert body["svg"].count('stroke="#ff0000"') == 13
+
+
+def test_box_preview_422_dividers_horiz_non_intero(client):
+    """dividers_horiz non intero (stringa) -> 422 pydantic (campo intero)."""
+    r = client.post("/api/laser/box", json={**BOX, "dividers_horiz": "x"})
+    assert r.status_code == 422
+    assert r.json()["detail"]
+
+
+def test_box_preview_422_dividers_horiz_negativo(client):
+    """dividers_horiz negativo -> 422 col motivo boxgen (mai 500)."""
+    r = client.post("/api/laser/box", json={**BOX, "dividers_horiz": -1})
+    assert r.status_code == 422
+    assert "non puo' essere negativo" in r.json()["detail"]
+
+
+def test_box_preview_422_dividers_horiz_spaziatura(client):
+    """Incrociati con spaziatura insufficiente (c_h <= kerf) -> 422 col
+    motivo (mai 500)."""
+    r = client.post(
+        "/api/laser/box",
+        json={**BOX, "dividers": 1, "dividers_horiz": 2, "width": 200,
+              "depth": 12.5, "thickness": 3})
+    assert r.status_code == 422
+    assert "spaziatura" in r.json()["detail"]
+
+
+def test_box_job_201_dividers_horiz(client):
+    """201 con dividers=2 + dividers_horiz=2: job READY, disegno con 13
+    pannelli, G-code Grbl laser."""
+    r = client.post(
+        "/api/laser/box/job",
+        json={**BOX, "dividers": 2, "dividers_horiz": 2,
+              "machine_id": "mecpow_x5pro"})
+    assert r.status_code == 201, r.text
+    job_id = r.json()["job_id"]
+    job = client.get(f"/api/laser/jobs/{job_id}").json()
+    assert job["status"] == "ready"
+    design = Path(job["design_file"])
+    assert design.read_text(encoding="utf-8").count("<path") == 13
+    gc = client.get(f"/api/laser/jobs/{job_id}/gcode").text
+    assert "M3 S60" in gc and "M2" in gc
+    assert "G94" not in gc and "M30" not in gc

@@ -906,6 +906,7 @@ class BoxParamsIn(BaseModel):
     finger_size: Optional[float] = None
     lid: bool = False
     dividers: Optional[int] = None
+    dividers_horiz: int = 0
 
 
 class BoxJobParamsIn(BoxParamsIn):
@@ -921,6 +922,7 @@ def _box_params(body: BoxParamsIn) -> boxgen.BoxParams:
         "height": body.height,
         "thickness": body.thickness,
         "lid": body.lid,
+        "dividers_horiz": body.dividers_horiz,
     }
     if body.kerf is not None:
         kwargs["kerf"] = body.kerf

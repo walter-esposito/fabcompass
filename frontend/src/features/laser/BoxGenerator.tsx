@@ -33,8 +33,11 @@ export default function BoxGenerator() {
   const [fingerSize, setFingerSize] = useState("");
   const [lid, setLid] = useState(false);
   // Divisori interni (engine boxgen, 2026-11-07): 0 = nessuno; l'UI limita a
-  // 12 e l'engine 422 se la cassa non contiene i pannelli.
-  const [dividers, setDividers] = useState("0");
+  // 12 e l'engine 422 se la cassa non contiene i pannelli. 2026-11-12: layout (Nessuno/Verticali/Orizzontali/Incrociati) -> dividers + dividers_horiz.
+  const [layout, setLayout] = useState("Nessuno");
+  // Contatori come testo (stesso pattern dei campi misure), default 1.
+  const [dividersV, setDividersV] = useState("1");
+  const [dividersH, setDividersH] = useState("1");
 
   const [preview, setPreview] = useState<BoxFlatPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -72,7 +75,8 @@ export default function BoxGenerator() {
     if ([w, d, h, th].some((n) => !Number.isFinite(n) || n <= 0)) return null;
     const k = parseMm(kerf);
     const f = parseMm(fingerSize);
-    const dv = Math.round(parseMm(dividers));
+    const dv = Math.round(parseMm(dividersV));
+    const dh = Math.round(parseMm(dividersH));
     return {
       width: w,
       depth: d,
@@ -81,9 +85,10 @@ export default function BoxGenerator() {
       kerf: Number.isFinite(k) ? k : undefined,
       finger_size: Number.isFinite(f) ? f : null,
       lid,
-      dividers: Number.isFinite(dv) && dv > 0 ? Math.min(12, dv) : 0,
+      dividers: layout === "Verticali" || layout === "Incrociati" ? (Number.isFinite(dv) && dv > 0 ? Math.min(12, dv) : 0) : 0,
+      dividers_horiz: layout === "Orizzontali" || layout === "Incrociati" ? (Number.isFinite(dh) && dh > 0 ? Math.min(12, dh) : 0) : 0,
     };
-  }, [width, depth, height, thickness, kerf, fingerSize, lid, dividers]);
+  }, [width, depth, height, thickness, kerf, fingerSize, lid, layout, dividersV, dividersH]);
 
   // Anteprima live: debounce 400 ms + scarto delle risposte vecchie.
   useEffect(() => {
@@ -213,20 +218,77 @@ export default function BoxGenerator() {
               <input type="checkbox" checked={lid} onChange={(e) => setLid(e.target.checked)} />
               <span>{t("Coperchio")}</span>
             </label>
-            <label>
-              {t("Divisori interni (0 = nessuno)")}
-              <input
-                type="number"
-                min={0}
-                max={12}
-                step={1}
-                value={dividers}
-                onChange={(e) => setDividers(e.target.value)}
-              />
-            </label>
           </div>
+          <div className="seg" role="group" aria-label={t("Divisori interni")}>
+            {(["Nessuno", "Verticali", "Orizzontali", "Incrociati"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                className={`seg-btn${layout === l ? " seg-btn-on" : ""}`}
+                onClick={() => setLayout(l)}
+              >
+                {t(l)}
+              </button>
+            ))}
+          </div>
+          {layout === "Verticali" && (
+            <div className="guided-row">
+              <label>
+                {t("Divisori verticali")}
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={dividersV}
+                  onChange={(e) => setDividersV(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+          {layout === "Orizzontali" && (
+            <div className="guided-row">
+              <label>
+                {t("Divisori orizzontali")}
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={dividersH}
+                  onChange={(e) => setDividersH(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+          {layout === "Incrociati" && (
+            <div className="guided-row">
+              <label>
+                {t("Verticali")}
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={dividersV}
+                  onChange={(e) => setDividersV(e.target.value)}
+                />
+              </label>
+              <label>
+                {t("Orizzontali")}
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={dividersH}
+                  onChange={(e) => setDividersH(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
           <div className="muted">
-            {t("I divisori sono pannelli verticali che dividono la cassa in scomparti (max 12): l'engine verifica che ci sia lo spazio.")}
+            {t("Gli inviti sono sul fondo della cassa: monta prima i divisori verticali, poi gli orizzontali.")}
           </div>
 
           <label>

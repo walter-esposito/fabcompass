@@ -90,3 +90,40 @@ Pagina Laser (`/laser`, tab "Casse",
   parametri non validi, job 201 READY (Mecpow, dialetto Grbl) e Makera
   (M321..M325), 404 macchina ignota, 422 misure non valide sul job.
   Offline-safe (TestClient + cartelle tmp, nessun hardware reale).
+
+## Divisori interni: verticali, orizzontali e incrociati
+
+I divisori interni sono pannelli piatti (senza sedi/linguette) che
+riposano sul fondo e si inseriscono dall'alto col gioco
+`_DIV_CLEARANCE`. Due famiglie, attivabili separatamente o insieme:
+
+- `dividers` (verticali): attraversano la depth (fronte-retro) e
+  dividono la width in `dividers+1` scomparti; pannelli
+  `div_1..div_N`.
+- `dividers_horiz` (orizzontali): attraversano la width (sinistra-
+  destra) e dividono la depth in `dividers_horiz+1` scomparti;
+  pannelli `divh_1..divh_M`, a piena width.
+
+### Incrociati (dividers > 0 e dividers_horiz > 0)
+
+Con entrambe le famiglie attive il reticolo deve assemblarsi: ogni
+VERTICALE viene segmentata alle posizioni degli orizzontali, cosi' gli
+ORIZZONTALI restano a piena width e passano negli spazi. Con `N`
+verticali e `M` orizzontali: `N*(M+1)` segmenti verticali
+(`div_{v}_{s}`) + `M` pannelli orizzontali; ogni segmento ha
+lunghezza `c_h = (depth - 2*thickness - M*thickness)/(M+1)`.
+
+**Ordine di montaggio** (gli inviti sono sul fondo): prima i
+divisori verticali (i segmenti), poi quelli orizzontali (a piena
+width), che si incastrano negli spazi dei segmenti.
+
+### Validazione
+
+- `dividers_horiz` intero >= 0 (altrimenti 422: "dividers_horiz deve
+  essere un intero" / "dividers_horiz non puo' essere negativo").
+- Orizzontali: `width - 2*thickness > kerf` e
+  `depth - 2*thickness > M*thickness` (altrimenti 422).
+- Incrociati: `c_h > kerf` (altrimenti 422 "spaziatura
+  insufficiente tra i divisori incrociati").
+- `dividers=0` e `dividers_horiz=0` -> SVG identico alla cassa senza
+  divisori (retrocompatibile).

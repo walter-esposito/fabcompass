@@ -96,7 +96,13 @@ class BoxParams:
     delle spalle di giunzione angolari (intaglio e linguetta);
     lid: True -> coperchio piatto aggiuntivo; dividers: numero di
     pannelli interni (divisori) che attraversano la depth e dividono
-    la width in dividers+1 scomparti (0 = nessuno).
+    la width in dividers+1 scomparti (0 = nessuno);
+    dividers_horiz: pannelli interni (divisori) che attraversano la
+    width e dividono la depth in dividers_horiz+1 scomparti (0 =
+    nessuno). Se entrambi i contatori sono > 0 i divisori sono
+    INCROCIATI: i verticali sono segmentati alle posizioni degli
+    orizzontali (che restano a piena larghezza) cosi' il reticolo si
+    assembla senza sovrapposizioni.
     """
 
     width: float
@@ -107,6 +113,7 @@ class BoxParams:
     finger_size: float = 10.0
     lid: bool = False
     dividers: int = 0
+    dividers_horiz: int = 0
 
 
 def _validate(p: BoxParams) -> None:
@@ -149,6 +156,43 @@ def _validate(p: BoxParams) -> None:
         if not (p.height - p.kerf - _DIV_CLEARANCE > 0.0):
             raise ValueError(
                 "misure non valide: height insufficiente per i divisori"
+            )
+    if isinstance(p.dividers_horiz, bool) or not isinstance(p.dividers_horiz, int):
+        raise ValueError(
+            "misure non valide: dividers_horiz deve essere un intero"
+        )
+    if p.dividers_horiz < 0:
+        raise ValueError(
+            "misure non valide: dividers_horiz non puo' essere negativo"
+        )
+    if p.dividers_horiz > 0:
+        n_h = p.dividers_horiz
+        if not (p.width - 2.0 * p.thickness > p.kerf):
+            raise ValueError(
+                "misure non valide: width insufficiente per i divisori orizzontali"
+            )
+        if not (p.depth - 2.0 * p.thickness > n_h * p.thickness):
+            plur = (
+                "divisore orizzontale" if n_h == 1 else "divisori orizzontali"
+            )
+            raise ValueError(
+                f"misure non valide: depth insufficiente per {n_h} {plur}"
+            )
+        if not (p.height - p.kerf - _DIV_CLEARANCE > 0.0):
+            raise ValueError(
+                "misure non valide: height insufficiente per i divisori"
+            )
+    if p.dividers > 0 and p.dividers_horiz > 0:
+        # Incrociati: i verticali sono segmentati agli orizzontali;
+        # ogni segmento (lunghezza = scomparto orizzontale c_h) deve
+        # essere tagliabile (c_h > kerf).
+        n_h = p.dividers_horiz
+        c_h = (
+            p.depth - 2.0 * p.thickness - n_h * p.thickness
+        ) / (n_h + 1)
+        if not (c_h > p.kerf):
+            raise ValueError(
+                "misure non valide: spaziatura insufficiente tra i divisori incrociati"
             )
 
 
@@ -366,19 +410,42 @@ def _panels(p: BoxParams) -> List[_Panel]:
     panels.append(("parete_retro", x1, y3, wk, hk))
     panels.append(("parete_sx", x2, y2, dk, hk))
     panels.append(("parete_dx", x2, y3, dk, hk))
-    if p.dividers > 0:
-        # Divisori: larghezza = apertura tra le pareti fronte/retro
-        # (depth - 2*thickness) ridotta del kerf; altezza = altezza
-        # interna (height - kerf) meno il gioco di inserimento.
-        # Colonna a destra dell'estensione delle pareti
-        # (x2 + dk + fd = bordo destro di parete_dx) con il solo
-        # _GAP (pannelli piatti); una riga separata per divisore.
-        dw = p.depth - 2.0 * p.thickness - p.kerf
+    # Divisori interni (piatti, senza sporgenze): colonna a destra
+    # dell'estensione delle pareti (x3), impilati in righe separate
+    # sotto la riga delle pareti. Tutti ridotti del kerf e alti
+    # height - kerf - _DIV_CLEARANCE (gioco di inserimento dall'alto).
+    # - dividers (verticali, attraversano la depth): a piena depth se
+    #   senza orizzontali; INCROCIATI se anche dividers_horiz > 0
+    #   (ogni verticale segmentata in n_h+1 pannelli di lunghezza c_h,
+    #   cosi' gli orizzontali a piena width passano negli spazi).
+    # - dividers_horiz (orizzontali, attraversano la width): a piena
+    #   width, n_h pannelli piatti.
+    n_v = p.dividers
+    n_h = p.dividers_horiz
+    if n_v > 0 or n_h > 0:
         dh = p.height - p.kerf - _DIV_CLEARANCE
         x3 = x2 + dk + fd + _GAP
-        for i in range(p.dividers):
-            y4 = y3 + hk + rgap + i * (dh + rgap)
-            panels.append((f"div_{i + 1}", x3, y4, dw, dh))
+        div_panels: List[Tuple[str, float]] = []
+        if n_v > 0:
+            if n_h > 0:
+                c_h = (
+                    p.depth - 2.0 * p.thickness - n_h * p.thickness
+                ) / (n_h + 1)
+                seg_w = c_h - p.kerf
+                for i in range(n_v):
+                    for s in range(n_h + 1):
+                        div_panels.append((f"div_{i + 1}_{s + 1}", seg_w))
+            else:
+                dw = p.depth - 2.0 * p.thickness - p.kerf
+                for i in range(n_v):
+                    div_panels.append((f"div_{i + 1}", dw))
+        if n_h > 0:
+            dw_h = p.width - 2.0 * p.thickness - p.kerf
+            for i in range(n_h):
+                div_panels.append((f"divh_{i + 1}", dw_h))
+        for j, (name, w) in enumerate(div_panels):
+            y4 = y3 + hk + rgap + j * (dh + rgap)
+            panels.append((name, x3, y4, w, dh))
     return panels
 
 

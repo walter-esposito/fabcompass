@@ -269,3 +269,72 @@ def test_divisori_messaggio_width():
     accenti)."""
     with pytest.raises(ValueError, match="width insufficiente"):
         build_box(BoxParams(**{**_P, "width": 8.5, "dividers": 1}))
+
+# ---------------------------------------------------------------------
+# Divisori orizzontali (dividers_horiz): pannelli piatti che attraversano
+# la width e dividono la depth in dividers_horiz+1 scomparti. Se anche
+# dividers > 0 i divisori sono INCROCIATI: ogni verticale e' segmentata
+# in dividers_horiz+1 pannelli (div_{v}_{s}) e gli orizzontali restano a
+# piena width (divh_1..divh_N).
+
+
+def _svg_divh(dividers, dividers_horiz, lid=False):
+    return build_box(
+        BoxParams(lid=lid, dividers=dividers,
+                  dividers_horiz=dividers_horiz, **_P))
+
+
+@pytest.mark.parametrize(
+    ("dividers", "dividers_horiz", "count"),
+    [
+        (0, 0, 5),   # base: fondo + 4 pareti
+        (2, 0, 7),   # solo verticali: 5 + 2
+        (0, 2, 7),   # solo orizzontali: 5 + 2
+        (2, 2, 13),  # incrociati: 5 + 2*(2+1) + 2
+    ],
+)
+def test_divisori_orizzontali_numero_pannelli(dividers, dividers_horiz, count):
+    """Conteggio pannelli: 5 (base), 5+N (una sola famiglia) e
+    5 + n_v*(n_h+1) + n_h (divisori incrociati)."""
+    svg = _svg_divh(dividers, dividers_horiz)
+    assert svg.count("<path") == count
+
+
+def test_divisori_orizzontali_zero_identico():
+    """Baseline byte-identico: dividers=0 e dividers_horiz=0 -> output
+    identico al default, con 5 pannelli (fondo + 4 pareti)."""
+    base = build_box(BoxParams(**_P))
+    assert base.count("<path") == 5
+    assert build_box(BoxParams(dividers=0, dividers_horiz=0, **_P)) == base
+    assert build_box(BoxParams(dividers_horiz=0, **_P)) == base
+
+
+@pytest.mark.parametrize("dividers", [1, 2])
+def test_divisori_orizzontali_determinismo(dividers):
+    """Stesse misure con divisori incrociati -> output byte-identico."""
+    a = _svg_divh(dividers, 2)
+    b = _svg_divh(dividers, 2)
+    assert a.encode("utf-8") == b.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        (dict(dividers_horiz=1.5), "dividers_horiz deve essere un intero"),
+        (dict(dividers_horiz="2"), "dividers_horiz deve essere un intero"),
+        (dict(dividers_horiz=True), "dividers_horiz deve essere un intero"),
+        (dict(dividers_horiz=-1), "dividers_horiz non puo' essere negativo"),
+        (dict(width=6.1, depth=150.0, height=80.0, dividers_horiz=1),
+         "width insufficiente per i divisori orizzontali"),
+        (dict(width=200.0, depth=10.0, height=80.0, dividers_horiz=2),
+         "divisori orizzontali"),  # depth insufficiente per 2
+        (dict(width=200.0, depth=12.5, height=80.0, dividers=1,
+              dividers_horiz=2),
+         "spaziatura insufficiente tra i divisori incrociati"),
+    ],
+)
+def test_divisori_orizzontali_validazione(overrides, match):
+    """I vincoli sui divisori orizzontali violati sollevano ValueError
+    col messaggio atteso."""
+    with pytest.raises(ValueError, match=match):
+        build_box(BoxParams(**{**_P, **overrides}))
