@@ -271,11 +271,13 @@ def test_divisori_messaggio_width():
         build_box(BoxParams(**{**_P, "width": 8.5, "dividers": 1}))
 
 # ---------------------------------------------------------------------
-# Divisori orizzontali (dividers_horiz): pannelli piatti che attraversano
-# la width e dividono la depth in dividers_horiz+1 scomparti. Se anche
-# dividers > 0 i divisori sono INCROCIATI: ogni verticale e' segmentata
-# in dividers_horiz+1 pannelli (div_{v}_{s}) e gli orizzontali restano a
-# piena width (divh_1..divh_N).
+# Divisori orizzontali (dividers_horiz): pannelli che attraversano la
+# width e dividono la depth in dividers_horiz+1 scomparti. Se anche
+# dividers > 0 i divisori sono INCROCIATI con giunto a incastro a croce
+# (cross-lap): ogni pannello resta singolo (div_1..div_N +
+# divh_1..divh_N) e gli incavi di meta' altezza (verticali dal bordo
+# basso, orizzontali dal bordo alto) risolvono gli incroci senza
+# sovrapposizioni.
 
 
 def _svg_divh(dividers, dividers_horiz, lid=False):
@@ -290,14 +292,43 @@ def _svg_divh(dividers, dividers_horiz, lid=False):
         (0, 0, 5),   # base: fondo + 4 pareti
         (2, 0, 7),   # solo verticali: 5 + 2
         (0, 2, 7),   # solo orizzontali: 5 + 2
-        (2, 2, 13),  # incrociati: 5 + 2*(2+1) + 2
+        (2, 2, 9),   # incrociati: 5 + 2 + 2 (pannelli singoli, incavi)
     ],
 )
 def test_divisori_orizzontali_numero_pannelli(dividers, dividers_horiz, count):
     """Conteggio pannelli: 5 (base), 5+N (una sola famiglia) e
-    5 + n_v*(n_h+1) + n_h (divisori incrociati)."""
+    5 + n_v + n_h (divisori incrociati: pannelli singoli con incavi)."""
     svg = _svg_divh(dividers, dividers_horiz)
     assert svg.count("<path") == count
+
+
+def test_divisori_incrociati_incavi(tmp_path):
+    """Incrociati: ogni pannello divisore ha incavi (piu' di 4 vertici
+    distinti); una singola famiglia resta un rettangolo piatto
+    (esattamente 4 vertici distinti)."""
+    paths = _parse(tmp_path, _svg_divh(2, 2))
+    for cp in paths[-4:]:
+        assert _distinct(cp) > 4, _distinct(cp)
+    plain = _parse(tmp_path, _svg_divh(2, 0))
+    for cp in plain[-2:]:
+        assert _distinct(cp) == 4, _distinct(cp)
+
+
+def test_divisori_incrociati_bbox_invariato(tmp_path):
+    """Incrociati: la bounding box di ogni pannello resta quella del
+    rettangolo pieno (gli incavi sono ritagliati dai bordi):
+    verticali (depth - 2*thickness - kerf) x (height - kerf - 0.5),
+    orizzontali (width - 2*thickness - kerf) x (height - kerf - 0.5)."""
+    hw = _P["width"] - 2.0 * _P["thickness"] - _P["kerf"]
+    paths = _parse(tmp_path, _svg_divh(2, 2))
+    for cp in paths[-4:-2]:  # verticali (div_1, div_2)
+        mn_x, mx_x, mn_y, mx_y = _bbox(cp)
+        assert abs((mx_x - mn_x) - _DIV_W) < 1e-6
+        assert abs((mx_y - mn_y) - _DIV_H) < 1e-6
+    for cp in paths[-2:]:  # orizzontali (divh_1, divh_2)
+        mn_x, mx_x, mn_y, mx_y = _bbox(cp)
+        assert abs((mx_x - mn_x) - hw) < 1e-6
+        assert abs((mx_y - mn_y) - _DIV_H) < 1e-6
 
 
 def test_divisori_orizzontali_zero_identico():

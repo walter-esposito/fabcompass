@@ -51,8 +51,22 @@ divisore e' ridotto del kerf come tutti gli altri pannelli; e'
 leggermente piu' basso dell'altezza interna (gioco _DIV_CLEARANCE)
 per poterlo pressare dall'alto a filo del fondo: incastro semplice
 (v1), senza sedi aggiuntive sul fondo. Sul telaio i divisori sono
-rettangoli piatti in una colonna propria, a destra delle pareti,
-impilati in righe separate.
+pannelli singoli in una colonna propria, a destra delle pareti,
+impilati in righe separate. Con dividers_horiz > 0 ci sono anche M
+divisori ORIZZONTALI (divh_1..divh_M) che attraversano la width e
+dividono la depth in M+1 scomparti. Se entrambi i contatori sono > 0
+i divisori sono INCROCIATI con giunto a incastro a croce (cross-lap):
+ogni pannello resta singolo (niente segmentazione) e ogni incrocio e'
+risolto da incavi di meta' altezza (profondita' = (height - kerf -
+_DIV_CLEARANCE)/2, larghezza = thickness + kerf) ritagliati dai
+bordi: n_h incavi dal bordo BASSO di ogni verticale (div_*),
+centrati sulle posizioni degli orizzontali, e n_v incavi dal bordo
+ALTO di ogni orizzontale (divh_*), centrati sulle posizioni dei
+verticali: la verticale mantiene la meta' superiore, l'orizzontale
+la meta' inferiore e le pareti si incastrano a '+' senza
+sovrapposizioni. La bounding box di un pannello incavato e'
+invariata rispetto al rettangolo pieno (gli incavi sono ritagliati
+dai bordi).
 
 Convenzioni SVG come in academy.py:
 - root <svg> con width/height in mm + viewBox 1:1 (unita' = mm);
@@ -100,9 +114,11 @@ class BoxParams:
     dividers_horiz: pannelli interni (divisori) che attraversano la
     width e dividono la depth in dividers_horiz+1 scomparti (0 =
     nessuno). Se entrambi i contatori sono > 0 i divisori sono
-    INCROCIATI: i verticali sono segmentati alle posizioni degli
-    orizzontali (che restano a piena larghezza) cosi' il reticolo si
-    assembla senza sovrapposizioni.
+    INCROCIATI con giunto a incastro a croce (cross-lap): ogni
+    pannello resta singolo e gli incavi di meta' altezza (n_h sul
+    bordo basso di ogni verticale, n_v sul bordo alto di ogni
+    orizzontale, larghezza = thickness + kerf) risolvono gli
+    incroci senza sovrapposizioni; la bounding box resta invariata.
     """
 
     width: float
@@ -183,9 +199,10 @@ def _validate(p: BoxParams) -> None:
                 "misure non valide: height insufficiente per i divisori"
             )
     if p.dividers > 0 and p.dividers_horiz > 0:
-        # Incrociati: i verticali sono segmentati agli orizzontali;
-        # ogni segmento (lunghezza = scomparto orizzontale c_h) deve
-        # essere tagliabile (c_h > kerf).
+        # Incrociati: lo scomparto orizzontale utile c_h (distanza
+        # tra i bordi dei divisori orizzontali) deve superare il
+        # kerf: gli incavi a croce (larghezza = thickness + kerf)
+        # centrati sugli orizzontali restano dentro i verticali.
         n_h = p.dividers_horiz
         c_h = (
             p.depth - 2.0 * p.thickness - n_h * p.thickness
@@ -207,6 +224,66 @@ def _rect(x: float, y: float, w: float, h: float) -> str:
         f"M {_fmt(x)} {_fmt(y)} L {_fmt(x + w)} {_fmt(y)} "
         f"L {_fmt(x + w)} {_fmt(y + h)} L {_fmt(x)} {_fmt(y + h)} Z"
     )
+
+
+def _notched_rect(
+    x: float, y: float, pw: float, ph: float,
+    notches: List[Tuple[float, float, float, str]],
+) -> str:
+    """Rettangolo con incavi rettangolari ritagliati dal bordo BASSO o
+    ALTO (cross-lap dei divisori incrociati). notches: lista di
+    (centro_x_locale, larghezza, profondita', bordo) con bordo in
+    {'basso','alto'}; centro_x in coordinate locali 0..pw. I bordi
+    laterali restano dritti e la bounding box e' invariata (le tacche
+    sono ritagliate dai bordi). Con notches vuota il path e' byte-
+    identico a _rect."""
+    basso = sorted((n for n in notches if n[3] == "basso"), key=lambda n: n[0])
+    alto = sorted((n for n in notches if n[3] == "alto"), key=lambda n: -n[0])
+    pts: List[Tuple[float, float]] = [(x, y)]
+    for c, w, d, _b in basso:
+        a = x + c - w / 2.0
+        b = x + c + w / 2.0
+        pts += [(a, y), (a, y + d), (b, y + d), (b, y)]
+    pts += [(x + pw, y), (x + pw, y + ph)]
+    for c, w, d, _b in alto:
+        a = x + c - w / 2.0
+        b = x + c + w / 2.0
+        pts += [(b, y + ph), (b, y + ph - d), (a, y + ph - d), (a, y + ph)]
+    pts += [(x, y + ph)]
+    return "M " + " L ".join(f"{_fmt(px)} {_fmt(py)}" for px, py in pts) + " Z"
+
+
+def _divider_notches(
+    name: str, p: BoxParams
+) -> List[Tuple[float, float, float, str]]:
+    """Incavi (cross-lap) di un divisore INCROCIATO, in coordinate locali
+    0..pw del pannello; [] se non e' incrociato (una sola famiglia).
+    Verticali (div_*): n_h incavi dal bordo 'basso' ai centri degli
+    orizzontali (box-y -> locale). Orizzontali (divh_*): n_v incavi dal
+    bordo 'alto' ai centri dei verticali (box-x -> locale). Larghezza
+    incavo = thickness + kerf (gioco), profondita' = meta' altezza (dh/2)."""
+    n_v, n_h = p.dividers, p.dividers_horiz
+    if not (n_v > 0 and n_h > 0):
+        return []
+    t, k = p.thickness, p.kerf
+    dh = p.height - k - _DIV_CLEARANCE
+    w = t + k
+    d = dh / 2.0
+    if name.startswith("div_"):
+        c_h = (p.depth - 2.0 * t - n_h * t) / (n_h + 1)
+        out: List[Tuple[float, float, float, str]] = []
+        for j in range(n_h):
+            yj = t + c_h + t / 2.0 + j * (c_h + t)
+            out.append((yj - t - k / 2.0, w, d, "basso"))
+        return out
+    if name.startswith("divh_"):
+        c_v = (p.width - 2.0 * t - n_v * t) / (n_v + 1)
+        out = []
+        for i in range(n_v):
+            xi = t + c_v + t / 2.0 + i * (c_v + t)
+            out.append((xi - t - k / 2.0, w, d, "alto"))
+        return out
+    return []
 
 
 def _joint_marks(L: float, f: float, k: float) -> List[float]:
@@ -380,12 +457,15 @@ def _panels(p: BoxParams) -> List[_Panel]:
     (parete retro / parete dx) e il gap tra righe tiene le linguette
     inferiori (altezza = thickness) lontane dalla riga sotto, cosi'
     le bounding box (sporgenze incluse) restano disgiunte a due a due
-    e ogni pannello sta dentro il telaio. Con dividers > 0 i
-    divisori (rettangoli piatti, larghezza = depth - 2*thickness -
-    kerf, altezza = height - kerf - _DIV_CLEARANCE) stanno in una
-    colonna propria a destra delle pareti, impilati in righe separate
-    sotto la riga delle pareti: essendo piatti (nessuna sporgenza) il
-    gioco con la colonna adiacente e' il solo _GAP.
+    e ogni pannello sta dentro il telaio. Con dividers o
+    dividers_horiz > 0 i divisori (pannelli singoli, larghezza =
+    depth - 2*thickness - kerf per i verticali e width -
+    2*thickness - kerf per gli orizzontali, altezza = height - kerf -
+    _DIV_CLEARANCE) stanno in una colonna propria a destra delle
+    pareti, impilati in righe separate sotto la riga delle pareti:
+    essendo senza sporgenze (gli incavi cross-lap sono ritagliati
+    dai bordi, bounding box invariata) il gioco con la colonna
+    adiacente e' il solo _GAP.
     """
     wk = p.width - p.kerf     # lato lungo: fondo/coperchio e pareti fronte/retro
     dk = p.depth - p.kerf     # lato corto: fondo/coperchio e pareti laterali
@@ -410,16 +490,17 @@ def _panels(p: BoxParams) -> List[_Panel]:
     panels.append(("parete_retro", x1, y3, wk, hk))
     panels.append(("parete_sx", x2, y2, dk, hk))
     panels.append(("parete_dx", x2, y3, dk, hk))
-    # Divisori interni (piatti, senza sporgenze): colonna a destra
+    # Divisori interni (senza sporgenze): colonna a destra
     # dell'estensione delle pareti (x3), impilati in righe separate
     # sotto la riga delle pareti. Tutti ridotti del kerf e alti
     # height - kerf - _DIV_CLEARANCE (gioco di inserimento dall'alto).
-    # - dividers (verticali, attraversano la depth): a piena depth se
-    #   senza orizzontali; INCROCIATI se anche dividers_horiz > 0
-    #   (ogni verticale segmentata in n_h+1 pannelli di lunghezza c_h,
-    #   cosi' gli orizzontali a piena width passano negli spazi).
-    # - dividers_horiz (orizzontali, attraversano la width): a piena
-    #   width, n_h pannelli piatti.
+    # - dividers (verticali, attraversano la depth): n_v pannelli
+    #   singoli a piena depth; INCROCIATI se anche dividers_horiz > 0
+    #   (in _path_d gli incavi a croce di meta' altezza sono
+    #   ritagliati dal bordo BASSO, centrati sugli orizzontali).
+    # - dividers_horiz (orizzontali, attraversano la width): n_h
+    #   pannelli singoli a piena width; incrociati, incavi dal bordo
+    #   ALTO in _path_d. Bounding box invariata (incavi dai bordi).
     n_v = p.dividers
     n_h = p.dividers_horiz
     if n_v > 0 or n_h > 0:
@@ -427,18 +508,9 @@ def _panels(p: BoxParams) -> List[_Panel]:
         x3 = x2 + dk + fd + _GAP
         div_panels: List[Tuple[str, float]] = []
         if n_v > 0:
-            if n_h > 0:
-                c_h = (
-                    p.depth - 2.0 * p.thickness - n_h * p.thickness
-                ) / (n_h + 1)
-                seg_w = c_h - p.kerf
-                for i in range(n_v):
-                    for s in range(n_h + 1):
-                        div_panels.append((f"div_{i + 1}_{s + 1}", seg_w))
-            else:
-                dw = p.depth - 2.0 * p.thickness - p.kerf
-                for i in range(n_v):
-                    div_panels.append((f"div_{i + 1}", dw))
+            dw = p.depth - 2.0 * p.thickness - p.kerf
+            for i in range(n_v):
+                div_panels.append((f"div_{i + 1}", dw))
         if n_h > 0:
             dw_h = p.width - 2.0 * p.thickness - p.kerf
             for i in range(n_h):
@@ -452,7 +524,9 @@ def _panels(p: BoxParams) -> List[_Panel]:
 def _path_d(name: str, x: float, y: float, pw: float, ph: float, p: BoxParams) -> str:
     """Path d= di un pannello: pareti con spalla + intaglio e
     linguette inferiori, fondo con sedi di giunzione; coperchio e
-    divisori come rettangoli piatti (fallthrough su _rect)."""
+    divisori non incrociati come rettangoli piatti (fallthrough su
+    _rect), divisori incrociati con incavi a croce di meta' altezza
+    (_notched_rect)."""
     f, k = p.finger_size, p.kerf
     if name in _WALL_FINGER_LEFT:
         tabs = _joint_marks(pw, f, k)
@@ -469,6 +543,9 @@ def _path_d(name: str, x: float, y: float, pw: float, ph: float, p: BoxParams) -
             x, y, pw, ph, p.thickness + k, f / 2.0,
             marks_long, marks_long, marks_short, marks_short,
         )
+    notches = _divider_notches(name, p)
+    if notches:
+        return _notched_rect(x, y, pw, ph, notches)
     return _rect(x, y, pw, ph)
 
 
@@ -492,8 +569,10 @@ def build_box(p: BoxParams) -> str:
 
     5 pannelli chiusi in rosso di taglio (fondo con sedi + 4 pareti
     con spalle angolari e linguette inferiori), 6 se lid=True
-    (coperchio piatto) e, se dividers > 0, i N pannelli di divisore
-    aggiuntivi (rettangoli piatti in una colonna propria). I
+    (coperchio piatto) e, se dividers o dividers_horiz > 0, i
+    pannelli di divisore aggiuntivi (pannelli singoli in una colonna
+    propria; se INCROCIATI gli incavi a croce di meta' altezza sono
+    ritagliati dal bordo e la bounding box resta invariata). I
     pannelli stanno su un unico telaio, disposti
     senza sovrapposizioni e ridotti del kerf. Deterministico: stesso
     input, output byte-identico. Solleva ValueError se le misure

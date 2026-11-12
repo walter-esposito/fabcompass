@@ -287,9 +287,11 @@ export default function BoxGenerator() {
               </label>
             </div>
           )}
-          <div className="muted">
-            {t("Gli inviti sono sul fondo della cassa: monta prima i divisori verticali, poi gli orizzontali.")}
-          </div>
+          {layout === "Incrociati" && (
+            <div className="muted">
+              {t("I divisori incrociati si incastrano a croce con incavi a meta' altezza (verticali dal bordo basso, orizzontali da quello alto): il reticolo si assembla senza sovrapposizioni.")}
+            </div>
+          )}
 
           <label>
             {t("Macchina (laser)")}

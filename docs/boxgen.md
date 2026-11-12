@@ -106,16 +106,20 @@ riposano sul fondo e si inseriscono dall'alto col gioco
 
 ### Incrociati (dividers > 0 e dividers_horiz > 0)
 
-Con entrambe le famiglie attive il reticolo deve assemblarsi: ogni
-VERTICALE viene segmentata alle posizioni degli orizzontali, cosi' gli
-ORIZZONTALI restano a piena width e passano negli spazi. Con `N`
-verticali e `M` orizzontali: `N*(M+1)` segmenti verticali
-(`div_{v}_{s}`) + `M` pannelli orizzontali; ogni segmento ha
-lunghezza `c_h = (depth - 2*thickness - M*thickness)/(M+1)`.
+Con entrambe le famiglie attive il reticolo si incrocia a croce
+(cross-lap): ogni divisore resta un PANNELLO UNICO (nessuna
+segmentazione). I VERTICALI (div_1..div_N, a piena depth) hanno `M`
+incavi a meta' altezza tagliati dal bordo BASSO (uno per ogni
+orizzontale); gli ORIZZONTALI (divh_1..divh_M, a piena width)
+hanno `N` incavi a meta' altezza tagliati dal bordo ALTO (uno per
+ogni verticale). A ogni incrocio le due pareti si incastrano come
+una "+": il verticale conserva la sua meta' superiore, l'orizzontale
+la sua meta' inferiore, senza sovrapposizione.
 
-**Ordine di montaggio** (gli inviti sono sul fondo): prima i
-divisori verticali (i segmenti), poi quelli orizzontali (a piena
-width), che si incastrano negli spazi dei segmenti.
+Incavo: larghezza = `thickness + kerf` (gioco), profondita' =
+`(height - kerf - 0.5)/2` (meta' dell'altezza del divisore, con
+gioco di inserimento 0.5 mm). La bounding box del pannello non
+cambia: gli incavi sono ritagliati dai bordi.
 
 ### Validazione
 
