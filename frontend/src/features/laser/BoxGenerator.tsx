@@ -22,6 +22,7 @@ export default function BoxGenerator() {
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [machineId, setMachineId] = useState("");
   const [error, setError] = useState("");
+  const widthRef = useRef<HTMLInputElement>(null);
 
   // Misure come testo, cosi' si lascia un campo vuoto = auto.
   const [width, setWidth] = useState("120");
@@ -163,9 +164,9 @@ export default function BoxGenerator() {
 
   return (
     <>
-      {error && <div className="error">{error}</div>}
+      {error && <div className="status-err">{error}</div>}
       {machines.length === 0 && !error && (
-        <div className="muted">{t("Nessun laser disponibile: aggiungi un profilo laser in Profili.")}</div>
+        <div className="status-warn">{t("Nessun laser disponibile: aggiungi un profilo laser in Profili.")}</div>
       )}
 
       <div className="grid2">
@@ -178,7 +179,7 @@ export default function BoxGenerator() {
           <div className="guided-row">
             <label>
               {t("Larghezza (mm)")}
-              <input type="number" min={1} value={width} onChange={(e) => setWidth(e.target.value)} />
+              <input ref={widthRef} type="number" min={1} value={width} onChange={(e) => setWidth(e.target.value)} />
             </label>
             <label>
               {t("Profondità (mm)")}
@@ -203,9 +204,12 @@ export default function BoxGenerator() {
               <input type="number" min={1} step={1} value={fingerSize} onChange={(e) => setFingerSize(e.target.value)} />
             </label>
           </div>
+          <div className="note status-warn">
+            {t("Il kerf (larghezza del taglio del raggio) viene compensato sulla piattina: i pannelli si assemblano a misura senza gioco.")}
+          </div>
 
           <div className="guided-row">
-            <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <label className="laser-check-row">
               <input type="checkbox" checked={lid} onChange={(e) => setLid(e.target.checked)} />
               <span>{t("Coperchio")}</span>
             </label>
@@ -245,11 +249,18 @@ export default function BoxGenerator() {
             </div>
           )}
 
-          <button onClick={startJob} disabled={!ready || jobBusy || previewLoading}>
+          <button className="btn btn-primary" onClick={startJob} disabled={!ready || jobBusy || previewLoading}>
             {jobBusy ? t("Creo il job…") : t("Avvia job")}
           </button>
           {!ready && <span className="muted"> {t("Scegli un laser e imposta le misure.")}</span>}
-          {jobError && <div className="error">{jobError}</div>}
+          {jobError && (
+            <div className="status-err">
+              {jobError}
+              <div className="small">
+                {t("Se l'errore 502 persiste: l'engine non riesce a completare la richiesta — verifica che l'engine sia in esecuzione e riprova.")}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="panel">
@@ -259,20 +270,30 @@ export default function BoxGenerator() {
               {t("Piattina {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })} · {preview.filename}
             </div>
           )}
-          <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div className="laser-box-preview">
             {previewLoading && !preview && <div className="muted">{t("Calcolo della piattina…")}</div>}
-            {!preview && !previewLoading && !previewError && (
-              <div className="muted">{t("Imposta le dimensioni per vedere la piattina.")}</div>
+            {!preview && !previewLoading && previewError === "" && (
+              <div className="empty">
+                <div className="empty-title">{t("Nessuna piattina")}</div>
+                <div className="empty-sub">{t("Imposta le dimensioni per vedere la piattina.")}</div>
+                <button
+                  type="button"
+                  className="btn btn-secondary laser-empty-cta"
+                  onClick={() => widthRef.current?.focus()}
+                >
+                  {t("Imposta le misure")}
+                </button>
+              </div>
             )}
             {preview && (
               <img
                 src={`data:image/svg+xml;utf8,${encodeURIComponent(preview.svg)}`}
                 alt={preview.filename}
-                style={{ width: "100%", maxWidth: 620, background: "#f4f2ec", borderRadius: 8 }}
+                className="laser-box-img"
               />
             )}
           </div>
-          {previewError && <div className="error">{previewError}</div>}
+          {previewError && <div className="status-err">{previewError}</div>}
         </div>
       </div>
 
@@ -280,6 +301,7 @@ export default function BoxGenerator() {
         <>
           <div className="panel">
             <h3>{t("Risultato")}</h3>
+            <div className="status-ok">{t("Job pronto: {{name}}", { name: baseName(job.name) })}</div>
             <div className="muted">
               {job.preview.bounds &&
                 t("Percorso {{w}} × {{h}} mm · ", { w: job.preview.bounds.width, h: job.preview.bounds.height })}
@@ -310,7 +332,7 @@ export default function BoxGenerator() {
             />
           </div>
           <div className="panel">
-            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+            <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
               {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
             </button>
             {showGcode && <pre className="gcode">{jobGcode}</pre>}

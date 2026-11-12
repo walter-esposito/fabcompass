@@ -72,7 +72,11 @@ export default function HandoffPanel({ jobId, app }: { jobId: string; app: strin
               components={{ em: <em /> }}
             />
             <div className="conn-actions">
-              <button onClick={() => void run("slicer")} disabled={busy}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => void run("slicer")}
+                disabled={busy}
+              >
                 {busy ? t("Apro…") : t("Apri in {{app}}", { app })}
               </button>
             </div>
@@ -92,7 +96,11 @@ export default function HandoffPanel({ jobId, app }: { jobId: string; app: strin
           <li>
             {t("Premi qui sotto: OrcaForge salva il file e apre la cartella con il file già selezionato.")}
             <div className="conn-actions">
-              <button onClick={() => void run("folder")} disabled={busy}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => void run("folder")}
+                disabled={busy}
+              >
                 {busy ? t("Salvo…") : t("Salva e apri la cartella")}
               </button>
             </div>
@@ -109,7 +117,7 @@ export default function HandoffPanel({ jobId, app }: { jobId: string; app: strin
       )}
 
       {done && (
-        <div className="conn-ok">
+        <div className="status-ok">
           <Trans
             i18nKey="handoff.done"
             defaults="File salvato: <c>{{file}}</c> in <c>{{folder}}</c>"
@@ -121,7 +129,7 @@ export default function HandoffPanel({ jobId, app }: { jobId: string; app: strin
             : "."}
         </div>
       )}
-      {error && <div className="error">{error}</div>}
+      {error && <div style={{ color: "var(--err)" }}>{error}</div>}
     </div>
   );
 }

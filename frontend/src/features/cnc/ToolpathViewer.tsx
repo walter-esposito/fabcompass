@@ -193,7 +193,10 @@ export default function ToolpathViewer({ preview, mode = "cnc" }: {
   mode?: Mode;
 }) {
   return (
-    <div className="viewer-wrap">
+    <div
+      className="viewer-wrap"
+      style={{ background: "var(--panel-2)", border: "1px solid var(--border)" }}
+    >
       <Canvas
         className="viewer"
         camera={{ position: [150, 150, 150], fov: 45 }}

@@ -88,7 +88,7 @@ export function Why({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <details className="guided-why">
-      <summary>{t("Perché?")}</summary>
+      <summary style={{ color: "var(--muted)" }}>{t("Perché?")}</summary>
       <div>{children}</div>
     </details>
   );
@@ -97,10 +97,10 @@ export function Why({ children }: { children: ReactNode }) {
 export function WarningList({ warnings }: { warnings?: string[] | null }) {
   const { t } = useTranslation();
   if (!warnings || warnings.length === 0) {
-    return <div className="conn-ok">{t("Nessun problema rilevato nel percorso.")}</div>;
+    return <div className="status-ok">{t("Nessun problema rilevato nel percorso.")}</div>;
   }
   return (
-    <div className="guided-warnings">
+    <div className="status-warn">
       <strong>{t("Da controllare prima di lavorare:")}</strong>
       <ul>
         {warnings.map((w) => (
@@ -141,7 +141,10 @@ export function Checklist({
                 setChecked((cur) => cur.map((v, j) => (j === i ? e.target.checked : v)))
               }
             />
-            {label}
+            <span style={{ flex: 1 }}>{label}</span>
+            {checked[i] ? (
+              <span style={{ color: "var(--ok)", fontWeight: 700 }}>✓</span>
+            ) : null}
           </label>
         </li>
       ))}
@@ -189,7 +192,11 @@ export function RunPanel({
         {t("Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.")}
       </div>
       <div className="conn-actions">
-        <button onClick={() => downloadText(gcode, filename)} disabled={!gcode}>
+        <button
+          className="btn btn-secondary"
+          onClick={() => downloadText(gcode, filename)}
+          disabled={!gcode}
+        >
           {t("Scarica {{file}}", { file: filename })}
         </button>
       </div>

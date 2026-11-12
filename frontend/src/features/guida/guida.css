@@ -1,0 +1,100 @@
+/* Onboarding wizard (/guida) - design system restyle (2026-11-11).
+   In the bundle index.css loads AFTER the feature CSS, so every rule
+   that overrides an index.css selector uses a compound selector
+   (>= 2 classes) to win the cascade. */
+
+/* Layout: numbered step list on the LEFT (index.css ships the step
+   card left 2fr / note right 1fr; the wizard design flips it). */
+.page .guida-layout {
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+}
+
+@media (max-width: 900px) {
+  .page .guida-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .page .guida-nav {
+    flex-wrap: wrap;
+  }
+}
+
+/* Numbered step list: circle = step number, done = green check,
+   current = accent, upcoming = faint. */
+.guida-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+
+.page .guida-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.page .guida-step-item:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.guida-step-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.page .guida-step-done .guida-step-n {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--bg);
+}
+
+.page .guida-step-current {
+  background: var(--accent-soft);
+  border-color: rgba(255, 122, 41, 0.4);
+  color: var(--text);
+}
+
+.page .guida-step-current .guida-step-n {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+/* Side note heading (left sidebar panel). */
+.page .guida-side h3 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+
+/* Step card footer row: reuses .guida-nav (index.css) with
+   space-between so Indietro and Avanti sit at the panel edges. */
+.page .guida-nav {
+  justify-content: space-between;
+}
+
+/* Step 1 machine rows: selectable card look (hover affordance). */
+.page .guida-machines li:hover {
+  border-color: var(--border-strong);
+}

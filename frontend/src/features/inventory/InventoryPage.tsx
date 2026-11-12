@@ -4,6 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { api, type InventoryCategory, type InventoryItem } from "../../api/client";
 import SpoolmanSection from "./SpoolmanSection";
 import { MATERIALS, type Family, type MaterialGuide } from "../materials/materials";
+import "./inventory.css";
 
 // Scheda Bobine: non è una categoria del magazzino locale ma le bobine
 // gestite da Spoolman (sezione a parte).
@@ -169,14 +170,19 @@ export default function InventoryPage() {
 
   return (
     <section className="page">
-      <h1>{t("Magazzino")}</h1>
-      <p className="muted">
-        <Trans
-          i18nKey="inv.intro"
-          defaults="Tieni il conto delle tue scorte e ricevi un avviso quando qualcosa sta per finire. Le <b>bobine di filamento</b> stanno nella scheda Bobine (gestite da Spoolman); per sapere come si lavora un materiale, la <mat>guida Materiali</mat>."
-          components={{ b: <strong />, mat: <Link to="/materiali" /> }}
-        />
-      </p>
+      <header className="page-head">
+        <div>
+          <div className="overline">{t("Risorse")}</div>
+          <h1>{t("Magazzino")}</h1>
+          <p className="sub">
+            <Trans
+              i18nKey="inv.intro"
+              defaults="Tieni il conto delle tue scorte e ricevi un avviso quando qualcosa sta per finire. Le <b>bobine di filamento</b> stanno nella scheda Bobine (gestite da Spoolman); per sapere come si lavora un materiale, la <mat>guida Materiali</mat>."
+              components={{ b: <strong />, mat: <Link to="/materiali" /> }}
+            />
+          </p>
+        </div>
+      </header>
 
       <div className="tabs">
         {TABS.map((tb) => (
@@ -196,7 +202,12 @@ export default function InventoryPage() {
         </button>
       </div>
 
-      {error && <div className="error">{error}</div>}
+      {error && (
+        <div className="inv-err">
+          <div className="status-err">{error}</div>
+          <div className="inv-hint">{t("Controlla che l'engine sia in esecuzione e riprova.")}</div>
+        </div>
+      )}
 
       {tab === "spools" ? (
         <SpoolmanSection />
@@ -257,8 +268,14 @@ function InventoryTable({
           ))}
           {items.length === 0 && !adding && (
             <tr>
-              <td colSpan={fields.length + 1} className="muted">
-                {t("Nessun elemento. Aggiungine uno qui sotto.")}
+              <td colSpan={fields.length + 1}>
+                <div className="empty">
+                  <div className="empty-title">{t("Nessun elemento.")}</div>
+                  <div className="empty-sub">{t("Aggiungine uno qui sotto.")}</div>
+                  <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                    {t("+ Aggiungi")}
+                  </button>
+                </div>
               </td>
             </tr>
           )}
@@ -277,9 +294,11 @@ function InventoryTable({
           )}
         </tbody>
       </table>
-      {!adding && (
+      {!adding && items.length > 0 && (
         <div className="conn-actions">
-          <button onClick={() => setAdding(true)}>{t("+ Aggiungi")}</button>
+          <button className="btn btn-primary" onClick={() => setAdding(true)}>
+            {t("+ Aggiungi")}
+          </button>
         </div>
       )}
     </>
@@ -350,7 +369,7 @@ function InventoryRow({
           {f.key === "quantity" && isLow(item) ? (
             <>
               <strong>{label(f, item[f.key])}</strong>
-              <div className="muted">{t("scorta bassa")}</div>
+              <div className="inv-low-note">{t("scorta bassa")}</div>
             </>
           ) : (
             label(f, item[f.key])
@@ -358,11 +377,11 @@ function InventoryRow({
         </td>
       ))}
       <td>
-        <div className="conn-actions">
-          <button className="mini" onClick={() => setEditing(true)} disabled={busy}>
+        <div className="conn-actions inv-actions">
+          <button className="btn btn-ghost" onClick={() => setEditing(true)} disabled={busy}>
             {t("Modifica")}
           </button>
-          <button className="mini" onClick={() => void del()} disabled={busy}>
+          <button className="btn btn-danger" onClick={() => void del()} disabled={busy}>
             {t("Elimina")}
           </button>
         </div>
@@ -448,40 +467,40 @@ function InventoryEditRow({
         </tr>
       )}
       <tr className="inv-edit">
-      {fields.map((f) => (
-        <td key={f.key}>
-          {f.type === "select" ? (
-            <select
-              value={values[f.key]}
-              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-            >
-              {f.options?.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {t(o.label)}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type={f.type === "number" ? "number" : "text"}
-              value={values[f.key]}
-              placeholder={t(f.label)}
-              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-            />
-          )}
+        {fields.map((f) => (
+          <td key={f.key}>
+            {f.type === "select" ? (
+              <select
+                value={values[f.key]}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+              >
+                {f.options?.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {t(o.label)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type={f.type === "number" ? "number" : "text"}
+                value={values[f.key]}
+                placeholder={t(f.label)}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+              />
+            )}
+          </td>
+        ))}
+        <td>
+          <div className="conn-actions inv-actions">
+            <button className="btn btn-secondary" onClick={() => void save()} disabled={busy}>
+              {busy ? "…" : t("Salva")}
+            </button>
+            <button className="btn btn-ghost" onClick={onCancel} disabled={busy}>
+              {t("Annulla")}
+            </button>
+          </div>
+          {err && <div className="status-err">{err}</div>}
         </td>
-      ))}
-      <td>
-        <div className="conn-actions">
-          <button className="mini" onClick={() => void save()} disabled={busy}>
-            {busy ? "…" : t("Salva")}
-          </button>
-          <button className="mini" onClick={onCancel} disabled={busy}>
-            {t("Annulla")}
-          </button>
-        </div>
-        {err && <div className="error">{err}</div>}
-      </td>
       </tr>
     </>
   );

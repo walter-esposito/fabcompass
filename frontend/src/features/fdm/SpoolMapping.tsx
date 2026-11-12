@@ -177,12 +177,12 @@ export default function SpoolMapping({
         </div>
       ))}
       {blocking.map((m) => (
-        <div key={m} className="error">
+        <div key={m} className="status-err">
           {m}
         </div>
       ))}
       {warnings.map((m) => (
-        <div key={m} className="warn">
+        <div key={m} className="status-warn">
           ⚠ {m}
         </div>
       ))}

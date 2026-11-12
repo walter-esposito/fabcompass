@@ -9,6 +9,7 @@ import type {
 } from "../../types";
 import ConnectionBadge from "./ConnectionBadge";
 import { ConnectionCheck, RemoteAccessGuide } from "./RemoteAccess";
+import "./connections.css";
 
 // Stato live stampanti (wave 6-2): per ogni macchina configurata
 // GET /api/printers/{id}/status ogni ~5 s (pattern polling di
@@ -81,13 +82,13 @@ export default function ConnectionsPanel() {
   }, [load]);
 
   return (
-    <div className="panel conn-panel">
+<div className="conn-panel">
       {loading ? (
-        <div className="muted">{t("Caricamento connessioni…")}</div>
+<div className="panel muted">{t("Caricamento connessioni…")}</div>
       ) : error ? (
-        <div className="error">{error}</div>
+<div className="panel"><div className="error">{error}</div></div>
       ) : connections.length === 0 ? (
-        <div className="muted">{t("Nessuna macchina nella lista connessioni.")}</div>
+<div className="panel muted">{t("Nessuna macchina nella lista connessioni.")}</div>
       ) : (
         <>
           {connections.map((c) => (
@@ -220,21 +221,21 @@ function ConnectionRow({
           <ConnectionBadge status={status} />
           <div className="conn-actions">
             <button
-              className="mini"
+              className="btn btn-secondary"
               disabled={st !== "printing" || busy !== null}
               onClick={() => void runAction("pause")}
             >
               {busy === "pause" ? t("Pausa…") : t("Pausa")}
             </button>
             <button
-              className="mini"
+              className="btn btn-secondary"
               disabled={st !== "paused" || busy !== null}
               onClick={() => void runAction("resume")}
             >
               {busy === "resume" ? t("Riprendi…") : t("Riprendi")}
             </button>
             <button
-              className="mini"
+              className="btn btn-danger"
               disabled={(st !== "printing" && st !== "paused") || busy !== null}
               onClick={() => void runAction("cancel")}
             >
@@ -243,19 +244,19 @@ function ConnectionRow({
             {/* Modifica (contratto 2026-11-01): apre lo stesso form
                 guidato in modalita' modifica (prefill dalla riga). */}
             {!formOpen && (
-              <button className="mini" onClick={() => setFormOpen(true)}>
+              <button className="btn btn-ghost" onClick={() => setFormOpen(true)}>
                 {t("Modifica")}
               </button>
             )}
             <button
-              className={cameraOpen ? "mini mini-active" : "mini"}
+              className={cameraOpen ? "btn btn-ghost is-on" : "btn btn-ghost"}
               onClick={() => setCameraOpen((v) => !v)}
             >
               {cameraOpen ? t("Chiudi fotocamera") : t("Fotocamera")}
             </button>
             {light?.supported && (
               <button
-                className={light.on ? "mini mini-active" : "mini"}
+                className={light.on ? "btn btn-ghost is-on" : "btn btn-ghost"}
                 onClick={() => void toggleLight()}
                 disabled={lightBusy}
                 title={t("Accende o spegne la luce della stampante")}
@@ -310,7 +311,7 @@ function ConnectionRow({
         />
       ) : !conn.configured ? (
         <div className="conn-actions">
-          <button className="mini" onClick={() => setFormOpen(true)}>
+          <button className="btn btn-primary" onClick={() => setFormOpen(true)}>
             {t("Configura")}
           </button>
         </div>
@@ -362,7 +363,7 @@ export function CameraView({
         ))}
       </div>
       <div className="conn-actions">
-        <button className="mini" onClick={onClose}>
+        <button className="btn btn-ghost" onClick={onClose}>
           {t("Chiudi")}
         </button>
       </div>
@@ -429,7 +430,7 @@ function CameraFeed({
       )}
       {state === "error" && <div className="error">{error || t("Errore fotocamera.")}</div>}
       <div className="conn-actions">
-        <button className="mini" onClick={retry}>
+        <button className="btn btn-ghost" onClick={retry}>
           {t("Ricarica")}
         </button>
       </div>
@@ -739,17 +740,18 @@ function ConfigForm({
       )}
       <div className="conn-form-actions">
         <button
+          className="btn btn-secondary"
           onClick={() => void test()}
           disabled={saving || testing || testBlocked}
         >
           {testing ? t("Verifica in corso…") : t("Prova connessione")}
         </button>
-        <button onClick={() => void save()} disabled={saving || testing}>
+        <button className="btn btn-primary" onClick={() => void save()} disabled={saving || testing}>
           {saving ? t("Salvataggio…") : t("Salva configurazione")}
         </button>
         {editing && (
           <button
-            className="mini"
+            className="btn btn-ghost"
             onClick={onCancel}
             disabled={saving || testing}
           >

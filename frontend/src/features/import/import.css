@@ -1,0 +1,39 @@
+/* ImportPage: riga job sotto la testata, blocco errore con hint e link. */
+
+.import-jobline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 13.5px;
+}
+
+.import-err {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: rgba(248, 113, 113, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.import-err .status-err {
+  font-weight: 600;
+}
+
+.import-err-panel {
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+.import-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.import-link {
+  color: var(--accent);
+}

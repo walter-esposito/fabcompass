@@ -43,7 +43,7 @@ export function ConnectionCheck({ machineId }: { machineId: string }) {
 
   return (
     <div className="conn-check">
-      <button className="mini" onClick={() => void run()} disabled={busy}>
+      <button className="btn btn-ghost" onClick={() => void run()} disabled={busy}>
         {busy ? t("Controllo in corso…") : result ? t("Ricontrolla") : t("Controlla connessione")}
       </button>
       {error && <div className="error">{error}</div>}
@@ -90,7 +90,7 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
 
   return (
     <div className="remote-guide">
-      <button className={open ? "mini mini-active" : "mini"} onClick={() => setOpen((v) => !v)}>
+      <button className={open ? "btn btn-ghost is-on" : "btn btn-ghost"} onClick={() => setOpen((v) => !v)}>
         {open ? t("Chiudi guida") : t("Usare le stampanti da fuori casa (VPN)")}
       </button>
       {open && (

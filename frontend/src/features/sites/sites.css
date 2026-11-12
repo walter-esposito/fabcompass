@@ -1,0 +1,30 @@
+/* Cerca (SitesPage): regole aggiuntive oltre index.css. */
+
+.send-box-warn {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.sites-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sites-sources-label {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.sites-mw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.empty-actions {
+  justify-content: center;
+  margin-top: 14px;
+}

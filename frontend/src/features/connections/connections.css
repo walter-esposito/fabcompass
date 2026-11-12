@@ -1,0 +1,99 @@
+/* Connections panel - design system restyle (2026-11-11).
+   In the bundle index.css loads AFTER the feature CSS, so every rule
+   that overrides an index.css selector uses a compound selector
+   (>= 2 classes) to win the cascade. */
+
+/* One elevated panel per machine row (index.css .conn-row is flat panel-2). */
+.conn-panel .conn-row {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 0 0 12px;
+  box-shadow: var(--shadow);
+}
+
+.conn-panel .conn-row-head {
+  font-size: 15px;
+}
+
+/* Compact buttons in the dense row action bars. */
+.conn-actions .btn {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+/* On-state of ghost toggles (Fotocamera, Luce, guida VPN). */
+.conn-panel .btn-ghost.is-on {
+  color: var(--accent);
+  border-color: rgba(255, 122, 41, 0.4);
+  background: var(--accent-soft);
+}
+
+/* VPN guide: sits inside the row panel, so no top divider. */
+.conn-panel .remote-guide {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: none;
+}
+
+.remote-guide .remote-guide-body {
+  margin-top: 10px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* Numbered instruction steps (CSS counter circles). */
+.remote-guide .guide-steps {
+  margin: 8px 0;
+  padding-left: 0;
+  list-style: none;
+  counter-reset: guide-step;
+}
+
+.remote-guide .guide-steps > li {
+  counter-increment: guide-step;
+  position: relative;
+  padding-left: 34px;
+  margin: 8px 0;
+}
+
+.remote-guide .guide-steps > li::before {
+  content: counter(guide-step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.remote-guide h4 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* One verify row per configured machine. */
+.remote-guide .remote-check-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+}

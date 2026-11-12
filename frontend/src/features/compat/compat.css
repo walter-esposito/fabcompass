@@ -1,0 +1,45 @@
+/* CompatibilityPage: righe "le tue macchine" e intestazioni sezione con
+   swatch colorato per processo. */
+
+.compat-mine-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-s);
+}
+
+.compat-h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.compat-h2::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--faint);
+  flex: none;
+}
+
+.compat-h2-fdm::before {
+  background: var(--fdm);
+}
+
+.compat-h2-cnc::before {
+  background: var(--cnc);
+}
+
+.compat-h2-laser::before {
+  background: var(--laser);
+}

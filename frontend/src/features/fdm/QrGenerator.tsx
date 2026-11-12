@@ -167,9 +167,14 @@ export default function QrGenerator() {
 
   return (
     <>
-      {engineError && <div className="error">{engineError}</div>}
+      {engineError && (
+        <div className="status-err">
+          {engineError}
+          <div className="small">{t("Verifica che l'engine sia in esecuzione sul PC, poi riprova.")}</div>
+        </div>
+      )}
       {machines.length === 0 && !engineError && (
-        <div className="muted">{t("Nessuna stampante FDM disponibile: aggiungi un profilo FDM in Profili.")}</div>
+        <div className="status-warn">{t("Nessuna stampante FDM disponibile: aggiungi un profilo FDM in Profili.")}</div>
       )}
 
       <div className="grid2">
@@ -247,13 +252,18 @@ export default function QrGenerator() {
           <div className="muted">
             {t("Modalità piano = solo la base piatta (senza rilievo): la STL resta piatta e l'altezza si riduce.")}
           </div>
-          <button onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
+          <button className="btn btn-primary" onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
             {previewBusy ? t("Calcolo dell'anteprima…") : t("Genera anteprima")}
           </button>
-          {previewError && <div className="error">{previewError}</div>}
+          {previewError && (
+            <div className="status-err">
+              {previewError}
+              <div className="small">{t("Verifica il testo/URL e i valori: i campi vuoti o non numerici usano i default dell'engine.")}</div>
+            </div>
+          )}
         </div>
 
-        <div className="panel">
+        <div className="panel" style={{ background: "var(--panel-2)" }}>
           <h3>{t("Anteprima")}</h3>
           {preview ? (
             <div>
@@ -280,12 +290,13 @@ export default function QrGenerator() {
                   h: preview.height_mm,
                 })}
               </div>
-              <a href={stlUrl} download={preview.filename}>
+              <a className="btn btn-secondary" href={stlUrl} download={preview.filename}>
                 {t("Scarica la STL ({{name}})", { name: preview.filename })}
               </a>
               {preview.color_3mf_b64 && (
                 <div>
                   <a
+                    className="btn btn-secondary"
                     href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
                     download={colorStem + ".3mf"}
                   >
@@ -304,6 +315,7 @@ export default function QrGenerator() {
                     style={{ maxWidth: "100%", border: "1px solid var(--border)", borderRadius: 8 }}
                   />
                   <a
+                    className="btn btn-secondary"
                     href={"data:image/png;base64," + preview.png_b64}
                     download={colorStem + ".png"}
                   >
@@ -316,11 +328,17 @@ export default function QrGenerator() {
               )}
             </div>
           ) : (
-            <div className="muted" style={{ minHeight: 160, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {t("Imposta il testo e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}
+            <div className="empty">
+              <div className="empty-title">{t("Nessuna anteprima")}</div>
+              <div className="empty-sub">{t("Imposta il testo e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}</div>
             </div>
           )}
-          {previewError && <div className="error">{previewError}</div>}
+          {previewError && (
+            <div className="status-err">
+              {previewError}
+              <div className="small">{t("Verifica il testo/URL e i valori: i campi vuoti o non numerici usano i default dell'engine.")}</div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -346,11 +364,16 @@ export default function QrGenerator() {
             })}
           </div>
         )}
-        <button onClick={() => void startJob()} disabled={!ready || jobBusy}>
+        <button className="btn btn-secondary" onClick={() => void startJob()} disabled={!ready || jobBusy}>
           {jobBusy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Avvia job")}
         </button>
         {!ready && <span className="muted"> {t("Imposta il testo e scegli una stampante.")}</span>}
-        {jobError && <div className="error">{jobError}</div>}
+        {jobError && (
+          <div className="status-err">
+            {jobError}
+            <div className="small">{t("Verifica i parametri e la macchina, poi riprova.")}</div>
+          </div>
+        )}
       </div>
 
       {job && (
@@ -362,7 +385,7 @@ export default function QrGenerator() {
             {t("Id job: {{id}}", { id: job.id })} · {machine?.name ?? job.machine_id}
           </div>
           {job.status === "ready" && jobGcode && (
-            <div className="muted">
+            <div className="status-ok">
               {t("G-code pronto: {{n}} righe", { n: jobGcode.split("\n").length })}
             </div>
           )}
@@ -380,7 +403,7 @@ export default function QrGenerator() {
             checklist={FDM_CHECKLIST.map((s) => t(s))}
           />
           <div className="panel">
-            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+            <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
               {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
             </button>
             {showGcode && <pre className="gcode">{jobGcode}</pre>}

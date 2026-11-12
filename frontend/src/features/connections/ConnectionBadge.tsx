@@ -15,18 +15,19 @@ const STATE_LABEL: Record<ConnectionState, string> = {
   not_configured: "Non configurata",
 };
 
-// Verde: online e idle/printing; giallo: paused/cancelling; rosso:
-// error; grigio: offline/not_configured (o non online).
-function dotClass(status: PrinterStatus): string {
-  if (status.state === "error") return "conn-dot conn-dot-red";
+// Token del pallino (design system): rosso = error; giallo =
+// paused/cancelling; verde = online e idle/printing; grigio =
+// offline/not_configured (o non online).
+function dotColor(status: PrinterStatus): string {
+  if (status.state === "error") return "var(--err)";
   if (status.state === "paused" || status.state === "cancelling")
-    return "conn-dot conn-dot-yellow";
+    return "var(--warn)";
   if (
     status.online &&
     (status.state === "idle" || status.state === "printing")
   )
-    return "conn-dot conn-dot-green";
-  return "conn-dot conn-dot-gray";
+    return "var(--ok)";
+  return "var(--faint)";
 }
 
 export default function ConnectionBadge({
@@ -38,7 +39,7 @@ export default function ConnectionBadge({
   if (!status) {
     return (
       <span className="conn-badge">
-        <span className="conn-dot conn-dot-gray" /> —
+        <span className="conn-dot" style={{ background: "var(--faint)" }} /> —
       </span>
     );
   }
@@ -54,7 +55,7 @@ export default function ConnectionBadge({
   if (status.file) parts.push(status.file);
   return (
     <span className="conn-badge">
-      <span className={dotClass(status)} />
+      <span className="conn-dot" style={{ background: dotColor(status) }} />
       <span className="conn-badge-state">{t(STATE_LABEL[status.state])}</span>
       {parts.length > 0 && (
         <span className="conn-badge-meta">{parts.join(" · ")}</span>

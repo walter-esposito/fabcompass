@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, type Spool } from "../../api/client";
 import { Step } from "../../components/Guided";
+import "./inventory.css";
 
 // Bobine (Spoolman): l'utente collega il proprio server Spoolman (gestore
 // open-source delle bobine) e vede qui l'inventario. OrcaForge legge le
@@ -75,12 +76,17 @@ export default function SpoolmanSection() {
       {configured && !editing && (
         <div className="panel">
           <AddSpool onAdded={loadSpools} />
-          <div className="conn-actions">
-            <button className="mini" onClick={() => void loadSpools()} disabled={loading}>
+          <div className="conn-actions sp-actions">
+            <button className="btn btn-ghost" onClick={() => void loadSpools()} disabled={loading}>
               {loading ? t("Aggiorno…") : t("Aggiorna inventario")}
             </button>
           </div>
-          {error && <div className="error">{error}</div>}
+          {error && (
+            <div className="inv-err">
+              <div className="status-err">{error}</div>
+              <div className="inv-hint">{t("Controlla che il server Spoolman sia acceso e che l'indirizzo sia corretto.")}</div>
+            </div>
+          )}
           {spools && <SpoolTable spools={spools} onUsed={loadSpools} />}
         </div>
       )}
@@ -137,7 +143,7 @@ function SpoolmanConfig({
           <span className="badge badge-ok">{t("Collegato")}</span> <code>{url}</code>
         </div>
         <div className="conn-actions">
-          <button className="mini" onClick={onEdit}>
+          <button className="btn btn-ghost" onClick={onEdit}>
             {t("Cambia indirizzo")}
           </button>
         </div>
@@ -170,16 +176,16 @@ function SpoolmanConfig({
         placeholder="http://192.168.1.50:7912"
       />
       <div className="conn-actions">
-        <button onClick={() => void save(false)} disabled={busy || value.trim() === ""}>
+        <button className="btn btn-primary" onClick={() => void save(false)} disabled={busy || value.trim() === ""}>
           {busy ? t("Verifica…") : t("Verifica e salva")}
         </button>
         {configured && (
-          <button className="mini" onClick={() => void save(true)} disabled={busy}>
+          <button className="btn btn-danger" onClick={() => void save(true)} disabled={busy}>
             {t("Scollega")}
           </button>
         )}
       </div>
-      {result && <div className={result.ok ? "conn-ok" : "error"}>{result.text}</div>}
+      {result && <div className={result.ok ? "status-ok" : "status-err"}>{result.text}</div>}
     </Step>
   );
 }
@@ -217,7 +223,12 @@ function SpoolTable({ spools, onUsed }: { spools: Spool[]; onUsed: () => Promise
   const active = spools.filter((s) => !s.archived);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   if (active.length === 0) {
-    return <div className="muted">{t("Nessuna bobina su Spoolman. Aggiungile da qui o dal suo sito.")}</div>;
+    return (
+      <div className="empty">
+        <div className="empty-title">{t("Nessuna bobina su Spoolman.")}</div>
+        <div className="empty-sub">{t("Aggiungile dal pulsante in alto o dal sito di Spoolman.")}</div>
+      </div>
+    );
   }
   const groups = groupSpools(active);
   const toggle = (key: string) =>
@@ -272,7 +283,7 @@ function SpoolGroupRows({
   const low = group.remaining_g !== null && group.remaining_g <= LOW_G;
   return (
     <>
-      <tr className="spool-group" onClick={onToggle}>
+      <tr className={low ? "spool-group spool-low" : "spool-group"} onClick={onToggle}>
         <td>
           <button
             className="spool-group-toggle"
@@ -284,26 +295,28 @@ function SpoolGroupRows({
           >
             {open ? "▾" : "▸"}
           </button>
-          <span className="spool-dot" style={{ background: group.color ?? "#bbb" }} />
+          <span className="spool-dot" style={{ background: group.color ?? "var(--faint)" }} />
           <strong>{group.material ?? t("Bobine")}</strong>
           <span className="spool-count">{t("{{n}} bobine", { n: group.spools.length })}</span>
         </td>
         <td>{group.material ?? "—"}</td>
-        <td className={low ? "error" : ""}>
+        <td className={low ? "spool-low-g" : ""}>
           {group.remaining_g !== null ? `${Math.round(group.remaining_g)} g` : "—"}
           <div className="muted">{t("totale")}</div>
         </td>
         <td>—</td>
         <td>
-          <button
-            className="mini"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggle();
-            }}
-          >
-            {open ? t("Nascondi") : t("Mostra")}
-          </button>
+          <div className="conn-actions sp-actions">
+            <button
+              className="btn btn-ghost"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
+            >
+              {open ? t("Nascondi") : t("Mostra")}
+            </button>
+          </div>
         </td>
       </tr>
       {open &&
@@ -344,20 +357,20 @@ function SpoolRow({
   }
 
   return (
-    <tr className={child ? "spool-child" : ""}>
+    <tr className={[child ? "spool-child" : "", low ? "spool-low" : ""].filter(Boolean).join(" ")}>
       <td>
-        <span className="spool-dot" style={{ background: spool.color ?? "#bbb" }} />
+        <span className="spool-dot" style={{ background: spool.color ?? "var(--faint)" }} />
         <strong>{spool.name ?? t("Bobina {{id}}", { id: spool.id })}</strong>
         {spool.vendor && <div className="muted">{spool.vendor}</div>}
       </td>
       <td>{spool.material ?? "—"}</td>
-      <td className={low ? "error" : ""}>
+      <td className={low ? "spool-low-g" : ""}>
         {spool.remaining_g !== null ? `${Math.round(spool.remaining_g)} g` : "—"}
-        {low && <div className="muted">{t("quasi finita")}</div>}
+        {low && <div className="spool-low-note">{t("quasi finita")}</div>}
       </td>
       <td>{spool.location ?? "—"}</td>
       <td>
-        <div className="spool-use">
+        <div className="spool-use sp-actions">
           <input
             type="number"
             min="0"
@@ -365,11 +378,11 @@ function SpoolRow({
             onChange={(e) => setGrams(e.target.value)}
             placeholder={t("g usati")}
           />
-          <button className="mini" onClick={() => void use()} disabled={busy || grams === ""}>
+          <button className="btn btn-ghost" onClick={() => void use()} disabled={busy || grams === ""}>
             {busy ? "…" : t("Scala")}
           </button>
         </div>
-        {err && <div className="error">{err}</div>}
+        {err && <div className="status-err">{err}</div>}
       </td>
     </tr>
   );
@@ -427,7 +440,9 @@ function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
   if (!open) {
     return (
       <div className="conn-actions">
-        <button onClick={() => setOpen(true)}>{t("+ Aggiungi bobina")}</button>
+        <button className="btn btn-primary" onClick={() => setOpen(true)}>
+          {t("+ Aggiungi bobina")}
+        </button>
       </div>
     );
   }
@@ -477,14 +492,14 @@ function AddSpool({ onAdded }: { onAdded: () => Promise<void> }) {
         </label>
       </div>
       <div className="conn-actions">
-        <button onClick={() => void save()} disabled={busy}>
+        <button className="btn btn-primary" onClick={() => void save()} disabled={busy}>
           {busy ? t("Aggiungo…") : t("Aggiungi bobina")}
         </button>
-        <button className="mini" onClick={() => setOpen(false)} disabled={busy}>
+        <button className="btn btn-ghost" onClick={() => setOpen(false)} disabled={busy}>
           {t("Chiudi")}
         </button>
       </div>
-      {msg && <div className={msg.ok ? "conn-ok" : "error"}>{msg.text}</div>}
+      {msg && <div className={msg.ok ? "status-ok" : "status-err"}>{msg.text}</div>}
     </div>
   );
 }

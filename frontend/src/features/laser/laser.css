@@ -1,0 +1,70 @@
+/* Laser page (LaserPage.tsx + BoxGenerator.tsx) page-local classes; tokens
+   from index.css :root. */
+
+/* Step 4 (operazioni): power slider row — label stretches, big % readout. */
+.laser-power {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.laser-power label {
+  flex: 1;
+  margin: 0;
+}
+
+.laser-power input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.laser-power-readout {
+  flex: none;
+  min-width: 64px;
+  font-size: 26px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* BoxGenerator: "Coperchio" checkbox row (overrides .panel label column layout). */
+.panel .laser-check-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+/* BoxGenerator: flat 2D box preview container (panel-2, mirror of cnc-pcb-preview). */
+.laser-box-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.laser-box-preview .empty {
+  margin: 0;
+  padding: 20px;
+}
+
+.laser-box-img {
+  width: 100%;
+  max-width: 620px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* Empty-state CTA (LaserPage + BoxGenerator). */
+.laser-empty-cta {
+  margin-top: 12px;
+}

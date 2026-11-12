@@ -170,17 +170,22 @@ export default function GcodegenGenerator() {
           {t("Default: cubo 20×20×20, layer 0.2, rifilo 1.0, infill 0.4 @ 45°, velocità 1000 (stampa) / 3000 (a vuoto) mm/min, extrusore 210°C, piano 60°C. I campi vuoti usano il valore di default.")}
         </div>
 
-        <button onClick={() => void generate()} disabled={busy}>
+        <button className="btn btn-primary" type="button" onClick={() => void generate()} disabled={busy}>
           {busy ? t("Generazione in corso…") : t("Genera G-code")}
         </button>
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="status-err">
+            {error}
+            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+          </div>
+        )}
       </div>
 
       <div className="panel">
         <h3>{t("Risultato")}</h3>
         {preview ? (
           <div>
-            <div className="muted">
+            <div className="status-ok">
               {t("{{lines}} righe · {{layers}} layer · X {{xmin}}–{{xmax}} · Y {{ymin}}–{{ymax}} · Z {{zmin}}–{{zmax}} mm", {
                 lines: preview.lines,
                 layers: preview.layers,
@@ -192,17 +197,23 @@ export default function GcodegenGenerator() {
                 zmax: preview.z_range[1],
               })}
             </div>
-            <a href={gcodeUrl} download={preview.filename}>
+            <a className="btn btn-secondary" href={gcodeUrl} download={preview.filename}>
               {t("Scarica il G-code ({{name}})", { name: preview.filename })}
             </a>
             <pre className="gcode">{preview.gcode}</pre>
           </div>
         ) : (
-          <div className="muted">
-            {t("Premi \"Genera G-code\" per vedere il file completo, le statistiche e il pulsante di download.")}
+          <div className="empty">
+            <div className="empty-title">{t("Nessun G-code generato")}</div>
+            <div className="empty-sub">{t("Premi \"Genera G-code\" per vedere il file completo, le statistiche e il pulsante di download.")}</div>
           </div>
         )}
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="status-err">
+            {error}
+            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+          </div>
+        )}
       </div>
 
       <div className="muted">

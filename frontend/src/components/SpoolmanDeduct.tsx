@@ -185,7 +185,7 @@ export default function SpoolmanDeduct({
       )}
       {canScalePartial && !doneIds && (
         <div className="conn-actions">
-          <button className="mini" onClick={scaleToProgress}>
+          <button className="btn btn-ghost" onClick={scaleToProgress}>
             {t("La stampa si è fermata al {{pct}}% — usa questi grammi", {
               pct: Math.round(pct * 100),
             })}
@@ -230,11 +230,19 @@ export default function SpoolmanDeduct({
         </div>
       ))}
       <div className="conn-actions">
-        <button onClick={() => void deduct()} disabled={busy || doneIds}>
+        <button
+          className="btn btn-secondary"
+          onClick={() => void deduct()}
+          disabled={busy || doneIds}
+        >
           {busy ? t("Scalo…") : doneIds ? t("Scalato") : t("Scala dalle bobine")}
         </button>
       </div>
-      {result && <div className={result.ok ? "conn-ok" : "error"}>{result.text}</div>}
+      {result && (
+        <div style={{ color: result.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>
+          {result.text}
+        </div>
+      )}
     </div>
   );
 }

@@ -260,9 +260,9 @@ export default function CardGenerator() {
 
   return (
     <>
-      {engineError && <div className="error">{engineError}</div>}
+      {engineError && <div className="status-err">{engineError}</div>}
       {machines.length === 0 && !engineError && (
-        <div className="muted">{t("Nessuna stampante FDM disponibile: aggiungi un profilo FDM in Profili.")}</div>
+        <div className="status-warn">{t("Nessuna stampante FDM disponibile: aggiungi un profilo FDM in Profili.")}</div>
       )}
 
       <div className="grid2">
@@ -337,9 +337,9 @@ export default function CardGenerator() {
               <img
                 src={iconPreviewUrl}
                 alt={t("Icona (PNG o SVG)")}
-                style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 8 }}
+                style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}
               />
-              <button className="mini" onClick={() => { setIconB64(""); setIconPreviewUrl(""); }}>
+              <button className="btn btn-ghost" type="button" onClick={() => { setIconB64(""); setIconPreviewUrl(""); }}>
                 {t("Rimuovi")}
               </button>
             </div>
@@ -383,7 +383,6 @@ export default function CardGenerator() {
             {t("Il testo in rilievo supporta A-Z, 0-9 e i segni spazio, . , - ( ) / @ & + ; : ! ? ' (niente accenti): l'engine riporta il carattere in causa.")}
           </div>
 
-
           <div className="guided-row">
             <label>
               {t("Modalità")}
@@ -421,13 +420,18 @@ export default function CardGenerator() {
           <div className="muted">
             {t("Modalità piano = solo la base piatta (senza rilievo): la STL resta piatta e l'altezza si riduce.")}
           </div>
-          <button onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
+          <button className="btn btn-primary" type="button" onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
             {previewBusy ? t("Calcolo dell'anteprima…") : t("Genera anteprima")}
           </button>
-          {previewError && <div className="error">{previewError}</div>}
+          {previewError && (
+            <div className="status-err">
+              {previewError}
+              <div className="small">{t("Verifica i campi compilati (caratteri e misure supportati dall'engine) e riprova.")}</div>
+            </div>
+          )}
         </div>
 
-        <div className="panel">
+        <div className="panel" style={{ background: "var(--panel-2)" }}>
           <h3>{t("Anteprima")}</h3>
           {preview ? (
             <div>
@@ -475,7 +479,7 @@ export default function CardGenerator() {
                   <img
                     src={"data:image/png;base64," + preview.png_b64}
                     alt={preview.filename}
-                    style={{ maxWidth: "100%", border: "1px solid var(--border)", borderRadius: 8 }}
+                    style={{ maxWidth: "100%", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}
                   />
                   <a
                     href={"data:image/png;base64," + preview.png_b64}
@@ -490,11 +494,22 @@ export default function CardGenerator() {
               )}
             </div>
           ) : (
-            <div className="muted" style={{ minHeight: 160, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {t("Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}
+            <div className="empty">
+              <div className="empty-title">{t("Nessuna anteprima")}</div>
+              <div className="empty-sub">
+                {t("Compila i campi e premi \"Genera anteprima\" per vedere le dimensioni e scaricare la STL.")}
+              </div>
+              <button className="btn btn-secondary" type="button" style={{ marginTop: 12 }} onClick={() => void generatePreview()} disabled={!ready || previewBusy}>
+                {t("Genera anteprima")}
+              </button>
             </div>
           )}
-          {previewError && <div className="error">{previewError}</div>}
+          {previewError && (
+            <div className="status-err">
+              {previewError}
+              <div className="small">{t("Verifica i campi compilati (caratteri e misure supportati dall'engine) e riprova.")}</div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -520,11 +535,16 @@ export default function CardGenerator() {
             })}
           </div>
         )}
-        <button onClick={() => void startJob()} disabled={!ready || jobBusy}>
+        <button className="btn btn-secondary" type="button" onClick={() => void startJob()} disabled={!ready || jobBusy}>
           {jobBusy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Avvia job")}
         </button>
         {!ready && <span className="muted"> {t("Imposta il nome (o il QR) e scegli una stampante.")}</span>}
-        {jobError && <div className="error">{jobError}</div>}
+        {jobError && (
+          <div className="status-err">
+            {jobError}
+            <div className="small">{t("Se l'errore persiste: verifica l'engine in esecuzione e la stampante selezionata, poi riprova.")}</div>
+          </div>
+        )}
       </div>
 
       {job && (
@@ -535,11 +555,15 @@ export default function CardGenerator() {
           <div className="muted">
             {t("Id job: {{id}}", { id: job.id })} · {machine?.name ?? job.machine_id}
           </div>
-          {job.status === "ready" && jobGcode && (
-            <div className="muted">
+          {job.status === "ready" && jobGcode ? (
+            <div className="status-ok">
               {t("G-code pronto: {{n}} righe", { n: jobGcode.split("\n").length })}
             </div>
-          )}
+          ) : job.status !== "error" && job.status !== "failed" ? (
+            <div className="status-warn">
+              {t("Lavorazione in corso ({{s}} s)…", { s: elapsed })}
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -554,7 +578,7 @@ export default function CardGenerator() {
             checklist={FDM_CHECKLIST.map((s) => t(s))}
           />
           <div className="panel">
-            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+            <button className="btn btn-ghost" type="button" onClick={() => setShowGcode((v) => !v)}>
               {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
             </button>
             {showGcode && <pre className="gcode">{jobGcode}</pre>}

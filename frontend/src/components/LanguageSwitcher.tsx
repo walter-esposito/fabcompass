@@ -13,6 +13,14 @@ export default function LanguageSwitcher() {
         aria-label={t("Lingua")}
         value={LANGUAGES.some((l) => l.code === current) ? current : "it"}
         onChange={(e) => void i18n.changeLanguage(e.target.value)}
+        style={{
+          background: "var(--panel-2)",
+          color: "var(--text)",
+          border: "1px solid var(--border)",
+          borderRadius: "var(--radius-s)",
+          fontSize: 12,
+          padding: "3px 8px",
+        }}
       >
         {LANGUAGES.map((l) => (
           <option key={l.code} value={l.code}>

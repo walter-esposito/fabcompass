@@ -3,6 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { CredentialStatus } from "../../types";
 import { Step } from "../../components/Guided";
+import "./account.css";
 
 // Componenti inline usati nei testi tradotti (Trans).
 const INLINE = { s: <strong />, em: <em />, c: <code /> };
@@ -89,14 +90,14 @@ function Expiry({ status }: { status?: CredentialStatus }) {
   const date = new Date(status.expires_at * 1000).toLocaleDateString(i18n.language);
   if (status.expired) {
     return (
-      <div className="error">
+      <div className="status-err">
         {t("Il token è scaduto il {{date}}: recuperane uno nuovo con i passi qui sotto.", { date })}
       </div>
     );
   }
   const days = status.days_left ?? 0;
   return (
-    <div className={days <= 7 ? "error" : "muted"}>
+    <div className={days <= 7 ? "status-warn" : "muted"}>
       {days <= 7
         ? t("Scade il {{date}} (tra {{days}} giorni): rinnovalo presto con i passi qui sotto.", { date, days })
         : t("Scade il {{date}} (tra {{days}} giorni).", { date, days })}
@@ -164,11 +165,16 @@ export default function AccountPage() {
 
   return (
     <section className="page">
-      <h1>{t("Account portali")}</h1>
-      <p className="muted">
-        {t("Per scaricare i progetti direttamente dall'app, alcuni portali chiedono una chiave o un token personale. Ognuno usa i propri: segui i passi qui sotto. Le credenziali restano solo su questo computer e non vengono mai mostrate per intero.")}
-      </p>
-      {error && <div className="error">{error}</div>}
+      <div className="page-head">
+        <div>
+          <p className="overline">{t("Sistema")}</p>
+          <h1>{t("Account portali")}</h1>
+          <p className="sub">
+            {t("Per scaricare i progetti direttamente dall'app, alcuni portali chiedono una chiave o un token personale. Ognuno usa i propri: segui i passi qui sotto. Le credenziali restano solo su questo computer e non vengono mai mostrate per intero.")}
+          </p>
+        </div>
+      </div>
+      {error && <div className="panel"><div className="status-err">{error}</div></div>}
 
       {PORTALS.map((p, i) => (
         <PortalCard key={p.name} n={i + 1} guide={p} status={status[p.name]} onSaved={load} />
@@ -300,23 +306,23 @@ function PortalCard({
       />
       <div className="conn-actions">
         {guide.bookmarklet && (
-          <button onClick={() => void pasteAndTest()} disabled={busy !== null}>
+          <button className="btn btn-secondary" onClick={() => void pasteAndTest()} disabled={busy !== null}>
             {t("Incolla e verifica")}
           </button>
         )}
-        <button onClick={() => void run("test")} disabled={busy !== null || (!clean && !status?.configured)}>
+        <button className="btn btn-secondary" onClick={() => void run("test")} disabled={busy !== null || (!clean && !status?.configured)}>
           {busy === "test" ? t("Verifica in corso…") : clean ? t("Verifica") : t("Verifica quello salvato")}
         </button>
-        <button onClick={() => void run("save")} disabled={busy !== null || !clean}>
+        <button className="btn btn-primary" onClick={() => void run("save")} disabled={busy !== null || !clean}>
           {busy === "save" ? t("Salvataggio…") : t("Salva")}
         </button>
         {status?.source === "app" && (
-          <button className="mini" onClick={() => void run("remove")} disabled={busy !== null}>
+          <button className="btn btn-ghost" onClick={() => void run("remove")} disabled={busy !== null}>
             {t("Rimuovi")}
           </button>
         )}
       </div>
-      {result && <div className={result.ok ? "conn-ok" : "error"}>{result.text}</div>}
+      {result && <div className={result.ok ? "status-ok" : "status-err"}>{result.text}</div>}
     </Step>
   );
 }

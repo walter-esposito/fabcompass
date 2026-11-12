@@ -12,6 +12,7 @@ import {
   XP_QUIZ,
   type Lesson,
 } from "./lessons";
+import "./academy.css";
 
 // Accademia (2026-11-01): percorsi a lezioni brevi con file di prova,
 // quiz e punti per imparare le basi di CNC, laser e stampa 3D ed essere
@@ -88,10 +89,15 @@ export default function AcademyPage() {
 
   return (
     <section className="page">
-      <h1>{t("Accademia")}</h1>
-      <p className="muted">
-        {t("Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file già pronto nella pagina guidata e finisce con un quiz. Guadagni punti, sblocchi la lezione successiva e, se realizzi davvero il pezzo, ottieni un bonus.")}
-      </p>
+      <header className="page-head">
+        <div>
+          <div className="overline">{t("Inizio")}</div>
+          <h1>{t("Accademia")}</h1>
+          <p className="sub">
+            {t("Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file già pronto nella pagina guidata e finisce con un quiz. Guadagni punti, sblocchi la lezione successiva e, se realizzi davvero il pezzo, ottieni un bonus.")}
+          </p>
+        </div>
+      </header>
 
       <div className="panel academy-score">
         <div>
@@ -129,20 +135,26 @@ export default function AcademyPage() {
         </div>
       </div>
 
-      <div className="seg academy-tracks">
+      <div className="grid3 academy-track-cards">
         {TRACKS.map((tr) => {
           const ls = LESSONS.filter((l) => l.track === tr.id);
           const done = ls.filter((l) => progress[l.id]?.done).length;
+          const on = track === tr.id;
           return (
             <button
               key={tr.id}
-              className={track === tr.id ? "active" : ""}
+              type="button"
+              className={`panel academy-track-card academy-track-${tr.id}${on ? " academy-track-on" : ""}`}
               onClick={() => {
                 setTrack(tr.id);
                 setOpenId(null);
               }}
             >
-              {t(tr.title)} · {done}/{ls.length}
+              <div className="overline">{t(tr.badge)}</div>
+              <div className="academy-track-title">{t(tr.title)}</div>
+              <div className="muted small">
+                {done}/{ls.length} {t("lezioni completate")}
+              </div>
             </button>
           );
         })}
@@ -169,7 +181,7 @@ export default function AcademyPage() {
 
       <div className="panel">
         <button
-          className="mini"
+          className="btn btn-danger"
           onClick={() => {
             if (window.confirm(t("Azzerare tutti i progressi dell'Accademia?"))) setProgress({});
           }}
@@ -243,13 +255,15 @@ function LessonCard({
   return (
     <div className={`panel academy-lesson${progress.done ? " academy-done" : ""}${unlocked ? "" : " academy-locked"}`}>
       <button className="academy-head" onClick={onToggle} disabled={!unlocked}>
-        <span className="guided-n">{progress.done ? "✓" : unlocked ? n : "🔒"}</span>
+        <span className={`guided-n${progress.done ? " academy-n-done" : unlocked ? "" : " academy-n-locked"}`}>
+          {progress.done ? "✓" : unlocked ? n : "🔒"}
+        </span>
         <span className="academy-title">{t(lesson.title)}</span>
         <span className="muted">
           {t("{{min}} min · {{xp}}/{{max}} punti", { min: lesson.minutes, xp, max: maxXp })}
         </span>
       </button>
-      {!unlocked && <div className="muted">{t("Completa la lezione precedente per sbloccarla.")}</div>}
+      {!unlocked && <div className="academy-lock-hint">{t("Completa la lezione precedente per sbloccarla.")}</div>}
       {open && unlocked && (
         <div className="academy-body">
           <p>
@@ -268,11 +282,11 @@ function LessonCard({
             ))}
           </ol>
           <div className="conn-actions">
-            <button onClick={() => void openSample()} disabled={opening}>
+            <button className="btn btn-secondary" onClick={() => void openSample()} disabled={opening}>
               {opening ? t("Apro il file…") : t("Apri il file di prova nella pagina guidata")}
             </button>
           </div>
-          {error && <div className="error">{error}</div>}
+          {error && <div className="status-err">{error}</div>}
 
           <h4>{t("Quiz")}</h4>
           {lesson.quiz.map((q, qi) => {
@@ -301,12 +315,12 @@ function LessonCard({
                 ))}
                 {answered &&
                   (chosen === q.correct ? (
-                    <div className="conn-ok">
+                    <div className="academy-q-ok">
                       {t("Giusto")}
                       {progress.firstTry[qi] ? t(" (+{{xp}} punti)", { xp: XP_QUIZ }) : ""}. {t(q.explain)}
                     </div>
                   ) : (
-                    <div className="error">{t("Non proprio: riprova.")}</div>
+                    <div className="academy-q-err">{t("Non proprio: riprova.")}</div>
                   ))}
               </div>
             );
@@ -314,6 +328,7 @@ function LessonCard({
 
           <div className="conn-actions">
             <button
+              className="btn btn-primary"
               onClick={() => onUpdate((p) => ({ ...p, done: true }))}
               disabled={!allCorrect || progress.done}
             >

@@ -133,10 +133,15 @@ export default function BumpGenerator() {
           {t("Default: griglia, altezza 1.0 mm, scala 0.02, proiezione triplanar. I campi vuoti usano i valori di default dell'engine.")}
         </div>
 
-        <button onClick={() => void applyTexture()} disabled={busy || !file}>
+        <button className="btn btn-primary" type="button" onClick={() => void applyTexture()} disabled={busy || !file}>
           {busy ? t("Applicazione in corso…") : t("Applica texture")}
         </button>
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="status-err">
+            {error}
+            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+          </div>
+        )}
       </div>
 
       <div className="panel">
@@ -144,19 +149,25 @@ export default function BumpGenerator() {
         {preview ? (
           <div>
             <StlPreview stlB64={preview.stl_b64} />
-            <div className="muted">
+            <div className="status-ok">
               {t("{{n}} vertici · {{m}} triangoli", { n: preview.vertices, m: preview.triangles })}
             </div>
-            <a href={stlUrl} download={preview.filename}>
+            <a className="btn btn-secondary" href={stlUrl} download={preview.filename}>
               {t("Scarica la STL ({{name}})", { name: preview.filename })}
             </a>
           </div>
         ) : (
-          <div className="muted">
-            {t("Carica un modello e premi \"Applica texture\" per vedere le statistiche e il download.")}
+          <div className="empty">
+            <div className="empty-title">{t("Nessuna texture applicata")}</div>
+            <div className="empty-sub">{t("Carica un modello e premi \"Applica texture\" per vedere le statistiche e il download.")}</div>
           </div>
         )}
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="status-err">
+            {error}
+            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+          </div>
+        )}
       </div>
 
       <div className="muted">

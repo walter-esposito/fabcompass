@@ -49,7 +49,10 @@ export default function MakerablesPanel() {
 
   return (
     <div className="panel sites-mw">
-      <h3>{t("Makerables (Makera) · assistito")}</h3>
+      <div className="sites-mw-head">
+        <h3>{t("Makerables (Makera)")}</h3>
+        <span className="badge badge-warn">{t("Assistito")}</span>
+      </div>
       <p className="muted">
         {t("Progetti gratuiti per Carvera e Makera Z1. I termini di Makera non permettono all'app di cercare o scaricare dal sito in automatico: lo fai tu dal browser in pochi passi, poi l'app ti porta nel percorso giusto.")}
       </p>
@@ -61,7 +64,11 @@ export default function MakerablesPanel() {
             components={{ strong: <strong /> }}
           />
           <div>
-            <button type="button" onClick={() => window.open(SITE, "_blank", "noopener")}>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => window.open(SITE, "_blank", "noopener")}
+            >
               {t("Apri Makerables ↗")}
             </button>
           </div>
@@ -106,19 +113,27 @@ export default function MakerablesPanel() {
                 {t("È il \"File NC\" del progetto: G-code già calcolato dall'autore per la sua macchina (Carvera, Carvera Air o Z1) con i suoi utensili. Usalo così com'è solo se è per la tua macchina; altrimenti scarica il \"File modello\" o un DXF.")}
               </div>
               <div className="conn-actions">
-                <button onClick={() => go("/importa")}>{t("Carica il G-code così com'è (Importa)")}</button>
+                <button className="btn btn-secondary" onClick={() => go("/importa")}>
+                  {t("Carica il G-code così com'è (Importa)")}
+                </button>
               </div>
             </>
           )}
           {DRAWING_EXT.includes(kind) && (
             <div className="conn-actions">
-              <button onClick={() => go("/cnc")}>{t("Apri nella CNC guidata")}</button>
-              <button onClick={() => go("/laser")}>{t("Apri nel laser guidato")}</button>
+              <button className="btn btn-secondary" onClick={() => go("/cnc")}>
+                {t("Apri nella CNC guidata")}
+              </button>
+              <button className="btn btn-secondary" onClick={() => go("/laser")}>
+                {t("Apri nel laser guidato")}
+              </button>
             </div>
           )}
           {MODEL_EXT.includes(kind) && (
             <div className="conn-actions">
-              <button onClick={() => go("/fdm")}>{t("Apri nella stampa 3D guidata")}</button>
+              <button className="btn btn-secondary" onClick={() => go("/fdm")}>
+                {t("Apri nella stampa 3D guidata")}
+              </button>
             </div>
           )}
         </div>

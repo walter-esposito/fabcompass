@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -12,6 +12,7 @@ import type {
 import SupportsToggle from "../../components/SupportsToggle";
 import ConnectionBadge from "../connections/ConnectionBadge";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
+import "./guida.css";
 
 // Wizard onboarding (wave 6-3): 5 step dall'avvio della macchina
 // all'invio. Solo riuso di componenti esistenti (ConnectionsPanel,
@@ -19,6 +20,13 @@ import ConnectionsPanel from "../connections/ConnectionsPanel";
 // logica nuova e' lo stato step + il poll dello stato live (step 2),
 // stesso pattern di ConnectionsPanel (intervallo 5 s, pulizia
 // allo unmount, StrictMode-safe).
+//
+// Design (2026-11-11): page-head (overline + h1 + sub), lista step
+// numerata nella sidebar sinistra (corrente = accent, fatto = check
+// verde, da fare = faint) + progress bar, card step a destra con
+// footer Indietro/Avanti (famiglia .btn). Stili di pagina in
+// guida.css (selettori composti: nel bundle index.css viene caricato
+// DOPO la CSS delle feature e vince a parita' di specificita').
 
 const STATUS_POLL_MS = 5000;
 
@@ -140,9 +148,19 @@ export default function GuidaPage() {
 
   return (
     <section className="page">
-      <h1>{t("Guida")}</h1>
+      <div className="page-head">
+        <div>
+          <span className="overline">{t("Inizio")}</span>
+          <h1>{t("Guida rapida")}</h1>
+          <p className="sub">
+            {t("Dalla scelta della macchina all'invio, in 5 step")}
+          </p>
+        </div>
+      </div>
+
+      <h2>{t("Da dove inizio?")}</h2>
       <p className="muted">
-        {t("Da dove inizio? Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i valori consigliati già compilati e una checklist di sicurezza prima di partire.")}
+        {t("Scegli cosa vuoi fare: ogni pagina ti accompagna passo passo, con i valori consigliati già compilati e una checklist di sicurezza prima di partire.")}
       </p>
       <div className="guided-paths">
         {START_PATHS.map((p) => (
@@ -192,52 +210,41 @@ export default function GuidaPage() {
 
       <h2>{t("Primo collegamento di una stampante 3D")}</h2>
       <p className="muted">
-        {t("Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con la barra in alto o con Indietro/Avanti.")}
+        {t("Percorso in 5 step, dall'avvio della macchina all'invio. Muoviti con l'elenco step a sinistra o con Indietro/Avanti.")}
       </p>
 
-      {/* --------- BARRA STEP + PROGRESS + INDIETRO/AVANTI --------- */}
-      <div className="panel guida-top">
-        <div
-          className="seg guida-steps"
-          role="group"
-          aria-label={t("Step della guida")}
-        >
-          {STEPS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className={`seg-btn${step === s.id ? " seg-btn-on" : ""}`}
-              onClick={() => setStep(s.id)}
-            >
-              {s.id}. {t(s.label)}
-            </button>
-          ))}
-        </div>
-        <div className="guida-progress" aria-hidden="true">
-          <div
-            className="guida-progress-bar"
-            style={{ width: `${(step / STEPS.length) * 100}%` }}
-          />
-        </div>
-        <div className="guida-nav">
-          <button
-            className="mini"
-            onClick={() => go(-1)}
-            disabled={step === 1}
-          >
-            {t("Indietro")}
-          </button>
-          <span className="guida-step-count">
-            {t("Passo {{step}} di {{total}}", { step, total: STEPS.length })}
-          </span>
-          <button onClick={() => go(1)} disabled={step === STEPS.length}>
-            {t("Avanti")}
-          </button>
-        </div>
-      </div>
-
-      {/* --------- STEP (sinistra) + NOTA (destra) --------- */}
+      {/* --------- ELenco STEP + PROGRESS + NOTA (sinistra) + STEP (destra) --------- */}
       <div className="guida-layout">
+        <aside className="guida-side">
+          <div className="panel">
+            <div
+              className="guida-steps-list"
+              role="group"
+              aria-label={t("Step della guida")}
+            >
+              {STEPS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`guida-step-item${step === s.id ? " guida-step-current" : s.id < step ? " guida-step-done" : ""}`}
+                  onClick={() => setStep(s.id)}
+                >
+                  <span className="guida-step-n">{s.id < step ? "✓" : s.id}</span>
+                  {t(s.label)}
+                </button>
+              ))}
+            </div>
+            <div className="guida-progress" aria-hidden="true">
+              <div
+                className="guida-progress-bar"
+                style={{ width: `${(step / STEPS.length) * 100}%` }}
+              />
+            </div>
+            <h3>{t("Nota")}</h3>
+            <p className="muted">{t(STEP_TIPS[step])}</p>
+          </div>
+        </aside>
+
         <div className="guida-main">
           {step === 1 && (
             <div className="panel">
@@ -257,6 +264,7 @@ export default function GuidaPage() {
                   {rows.map(({ machine, conn }) => (
                     <li key={machine.id}>
                       <strong>{machine.name}</strong>
+                      <span className="badge badge-fdm">{t("FDM")}</span>
                       <span className="muted">
                         bed {machine.bed.x}×{machine.bed.y}×{machine.bed.z} mm
                       </span>
@@ -306,10 +314,10 @@ export default function GuidaPage() {
                 {t("Il programma ha bisogno di un file da stampare. I file si trovano nei cataloghi online (\"Cerca un modello\") o sul tuo computer (\"Importa un progetto\"). Per FDM il formato preferito è .3mf (contiene già le impostazioni di stampa); gli altri formati (.stl, .obj, .ply) usano il profilo della macchina.")}
               </p>
               <div className="guida-links">
-                <Link to="/cerca" className="guida-link">
+                <Link to="/cerca" className="btn btn-ghost">
                   {t("Cerca un modello")} →
                 </Link>
-                <Link to="/importa" className="guida-link">
+                <Link to="/importa" className="btn btn-ghost">
                   {t("Importa un progetto")} →
                 </Link>
               </div>
@@ -333,23 +341,39 @@ export default function GuidaPage() {
                 {t("L'invio passa il G-code già pronto alla macchina. Il \"dry run\" è un invio simulato: conta le righe del G-code senza trasmettere nulla e senza coinvolgere la macchina, quindi è sicuro provarlo. Nella scheda job (da Cerca o Importa) il pannello \"Invio alla macchina\" è dry run di default; se la porta USB è configurata è possibile anche l'invio reale.")}
               </p>
               <div className="guida-links">
-                <Link to="/cerca" className="guida-link">
+                <Link to="/cerca" className="btn btn-ghost">
                   {t("Vai a Cerca")}
                 </Link>
-                <Link to="/importa" className="guida-link">
+                <Link to="/importa" className="btn btn-ghost">
                   {t("Vai a Importa")}
                 </Link>
               </div>
             </div>
           )}
-        </div>
 
-        <aside className="guida-side">
           <div className="panel">
-            <h3>{t("Nota")}</h3>
-            <p className="muted">{t(STEP_TIPS[step])}</p>
+            <div className="guida-nav">
+              <button
+                className="btn btn-ghost"
+                onClick={() => go(-1)}
+                disabled={step === 1}
+              >
+                {t("Indietro")}
+              </button>
+              <span className="guida-step-count">
+                {t("Passo {{step}} di {{total}}", { step, total: STEPS.length })}
+              </span>
+              {step < STEPS.length && (
+                <button
+                  className={step === 2 ? "btn btn-secondary" : "btn btn-primary"}
+                  onClick={() => go(1)}
+                >
+                  {t("Avanti")}
+                </button>
+              )}
+            </div>
           </div>
-        </aside>
+        </div>
       </div>
     </section>
   );

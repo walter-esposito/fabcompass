@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../api/client";
@@ -69,12 +69,55 @@ function supportsText(o: JobProcessOverrides, t: TFunction): string {
   return base;
 }
 
+// Badge stato job (draft/ready/sent/running/done/failed) col colore
+// semantico: failed/error = .badge-no, done/ready = .badge-ok,
+// sent/running = .badge-warn, resto (draft) = .badge-muted.
+function statusBadgeClass(status: string): string {
+  if (status === "failed" || status === "error") return "badge-no";
+  if (status === "done" || status === "ready") return "badge-ok";
+  if (status === "running" || status === "sent") return "badge-warn";
+  return "badge-muted";
+}
+
+// Layout card (design system): riga titolo con badge a destra, griglia
+// meta 13px (label 13px/500 muted), sezioni separate con spacing 16px.
+const titleRow: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  flexWrap: "wrap",
+  marginBottom: 12,
+};
+const badgeRow: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+  flexWrap: "wrap",
+};
+const metaGrid: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+  gap: 12,
+};
+const metaLabel: CSSProperties = {
+  fontSize: 13,
+  fontWeight: 500,
+  color: "var(--muted)",
+  marginBottom: 4,
+};
+const section: CSSProperties = {
+  marginTop: 16,
+  paddingTop: 16,
+  borderTop: "1px solid var(--border)",
+};
+
 interface JobCardProps {
   job: JobCardJob;
   preview: Preview | null;
   gcode: string;
   onRefreshGcode: () => Promise<void> | void;
-  // null = niente pannello "Scheda job" (pagine senza fonte).
+  // null = niente blocco fonte progetto (pagine senza fonte).
   source?: JobCardSource | null;
 }
 
@@ -88,8 +131,7 @@ export default function JobCard({
   const { t } = useTranslation();
   // ToolpathViewer accetta solo "cnc" | "laser": il FDM usa la modalita'
   // "cnc" (stessa mappatura rapid/lavoro di FdmPage).
-  const viewerMode: "cnc" | "laser" =
-    job.process === "laser" ? "laser" : "cnc";
+  const viewerMode: "cnc" | "laser" = job.process === "laser" ? "laser" : "cnc";
   const licenseIsNc = (source?.license ?? "").toUpperCase().includes("NC");
   const ov = job.process_overrides;
   const showSupports =
@@ -99,9 +141,18 @@ export default function JobCard({
 
   return (
     <>
-      {source && (
-        <div className="panel">
-          <h3>{t("Scheda job")}</h3>
+      {/* Card job: riga titolo + badge processo/stato a destra, meta
+          13px, fonte progetto, istruzioni e allegati in un solo panel. */}
+      <div className="panel">
+        <div style={titleRow}>
+          <h3 style={{ margin: 0 }}>{t("Scheda job")}</h3>
+          <div style={badgeRow}>
+            <span className={`badge badge-${job.process}`}>{job.process}</span>
+            <span className={`badge ${statusBadgeClass(job.status)}`}>{job.status}</span>
+          </div>
+        </div>
+
+        {source && (
           <div className="source-block">
             {source.head}
             {source.url ? (
@@ -114,9 +165,7 @@ export default function JobCard({
             ) : null}
             {source.license ? (
               <span
-                className={`badge-license${
-                  licenseIsNc ? " badge-license-nc" : ""
-                }`}
+                className={`badge-license${licenseIsNc ? " badge-license-nc" : ""}`}
               >
                 {source.license}
                 {licenseIsNc ? t(" — uso non commerciale") : ""}
@@ -132,96 +181,100 @@ export default function JobCard({
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
 
-      {showSupports && ov && (
-        <div className="panel">
-          <h3>{t("Supporti")}</h3>
-          <span className="muted">{supportsText(ov, t)}</span>
-        </div>
-      )}
-
-      <div className="panel">
-        <h3>{t("Dimensioni")}</h3>
-        {job.dimensions ? (
-          <div className="dims">
-            <span className="dims-value">
-              {job.dimensions.width_mm} × {job.dimensions.depth_mm} ×{" "}
-              {job.dimensions.height_mm} mm
-            </span>
-            {job.dimensions.fits_bed ? (
-              <span className="dims-ok">
-                {t("✓ entro bed ({{x}}×{{y}}×{{z}})", {
-                  x: job.dimensions.bed.x,
-                  y: job.dimensions.bed.y,
-                  z: job.dimensions.bed.z,
-                })}
-              </span>
-            ) : (
-              <span className="dims-bad">
-                {t("✗ FUORI bed ({{x}}×{{y}}×{{z}})", {
-                  x: job.dimensions.bed.x,
-                  y: job.dimensions.bed.y,
-                  z: job.dimensions.bed.z,
-                })}
-              </span>
-            )}
+        <div style={{ marginTop: 12 }}>
+          <div style={metaGrid}>
+            <div>
+              <div style={metaLabel}>{t("Supporti")}</div>
+              {showSupports && ov ? (
+                <span>{supportsText(ov, t)}</span>
+              ) : (
+                <span className="muted">{t("n/d")}</span>
+              )}
+            </div>
+            <div>
+              <div style={metaLabel}>{t("Dimensioni")}</div>
+              {job.dimensions ? (
+                <div className="dims">
+                  <span className="dims-value">
+                    {job.dimensions.width_mm} × {job.dimensions.depth_mm} ×{" "}
+                    {job.dimensions.height_mm} mm
+                  </span>
+                  {job.dimensions.fits_bed ? (
+                    <span className="dims-ok" style={{ color: "var(--ok)" }}>
+                      {t("✓ entro bed ({{x}}×{{y}}×{{z}})", {
+                        x: job.dimensions.bed.x,
+                        y: job.dimensions.bed.y,
+                        z: job.dimensions.bed.z,
+                      })}
+                    </span>
+                  ) : (
+                    <span className="dims-bad" style={{ color: "var(--err)" }}>
+                      {t("✗ FUORI bed ({{x}}×{{y}}×{{z}})", {
+                        x: job.dimensions.bed.x,
+                        y: job.dimensions.bed.y,
+                        z: job.dimensions.bed.z,
+                      })}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="muted">{t("n/d")}</span>
+              )}
+            </div>
+            <div>
+              <div style={metaLabel}>{t("Utensili")}</div>
+              {job.tools && job.tools.length > 0 ? (
+                <div>
+                  {job.tools.map((tool) => (
+                    <span key={tool} className="chip">
+                      {tool}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="muted">{t("n/d")}</span>
+              )}
+            </div>
           </div>
-        ) : (
-          <span className="muted">{t("n/d")}</span>
-        )}
-      </div>
-
-      <div className="panel">
-        <h3>{t("Utensili")}</h3>
-        {job.tools && job.tools.length > 0 ? (
-          <div>
-            {job.tools.map((tool) => (
-              <span key={tool} className="chip">
-                {tool}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className="muted">{t("n/d")}</span>
-        )}
-      </div>
-
-      <div className="panel">
-        <h3>{t("Istruzioni e finitura")}</h3>
-        <div className="note-label muted">{t("Istruzioni")}</div>
-        {job.notes?.instructions ? (
-          <pre className="note-block">{job.notes.instructions}</pre>
-        ) : (
-          <span className="muted">—</span>
-        )}
-        <div className="note-label muted">{t("Finitura")}</div>
-        {job.notes?.finishing ? (
-          <pre className="note-block">{job.notes.finishing}</pre>
-        ) : (
-          <span className="muted">—</span>
-        )}
-      </div>
-
-      {job.attachments && job.attachments.length > 0 && (
-        <div className="panel">
-          <h3>{t("Allegati")}</h3>
-          <ul className="attachments">
-            {job.attachments.map((a) => (
-              <li key={a.index}>
-                <span className="file-name" title={a.name}>
-                  {a.name}
-                </span>
-                <span className="file-meta">{fmtSize(a.size)}</span>
-                <a href={api.attachmentUrl(job.id, a.index)} download>
-                  {t("Scarica")}
-                </a>
-              </li>
-            ))}
-          </ul>
         </div>
-      )}
+
+        <div style={section}>
+          <div style={metaLabel}>{t("Istruzioni e finitura")}</div>
+          <div className="note-label muted">{t("Istruzioni")}</div>
+          {job.notes?.instructions ? (
+            <pre className="note-block">{job.notes.instructions}</pre>
+          ) : (
+            <span className="muted">—</span>
+          )}
+          <div className="note-label muted">{t("Finitura")}</div>
+          {job.notes?.finishing ? (
+            <pre className="note-block">{job.notes.finishing}</pre>
+          ) : (
+            <span className="muted">—</span>
+          )}
+        </div>
+
+        {job.attachments && job.attachments.length > 0 && (
+          <div style={section}>
+            <div style={metaLabel}>{t("Allegati")}</div>
+            <ul className="attachments">
+              {job.attachments.map((a) => (
+                <li key={a.index}>
+                  <span className="file-name" title={a.name}>
+                    {a.name}
+                  </span>
+                  <span className="file-meta">{fmtSize(a.size)}</span>
+                  <a href={api.attachmentUrl(job.id, a.index)} download>
+                    {t("Scarica")}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
 
       {preview && gcode !== "" && (
         <div className="grid2">
@@ -260,7 +313,7 @@ export default function JobCard({
           <div className="panel">
             <h3>
               {t("G-code")}
-              <button className="mini" onClick={onRefreshGcode}>
+              <button className="btn btn-ghost" onClick={onRefreshGcode}>
                 {t("refresh")}
               </button>
             </h3>

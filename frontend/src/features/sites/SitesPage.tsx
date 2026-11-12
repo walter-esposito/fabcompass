@@ -17,6 +17,7 @@ import MakerablesPanel from "./MakerablesPanel";
 import SupportsToggle from "../../components/SupportsToggle";
 import type { SiteJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
+import "./sites.css";
 
 function sourceLabel(s: string): string {
   if (s === "snapmaker") return "Snapmaker";
@@ -26,6 +27,24 @@ function sourceLabel(s: string): string {
   if (s === "wikimedia") return "Wikimedia Commons";
   if (s === "makerworld") return "MakerWorld";
   return s;
+}
+
+// Le 6 fonti della ricerca combinata (riga informativa: la ricerca
+// interroga sempre tutte le fonti, l'API non espone il filtro per fonte).
+const SOURCES = [
+  "snapmaker",
+  "makeronline",
+  "thingiverse",
+  "svgrepo",
+  "wikimedia",
+  "makerworld",
+] as const;
+
+// Errore 502 "assistito" dell'engine: la detail contiene "Scarica da
+// <url> e usa la pagina Importa": non è un errore bloccante ma la
+// procedura manuale prevista (login/token sul sito).
+function isAssisted(msg: string): boolean {
+  return /Scarica da\s+https?:\/\//i.test(msg);
 }
 
 // Dimensione file in KB/MB (lista file del pannello dettaglio).
@@ -92,7 +111,6 @@ const GUIDED_LABEL: Record<Process, string> = {
   cnc: "Apri nella CNC guidata",
   laser: "Apri nel laser guidato",
 };
-
 export default function SitesPage() {
   const { t } = useTranslation();
   // --- Macchine (tutti i processi: il load puo' essere fdm/cnc/laser) ---
@@ -292,7 +310,6 @@ export default function SitesPage() {
       if (alive.current) setLoadBusy(false);
     }
   }
-
   // "Apri nella ... guidata": scarica il file tramite l'engine e apre la
   // pagina del processo con il file gia' scelto (materiale, operazioni,
   // supporti e valori consigliati si scelgono li', come per un file
@@ -391,7 +408,6 @@ export default function SitesPage() {
       if (alive.current) setLoadingMore(false);
     }
   }
-
   // --- Derivati ---
   const selectedFile = detail
     ? detail.files.find((f) => f.id === fileId) ?? null
@@ -405,6 +421,7 @@ export default function SitesPage() {
   const guided = selectedFile ? guidedProcesses(selectedFile.format) : [];
   const openErrorUrl =
     openError !== "" ? (extractUrl(openError) ?? detail?.url ?? selected?.url ?? null) : null;
+  const openAssisted = openError !== "" ? isAssisted(openError) : false;
   const jobError = job?.error ?? "";
   // Card job visibile solo a job pronto: il FDM draft (slicing in corso)
   // mostra solo il contatore sul pulsante del load.
@@ -414,16 +431,22 @@ export default function SitesPage() {
     loadError !== ""
       ? (extractUrl(loadError) ?? detail?.url ?? selected?.url ?? null)
       : null;
+  const loadAssisted = loadError !== "" ? isAssisted(loadError) : false;
   const descText = detail?.description ?? "";
   const descLong = descText.length > 400;
   const licenseIsNc = (detail?.license ?? "").toUpperCase().includes("NC");
   const detailUrl = detail?.url ?? selected?.url ?? null;
   return (
     <section className="page">
-      <h1>{t("Cerca")}</h1>
-      <p className="muted">
-        {t("Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse, SVGRepo e Wikimedia Commons (disegni SVG con licenza libera, senza account), scegli il file e aprilo nella pagina guidata giusta: i modelli 3D (STL, 3MF) vanno alla stampa 3D, i disegni 2D (DXF, SVG) alla CNC o al laser.")}
-      </p>
+      <div className="page-head">
+        <div>
+          <p className="overline">{t("Risorse")}</p>
+          <h1>{t("Cerca nei portali")}</h1>
+          <p className="sub">
+            {t("Cerca un progetto su Snapmaker Space, MakerOnline, Thingiverse, SVGRepo, Wikimedia Commons (disegni SVG con licenza libera, senza account) e MakerWorld (assistito), scegli il file e aprilo nella pagina guidata giusta: i modelli 3D (STL, 3MF) vanno alla stampa 3D, i disegni 2D (DXF, SVG) alla CNC o al laser.")}
+          </p>
+        </div>
+      </div>
 
       {/* ---------------- BARRA DI RICERCA ---------------- */}
       <div className="panel">
@@ -437,11 +460,19 @@ export default function SitesPage() {
             placeholder={t("Cerca un modello (es. vaso, lampada, intaglio)")}
             aria-label={t("Ricerca")}
           />
-          <button onClick={doSearch} disabled={searching}>
+          <button className="btn btn-primary" onClick={doSearch} disabled={searching}>
             {searching ? t("Ricerca in corso…") : t("Cerca")}
           </button>
         </div>
-        {searchHint && <p className="sites-hint">{searchHint}</p>}
+        <div className="sites-sources">
+          <span className="sites-sources-label">{t("Fonti:")}</span>
+          {SOURCES.map((s) => (
+            <span key={s} className={`sites-badge sites-badge--${s}`}>
+              {sourceLabel(s)}
+            </span>
+          ))}
+        </div>
+        {searchHint && <p className="sites-hint status-warn">{searchHint}</p>}
         {searching && <p className="muted">{t("Ricerca in corso…")}</p>}
       </div>
 
@@ -450,15 +481,17 @@ export default function SitesPage() {
 
       {/* ---------------- MAKERWORLD (ASSISTITO, STATICO) ---------------- */}
       <div className="panel sites-mw">
-        <h3>{t("MakerWorld (assistito)")}</h3>
+        <div className="sites-mw-head">
+          <h3>{t("MakerWorld")}</h3>
+          <span className="badge badge-warn">{t("Assistito")}</span>
+        </div>
         <p>
           {t("La ricerca automatica su MakerWorld non è possibile in app (protezione Cloudflare del sito). Apri MakerWorld nel browser, scarica il file del modello e usa la pagina Importa per caricarlo nella macchina.")}
         </p>
         <button
+          className="btn btn-ghost"
           type="button"
-          onClick={() =>
-            window.open("https://makerworld.com/it/", "_blank", "noopener")
-          }
+          onClick={() => window.open("https://makerworld.com/it/", "_blank", "noopener")}
         >
           {t("Apri MakerWorld")}
         </button>
@@ -468,7 +501,7 @@ export default function SitesPage() {
       {searchError && (
         <div className="panel">
           <h3>{t("Errore ricerca")}</h3>
-          <div className="error">{searchError}</div>
+          <div className="status-err">{searchError}</div>
         </div>
       )}
 
@@ -500,8 +533,16 @@ export default function SitesPage() {
               </span>
             ))}
             {results !== null && results.length === 0 && (
-              <div className="panel">
-                <span className="muted">{t("Nessun risultato per la ricerca.")}</span>
+              <div className="empty">
+                <div className="empty-title">{t("Nessun risultato")}</div>
+                <div className="empty-sub">
+                  {t("Nessun risultato per \"{{q}}\" sulle 6 fonti.", { q: lastQuery || query })}
+                </div>
+                <div className="conn-actions empty-actions">
+                  <button className="btn btn-secondary" onClick={doSearch} disabled={searching}>
+                    {t("Riprova la ricerca")}
+                  </button>
+                </div>
               </div>
             )}
             {results !== null && results.length > 0 && (
@@ -558,7 +599,7 @@ export default function SitesPage() {
                   {t("{{n}} risultati", { n: results.length })}{page > 1 ? t(" (pagina {{page}})", { page }) : ""}
                 </span>
                 {hasMore ? (
-                  <button className="mini" onClick={() => void loadMore()} disabled={loadingMore}>
+                  <button className="btn btn-ghost" onClick={() => void loadMore()} disabled={loadingMore}>
                     {loadingMore ? t("Carico altri…") : t("Mostra altri risultati")}
                   </button>
                 ) : (
@@ -567,9 +608,16 @@ export default function SitesPage() {
               </div>
             )}
           </div>
-
           {/* ------------- PANNELLO DETTAGLIO (colonna destra) ------------- */}
           <aside className="sites-detail">
+            {!detailLoading && !detailError && !detail && (
+              <div className="empty">
+                <div className="empty-title">{t("Nessun progetto selezionato")}</div>
+                <div className="empty-sub">
+                  {t("Scegli un progetto dalla lista per vedere i file e caricarlo in macchina.")}
+                </div>
+              </div>
+            )}
             {detailLoading && (
               <div className="panel">
                 <span className="muted">{t("Caricamento progetto…")}</span>
@@ -578,9 +626,10 @@ export default function SitesPage() {
             {detailError && (
               <div className="panel">
                 <h3>{t("Dettaglio progetto")}</h3>
-                <div className="error">{detailError}</div>
+                <div className="status-err">{detailError}</div>
               </div>
-            )}            {detail && (
+            )}
+            {detail && (
               <>
                 <div className="panel">
                   <div className="sites-detail-head">
@@ -626,7 +675,7 @@ export default function SitesPage() {
                       </pre>
                       {descLong && (
                         <button
-                          className="mini"
+                          className="btn btn-ghost"
                           type="button"
                           onClick={() => setDescExpanded(!descExpanded)}
                         >
@@ -688,6 +737,7 @@ export default function SitesPage() {
                         {guided.map((proc) => (
                           <button
                             key={proc}
+                            className="btn btn-primary"
                             onClick={() => void openGuided(proc)}
                             disabled={openBusy !== null || loadBusy}
                           >
@@ -702,11 +752,11 @@ export default function SitesPage() {
                       </div>
                     )}
                     {openError && (
-                      <div className="send-box send-box-err">
-                        <div className="error">{openError}</div>
+                      <div className={openAssisted ? "send-box send-box-warn" : "send-box send-box-err"}>
+                        <div className={openAssisted ? "status-warn" : "status-err"}>{openError}</div>
                         {openErrorUrl !== null && (
                           <button
-                            className="mini sites-openbtn"
+                            className="btn btn-ghost sites-openbtn"
                             type="button"
                             onClick={() => window.open(openErrorUrl, "_blank", "noopener")}
                           >
@@ -732,7 +782,6 @@ export default function SitesPage() {
                       </div>
                     )}
                   </div>
-
                   <details
                     className="form-section"
                     open={guided.length === 0 && compatMachines.length > 0}
@@ -770,10 +819,10 @@ export default function SitesPage() {
                       </select>
                     </label>
                     {machinesError && (
-                      <div className="error">{machinesError}</div>
+                      <div className="status-err">{machinesError}</div>
                     )}
                     {machines.length > 0 && compatMachines.length === 0 && (
-                      <div className="error">
+                      <div className="status-err">
                         {t("Nessuna macchina compatibile con questo formato file.")}
                       </div>
                     )}
@@ -798,6 +847,7 @@ export default function SitesPage() {
                       />
                     )}
                     <button
+                      className={guided.length > 0 ? "btn btn-secondary" : "btn btn-primary"}
                       onClick={load}
                       disabled={
                         loadBusy ||
@@ -813,11 +863,11 @@ export default function SitesPage() {
                         : t("Scarica e carica")}
                     </button>
                     {loadError && (
-                      <div className="send-box send-box-err">
-                        <div className="error">{loadError}</div>
+                      <div className={loadAssisted ? "send-box send-box-warn" : "send-box send-box-err"}>
+                        <div className={loadAssisted ? "status-warn" : "status-err"}>{loadError}</div>
                         {loadErrorUrl !== null && (
                           <button
-                            className="mini sites-openbtn"
+                            className="btn btn-ghost sites-openbtn"
                             type="button"
                             onClick={() =>
                               window.open(loadErrorUrl, "_blank", "noopener")
@@ -850,7 +900,7 @@ export default function SitesPage() {
       {jobError && (
         <div className="panel">
           <h3>{t("Errore OrcaSlicer")}</h3>
-          <div className="error">{jobError}</div>
+          <div className="status-err">{jobError}</div>
         </div>
       )}
 

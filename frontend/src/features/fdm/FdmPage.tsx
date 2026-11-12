@@ -4,7 +4,8 @@ import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } 
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import ToolpathViewer from "../cnc/ToolpathViewer";
-import { RunPanel, SourceBanner, baseName, useIncomingFile } from "../../components/Guided";
+import { RunPanel, SourceBanner, Step, baseName, useIncomingFile } from "../../components/Guided";
+import "./fdm.css";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
 import QrGenerator from "./QrGenerator";
@@ -162,45 +163,51 @@ export default function FdmPage() {
 
   return (
     <section className="page">
-      <h1>FDM</h1>
-      <p className="muted">
-        {tab === "texture"
-          ? t("Applica una texture in rilievo (bump) a un modello 3D: l'engine (bumpmesh) sposta la superficie secondo una texture (griglia/scacchi/punti) e una proiezione (planar/triplanar) e restituisce una nuova STL in rilievo da scaricare; per un job macchina la STL si importa dalla pagina Importa.")
-          : tab === "coaster"
-          ? t("Genera un portachiavi/coaster 3D stampabile: l'engine crea la STL in codice (disco con foro + testo in rilievo + QR) e poi il job FDM come nel flusso normale.")
-          : tab === "card"
-          ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
-          : tab === "qr"
-            ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
-            : tab === "gcodegen"
-              ? t("Genera il G-code nativo di una forma semplice (cubo/cilindro) in codice, senza OrcaSlicer: l'engine (FullControl) crea il file .gcode completo da scaricare; per un job macchina il file si importa dalla pagina Importa.")
-            : tab === "colori"
-              ? t("Colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: cerca il colore da caricare e confronta la tinta prima di stampare.")
-              : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
-      </p>
-
-      <div className="tabs">
-        <button type="button" className={tab === "stampa" ? "tab tab-active" : "tab"} onClick={() => setTab("stampa")}>
-          {t("Stampa")}
-        </button>
-        <button type="button" className={tab === "qr" ? "tab tab-active" : "tab"} onClick={() => setTab("qr")}>
-          {t("QR 3D")}
-        </button>
-        <button type="button" className={tab === "card" ? "tab tab-active" : "tab"} onClick={() => setTab("card")}>
-          {t("Biglietto")}
-        </button>
-        <button type="button" className={tab === "coaster" ? "tab tab-active" : "tab"} onClick={() => setTab("coaster")}>
-          {t("Portachiavi")}
-        </button>
-        <button type="button" className={tab === "colori" ? "tab tab-active" : "tab"} onClick={() => setTab("colori")}>
-          {t("Colori filamento")}
-        </button>
-        <button type="button" className={tab === "gcodegen" ? "tab tab-active" : "tab"} onClick={() => setTab("gcodegen")}>
-          {t("G-code nativo")}
-        </button>
-        <button type="button" className={tab === "texture" ? "tab tab-active" : "tab"} onClick={() => setTab("texture")}>
-          {t("Texture")}
-        </button>
+      <div className="page-head">
+        <div>
+          <p className="overline">{t("PRODUZIONE")}</p>
+          <h1>{t("Stampa 3D")}</h1>
+          <p className="sub">
+            {tab === "texture"
+              ? t("Applica una texture in rilievo (bump) a un modello 3D: l'engine (bumpmesh) sposta la superficie secondo una texture (griglia/scacchi/punti) e una proiezione (planar/triplanar) e restituisce una nuova STL in rilievo da scaricare; per un job macchina la STL si importa dalla pagina Importa.")
+              : tab === "coaster"
+              ? t("Genera un portachiavi/coaster 3D stampabile: l'engine crea la STL in codice (disco con foro + testo in rilievo + QR) e poi il job FDM come nel flusso normale.")
+              : tab === "card"
+              ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
+              : tab === "qr"
+                ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
+                : tab === "gcodegen"
+                  ? t("Genera il G-code nativo di una forma semplice (cubo/cilindro) in codice, senza OrcaSlicer: l'engine (FullControl) crea il file .gcode completo da scaricare; per un job macchina il file si importa dalla pagina Importa.")
+                : tab === "colori"
+                  ? t("Colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: cerca il colore da caricare e confronta la tinta prima di stampare.")
+                  : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
+          </p>
+        </div>
+        <div className="actions">
+          <div className="tabs">
+            <button type="button" className={tab === "stampa" ? "tab tab-active" : "tab"} onClick={() => setTab("stampa")}>
+              {t("Stampa")}
+            </button>
+            <button type="button" className={tab === "qr" ? "tab tab-active" : "tab"} onClick={() => setTab("qr")}>
+              {t("QR 3D")}
+            </button>
+            <button type="button" className={tab === "card" ? "tab tab-active" : "tab"} onClick={() => setTab("card")}>
+              {t("Biglietto")}
+            </button>
+            <button type="button" className={tab === "coaster" ? "tab tab-active" : "tab"} onClick={() => setTab("coaster")}>
+              {t("Portachiavi")}
+            </button>
+            <button type="button" className={tab === "colori" ? "tab tab-active" : "tab"} onClick={() => setTab("colori")}>
+              {t("Colori filamento")}
+            </button>
+            <button type="button" className={tab === "gcodegen" ? "tab tab-active" : "tab"} onClick={() => setTab("gcodegen")}>
+              {t("G-code nativo")}
+            </button>
+            <button type="button" className={tab === "texture" ? "tab tab-active" : "tab"} onClick={() => setTab("texture")}>
+              {t("Texture")}
+            </button>
+          </div>
+        </div>
       </div>
 
       {tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
@@ -226,7 +233,25 @@ export default function FdmPage() {
         </ul>
       </details>
 
-      <div className="panel">
+      <Step n={1} title={t("Modello 3D")}>
+        <div className="fdm-file">
+          <label>
+            {t("Modello 3D (.3mf / .stl / .obj / .ply)")}
+            <input
+              type="file"
+              accept=".3mf,.stl,.obj,.ply"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+                setSourceMeta(null);
+              }}
+            />
+          </label>
+          <div className="muted">{t("Formati: .3mf (conserva i profili OrcaSlicer nel file), .stl, .obj, .ply.")}</div>
+          {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
+        </div>
+      </Step>
+
+      <Step n={2} title={t("Stampante e profilo")}>
         <label>
           {t("Stampante")}
           <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
@@ -279,6 +304,9 @@ export default function FdmPage() {
             </div>
           </div>
         )}
+      </Step>
+
+      <Step n={3} title={t("Supporti")}>
         <SupportsToggle
           value={supports}
           onChange={setSupports}
@@ -286,28 +314,38 @@ export default function FdmPage() {
           supportType={supportType}
           onSupportTypeChange={setSupportType}
         />
-        <label>
-          {t("Modello 3D (.3mf / .stl / .obj / .ply)")}
-          <input
-            type="file"
-            accept=".3mf,.stl,.obj,.ply"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setSourceMeta(null);
-            }}
-          />
-        </label>
-        {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
-        <button onClick={() => void generate()} disabled={busy || !file || !machineId}>
+      </Step>
+
+      <Step n={4} title={t("Slicing (OrcaSlicer)")}>
+        <button className="btn btn-primary" onClick={() => void generate()} disabled={busy || !file || !machineId}>
           {busy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Genera G-code (OrcaSlicer)")}
         </button>
-        {error && <div className="error">{error}</div>}
-      </div>
+        {job && (
+          <div className="fdm-status">
+            {job.status === "ready" ? (
+              <span className="fdm-status-badge status-ok">{t("Slicing completato")}</span>
+            ) : job.status === "error" ? (
+              <span className="fdm-status-badge status-err">{t("Errore")}</span>
+            ) : (
+              <span className="fdm-status-badge status-warn">{t("In slicing…")}</span>
+            )}
+            {job.status === "draft" && elapsed > 0 ? (
+              <span className="muted">{t("da {{s}} s", { s: elapsed })}</span>
+            ) : null}
+          </div>
+        )}
+        {job && job.status === "draft" && (
+          <div className="fdm-progress" aria-hidden="true">
+            <span />
+          </div>
+        )}
+        {error && <div className={(!job || job.status === "error") ? "status-err" : "status-warn"}>{error}</div>}
+      </Step>
 
       {jobError && (
         <div className="panel">
           <h3>{t("Errore OrcaSlicer")}</h3>
-          <div className="error">{jobError}</div>
+          <div className="status-warn">{jobError}</div>
         </div>
       )}
 
@@ -361,7 +399,7 @@ export default function FdmPage() {
       )}
       {job && !jobError && preview && (
         <div className="panel">
-          <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+          <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
             {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
           </button>
           {showGcode && <pre className="gcode">{gcode}</pre>}
@@ -411,7 +449,7 @@ function OverhangWarning({
       <p className="muted">
         {t("I supporti ad albero (tree) sono un'impalcatura sottile che sorregge quelle parti e poi si stacca a mano: un po' di materiale e tempo in più. Se invece sono solo ponti corti tra due pareti, spesso si stampano bene anche senza.")}
       </p>
-      <button onClick={onFix} disabled={busy}>
+      <button className="btn btn-secondary" onClick={onFix} disabled={busy}>
         {busy ? t("Sto rifacendo lo slicing…") : t("Rifai con i supporti (ad albero)")}
       </button>
     </div>
@@ -518,11 +556,11 @@ function FilamentColorsPanel() {
           placeholder={t("Cerca colore / brand…")}
           aria-label={t("Cerca colore / brand…")}
         />
-        <button onClick={() => void search()} disabled={busy}>
+        <button className="btn btn-primary" onClick={() => void search()} disabled={busy}>
           {busy ? t("Cercando colori…") : t("Cerca")}
         </button>
       </div>
-      {error && <div className="error">{error}</div>}
+      {error && <div className="status-err">{error}</div>}
       {!busy && !error && meta && (meta.from_cache || meta.stale) && (
         <div className="muted">
           {meta.stale
@@ -531,46 +569,21 @@ function FilamentColorsPanel() {
         </div>
       )}
       {!busy && !error && searched && colors.length === 0 && (
-        <div className="muted">{t("Nessun colore trovato per la ricerca.")}</div>
+        <div className="empty">
+          <p className="empty-title">{t("Nessun colore trovato per la ricerca.")}</p>
+          <p className="empty-sub">{t("Scrivi un colore o una marca e premi Cerca (ricerca vuota = campione della libreria).")}</p>
+        </div>
       )}
       {!searched && !busy && !error && (
         <div className="muted">{t("Scrivi un colore o una marca e premi Cerca (ricerca vuota = campione della libreria).")}</div>
       )}
       {!busy && colors.length > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
-            gap: 10,
-          }}
-        >
+        <div className="fdm-colors-grid">
           {colors.map((c) => (
-            <div
-              key={c.id}
-              className="panel"
-              style={{ padding: 10, margin: 0, display: "flex", gap: 10, alignItems: "center" }}
-            >
-              <div
-                aria-hidden
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 6,
-                  flexShrink: 0,
-                  background: c.hex ?? "#6b7280",
-                  border: "1px solid rgba(128, 128, 128, 0.4)",
-                }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  title={c.name}
-                  style={{
-                    fontWeight: 600,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+            <div key={c.id} className="fdm-color-card">
+              <div aria-hidden className="fdm-color-swatch" style={{ background: c.hex ?? "var(--muted)" }} />
+              <div className="fdm-color-body">
+                <div title={c.name} className="fdm-color-name">
                   {c.name}
                   {copiedId === c.id ? <span className="muted"> {t("Copiato")}</span> : null}
                 </div>
@@ -578,7 +591,7 @@ function FilamentColorsPanel() {
                 <div className="muted">{c.hex ?? "—"}</div>
               </div>
               {c.hex ? (
-                <button className="mini" onClick={() => void copyHex(c)}>
+                <button className="btn btn-ghost fdm-compact" onClick={() => void copyHex(c)}>
                   {t("Copia hex")}
                 </button>
               ) : null}

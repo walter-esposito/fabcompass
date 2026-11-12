@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { api } from "./api/client";
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import AcademyPage from "./features/academy/AcademyPage";
 import AccountPage from "./features/account/AccountPage";
@@ -14,40 +16,106 @@ import ProfilesPage from "./features/profiles/ProfilesPage";
 import SitesPage from "./features/sites/SitesPage";
 import InventoryPage from "./features/inventory/InventoryPage";
 
-const NAV = [
-  { to: "/guida", label: "Guida" },
-  { to: "/accademia", label: "Accademia" },
-  { to: "/materiali", label: "Materiali" },
-  { to: "/cnc", label: "CNC" },
-  { to: "/laser", label: "Laser" },
-  { to: "/fdm", label: "FDM" },
-  { to: "/importa", label: "Importa" },
-  { to: "/cerca", label: "Cerca" },
-  { to: "/profiles", label: "Profili" },
-  { to: "/magazzino", label: "Magazzino" },
-  { to: "/compatibilita", label: "Compatibilità" },
-  { to: "/account", label: "Account portali" },
+type NavItem = { to: string; label: string };
+type NavGroup = { title: string; items: NavItem[] };
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    title: "Inizio",
+    items: [
+      { to: "/guida", label: "Guida" },
+      { to: "/accademia", label: "Accademia" },
+      { to: "/materiali", label: "Materiali" },
+    ],
+  },
+  {
+    title: "Produzione",
+    items: [
+      { to: "/cnc", label: "CNC" },
+      { to: "/laser", label: "Laser" },
+      { to: "/fdm", label: "FDM" },
+    ],
+  },
+  {
+    title: "Risorse",
+    items: [
+      { to: "/cerca", label: "Cerca" },
+      { to: "/importa", label: "Importa" },
+      { to: "/magazzino", label: "Magazzino" },
+    ],
+  },
+  {
+    title: "Sistema",
+    items: [
+      { to: "/profiles", label: "Profili" },
+      { to: "/compatibilita", label: "Compatibilità" },
+      { to: "/account", label: "Account portali" },
+    ],
+  },
 ];
+
+function EngineStatus() {
+  const { t } = useTranslation();
+  const [alive, setAlive] = useState<boolean | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    const check = async () => {
+      try {
+        await api.health();
+        if (mounted) setAlive(true);
+      } catch {
+        if (mounted) setAlive(false);
+      }
+    };
+    void check();
+    const id = setInterval(() => void check(), 10000);
+    return () => {
+      mounted = false;
+      clearInterval(id);
+    };
+  }, []);
+  return (
+    <div
+      className={
+        alive ? "engine-status engine-state-online" : "engine-status engine-state-offline"
+      }
+    >
+      <span className={alive ? "status-dot status-dot-ok" : "status-dot status-dot-err"} />
+      {alive ? t("Engine online") : t("Engine offline")}
+    </div>
+  );
+}
 
 export default function App() {
   const { t } = useTranslation();
   return (
     <div className="app">
-      <header className="topbar">
-        <span className="brand">OrcaForge</span>
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-dot" aria-hidden="true" />
+          OrcaForge
+        </div>
         <nav className="nav">
-          {NAV.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              className={({ isActive }) => (isActive ? "active" : "")}
-            >
-              {t(n.label)}
-            </NavLink>
+          {NAV_GROUPS.map((g) => (
+            <div className="nav-group" key={g.title}>
+              <div className="nav-group-label">{t(g.title)}</div>
+              {g.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => (isActive ? "side-link active" : "side-link")}
+                >
+                  {t(item.label)}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
-        <LanguageSwitcher />
-      </header>
+        <div className="sidebar-footer">
+          <EngineStatus />
+          <LanguageSwitcher />
+        </div>
+      </aside>
       <main className="content">
         <Routes>
           <Route path="/" element={<Navigate to="/guida" replace />} />
@@ -57,10 +125,10 @@ export default function App() {
           <Route path="/cnc" element={<CncPage />} />
           <Route path="/laser" element={<LaserPage />} />
           <Route path="/fdm" element={<FdmPage />} />
-          <Route path="/importa" element={<ImportPage />} />
           <Route path="/cerca" element={<SitesPage />} />
-          <Route path="/profiles" element={<ProfilesPage />} />
+          <Route path="/importa" element={<ImportPage />} />
           <Route path="/magazzino" element={<InventoryPage />} />
+          <Route path="/profiles" element={<ProfilesPage />} />
           <Route path="/compatibilita" element={<CompatibilityPage />} />
           <Route path="/account" element={<AccountPage />} />
         </Routes>

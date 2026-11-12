@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { MachineProfile, Preview, Process, SupportsMode } from "../../types";
@@ -7,11 +8,21 @@ import { useIncomingFile } from "../../components/Guided";
 import SupportsToggle from "../../components/SupportsToggle";
 import type { ImportJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
+import "./import.css";
 
 // Dimensione file in KB/MB (lista file del form e allegati).
 function fmtSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+// Badge stato job: stessa mappatura semantica di JobCard (failed/error →
+// .badge-no, done/ready → .badge-ok, sent/running → .badge-warn, resto muted).
+function jobStatusClass(status: string): string {
+  if (status === "failed" || status === "error") return "badge-no";
+  if (status === "done" || status === "ready") return "badge-ok";
+  if (status === "running" || status === "sent") return "badge-warn";
+  return "badge-muted";
 }
 
 export default function ImportPage() {
@@ -165,18 +176,23 @@ export default function ImportPage() {
 
   return (
     <section className="page">
-      <h1>{t("Importa")}</h1>
-      <p className="muted">
-        {t("Importa un progetto (es. Makerables) con file, istruzioni e allegati: l'engine crea il job per il processo della macchina scelta e genera G-code + preview 3D; da qui si invia alla macchina in dry run o in trasmissione reale.")}
-      </p>
+      <header className="page-head">
+        <div>
+          <div className="overline">{t("Risorse")}</div>
+          <h1>{t("Importa progetto")}</h1>
+          <p className="sub">
+            {t("Importa un progetto (es. Makerables) con file, istruzioni e allegati: l'engine crea il job per il processo della macchina scelta e genera G-code + preview 3D; da qui si invia alla macchina in dry run o in trasmissione reale.")}
+          </p>
+        </div>
+      </header>
+
       {job && (
-        <p className="muted">
-          {t("Job: {{name}} · processo {{process}} · stato {{status}}", {
-            name: job.name,
-            process: job.process,
-            status: job.status,
-          })}
-        </p>
+        <div className="import-jobline">
+          <span className="muted">{t("Job:")}</span>
+          <strong>{job.name}</strong>
+          <span className={`badge badge-${job.process}`}>{job.process}</span>
+          <span className={`badge ${jobStatusClass(job.status)}`}>{job.status}</span>
+        </div>
       )}
 
       {/* ---------------- FORM (nessun job pronto) ---------------- */}
@@ -324,6 +340,7 @@ export default function ImportPage() {
         </div>
 
         <button
+          className="btn btn-primary"
           onClick={prepare}
           disabled={busy || files.length === 0 || !machineId}
         >
@@ -333,14 +350,28 @@ export default function ImportPage() {
               : t("Preparazione…")
             : t("Prepara job")}
         </button>
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="import-err">
+            <div className="status-err">{error}</div>
+            <div className="import-hint">
+              {t("Se il progetto non si trova o il download non riesce, scarica il file dal sito e caricalo qui, oppure usa la pagina")}{" "}
+              <Link to="/cerca" className="import-link">
+                {t("Cerca")}
+              </Link>
+              {"."}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Errore slicing del job FDM importato */}
       {jobError && (
-        <div className="panel">
+        <div className="panel import-err-panel">
           <h3>{t("Errore OrcaSlicer")}</h3>
-          <div className="error">{jobError}</div>
+          <div className="status-err">{jobError}</div>
+          <div className="import-hint">
+            {t("Controlla che OrcaSlicer sia installato (variabile ORCASLICER_PATH) e che il file sia valido, poi riprova.")}
+          </div>
         </div>
       )}
 

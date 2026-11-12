@@ -1,0 +1,70 @@
+/* AcademyPage: card dei percorsi, stato lezione, feedback quiz. */
+
+.academy-track-card {
+  cursor: pointer;
+  color: var(--text);
+  border-top: 3px solid var(--faint);
+  text-align: left;
+}
+
+.academy-track-card.academy-track-cnc {
+  border-top-color: var(--cnc);
+}
+
+.academy-track-card.academy-track-laser {
+  border-top-color: var(--laser);
+}
+
+.academy-track-card.academy-track-fdm {
+  border-top-color: var(--fdm);
+}
+
+.academy-track-card.academy-track-on {
+  border-color: var(--accent);
+  border-top-color: var(--accent);
+}
+
+.academy-track-title {
+  margin: 2px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.academy-n-done {
+  background: var(--ok);
+  color: var(--bg);
+}
+
+.academy-n-locked {
+  background: var(--panel-2);
+  color: var(--faint);
+  border: 1px solid var(--border);
+}
+
+.academy-lock-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.academy-q-ok {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: var(--radius-s);
+  color: var(--ok);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.academy-q-err {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: rgba(248, 113, 113, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: var(--radius-s);
+  color: var(--err);
+  font-size: 13px;
+  line-height: 1.5;
+}

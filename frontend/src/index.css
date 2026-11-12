@@ -1,10 +1,30 @@
+/* OrcaForge design system - dark industrial theme.
+   Warm orange accent on deep blue-grey neutrals.
+   All page-specific selectors from the previous theme are preserved
+   and re-skinned on this token set. */
+
 :root {
-  --bg: #0e1116;
-  --panel: #161b22;
-  --border: #262d36;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --accent: #ff7a1a;
+  --bg: #0b0e14;
+  --panel: #12161f;
+  --panel-2: #1a202c;
+  --border: #242c3a;
+  --border-strong: #3a4658;
+  --text: #e8ecf4;
+  --muted: #98a2b3;
+  --faint: #5f6b7d;
+  --accent: #ff7a29;
+  --accent-soft: rgba(255, 122, 41, 0.13);
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --err: #f87171;
+  --info: #22d3ee;
+  --cnc: #22d3ee;
+  --laser: #ff5722;
+  --fdm: #a78bfa;
+  --radius: 8px;
+  --radius-s: 6px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.5);
 }
 
 * {
@@ -22,91 +42,244 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
+
+/* ---------- App shell: fixed left sidebar + fluid content ---------- */
 
 .app {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
+  min-height: 100%;
 }
 
+/* Legacy top bar: hidden (replaced by the sidebar), selector kept. */
 .topbar {
+  display: none;
+}
+
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
   display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 10px 18px;
+  flex-direction: column;
+  gap: 4px;
+  width: 224px;
+  padding: 14px 12px;
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 14px;
+  font-size: 16px;
   font-weight: 700;
-  font-size: 18px;
   letter-spacing: 0.5px;
+}
+
+.brand-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(255, 122, 41, 0.7);
 }
 
 .nav {
   display: flex;
-  gap: 16px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+}
+
+.nav-group-label {
+  padding: 0 8px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.nav a {
+  display: block;
+  padding: 6px 8px;
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-s);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.nav a:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.nav a.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+/* Fallback link style (when the link is not inside .nav). */
+.side-link {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.side-link:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.side-link.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.engine-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.engine-state-online {
+  color: var(--ok);
+}
+
+.engine-state-offline {
+  color: var(--err);
+}
+
+.status-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.status-dot-ok {
+  background: var(--ok);
+}
+
+.status-dot-warn {
+  background: var(--warn);
+}
+
+.status-dot-err {
+  background: var(--err);
 }
 
 .lang-switch {
-  margin-left: auto;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  padding: 0 4px;
 }
+
 .lang-switch-icon {
   font-size: 14px;
   opacity: 0.8;
 }
+
 .lang-switch select {
-  background: var(--panel);
+  flex: 1;
+  width: 100%;
+  background: var(--panel-2);
   color: inherit;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   padding: 4px 8px;
-  font-size: 13px;
-}
-
-.nav a {
-  color: var(--muted);
-  text-decoration: none;
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
-.nav a.active {
-  color: var(--text);
-  background: rgba(255, 122, 26, 0.14);
+  font-size: 12.5px;
 }
 
 .content {
-  flex: 1;
-  overflow: auto;
-  padding: 20px 24px;
+  margin-left: 224px;
+  padding: 24px 32px;
+  max-width: 1280px;
+  min-height: 100vh;
 }
 
 .page h1 {
   margin: 0 0 6px;
   font-size: 24px;
+  font-weight: 700;
 }
+/* ---------- Base primitives ---------- */
 
 .muted {
   color: var(--muted);
 }
 
 .error {
-  color: #ff6b6b;
+  color: var(--err);
+}
+
+.overline {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.small {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.note {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 14px 16px;
   margin-bottom: 16px;
+  box-shadow: var(--shadow);
 }
 
 .panel label {
@@ -125,7 +298,7 @@ button {
   color: var(--text);
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   padding: 7px 9px;
 }
 
@@ -145,9 +318,154 @@ button:disabled {
 button.mini {
   font-size: 12px;
   padding: 3px 8px;
-  background: #262d36;
+  background: var(--panel-2);
   color: var(--text);
   border: 1px solid var(--border);
+}
+
+button.mini.mini-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Button primitives (design system). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-s);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: var(--accent);
+}
+
+.btn-secondary {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.btn-ghost:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--err);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+}
+
+.btn-danger:hover {
+  background: rgba(248, 113, 113, 0.1);
+}
+
+/* Empty states. */
+.empty {
+  margin: 24px auto;
+  max-width: 420px;
+  padding: 28px 20px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.empty-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.empty-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Page header (overline + title + sub + actions). */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.page-head h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.page-head .sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.page-head .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: none;
+}
+
+/* Status text colors. */
+.status-ok {
+  color: var(--ok);
+}
+
+.status-warn {
+  color: var(--warn);
+}
+
+.status-err {
+  color: var(--err);
+}
+
+/* Tables: 13px rows with hover highlight. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+tr:hover {
+  background: var(--panel-2);
 }
 
 .grid2 {
@@ -162,34 +480,36 @@ button.mini {
   gap: 16px;
 }
 
-/* Altezza FISSA in px: R3F applica height:100% inline al suo div esterno e
-   three.js scrive canvas.style.height in px ad ogni resize (updateStyle=true);
-   senza un'ancora in px il ResizeObserver di R3F misura un contenitore sempre
-   piu' alto e la pagina cresce a ogni ciclo (loop di feedback). */
+/* Fixed px height on purpose: R3F applies height:100% inline to its outer
+   div and three.js writes canvas.style.height in px on every resize
+   (updateStyle=true); without a px anchor the R3F ResizeObserver measures a
+   taller container each cycle and the page keeps growing (feedback loop). */
 .viewer-wrap {
   position: relative;
   width: 100%;
   height: 420px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  background: #0b0e13;
 }
+
 .viewer {
   width: 100%;
   height: 100%;
 }
-/* Anteprima 3D STL (generatori FDM): contenitore ad altezza FISSA in px
-   (la height la passa StlPreview via style, default 420px): senza
-   ancoraggio in px three.js scriverebbe canvas.style.height in px e la
-   misura crescerebbe a ogni ciclo (stesso motivo di .viewer-wrap). */
+
+/* STL 3D preview (FDM generators): fixed px-height container (height passed
+   by StlPreview via style, default 420px); same px-anchor reason as above. */
 .stl-preview {
   position: relative;
   width: 100%;
   margin: 2px 0 10px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: #0b0e13;
 }
+
 .stl-preview canvas {
   display: block;
   width: 100%;
@@ -201,7 +521,7 @@ button.mini {
   overflow: auto;
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12.5px;
@@ -215,6 +535,7 @@ h3 {
   display: flex;
   align-items: center;
   gap: 10px;
+  font-size: 15px;
 }
 
 ul {
@@ -225,15 +546,8 @@ ul {
 li {
   margin: 4px 0;
 }
+/* ---------- Badges ---------- */
 
-@media (max-width: 860px) {
-  .grid2,
-  .grid3 {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Badge processo macchina (cnc/laser/fdm) - pagina Profili. */
 .badge {
   display: inline-block;
   padding: 1px 7px;
@@ -243,29 +557,71 @@ li {
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--text);
-  background: #262d36;
+  background: var(--panel-2);
   border: 1px solid var(--border);
 }
 
+/* Machine process badges (cnc/laser/fdm) - Profiles page. */
 .badge-cnc {
-  color: #7cc7ff;
-  background: rgba(124, 199, 255, 0.12);
-  border-color: rgba(124, 199, 255, 0.35);
+  color: var(--cnc);
+  background: rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.35);
 }
 
 .badge-laser {
-  color: #ff9d66;
-  background: rgba(255, 157, 102, 0.12);
-  border-color: rgba(255, 157, 102, 0.35);
+  color: var(--laser);
+  background: rgba(255, 87, 34, 0.12);
+  border-color: rgba(255, 87, 34, 0.35);
 }
 
 .badge-fdm {
-  color: #9ecbff;
-  background: rgba(158, 203, 255, 0.12);
-  border-color: rgba(158, 203, 255, 0.35);
+  color: var(--fdm);
+  background: rgba(167, 139, 250, 0.12);
+  border-color: rgba(167, 139, 250, 0.35);
 }
 
-/* Legenda preview 3D (CNC/laser): swatch dei tipi di percorso ("dry run"). */
+/* Configured / not-configured variants (.badge). */
+.badge-ok {
+  color: var(--ok);
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.badge-muted {
+  color: var(--muted);
+}
+
+.badge-warn {
+  color: var(--warn);
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.badge-no {
+  color: var(--err);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+/* Project license badge (e.g. CC BY-NC-ND 4.0). */
+.badge-license {
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn);
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+/* Non-commercial variant (license with "NC"). */
+.badge-license-nc {
+  color: var(--laser);
+  background: rgba(255, 87, 34, 0.1);
+  border-color: rgba(255, 87, 34, 0.35);
+}
+
+/* 3D preview legend (CNC/laser): path-type swatches ("dry run"). */
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -289,24 +645,21 @@ li {
 }
 
 .legend-swatch-rapid {
-  background: #9ca3af;
+  background: var(--faint);
   opacity: 0.75;
 }
 
 .legend-swatch-cut {
-  background: #22d3ee;
+  background: var(--cnc);
 }
 
 .legend-swatch-laser-on {
-  background: #ff5722;
+  background: var(--laser);
 }
 
-/* ============================================================
-   Importa (wave 1B): form progetto (Makerables), lista file,
-   chip, badge licenza, dimensioni vs bed, allegati, invio.
-   ============================================================ */
+/* ---------- Import form (Makerables) ---------- */
 
-/* Sezioni del form (Fonte progetto / Istruzioni / File / Macchina). */
+/* Form sections (source / instructions / files / machine). */
 .form-section {
   margin-top: 16px;
   padding-top: 14px;
@@ -323,17 +676,7 @@ li {
   grid-column: span 2;
 }
 
-@media (max-width: 860px) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .form-grid .span2 {
-    grid-column: auto;
-  }
-}
-
-/* Lista file selezionati (nome + dimensione + rimozione). */
+/* Selected files list (name + size + remove) and attachments. */
 .filelist,
 .attachments {
   margin: 10px 0 0;
@@ -350,7 +693,7 @@ li {
   margin-bottom: 6px;
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 13px;
 }
 
@@ -367,7 +710,7 @@ li {
   white-space: nowrap;
 }
 
-/* Riga macchina del form: badge processo + dettagli bed. */
+/* Machine line of the form: process badge + bed details. */
 .machine-line {
   display: flex;
   align-items: center;
@@ -376,7 +719,7 @@ li {
   font-size: 13px;
 }
 
-/* Chip per tag progetto e utensili. */
+/* Chips for project tags and tools. */
 .chip {
   display: inline-block;
   margin: 2px 6px 2px 0;
@@ -384,31 +727,10 @@ li {
   border-radius: 999px;
   font-size: 12px;
   color: var(--text);
-  background: #262d36;
+  background: var(--panel-2);
   border: 1px solid var(--border);
 }
 
-/* Badge licenza del progetto (es. CC BY-NC-ND 4.0). */
-.badge-license {
-  display: inline-block;
-  margin: 6px 0 0;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffd479;
-  background: rgba(255, 212, 121, 0.1);
-  border: 1px solid rgba(255, 212, 121, 0.35);
-}
-
-/* Variante non commerciale (licenza con "NC"). */
-.badge-license-nc {
-  color: #ff9d66;
-  background: rgba(255, 157, 102, 0.1);
-  border-color: rgba(255, 157, 102, 0.35);
-}
-
-/* Blocco fonte progetto (URL / titolo / autore). */
 .source-block a {
   color: var(--accent);
   text-decoration: none;
@@ -424,7 +746,7 @@ li {
   font-weight: 600;
 }
 
-/* Dimensioni modello vs bed macchina. */
+/* Model dimensions vs machine bed. */
 .dims {
   display: flex;
   align-items: center;
@@ -437,18 +759,18 @@ li {
 }
 
 .dims-ok {
-  color: #3fb950;
+  color: var(--ok);
   font-size: 13px;
   font-weight: 600;
 }
 
 .dims-bad {
-  color: #ff6b6b;
+  color: var(--err);
   font-size: 13px;
   font-weight: 600;
 }
 
-/* Blocchi istruzioni / finitura (pre-wrap). */
+/* Instructions / finishing blocks (pre-wrap). */
 .note-label {
   margin: 10px 0 4px;
   font-size: 13px;
@@ -459,14 +781,14 @@ li {
   padding: 10px 12px;
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-/* Download degli allegati originali. */
+/* Original attachments download. */
 .attachments a {
   color: var(--accent);
   font-size: 12.5px;
@@ -479,7 +801,7 @@ li {
   text-decoration: underline;
 }
 
-/* Invio alla macchina: checkbox dry run + esito. */
+/* Send to machine: dry-run checkbox + outcome. */
 .send-row {
   display: flex;
   align-items: center;
@@ -510,30 +832,44 @@ li {
   padding: 10px 12px;
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .send-box-ok {
-  border-color: rgba(63, 185, 80, 0.45);
+  border-color: rgba(52, 211, 153, 0.45);
 }
 
 .send-box-err {
-  border-color: rgba(255, 107, 107, 0.5);
+  border-color: rgba(248, 113, 113, 0.5);
 }
 
 .send-ok {
   margin-bottom: 6px;
-  color: #3fb950;
+  color: var(--ok);
   font-weight: 600;
 }
-/* ============================================================
-   Sites (wave F): ricerca combinata Snapmaker + MakerOnline,
-   righe risultati, badge per-source, pannello dettaglio con
-   selezione file + "Scarica e carica". La card job riutilizza
-   le classi esistenti (panel/chip/dims/send-box/legend/viewer-wrap).
-   ============================================================ */
 
-/* Barra di ricerca: input + pulsante [Cerca]. */
+/* Printer badge in the send panel (FDM machines only). */
+.send-badge {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
+
+.send-camera {
+  margin-top: 10px;
+}
+
+.send-camera img {
+  max-width: 100%;
+  border-radius: var(--radius-s);
+}
+/* ---------- Sites (combined search) ---------- */
+
+/* Search bar: input + [Search] button. */
 .sites-searchbar {
   display: flex;
   gap: 10px;
@@ -549,7 +885,7 @@ li {
   color: var(--muted);
 }
 
-/* Layout: risultati (sinistra) + dettaglio (destra); 1 colonna <900px. */
+/* Layout: results (left) + detail (right); 1 column under 900px. */
 .sites-layout {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -558,18 +894,12 @@ li {
   margin-top: 16px;
 }
 
-@media (max-width: 900px) {
-  .sites-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
 .sites-results-col,
 .sites-detail {
   min-width: 0;
 }
 
-/* Lista risultati combinati (ordine come restituito dall'engine). */
+/* Combined results list (order as returned by the engine). */
 .sites-results {
   margin: 10px 0 0;
   padding: 0;
@@ -584,30 +914,31 @@ li {
   align-items: center;
   gap: 12px;
   padding: 10px;
-  background: #0b0e13;
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .sites-row:hover {
   border-color: var(--accent);
-  background: #10151c;
+  background: var(--panel-2);
 }
 
 .sites-row-selected {
   border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
-/* Thumbnail 64px (o box placeholder con le initials). */
+/* 64px thumbnail (or placeholder box with initials). */
 .sites-thumb {
   flex: none;
   width: 64px;
   height: 64px;
   object-fit: cover;
-  border-radius: 6px;
-  background: #262d36;
+  border-radius: var(--radius-s);
+  background: var(--panel-2);
 }
 
 .sites-thumb-ph {
@@ -655,7 +986,7 @@ li {
   font-weight: 600;
 }
 
-/* Badge per-source (snapmaker: blua; makeronline: aranciata). */
+/* Per-source badges. */
 .sites-badge {
   display: inline-block;
   padding: 1px 8px;
@@ -665,7 +996,7 @@ li {
   letter-spacing: 0.4px;
   text-transform: uppercase;
   color: var(--text);
-  background: #262d36;
+  background: var(--panel-2);
   border: 1px solid var(--border);
 }
 
@@ -693,21 +1024,38 @@ li {
   border-color: rgba(52, 211, 153, 0.35);
 }
 
-/* Errore per-source nella ricerca parziale (chip di warning). */
+.sites-badge--thingiverse {
+  color: var(--fdm);
+  background: rgba(167, 139, 250, 0.12);
+  border-color: rgba(167, 139, 250, 0.35);
+}
+
+.sites-badge--svgrepo {
+  color: var(--info);
+  background: rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+/* Per-source error in partial search (warning chip). */
 .sites-warn {
   display: inline-block;
   margin: 2px 8px 2px 0;
   padding: 3px 11px;
   border-radius: 999px;
   font-size: 12.5px;
-  color: #ffd479;
-  background: rgba(255, 212, 121, 0.08);
-  border: 1px solid rgba(255, 212, 121, 0.3);
+  color: var(--warn);
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.3);
 }
 
-/* Card MakerWorld assistita (grigia/outline). */
+.sites-warn-help {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Assisted MakerWorld card (grey/outline). */
 .sites-mw {
-  border: 1px dashed var(--border);
+  border: 1px dashed var(--border-strong);
 }
 
 .sites-mw p {
@@ -717,7 +1065,7 @@ li {
   color: var(--muted);
 }
 
-/* Pannello dettaglio (colonna destra). */
+/* Detail panel (right column). */
 .sites-detail-head {
   display: flex;
   align-items: center;
@@ -731,13 +1079,13 @@ li {
   font-size: 16px;
 }
 
-/* Descrizione progetto (pre-wrap, altezza max + toggle "Leggi tutto"). */
+/* Project description (pre-wrap, max height + "Read more" toggle). */
 .sites-desc {
   margin: 10px 0 8px;
   padding: 10px 12px;
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13.5px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -751,7 +1099,7 @@ li {
   overflow-y: visible;
 }
 
-/* Lista file con selezione radio (riusa lo stile base di .filelist). */
+/* Files list with radio selection (reuses the base .filelist style). */
 .sites-files label {
   display: flex;
   flex-direction: row;
@@ -771,15 +1119,27 @@ li {
   accent-color: var(--accent);
 }
 
-/* Pulsante "Apri <sito>" nell'errore di load (502). */
+/* "Open <site>" button in the load error (502). */
 .sites-openbtn {
   margin-top: 8px;
 }
 
-/* ------------------------------------------------------------------ */
-/* FDM supports (2026-10-31): toggle ON/OFF/AUTO + tipo (FdmPage/
-   ImportPage/SitesPage) + riga "Supporti" nella card job.             */
-/* ------------------------------------------------------------------ */
+.sites-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+/* Sites: file downloaded manually from the site -> guided page. */
+.sites-manual {
+  display: block;
+  margin-top: 8px;
+}
+
+/* ---------- FDM supports (ON/OFF/AUTO + type) ---------- */
+
 .supports-toggle {
   display: flex;
   align-items: center;
@@ -787,12 +1147,14 @@ li {
   gap: 10px;
   margin-top: 10px;
 }
+
 .supports-label {
   font-size: 13px;
   color: var(--muted);
   font-weight: 600;
 }
-/* Pulsanti segmentati (stesso stile del resto dell'app). */
+
+/* Segmented control (shared by supports, guida steps, tracks). */
 .seg {
   display: inline-flex;
   align-items: center;
@@ -800,8 +1162,35 @@ li {
   padding: 3px;
   background: #0b0e13;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
+
+.seg > button {
+  padding: 4px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.seg > button:hover,
+.seg-btn:hover {
+  color: var(--text);
+}
+
+/* On state: covers both the seg-btn-on pattern and the bare .active
+   buttons; higher specificity than .seg > button on purpose. */
+.seg > button.active,
+.seg > button.seg-btn-on,
+.seg-btn-on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(255, 122, 41, 0.4);
+}
+
 .seg-btn {
   padding: 4px 12px;
   background: transparent;
@@ -809,31 +1198,22 @@ li {
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   cursor: pointer;
 }
-.seg-btn:hover {
-  color: var(--text);
-}
-.seg-btn-on {
-  color: var(--accent);
-  background: rgba(255, 122, 26, 0.14);
-  border-color: rgba(255, 122, 26, 0.4);
-}
-/* ============================================================
-   Connessioni stampanti (wave 6-2): badge stato live
-   (ConnectionBadge), pannello macchine + form configurazione
-   (ConnectionsPanel, pagina Profili) e badge stampante nel
-   SendPanel. Classi .conn* coerenti col tema esistente.
-   ============================================================ */
+/* ---------- Connections (printers) ---------- */
 
-/* Titolo di sezione "Connessioni" (pagina Profili). */
+/* Section title "Connections" (Profiles page). */
 .conn-title {
   margin: 24px 0 10px;
   font-size: 20px;
 }
 
-/* Badge stato stampante: pallino + stato + meta compatta. */
+.conn-panel {
+  margin-top: 12px;
+}
+
+/* Printer status badge: dot + state + compact meta. */
 .conn-badge {
   display: inline-flex;
   align-items: center;
@@ -860,22 +1240,22 @@ li {
 }
 
 .conn-dot-green {
-  background: #3fb950;
+  background: var(--ok);
 }
 
 .conn-dot-yellow {
-  background: #ffd479;
+  background: var(--warn);
 }
 
 .conn-dot-red {
-  background: #ff6b6b;
+  background: var(--err);
 }
 
 .conn-dot-gray {
-  background: var(--muted);
+  background: var(--faint);
 }
 
-/* Detail dell'engine (errore/offline) in piccolo sotto il badge. */
+/* Engine detail (error/offline) in small under the badge. */
 .conn-detail {
   margin-top: 4px;
   font-size: 12px;
@@ -883,16 +1263,16 @@ li {
   word-break: break-word;
 }
 
-/* Riga macchina nel pannello connessioni. */
+/* Machine row in the connections panel. */
 .conn-row {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px;
   margin-top: 8px;
-  background: #0b0e13;
+  background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .conn-row-head {
@@ -917,27 +1297,16 @@ li {
   gap: 6px;
 }
 
-/* Badge Configurata / Non configurata (varianti del .badge). */
-.badge-ok {
-  color: #3fb950;
-  background: rgba(63, 185, 80, 0.12);
-  border-color: rgba(63, 185, 80, 0.35);
-}
-
-.badge-muted {
-  color: var(--muted);
-}
-
-/* Form configurazione locale (tipo/host/port/uuid/access_code). */
+/* Local configuration form (type/host/port/uuid/access_code). */
 .conn-form {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 14px;
   margin-top: 8px;
   padding: 10px;
-  background: #0b0e13;
+  background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .conn-form label {
@@ -956,22 +1325,26 @@ li {
   gap: 10px;
 }
 
-@media (max-width: 860px) {
-  .conn-form {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Messaggio OK salvataggio (access_code_masked dell'engine). */
+/* OK message after saving (engine access_code_masked). */
 .conn-ok {
-  color: #3fb950;
+  color: var(--ok);
   font-size: 13px;
   font-weight: 600;
 }
 
-/* Pannello istruzioni guidate del ConfigForm (contratto 2026-11-01):
-   passi in italiano sopra i campi; stesso stile di .guida-demo-note,
-   grid-column 1/-1 per spannare il form a 2 colonne. */
+/* Result of the connection test (RemoteAccess). */
+.conn-check-result {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+/* Guided instructions block of the config form (contract 2026-11-01):
+   Italian steps above the fields; same style as .guida-demo-note,
+   grid-column 1/-1 to span the 2-column form. */
 .conn-form-guida {
   grid-column: 1 / -1;
   margin: 4px 0;
@@ -979,34 +1352,51 @@ li {
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--muted);
-  background: #0b0e13;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
 }
 
-/* Badge stampante nel pannello invio (solo macchine FDM). */
-.send-badge {
+/* Printer camera (MJPEG stream in <img>). */
+.conn-camera {
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
-  margin: 6px 0 4px;
-  font-size: 13px;
 }
 
-/* ============================================================
-   Guida (wave 6-3): wizard onboarding /guida (5 step).
-   La barra step riusa .seg/.seg-btn esistenti; le classi
-   .guida-* coprono progress, navigazione e layout a 2 colonne.
-   ============================================================ */
+.conn-camera img {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  border-radius: var(--radius-s);
+  background: #000;
+}
 
-/* Barra step (wrapper di .seg): 5 pulsanti cliccabili. */
+.conn-check {
+  margin: 6px 0;
+}
+
+/* "Requires X" note (dashed left border, warning color). */
+.conn-requires {
+  border-left: 4px solid var(--warn);
+  padding-left: 8px;
+  margin: 0 0 8px;
+}
+
+/* ---------- Onboarding wizard (/guida, 5 steps) ---------- */
+
+/* Step bar (wrapper of .seg): 5 clickable buttons. */
 .guida-steps {
   flex-wrap: wrap;
   gap: 6px;
 }
 
-/* Barra di progresso sotto la barra step. */
+/* Progress bar under the step bar. */
 .guida-progress {
   height: 4px;
   margin-top: 10px;
@@ -1023,7 +1413,7 @@ li {
   transition: width 0.2s ease;
 }
 
-/* Riga navigazione Indietro / contatore / Avanti. */
+/* Navigation row: Back / counter / Next. */
 .guida-nav {
   display: flex;
   align-items: center;
@@ -1037,18 +1427,12 @@ li {
   font-weight: 600;
 }
 
-/* Layout 2 colonne: passo (sinistra) + nota laterale (destra). */
+/* 2-column layout: step (left) + side note (right). */
 .guida-layout {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
-}
-
-@media (max-width: 900px) {
-  .guida-layout {
-    grid-template-columns: 1fr;
-  }
 }
 
 .guida-main,
@@ -1061,7 +1445,7 @@ li {
   font-size: 18px;
 }
 
-/* Riga macchina (step 1): nome + bed + badge tipo/configurazione. */
+/* Machine row (step 1): name + bed + type/config badges. */
 .guida-machines {
   margin: 10px 0 0;
   padding: 0;
@@ -1077,13 +1461,13 @@ li {
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px 10px;
-  background: #0b0e13;
+  background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13.5px;
 }
 
-/* Riga stato live (step 2): nome macchina + ConnectionBadge. */
+/* Live status row (step 2): machine name + ConnectionBadge. */
 .guida-live-row {
   display: flex;
   align-items: center;
@@ -1098,7 +1482,7 @@ li {
   border-bottom: none;
 }
 
-/* Pulsanti-link (step 3/5): stessa resa dei button accent. */
+/* Link-buttons (steps 3/5): same look as accent buttons. */
 .guida-links {
   display: flex;
   flex-wrap: wrap;
@@ -1113,51 +1497,26 @@ li {
   color: #fff;
   font-weight: 600;
   text-decoration: none;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 
 .guida-link:hover {
   text-decoration: underline;
 }
 
-/* Nota "solo demo" del toggle supporti (step 4). */
+/* "Demo only" note of the supports toggle (step 4). */
 .guida-demo-note {
   margin-top: 10px;
   padding: 8px 10px;
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--muted);
-  background: #0b0e13;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
 }
+/* ---------- Guided flow (CNC / Laser / FDM / Guida) ---------- */
 
-/* Fotocamera stampante (stream MJPEG in <img>) */
-.conn-camera {
-  margin-top: 8px;
-  padding: 10px;
-  background: #0b0e13;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.conn-camera img {
-  display: block;
-  width: 100%;
-  max-width: 720px;
-  border-radius: 6px;
-  background: #000;
-}
-
-button.mini.mini-active {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* ---------- Percorso guidato (CNC / Laser / FDM / Guida) ---------- */
 .guided-step h3 {
   display: flex;
   align-items: center;
@@ -1172,7 +1531,7 @@ button.mini.mini-active {
   height: 24px;
   border-radius: 50%;
   background: var(--accent);
-  color: #0e1116;
+  color: #0b0e14;
   font-size: 13px;
   font-weight: 700;
 }
@@ -1213,13 +1572,14 @@ button.mini.mini-active {
 
 .guided-op {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 10px;
   margin: 8px 0;
 }
 
 .guided-op-on {
   border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .guided-op-off {
@@ -1239,11 +1599,18 @@ button.mini.mini-active {
   width: auto;
 }
 
+.guided-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+
 .guided-rec {
   margin-top: 6px;
   padding: 8px;
   background: #0b0e13;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: 13px;
 }
 
@@ -1257,9 +1624,10 @@ button.mini.mini-active {
 .guided-warnings {
   margin-top: 8px;
   padding: 10px;
-  border: 1px solid #b08800;
-  background: rgba(176, 136, 0, 0.12);
-  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.08);
+  border-radius: var(--radius);
+  color: var(--warn);
 }
 
 .guided-warnings ul {
@@ -1296,13 +1664,7 @@ button.mini.mini-active {
   font-weight: 600;
 }
 
-/* Cerca: file scaricato a mano dal sito -> pagina guidata */
-.sites-manual {
-  display: block;
-  margin-top: 8px;
-}
-
-/* Provenienza del file aperto da Cerca */
+/* Provenance of the file opened from Sites. */
 .guided-source {
   margin-top: 8px;
   padding: 8px 10px;
@@ -1311,7 +1673,24 @@ button.mini.mini-active {
   border-radius: 4px;
 }
 
-/* Account portali */
+.guided-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+/* FDM handoff panel (slicer handoff instructions). */
+.handoff {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: #0e1320;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* ---------- Account portals ---------- */
+
 .account-state {
   margin-bottom: 6px;
 }
@@ -1325,7 +1704,8 @@ button.mini.mini-active {
   font-weight: 600;
 }
 
-/* ---------- Accademia ---------- */
+/* ---------- Academy ---------- */
+
 .academy-score {
   display: flex;
   flex-wrap: wrap;
@@ -1344,7 +1724,7 @@ button.mini.mini-active {
   width: 260px;
   height: 8px;
   margin-top: 6px;
-  background: #262d36;
+  background: var(--panel-2);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -1387,7 +1767,7 @@ button.mini.mini-active {
 }
 
 .academy-done {
-  border-color: #2ea043;
+  border-color: var(--ok);
 }
 
 .academy-body h4 {
@@ -1398,25 +1778,25 @@ button.mini.mini-active {
   margin: 10px 0;
   padding: 8px;
   background: #0b0e13;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 
 .academy-right span {
-  color: #3fb950;
+  color: var(--ok);
 }
 
 .academy-wrong span {
-  color: #f85149;
+  color: var(--err);
 }
 
 .academy-make {
   margin-top: 12px;
   padding: 10px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
 }
+/* ---------- Materials guide ---------- */
 
-/* ---------- Guida materiali ---------- */
 .mat-needs {
   display: flex;
   flex-wrap: wrap;
@@ -1429,16 +1809,6 @@ button.mini.mini-active {
   color: var(--accent);
   letter-spacing: 1px;
   font-size: 11px;
-}
-
-.badge-warn {
-  color: #ffd479;
-  border-color: rgba(255, 212, 121, 0.4);
-}
-
-.badge-no {
-  color: #f85149;
-  border-color: rgba(248, 81, 73, 0.4);
 }
 
 .mat-card .academy-head {
@@ -1454,120 +1824,148 @@ button.mini.mini-active {
 }
 
 .mat-how-si {
-  border-left-color: #2ea043;
+  border-left-color: var(--ok);
 }
 
 .mat-how-limitato {
-  border-left-color: #b08800;
+  border-left-color: var(--warn);
 }
 
 .mat-how-no {
-  border-left-color: #f85149;
+  border-left-color: var(--err);
 }
 
-/* Stampa 3D: scelta bobina + fotocamera nel pannello di invio */
-.spool-pick { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
-.conn-check { margin: 6px 0; }
-.diag-steps { list-style: none; padding-left: 0; margin: 6px 0; }
-.diag-steps li { margin: 3px 0; }
-.diag-ok .diag-icon { color: #2e7d32; }
-.diag-warn .diag-icon { color: #b26a00; }
-.diag-error .diag-icon { color: #c62828; }
-.diag-hint { margin-left: 1.4em; }
-.remote-guide { margin-top: 14px; border-top: 1px solid #8884; padding-top: 10px; }
-.remote-guide-body { margin-top: 8px; }
-.guide-steps li { margin: 6px 0; }
-.remote-check-row { margin: 8px 0; }
-.spool-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.spool-row select { max-width: 100%; }
-.spool-file { min-width: 9em; }
-.warn { color: #b26a00; }
-.camera-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
-.spool-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #8888; margin: 0 6px; vertical-align: middle; }
-.send-camera { margin-top: 10px; }
-.send-camera img { max-width: 100%; border-radius: 6px; }
-.guided-presets { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+/* ---------- Diagnostics / remote access ---------- */
+
+.spool-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.diag-steps {
+  list-style: none;
+  padding-left: 0;
+  margin: 6px 0;
+}
+
+.diag-steps li {
+  margin: 3px 0;
+}
+
+.diag-ok .diag-icon {
+  color: var(--ok);
+}
+
+.diag-warn .diag-icon {
+  color: var(--warn);
+}
+
+.diag-error .diag-icon {
+  color: var(--err);
+}
+
+.diag-hint {
+  margin-left: 1.4em;
+}
+
+.remote-guide {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.remote-guide-body {
+  margin-top: 8px;
+}
+
+.guide-steps li {
+  margin: 6px 0;
+}
+
+.remote-check-row {
+  margin: 8px 0;
+}
+
+.spool-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.spool-row select {
+  max-width: 100%;
+}
+
+.spool-file {
+  min-width: 9em;
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.camera-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.spool-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--faint);
+  margin: 0 6px;
+  vertical-align: middle;
+}
 
 .overhang-warning {
-  border-left: 4px solid #e0a100;
+  border-left: 4px solid var(--warn);
 }
+
 .overhang-warning h3 {
   margin-top: 0;
 }
 
-.sites-warn-help {
-  display: block;
-  margin-top: 4px;
-}
-
-.sites-more {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 0;
-}
-
-.conn-requires {
-  border-left: 4px solid #e0a100;
-  padding-left: 8px;
-  margin: 0 0 8px;
-}
-
-.compat-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.compat-table th,
-.compat-table td {
-  text-align: left;
-  vertical-align: top;
-  padding: 8px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
-}
-.compat-mine {
-  list-style: none;
-  padding: 0;
-}
-.compat-mine li {
-  margin: 4px 0;
-}
-
-.bookmarklet {
-  display: inline-block;
-  padding: 6px 12px;
-  border: 2px dashed #e0a100;
-  border-radius: 6px;
-  cursor: grab;
-  text-decoration: none;
-  font-weight: 600;
-}
+/* ---------- Inventory / spools ---------- */
 
 .spool-dot {
   display: inline-block;
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.4);
   margin-right: 6px;
   vertical-align: middle;
 }
+
 .spool-use {
   display: flex;
   gap: 6px;
   align-items: center;
 }
+
 .spool-use input {
   width: 80px;
 }
 
-/* Gruppi di bobine (stesso colore + materiale) */
+.spool-table {
+  margin-top: 12px;
+}
+
+/* Spool groups (same color + material). */
 .spool-group {
   cursor: pointer;
 }
+
 .spool-group:hover {
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--panel-2);
 }
+
 .spool-group-toggle {
   background: none;
   border: none;
@@ -1576,85 +1974,208 @@ button.mini.mini-active {
   padding: 0 4px 0 0;
   color: inherit;
 }
+
 .spool-count {
   margin-left: 8px;
   font-size: 0.8em;
   padding: 1px 8px;
   border-radius: 10px;
-  background: rgba(128, 128, 128, 0.18);
+  background: var(--panel-2);
   vertical-align: middle;
 }
+
 .spool-child > td:first-child {
   padding-left: 28px;
 }
+
 .spool-child {
-  background: rgba(128, 128, 128, 0.04);
+  background: rgba(128, 128, 128, 0.05);
 }
+
+/* ---------- Tabs (page sections) ---------- */
 
 .tabs {
   display: flex;
   gap: 6px;
   margin-bottom: 12px;
 }
+
 .tab {
   padding: 6px 14px;
-  border: 1px solid rgba(128, 128, 128, 0.4);
-  border-radius: 6px 6px 0 0;
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
   background: transparent;
+  color: var(--muted);
   cursor: pointer;
 }
+
+.tab:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
 .tab-active {
   border-bottom-color: transparent;
   font-weight: 600;
-  background: rgba(128, 128, 128, 0.12);
+  color: var(--text);
+  background: var(--panel);
 }
+
 .inv-table input,
 .inv-table select {
   width: 100%;
   min-width: 70px;
 }
-.inv-low td {
-  background: rgba(224, 160, 0, 0.12);
+
+.inv-catalog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
 }
 
+.inv-catalog-label {
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inv-edit input {
+  width: 100%;
+  min-width: 80px;
+}
+
+.inv-low td {
+  background: rgba(251, 191, 36, 0.1);
+}
+
+/* Spoolman deduct banner. */
 .spoolman-deduct {
   margin-top: 12px;
-  border-left: 4px solid #2d9e59;
+  border-left: 4px solid var(--ok);
+  padding-left: 10px;
 }
+
 .spoolman-deduct .spool-row {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 6px 0;
 }
+
 .spoolman-deduct-ready {
-  border-left-color: #2d9e59;
-  box-shadow: 0 0 0 2px rgba(45, 158, 89, 0.25);
+  border-left-color: var(--ok);
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.25);
 }
+
 .deduct-banner {
   font-weight: 600;
-  color: #2d9e59;
+  color: var(--ok);
   margin: 4px 0 10px;
 }
+
 .deduct-grams {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
 }
+
 .deduct-grams input {
   width: 72px;
 }
 
 .add-spool {
-  border: 1px solid rgba(128, 128, 128, 0.3);
-  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   padding: 12px;
   margin-bottom: 12px;
 }
+
 .add-spool-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
   margin: 8px 0;
+}
+
+/* ---------- Compatibility ---------- */
+
+.compat-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.compat-table th,
+.compat-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.compat-mine {
+  list-style: none;
+  padding: 0;
+}
+
+.compat-mine li {
+  margin: 4px 0;
+}
+
+.bookmarklet {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 2px dashed var(--warn);
+  border-radius: var(--radius-s);
+  cursor: grab;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 860px) {
+  .grid2,
+  .grid3 {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid .span2 {
+    grid-column: auto;
+  }
+
+  .conn-form {
+    grid-template-columns: 1fr;
+  }
+
+  .content {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 900px) {
+  .sites-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .guida-layout {
+    grid-template-columns: 1fr;
+  }
+}
+/* ---------- Combined panel classes ---------- */
+
+/* Step bar panel (guida wizard): tighter spacing above the content. */
+.guida-top {
+  margin-bottom: 12px;
+}
+
+/* Academy lesson card: tighter spacing between cards. */
+.academy-lesson {
+  margin-bottom: 10px;
 }

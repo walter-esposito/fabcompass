@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api, type CncMachineStatus, type PcbParams, type PcbPreviewResponse } from "../../api/client";
+import "./cnc.css";
 import type {
   Job,
   JobPlan,
@@ -263,7 +264,7 @@ function PcbTab({
   return (
     <>
       {machines.length === 0 && (
-        <div className="muted">{t("Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.")}</div>
+        <div className="status-warn">{t("Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.")}</div>
       )}
 
       <div className="grid2">
@@ -307,16 +308,16 @@ function PcbTab({
                 {t("Foro {{n}} Y (mm)", { n: i + 1 })}
                 <input type="number" step={0.1} value={y} onChange={(e) => patchHole(i, 1, e.target.value)} />
               </label>
-              <button className="mini" type="button" onClick={() => removeHole(i)}>
+              <button className="btn btn-ghost" type="button" onClick={() => removeHole(i)}>
                 {t("Rimuovi foro")}
               </button>
             </div>
           ))}
-          <button className="mini" type="button" onClick={addHole}>
+          <button className="btn btn-secondary" type="button" onClick={addHole}>
             {t("Aggiungi foro")}
           </button>
 
-          <label>
+          <label className="cnc-pcb-file">
             {t("Tracce (SVG)")}
             <input
               type="file"
@@ -343,7 +344,7 @@ function PcbTab({
             <div className="muted">
               {t("SVG caricato: {{name}}", { name: traceName })}{" "}
               <button
-                className="mini"
+                className="btn btn-ghost"
                 type="button"
                 onClick={() => {
                   setTraceSvg(null);
@@ -357,14 +358,14 @@ function PcbTab({
             </div>
           )}
 
-          <div>
+          <div className="form-section">
             <strong>{t("Importa da file KiCad")}</strong>{" "}
             <span className="muted">
               {t("Importa le misure e le tracce da un file KiCad (.kicad_pcb): il contorno, i fori e le tracce del layer scelto (F.Cu o B.Cu) precompilano il form.")}
             </span>
           </div>
           <div className="guided-row">
-            <label>
+            <label className="cnc-pcb-file">
               {t("File KiCad (.kicad_pcb)")}
               <input
                 type="file"
@@ -400,14 +401,14 @@ function PcbTab({
           {kicadFile !== null && (
             <div className="muted">
               {t("File KiCad: {{name}}", { name: kicadFile.name })}{" "}
-              <button className="mini" type="button" onClick={() => setKicadFile(null)}>
+              <button className="btn btn-ghost" type="button" onClick={() => setKicadFile(null)}>
                 {t("Rimuovi file")}
               </button>
             </div>
           )}
           {kicadBusy && <div className="muted">{t("Importo la basetta…")}</div>}
 
-          <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <label className="cnc-check-row">
             <input
               type="checkbox"
               checked={testPattern && traceSvg === null}
@@ -421,13 +422,13 @@ function PcbTab({
           </div>
           {traceSvg !== null && <div className="muted">{t("Con un file SVG il test pattern viene ignorato.")}</div>}
 
-          <button onClick={doPreview} disabled={params === null || previewLoading}>
+          <button className="btn btn-primary" onClick={doPreview} disabled={params === null || previewLoading}>
             {previewLoading ? t("Genero l'anteprima…") : t("Genera anteprima")}
           </button>
           {params === null && (
             <span className="muted"> {t("Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.")}</span>
           )}
-          {previewError !== "" && <div className="error">{previewError}</div>}
+          {previewError !== "" && <div className="status-err">{previewError}</div>}
         </div>
 
         <div className="panel">
@@ -437,22 +438,17 @@ function PcbTab({
               {preview.filename} · {t("Basetta {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })}
             </div>
           )}
-          <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div className="cnc-pcb-preview">
             {previewLoading && preview === null && <div className="muted">{t("Calcolo della basetta…")}</div>}
             {kicadBusy && preview === null && <div className="muted">{t("Importo la basetta…")}</div>}
             {preview === null && !previewLoading && previewError === "" && (
-              <div className="muted">{t("Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.")}</div>
+              <div className="empty">
+                <div className="empty-title">{t("Nessuna anteprima")}</div>
+                <div className="empty-sub">{t("Imposta le misure e premi \"Genera anteprima\" per vedere la basetta.")}</div>
+              </div>
             )}
             {preview !== null && (
-              <div
-                style={{
-                  width: "100%",
-                  maxWidth: 620,
-                  background: "#f4f2ec",
-                  borderRadius: 8,
-                  border: "1px solid #d8d4c8",
-                  padding: 8,
-                }}
+              <div className="cnc-pcb-svg"
                 // L'SVG dell'engine ha width/height in mm e viewBox 1:1:
                 // le sostituisco con 100%/auto per fare il contenitore.
                 dangerouslySetInnerHTML={{
@@ -488,11 +484,11 @@ function PcbTab({
             })}
           </div>
         )}
-        <button onClick={startJob} disabled={!ready || jobBusy}>
+        <button className="btn btn-secondary" onClick={startJob} disabled={!ready || jobBusy}>
           {jobBusy ? t("Creo il job…") : t("Avvia job")}
         </button>
         {!ready && <span className="muted"> {t("Imposta le misure e scegli una macchina CNC.")}</span>}
-        {jobError !== "" && <div className="error">{jobError}</div>}
+        {jobError !== "" && <div className="status-err">{jobError}</div>}
       </div>
 
       {jobId !== "" && (
@@ -509,7 +505,7 @@ function PcbTab({
             </span>
           </div>
           {job === null && !jobBusy && (
-            <button className="mini" onClick={() => readJob(jobId)}>
+            <button className="btn btn-ghost" onClick={() => readJob(jobId)}>
               {t("Rileggi job")}
             </button>
           )}
@@ -557,7 +553,7 @@ function PcbTab({
             />
           </div>
           <div className="panel">
-            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+            <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
               {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
             </button>
             {showGcode && <pre className="gcode">{jobGcode}</pre>}
@@ -656,12 +652,22 @@ function MachineTab({
   }
 
   const hasOverrideInput = feedOverride.trim() !== "" || spindleOverride.trim() !== "";
-  const isAlarm = status !== null && status.state === "Alarm";
+  // Dot di stato: stato macchina (Run/Idle ok, Hold warn, Alarm/Error err,
+  // resto neutro).
+  const stateLc = (status?.state ?? "").toLowerCase();
+  const dotClass =
+    stateLc === "alarm" || stateLc === "error"
+      ? " status-dot-err"
+      : stateLc === "hold"
+        ? " status-dot-warn"
+        : stateLc === "run" || stateLc === "idle"
+          ? " status-dot-ok"
+          : "";
 
   return (
     <>
       {machines.length === 0 && (
-        <div className="muted">{t("Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.")}</div>
+        <div className="status-warn">{t("Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.")}</div>
       )}
 
       <div className="panel">
@@ -688,7 +694,7 @@ function MachineTab({
             })}
           </div>
         )}
-        <button onClick={doRefresh} disabled={busy || machineId === ""}>
+        <button className="btn btn-secondary" onClick={doRefresh} disabled={busy || machineId === ""}>
           {busy ? t("Aggiorno lo stato…") : t("Aggiorna stato")}
         </button>
       </div>
@@ -696,70 +702,75 @@ function MachineTab({
       <div className="panel">
         <h3>{t("Stato")}</h3>
         {status === null && !busy && error === "" && (
-          <div className="muted">{t('Premi "Aggiorna stato" per leggere la macchina.')}</div>
+          <div className="empty">
+            <div className="empty-title">{t("Nessuno stato letto")}</div>
+            <div className="empty-sub">{t('Premi "Aggiorna stato" per leggere la macchina.')}</div>
+          </div>
         )}
         {status !== null && (
           <>
-            <div className="grid2">
-              <div>
-                <strong>{t("Stato")}</strong>
-                <div>
-                  <span className={isAlarm ? "badge error" : "badge"}>{status.state}</span>
-                  {status.halt_reason !== null && status.halt_reason !== "" && (
-                    <div className="error">{status.halt_reason}</div>
-                  )}
+            <div className="cnc-machine-state">
+              <span className={"status-dot" + dotClass} />
+              <span className="cnc-machine-state-name">{status.state}</span>
+              <span className="muted">· {status.model ?? "–"}</span>
+            </div>
+            {status.halt_reason !== null && status.halt_reason !== "" && (
+              <div className="status-err">{status.halt_reason}</div>
+            )}
+            <div className="cnc-machine-stats">
+              <div className="cnc-machine-stat">
+                <div className="cnc-machine-stat-label">{t("Posizione macchina (MPos, mm)")}</div>
+                <div className="cnc-machine-axes">
+                  <div>X: {fmt(status.mpos[0])}</div>
+                  <div>Y: {fmt(status.mpos[1])}</div>
+                  <div>Z: {fmt(status.mpos[2])}</div>
                 </div>
               </div>
-              <div>
-                <strong>{t("Modello")}</strong>
-                <div>{status.model ?? "–"}</div>
+              {status.progress !== null && (
+                <div className="cnc-machine-stat">
+                  <div className="cnc-machine-stat-label">{t("Progresso")}</div>
+                  <div className="cnc-machine-value">{Math.round(status.progress[0] ?? 0)}%</div>
+                </div>
+              )}
+              <div className="cnc-machine-stat">
+                <div className="cnc-machine-stat-label">{t("Override feed (%)")}</div>
+                <div className="cnc-machine-value">{fmt(status.feed[2])}%</div>
               </div>
-            </div>
-            <strong>{t("Posizione macchina (MPos, mm)")}</strong>
-            <div className="guided-row">
-              <div>X: {fmt(status.mpos[0])}</div>
-              <div>Y: {fmt(status.mpos[1])}</div>
-              <div>Z: {fmt(status.mpos[2])}</div>
-            </div>
-            {status.progress !== null && (
-              <div>
-                <strong>{t("Progresso")}</strong>
-                <div>{Math.round(status.progress[0] ?? 0)}%</div>
-              </div>
-            )}
-            <div className="grid2">
-              <div>
-                <strong>{t("Override feed (%)")}</strong>
-                <div>{fmt(status.feed[2])}</div>
-              </div>
-              <div>
-                <strong>{t("Override mandrino (%)")}</strong>
-                <div>{fmt(status.spindle[2])}</div>
+              <div className="cnc-machine-stat">
+                <div className="cnc-machine-stat-label">{t("Override mandrino (%)")}</div>
+                <div className="cnc-machine-value">{fmt(status.spindle[2])}%</div>
               </div>
             </div>
           </>
         )}
         {busy && <div className="muted">{t("Parlo con la macchina…")}</div>}
-        {error !== "" && <div className="error">{error}</div>}
+        {error !== "" && (
+          <div className="status-err">
+            {error}
+            <div className="small">
+              {t("Se l'errore 502 persiste: l'engine non riesce a parlare con la macchina — verifica l'engine in esecuzione e il collegamento (USB/WiFi).")}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="panel">
         <h3>{t("Comandi")}</h3>
-        <div className="conn-actions">
-          <button className="mini" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachinePause(machineId))}>
+        <div className="cnc-btn-grid">
+          <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachinePause(machineId))}>
             {t("Pausa")}
           </button>
-          <button className="mini" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineResume(machineId))}>
+          <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineResume(machineId))}>
             {t("Riprendi")}
           </button>
-          <button className="mini" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineStop(machineId))}>
+          <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineHome(machineId))}>
+            {t("Home")}
+          </button>
+          <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineStop(machineId))}>
             {t("Stop")}
           </button>
-          <button className="mini" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineClearAlarm(machineId))}>
+          <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineClearAlarm(machineId))}>
             {t("Libera allarme")}
-          </button>
-          <button className="mini" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineHome(machineId))}>
-            {t("Home")}
           </button>
         </div>
         <div>
@@ -790,7 +801,7 @@ function MachineTab({
               onChange={(e) => setSpindleOverride(e.target.value)}
             />
           </label>
-          <button className="mini" type="button" disabled={busy || !hasOverrideInput} onClick={() => void doOverrides()}>
+          <button className="btn btn-secondary" type="button" disabled={busy || !hasOverrideInput} onClick={() => void doOverrides()}>
             {t("Applica override")}
           </button>
         </div>
@@ -962,25 +973,31 @@ export default function CncPage() {
 
   return (
     <section className="page">
-      <h1>CNC</h1>
-      <p className="muted">
-        {tab === "pcb"
-          ? t("Progetta una basetta PCB 2D (contorno, fori e tracce) da misure e caricala come job CNC: il contorno e i fori vengono fresati, le tracce incise.")
-          : tab === "macchina"
-            ? t("Controlla la macchina: leggi lo stato, invia comandi (pausa, stop, home…) e regola gli override di feed e mandrino.")
-            : t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
-      </p>
-
-      <div className="tabs">
-        <button type="button" className={tab === "guida" ? "tab tab-active" : "tab"} onClick={() => setTab("guida")}>
-          {t("Guidata")}
-        </button>
-        <button type="button" className={tab === "pcb" ? "tab tab-active" : "tab"} onClick={() => setTab("pcb")}>
-          {t("PCB")}
-        </button>
-        <button type="button" className={tab === "macchina" ? "tab tab-active" : "tab"} onClick={() => setTab("macchina")}>
-          {t("Macchina")}
-        </button>
+      <div className="page-head">
+        <div>
+          <p className="overline">{t("PRODUZIONE")}</p>
+          <h1>{t("Fresatura CNC")}</h1>
+          <p className="sub">
+            {tab === "pcb"
+              ? t("Progetta una basetta PCB 2D (contorno, fori e tracce) da misure e caricala come job CNC: il contorno e i fori vengono fresati, le tracce incise.")
+              : tab === "macchina"
+                ? t("Controlla la macchina: leggi lo stato, invia comandi (pausa, stop, home…) e regola gli override di feed e mandrino.")
+                : t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
+          </p>
+        </div>
+        <div className="actions">
+          <div className="tabs">
+            <button type="button" className={tab === "guida" ? "tab tab-active" : "tab"} onClick={() => setTab("guida")}>
+              {t("Guidata")}
+            </button>
+            <button type="button" className={tab === "pcb" ? "tab tab-active" : "tab"} onClick={() => setTab("pcb")}>
+              {t("PCB")}
+            </button>
+            <button type="button" className={tab === "macchina" ? "tab tab-active" : "tab"} onClick={() => setTab("macchina")}>
+              {t("Macchina")}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* PcbTab resta sempre montato (solo nascosto): misure, fori e SVG
@@ -1043,21 +1060,24 @@ export default function CncPage() {
         title={t("Carica il disegno")}
         help={t("Un disegno 2D in millimetri: DXF (da Fusion 360, LibreCAD, FreeCAD…) oppure SVG (da Inkscape, Illustrator…).")}
       >
-        <input
-          type="file"
-          accept=".dxf,.svg"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null);
-            setSourceMeta(null);
-          }}
-        />
+        <div className="cnc-dropzone">
+          <input
+            type="file"
+            accept=".dxf,.svg"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setSourceMeta(null);
+            }}
+          />
+          <div className="cnc-dropzone-caption">{t("Scegli un file DXF/SVG in millimetri")}</div>
+        </div>
         {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
         {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
         <Why>
           <Trans
             i18nKey="cnc.whyDesign"
             defaults="Ogni forma chiusa diventa un pezzo da ritagliare; le forme dentro un'altra forma sono trattate come fori. Le linee aperte vengono seguite così come sono. Se il rettangolo è fatto di 4 linee separate va bene lo stesso: vengono unite automaticamente.<br/><b>Colori:</b> se nel disegno usi linee <red>rosse</red> per ciò che va ritagliato e <blu>blu</blu> per ciò che va inciso, ogni operazione lavora solo sulle sue linee (come in LightBurn). Le linee di altri colori vengono usate da tutte le operazioni."
-            components={{ b: <strong />, br: <br />, red: <span style={{ color: "#ff5555" }} />, blu: <span style={{ color: "#6f8cff" }} /> }}
+            components={{ b: <strong />, br: <br />, red: <span style={{ color: "var(--err)" }} />, blu: <span style={{ color: "var(--info)" }} /> }}
           />
         </Why>
       </Step>
@@ -1093,7 +1113,7 @@ export default function CncPage() {
             />
           </label>
         </div>
-        {unsafe && <div className="error">⚠ {material?.notes || t("Materiale non sicuro.")}</div>}
+        {unsafe && <div className="status-warn">⚠ {material?.notes || t("Materiale non sicuro.")}</div>}
         <div className="muted">
           {t("Non conosci il materiale?")}{" "}
           <a href="/materiali" target="_blank" rel="noreferrer">{t("Guida materiali ↗")}</a>
@@ -1140,7 +1160,7 @@ export default function CncPage() {
                     {st.custom ? (
                       <>
                         {t("Valori personalizzati.")}{" "}
-                        <button className="mini" onClick={() => resetOp(op)}>
+                        <button className="btn btn-ghost" onClick={() => resetOp(op)}>
                           {t("Torna ai consigliati")}
                         </button>
                       </>
@@ -1218,6 +1238,7 @@ export default function CncPage() {
 
       <div className="panel">
         <button
+          className="btn btn-primary"
           onClick={generate}
           disabled={busy || !file || !machineId || enabledOps.length === 0}
         >
@@ -1227,9 +1248,15 @@ export default function CncPage() {
         {file && enabledOps.length === 0 && (
           <span className="muted"> {t("Scegli almeno un'operazione (passo 4).")}</span>
         )}
-        {error && <div className="error">{error}</div>}
+        {error && <div className="status-err">{error}</div>}
       </div>
 
+      {!(job && preview) && (
+        <div className="empty">
+          <div className="empty-title">{t("Nessun percorso utensile generato")}</div>
+          <div className="empty-sub">{t("Carica un DXF/SVG per iniziare")}</div>
+        </div>
+      )}
       {job && preview && (
         <>
           <div className="panel">
@@ -1273,7 +1300,7 @@ export default function CncPage() {
             />
           </div>
           <div className="panel">
-            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
+            <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
               {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
             </button>
             {showGcode && <pre className="gcode">{gcode}</pre>}

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import type { Process } from "../../types";
 import { FAMILIES, MATERIALS, NEEDS, type Fit, type MaterialGuide, type Need } from "./materials";
+import "./materials.css";
 
 // Parola del processo usata nelle frasi ("con la stampa 3D", ecc.).
 const PROC_WORD: Record<Process, string> = {
@@ -103,12 +104,23 @@ export default function MaterialsPage() {
     });
   }, [process, needs, query]);
 
+  function clearFilters() {
+    setProcess("all");
+    setNeeds([]);
+    setQuery("");
+  }
+
   return (
     <section className="page">
-      <h1>{t("Materiali")}</h1>
-      <p className="muted">
-        {t("Non sai quale materiale usare o come trattarlo? Qui trovi cosa ci puoi realizzare, le caratteristiche e come lavorarlo con CNC, laser e stampa 3D, con le cose da evitare. I valori sono indicativi: verifica sempre le indicazioni del produttore e fai una prova su uno scarto.")}
-      </p>
+      <header className="page-head">
+        <div>
+          <div className="overline">{t("Inizio")}</div>
+          <h1>{t("Materiali")}</h1>
+          <p className="sub">
+            {t("Non sai quale materiale usare o come trattarlo? Qui trovi cosa ci puoi realizzare, le caratteristiche e come lavorarlo con CNC, laser e stampa 3D, con le cose da evitare. I valori sono indicativi: verifica sempre le indicazioni del produttore e fai una prova su uno scarto.")}
+          </p>
+        </div>
+      </header>
 
       <div className="panel">
         <div className="seg">
@@ -131,6 +143,7 @@ export default function MaterialsPage() {
           ))}
         </div>
         <input
+          className="mat-search"
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -138,14 +151,22 @@ export default function MaterialsPage() {
         />
       </div>
 
-      {list.length === 0 && <div className="panel muted">{t("Nessun materiale con questi filtri.")}</div>}
+      {list.length === 0 && (
+        <div className="empty">
+          <div className="empty-title">{t("Nessun materiale con questi filtri.")}</div>
+          <div className="empty-sub">{t("Prova a cambiare processo, esigenza o ricerca.")}</div>
+          <button className="btn btn-secondary" onClick={clearFilters}>
+            {t("Azzera i filtri")}
+          </button>
+        </div>
+      )}
 
       {FAMILIES.map((fam) => {
         const items = list.filter((m) => m.family === fam);
         if (items.length === 0) return null;
         return (
           <div key={fam}>
-            <h2>{t(fam)}</h2>
+            <h2 className="mat-family">{t(fam)}</h2>
             {items.map((m) => (
               <MaterialCard
                 key={m.id}
@@ -218,7 +239,10 @@ function MaterialCard({
                 ))}
               </ul>
               {(p === "cnc" || p === "laser") && m.engine?.[p] && m.fit[p] !== "no" && (
-                <button onClick={() => navigate(`/${p}`, { state: { materialId: m.engine![p] } })}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => navigate(`/${p}`, { state: { materialId: m.engine![p] } })}
+                >
                   {p === "cnc" ? t("Usalo nella CNC guidata") : t("Usalo nel laser guidato")}
                 </button>
               )}
@@ -307,9 +331,9 @@ function MaterialsQuiz() {
             ))}
             {chosen !== undefined &&
               (chosen === q.correct ? (
-                <div className="conn-ok">{t("Giusto.")} {t(q.explain)}</div>
+                <div className="mat-q-ok">{t("Giusto.")} {t(q.explain)}</div>
               ) : (
-                <div className="error">{t("Non proprio: riprova.")}</div>
+                <div className="mat-q-err">{t("Non proprio: riprova.")}</div>
               ))}
           </div>
         );

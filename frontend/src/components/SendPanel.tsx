@@ -193,18 +193,23 @@ export default function SendPanel({
             ? t("solo prova (non invia niente alla stampante)")
             : t("dry run (solo conteggio righe, nessuna trasmissione)")}
         </label>
-        <button onClick={send} disabled={sending}>
+        <button
+          className="btn btn-primary"
+          style={{ marginLeft: "auto" }}
+          onClick={send}
+          disabled={sending}
+        >
           {sending ? t("Invio…") : process === "fdm" ? t("Invia alla stampante") : t("Invia alla macchina")}
         </button>
       </div>
       {sendError && (
-        <div className="send-box send-box-err">
-          <div className="error">{sendError}</div>
+        <div className="status-err">
+          <div style={{ color: "var(--err)" }}>{sendError}</div>
         </div>
       )}
       {sendResult && (
-        <div className="send-box send-box-ok">
-          <div className="send-ok">
+        <div className="status-ok">
+          <div style={{ fontWeight: 600, color: "var(--ok)", marginBottom: 8 }}>
             {dryRun && sendLines !== null
               ? t("OK — {{n}} righe (dry run)", { n: sendLines })
               : sendMessage ?? "OK"}
@@ -221,7 +226,11 @@ export default function SendPanel({
                 />
               )}
               <div className="send-row">
-                <button onClick={() => void startPrint(remoteName)} disabled={starting || blocked}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => void startPrint(remoteName)}
+                  disabled={starting || blocked}
+                >
                   {starting ? t("Avvio…") : t("Avvia stampa")}
                 </button>
                 <span className="muted">{t("File sulla stampante: {{name}}", { name: remoteName })}</span>
@@ -230,18 +239,30 @@ export default function SendPanel({
           ) : (
             <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
           )}
-          {startMsg && <div className={startMsg.ok ? "conn-ok" : "error"}>{startMsg.text}</div>}
+          {startMsg && (
+            <div style={{ color: startMsg.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>
+              {startMsg.text}
+            </div>
+          )}
           {process === "fdm" && startMsg?.ok && (
             <SpoolmanDeduct filaments={fileFilaments} printerStatus={printerStatus} />
           )}
         </div>
       )}
       {process === "fdm" && (
-        <div className="send-camera">
+        <div
+          className="send-camera"
+          style={{
+            background: "var(--panel-2)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            padding: 10,
+          }}
+        >
           {cameraOpen ? (
             <CameraView machineId={machineId} name={machineId} onClose={() => setCameraOpen(false)} />
           ) : (
-            <button className="mini" onClick={() => setCameraOpen(true)}>
+            <button className="btn btn-ghost" onClick={() => setCameraOpen(true)}>
               {t("Mostra fotocamera")}
             </button>
           )}

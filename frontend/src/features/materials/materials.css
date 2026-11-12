@@ -1,0 +1,33 @@
+/* MaterialsPage: ricerca a tutta larghezza, intestazioni famiglie, quiz. */
+
+.mat-search {
+  width: 100%;
+}
+
+.mat-family {
+  margin: 20px 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mat-q-ok {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: var(--radius-s);
+  color: var(--ok);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mat-q-err {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: rgba(248, 113, 113, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: var(--radius-s);
+  color: var(--err);
+  font-size: 13px;
+  line-height: 1.5;
+}

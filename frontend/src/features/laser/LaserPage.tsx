@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -22,6 +22,7 @@ import {
 // ToolpathViewer vive ancora in features/cnc: in fase 1 si sposterà in ui/ condivisa.
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import BoxGenerator from "./BoxGenerator";
+import "./laser.css";
 
 // Laser guidato (2026-11-01): stessi passi della CNC, linguaggio per chi
 // non ha mai usato un laser. Materiali non sicuri (es. PVC: libera gas
@@ -76,6 +77,7 @@ export default function LaserPage() {
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // Materiale scelto dalla guida Materiali ("Usalo nel laser")
   const location = useLocation();
   const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
@@ -178,240 +180,275 @@ export default function LaserPage() {
 
   return (
     <section className="page">
-      <h1>Laser</h1>
-      <p className="muted">
-        {tab === "casse"
-          ? t("Genera una cassa a diti incrociati dalle misure in millimetri: la piattina 2D si aggiorna da sola e da lì avvia il job laser.")
-          : t("Incidi o taglia legno, compensato, cartone, plexiglass… partendo da un disegno 2D. Segui i passi: potenza e velocità consigliate sono già compilate.")}
-      </p>
-
-      <div className="tabs">
-        <button type="button" className={tab === "disegno" ? "tab tab-active" : "tab"} onClick={() => setTab("disegno")}>
-          {t("Disegno")}
-        </button>
-        <button type="button" className={tab === "casse" ? "tab tab-active" : "tab"} onClick={() => setTab("casse")}>
-          {t("Casse")}
-        </button>
+      <div className="page-head">
+        <div>
+          <p className="overline">{t("PRODUZIONE")}</p>
+          <h1>{t("Incisione laser")}</h1>
+          <p className="sub">
+            {tab === "casse"
+              ? t("Genera una cassa a diti incrociati dalle misure in millimetri: la piattina 2D si aggiorna da sola e da lì avvia il job laser.")
+              : t("Incidi o taglia legno, compensato, cartone, plexiglass… da un disegno 2D: 1 file → 2 operazioni → 3 anteprima → 4 invio. I valori consigliati sono già compilati.")}
+          </p>
+        </div>
+        <div className="actions">
+          <div className="tabs">
+            <button type="button" className={tab === "disegno" ? "tab tab-active" : "tab"} onClick={() => setTab("disegno")}>
+              {t("Disegno")}
+            </button>
+            <button type="button" className={tab === "casse" ? "tab tab-active" : "tab"} onClick={() => setTab("casse")}>
+              {t("Casse")}
+            </button>
+          </div>
+        </div>
       </div>
 
       {tab === "casse" ? <BoxGenerator /> : (
         <>
-      <details className="panel guided-intro">
-        <summary>{t("Non ho mai usato un laser: cosa devo sapere?")}</summary>
-        <ul>
-          <li>
-            <Trans i18nKey="laser.intro1" defaults="<b>Potenza e velocità decidono tutto:</b> veloce e poca potenza = incisione leggera; lento e piena potenza = taglio. Prova sempre su un ritaglio dello stesso materiale." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="laser.intro2" defaults="<b>Messa a fuoco:</b> il raggio deve essere a fuoco sulla superficie, altrimenti non incide e non taglia." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="laser.intro3" defaults="<b>Sicurezza prima di tutto:</b> occhiali specifici, aspirazione, mai incustodito. Alcuni materiali (PVC, vinile) liberano gas tossici: vietati." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="laser.intro4" defaults="<b>Il file giusto è un disegno 2D</b> (DXF o SVG in millimetri)." components={{ b: <strong /> }} />
-          </li>
-        </ul>
-      </details>
+        <details className="panel guided-intro">
+          <summary>{t("Non ho mai usato un laser: cosa devo sapere?")}</summary>
+          <ul>
+            <li>
+              <Trans i18nKey="laser.intro1" defaults="<b>Potenza e velocità decidono tutto:</b> veloce e poca potenza = incisione leggera; lento e piena potenza = taglio. Prova sempre su un ritaglio dello stesso materiale." components={{ b: <strong /> }} />
+            </li>
+            <li>
+              <Trans i18nKey="laser.intro2" defaults="<b>Messa a fuoco:</b> il raggio deve essere a fuoco sulla superficie, altrimenti non incide e non taglia." components={{ b: <strong /> }} />
+            </li>
+            <li>
+              <Trans i18nKey="laser.intro3" defaults="<b>Sicurezza prima di tutto:</b> occhiali specifici, aspirazione, mai incustodito. Alcuni materiali (PVC, vinile) liberano gas tossici: vietati." components={{ b: <strong /> }} />
+            </li>
+            <li>
+              <Trans i18nKey="laser.intro4" defaults="<b>Il file giusto è un disegno 2D</b> (DXF o SVG in millimetri)." components={{ b: <strong /> }} />
+            </li>
+          </ul>
+        </details>
 
-      <Step n={1} title={t("Scegli il laser")}>
-        <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-          {machines.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        {machine && (
-          <div className="muted">
-            {t("Area di lavoro {{x}} × {{y}} mm · potenza {{w}} W", {
-              x: machine.bed.x,
-              y: machine.bed.y,
-              w: machine.laser?.max_power_w ?? "?",
-            })}
-            {machine.laser?.wavelength_nm ? ` · ${machine.laser.wavelength_nm} nm` : ""}
-          </div>
-        )}
-      </Step>
-
-      <Step
-        n={2}
-        title={t("Carica il disegno")}
-        help={t("DXF (da Fusion 360, LibreCAD, FreeCAD…) o SVG (da Inkscape, Illustrator…): le misure vengono lette in millimetri.")}
-      >
-        <Why>
-          <Trans
-            i18nKey="laser.whyColors"
-            defaults="Usa linee <red>rosse</red> per ciò che va tagliato e <blu>blu</blu> per ciò che va inciso: ogni operazione lavora solo sulle sue linee. Le linee di altri colori vengono usate da entrambe. L'incisione viene sempre fatta prima del taglio, così il pezzo non si sposta."
-            components={{ red: <span style={{ color: "#ff5555" }} />, blu: <span style={{ color: "#6f8cff" }} /> }}
-          />
-        </Why>
-        <input
-          type="file"
-          accept=".dxf,.svg"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null);
-            setSourceMeta(null);
-          }}
-        />
-        {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
-        {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
-      </Step>
-
-      <Step n={3} title={t("Materiale")}>
-        <select value={materialId} onChange={(e) => setMaterialId(e.target.value)}>
-          {materials.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-              {m.safe ? "" : t(" ⚠ vietato")}
-            </option>
-          ))}
-        </select>
-        {unsafe && (
-          <div className="error">
-            ⚠ {material?.notes || t("Materiale non sicuro per il laser.")} {t("La generazione è bloccata.")}
-          </div>
-        )}
-        {!unsafe && material?.notes && <div className="muted">{material.notes}</div>}
-        <div className="muted">
-          {t("Non conosci il materiale?")}{" "}
-          <a href="/materiali" target="_blank" rel="noreferrer">{t("Guida materiali ↗")}</a>
-        </div>
-      </Step>
-
-      <Step n={4} title={t("Cosa vuoi fare?")}>
-        {(Object.keys(OP_INFO) as LaserOp[]).map((op) => {
-          const st = ops[op];
-          return (
-            <div key={op} className={st.enabled ? "guided-op guided-op-on" : "guided-op"}>
-              <label className="guided-op-head">
-                <input
-                  type="checkbox"
-                  checked={st.enabled}
-                  onChange={(e) =>
-                    setOps((cur) => ({ ...cur, [op]: { ...cur[op], enabled: e.target.checked } }))
-                  }
-                />
-                <strong>{t(OP_INFO[op].title)}</strong>
-              </label>
-              <div className="muted">{t(OP_INFO[op].what)}</div>
-              {st.enabled && (
-                <div className="guided-row">
-                  <label>
-                    {t("Potenza (%)")}
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={st.power}
-                      onChange={(e) =>
-                        setOps((cur) => ({
-                          ...cur,
-                          [op]: {
-                            ...cur[op],
-                            power: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
-                          },
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    {t("Velocità (mm/min)")}
-                    <input
-                      type="number"
-                      min={10}
-                      step={50}
-                      value={st.feed}
-                      onChange={(e) =>
-                        setOps((cur) => ({
-                          ...cur,
-                          [op]: { ...cur[op], feed: Number(e.target.value) || 10 },
-                        }))
-                      }
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-          );
-        })}
-        <Why>
-          {t("I valori di partenza sono prudenti. Se l'incisione è troppo chiara aumenta la potenza o abbassa la velocità; se il taglio non attraversa, abbassa la velocità. Ogni materiale e ogni laser sono diversi: fai una prova su un ritaglio.")}
-        </Why>
-      </Step>
-
-      <Step n={5} title={t("Dove si trova lo zero?")}>
-        <label className="guided-radio">
-          <input
-            type="radio"
-            checked={origin === "bottom_left"}
-            onChange={() => setOrigin("bottom_left")}
-          />
-          <span>
-            <Trans i18nKey="laser.origin1" defaults="<b>Angolo in basso a sinistra del materiale</b> (consigliato)." components={{ b: <strong /> }} />
-          </span>
-        </label>
-        <label className="guided-radio">
-          <input type="radio" checked={origin === "design"} onChange={() => setOrigin("design")} />
-          <span>
-            <Trans i18nKey="laser.origin2" defaults="<b>Coordinate del disegno</b> (per chi ha già posizionato il disegno nel CAD)." components={{ b: <strong /> }} />
-          </span>
-        </label>
-      </Step>
-
-      <div className="panel">
-        <button
-          onClick={generate}
-          disabled={busy || !file || !machineId || enabled.length === 0 || !!unsafe}
-        >
-          {busy ? t("Calcolo del percorso…") : t("Genera il percorso laser")}
-        </button>
-        {!file && <span className="muted"> {t("Carica prima un disegno (passo 2).")}</span>}
-        {error && <div className="error">{error}</div>}
-      </div>
-
-      {job && preview && (
-        <>
-          <div className="panel">
-            <h3>{t("Risultato")}</h3>
+        <Step n={1} title={t("Scegli il laser")}>
+          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          {machine && (
             <div className="muted">
-              {preview.bounds &&
-                t("Percorso {{w}} × {{h}} mm · ", { w: preview.bounds.width, h: preview.bounds.height })}
-              {t("circa {{min}} min", { min: Math.max(1, Math.round(preview.est_time_min ?? 0)) })}
+              {t("Area di lavoro {{x}} × {{y}} mm · potenza {{w}} W", {
+                x: machine.bed.x,
+                y: machine.bed.y,
+                w: machine.laser?.max_power_w ?? "?",
+              })}
+              {machine.laser?.wavelength_nm ? ` · ${machine.laser.wavelength_nm} nm` : ""}
             </div>
-            <WarningList warnings={preview.warnings} />
+          )}
+        </Step>
+
+        <Step
+          n={2}
+          title={t("Carica il disegno")}
+          help={t("DXF (da Fusion 360, LibreCAD, FreeCAD…) o SVG (da Inkscape, Illustrator…): le misure vengono lette in millimetri.")}
+        >
+          <Why>
+            <Trans
+              i18nKey="laser.whyColors"
+              defaults="Usa linee <red>rosse</red> per ciò che va tagliato e <blu>blu</blu> per ciò che va inciso: ogni operazione lavora solo sulle sue linee. Le linee di altri colori vengono usate da entrambe. L'incisione viene sempre fatta prima del taglio, così il pezzo non si sposta."
+              components={{ red: <span style={{ color: "var(--err)" }} />, blu: <span style={{ color: "var(--info)" }} /> }}
+            />
+          </Why>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".dxf,.svg"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setSourceMeta(null);
+            }}
+          />
+          {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
+          {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
+        </Step>
+
+        <Step n={3} title={t("Materiale")}>
+          <select value={materialId} onChange={(e) => setMaterialId(e.target.value)}>
+            {materials.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+                {m.safe ? "" : t(" ⚠ vietato")}
+              </option>
+            ))}
+          </select>
+          {unsafe && (
+            <div className="status-warn">
+              ⚠ {material?.notes || t("Materiale non sicuro per il laser.")} {t("La generazione è bloccata.")}
+            </div>
+          )}
+          {!unsafe && material?.notes && <div className="muted">{material.notes}</div>}
+          <div className="muted">
+            {t("Non conosci il materiale?")}{" "}
+            <a href="/materiali" target="_blank" rel="noreferrer">{t("Guida materiali ↗")}</a>
           </div>
-          <div className="grid2">
-            <div className="panel">
-              <h3>{t("Anteprima")}</h3>
-              <ToolpathViewer preview={preview} mode="laser" />
-              <div className="legend">
-                <span className="legend-item">
-                  <span className="legend-swatch legend-swatch-laser-on" /> {t("laser acceso")}
-                </span>
-                <span className="legend-item">
-                  <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
-                </span>
+        </Step>
+
+        <Step n={4} title={t("Cosa vuoi fare?")}>
+          {(Object.keys(OP_INFO) as LaserOp[]).map((op) => {
+            const st = ops[op];
+            return (
+              <div key={op} className={st.enabled ? "guided-op guided-op-on" : "guided-op"}>
+                <label className="guided-op-head">
+                  <input
+                    type="checkbox"
+                    checked={st.enabled}
+                    onChange={(e) =>
+                      setOps((cur) => ({ ...cur, [op]: { ...cur[op], enabled: e.target.checked } }))
+                    }
+                  />
+                  <strong>{t(OP_INFO[op].title)}</strong>
+                </label>
+                <div className="muted">{t(OP_INFO[op].what)}</div>
+                {st.enabled && (
+                  <>
+                    <div className="laser-power">
+                      <label>
+                        {t("Potenza (%)")}
+                        <input
+                          type="range"
+                          min={1}
+                          max={100}
+                          value={st.power}
+                          onChange={(e) =>
+                            setOps((cur) => ({
+                              ...cur,
+                              [op]: {
+                                ...cur[op],
+                                power: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
+                              },
+                            }))
+                          }
+                        />
+                      </label>
+                      <span className="laser-power-readout">{st.power}%</span>
+                    </div>
+                    <div className="guided-row">
+                      <label>
+                        {t("Velocità (mm/min)")}
+                        <input
+                          type="number"
+                          min={10}
+                          step={50}
+                          value={st.feed}
+                          onChange={(e) =>
+                            setOps((cur) => ({
+                              ...cur,
+                              [op]: { ...cur[op], feed: Number(e.target.value) || 10 },
+                            }))
+                          }
+                        />
+                      </label>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+          <Why>
+            {t("I valori di partenza sono prudenti. Se l'incisione è troppo chiara aumenta la potenza o abbassa la velocità; se il taglio non attraversa, abbassa la velocità. Ogni materiale e ogni laser sono diversi: fai una prova su un ritaglio.")}
+          </Why>
+        </Step>
+
+        <Step n={5} title={t("Dove si trova lo zero?")}>
+          <label className="guided-radio">
+            <input
+              type="radio"
+              checked={origin === "bottom_left"}
+              onChange={() => setOrigin("bottom_left")}
+            />
+            <span>
+              <Trans i18nKey="laser.origin1" defaults="<b>Angolo in basso a sinistra del materiale</b> (consigliato)." components={{ b: <strong /> }} />
+            </span>
+          </label>
+          <label className="guided-radio">
+            <input type="radio" checked={origin === "design"} onChange={() => setOrigin("design")} />
+            <span>
+              <Trans i18nKey="laser.origin2" defaults="<b>Coordinate del disegno</b> (per chi ha già posizionato il disegno nel CAD)." components={{ b: <strong /> }} />
+            </span>
+          </label>
+        </Step>
+
+        <div className="panel">
+          <button
+            className="btn btn-primary"
+            onClick={generate}
+            disabled={busy || !file || !machineId || enabled.length === 0 || !!unsafe}
+          >
+            {busy ? t("Calcolo del percorso…") : t("Genera il percorso laser")}
+          </button>
+          {!file && <span className="muted"> {t("Carica prima un disegno (passo 2).")}</span>}
+          {error && (
+            <div className="status-err">
+              {error}
+              <div className="small">
+                {t("Se l'errore 502 persiste: l'engine non riesce a completare la richiesta — verifica che l'engine sia in esecuzione e riprova.")}
               </div>
             </div>
-            <RunPanel
-              process="laser"
-              machineId={machineId}
-              jobId={job.id}
-              gcode={gcode}
-              filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
-              checklist={checklist}
-            />
-          </div>
-          <div className="panel">
-            <button className="mini" onClick={() => setShowGcode((v) => !v)}>
-              {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+          )}
+        </div>
+
+        {!(job && preview) && (
+          <div className="empty">
+            <div className="empty-title">{t("Nessun percorso laser generato")}</div>
+            <div className="empty-sub">{t("Carica un disegno DXF/SVG per iniziare (passo 2).")}</div>
+            <button
+              type="button"
+              className="btn btn-secondary laser-empty-cta"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {t("Scegli il file")}
             </button>
-            {showGcode && <pre className="gcode">{gcode}</pre>}
           </div>
+        )}
+
+        {job && preview && (
+          <>
+            <div className="panel">
+              <h3>{t("Risultato")}</h3>
+              <div className="status-ok">{t("Percorso laser generato: {{name}}", { name: baseName(job.name) })}</div>
+              <div className="muted">
+                {preview.bounds &&
+                  t("Percorso {{w}} × {{h}} mm · ", { w: preview.bounds.width, h: preview.bounds.height })}
+                {t("circa {{min}} min", { min: Math.max(1, Math.round(preview.est_time_min ?? 0)) })}
+              </div>
+              <WarningList warnings={preview.warnings} />
+            </div>
+            <div className="grid2">
+              <div className="panel">
+                <h3>{t("Anteprima")}</h3>
+                <ToolpathViewer preview={preview} mode="laser" />
+                <div className="legend">
+                  <span className="legend-item">
+                    <span className="legend-swatch legend-swatch-laser-on" /> {t("laser acceso")}
+                  </span>
+                  <span className="legend-item">
+                    <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
+                  </span>
+                </div>
+              </div>
+              <RunPanel
+                process="laser"
+                machineId={machineId}
+                jobId={job.id}
+                gcode={gcode}
+                filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
+                checklist={checklist}
+              />
+            </div>
+            <div className="panel">
+              <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
+                {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+              </button>
+              {showGcode && <pre className="gcode">{gcode}</pre>}
+            </div>
+          </>
+        )}
         </>
-      )}
-      </>
       )}
     </section>
   );

@@ -1,0 +1,137 @@
+
+/* CNC page (CncPage.tsx) page-local classes; tokens from index.css :root. */
+
+/* Guided flow step 2: file dropzone. */
+.cnc-dropzone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.cnc-dropzone input[type="file"] {
+  width: 100%;
+}
+
+.cnc-dropzone-caption {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* PCB tab: file uploads (SVG traces, KiCad). */
+.cnc-pcb-file {
+  margin-top: 12px;
+}
+
+.cnc-pcb-file input[type="file"] {
+  width: 100%;
+}
+
+.cnc-pcb-file input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cnc-pcb-file input[type="file"]::file-selector-button:hover {
+  border-color: var(--accent);
+}
+
+/* PCB preview container. */
+.cnc-pcb-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.cnc-pcb-preview .empty {
+  margin: 0;
+  padding: 20px;
+}
+
+.cnc-pcb-svg {
+  width: 100%;
+  max-width: 620px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* "Test pattern" checkbox row (overrides .panel label column layout). */
+.panel .cnc-check-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Machine state row (dot + state + model). */
+.cnc-machine-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cnc-machine-state-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Machine status tiles (MPos / progress / overrides). */
+.cnc-machine-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cnc-machine-stat {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--panel-2);
+}
+
+.cnc-machine-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 6px;
+}
+
+.cnc-machine-value {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cnc-machine-axes {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Machine command buttons. */
+.cnc-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}

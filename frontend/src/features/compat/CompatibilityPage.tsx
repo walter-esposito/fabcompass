@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { ConnectionInfo } from "../../types";
+import "./compat.css";
 
 // Compatibilità stampanti: cosa può fare OrcaForge con ogni famiglia di
 // macchine e perché. Stessi contenuti di docs/compatibilita.md (tenerli
@@ -134,32 +135,37 @@ export default function CompatibilityPage() {
 
   return (
     <section className="page">
-      <h1>{t("Compatibilità macchine")}</h1>
-      <p className="muted">
-        {t("OrcaForge prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare dopo — inviare, avviare, seguire la stampa — dipende da cosa permette la stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei produttori.")}
-      </p>
+      <header className="page-head">
+        <div>
+          <div className="overline">{t("Sistema")}</div>
+          <h1>{t("Compatibilità macchine")}</h1>
+          <p className="sub">
+            {t("OrcaForge prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare dopo — inviare, avviare, seguire la stampa — dipende da cosa permette la stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei produttori.")}
+          </p>
+        </div>
+      </header>
 
       {mine && mine.length > 0 && (
         <div className="panel">
           <h3>{t("Le tue macchine")}</h3>
-          <ul className="compat-mine">
+          <div className="compat-mine">
             {mine.map((c) => (
-              <li key={c.machine_id}>
-                <strong>{c.name}</strong>{" "}
+              <div key={c.machine_id} className="compat-mine-row">
+                <strong>{c.name}</strong>
                 {c.configured ? (
                   <span className="badge badge-ok">{t("collegata")}</span>
                 ) : (
                   <span className="badge badge-muted">{t("non collegata")}</span>
                 )}
-                {c.detail && <span className="muted"> — {c.detail}</span>}
-              </li>
+                {c.detail && <span className="muted">— {c.detail}</span>}
+              </div>
             ))}
-          </ul>
+          </div>
           <Link to="/profiles">{t("Configura le connessioni in Profili → Connessioni")}</Link>
         </div>
       )}
 
-      <h2>{t("Stampa 3D (FDM)")}</h2>
+      <h2 className="compat-h2 compat-h2-fdm">{t("Stampa 3D (FDM)")}</h2>
       <div className="panel">
         <table className="compat-table">
           <thead>
@@ -188,10 +194,10 @@ export default function CompatibilityPage() {
         </table>
       </div>
 
-      <h2>{t("CNC")}</h2>
+      <h2 className="compat-h2 compat-h2-cnc">{t("CNC")}</h2>
       <CompatTable rows={CNC_ROWS} first={t("Macchine")} />
 
-      <h2>{t("Laser")}</h2>
+      <h2 className="compat-h2 compat-h2-laser">{t("Laser")}</h2>
       <CompatTable rows={LASER_ROWS} first={t("Macchine")} />
 
       <div className="panel">
