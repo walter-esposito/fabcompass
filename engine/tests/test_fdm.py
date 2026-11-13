@@ -76,6 +76,9 @@ def test_parse_gcode_layers_and_travel(tmp_path):
         assert p["tool"] == "T0"
         assert len(p["points"]) >= 2
     assert res["est_time_min"] > 0
+    # Footprint XY di tutte le paths (stessa forma di cnc/laser).
+    assert res["bounds"] == {"min_x": 0.0, "min_y": 0.0, "max_x": 20.0,
+                             "max_y": 20.0, "width": 20.0, "height": 20.0}
 
 
 def test_parse_gcode_leading_dot_decimals(tmp_path):
@@ -145,6 +148,7 @@ def test_parse_gcode_empty(tmp_path):
     assert res["paths"] == []
     assert res["layers"] == []
     assert res["est_time_min"] == 0
+    assert res["bounds"] is None   # nessun punto: mai NaN
 
 
 def test_parse_gcode_g92_e0_between_layers(tmp_path):
@@ -455,6 +459,34 @@ def test_generate_e2e_binary_stl(tmp_path):
     # 50 layer del cubo 10mm (come nel test E2E ASCII)
     assert res["preview"]["layers"] == [round(0.2 * i, 1)
                                         for i in range(1, 51)]
+
+
+@needs_slicer
+def test_generate_e2e_bounds(tmp_path):
+    """E2E: la preview del cube 10x10x10 emette bounds (footprint XY,
+    stessa forma di cnc/laser: min_x/min_y/max_x/max_y/width/height in mm)
+    coerenti col G-code reale: il cubo e' centrato sul bed 220x220
+    (105..115) e la skirt (default del processo generico) arriva a
+    117.204; min (0,0) = posizione di partenza prima del primo move
+    (stessa semantica home di cnc). Prima del fix: bounds assente e la
+    stat Dimensioni di FdmPage cadeva sul fallback "-"."""
+    stl = _cube_stl(tmp_path)
+    machine = _machine(id="fdm_e2e_bounds", bed={"x": 220, "y": 220, "z": 250},
+                       nozzle={"diameter": 0.4})
+    res = pipeline.generate(stl, machine)
+    b = res["preview"]["bounds"]
+    assert isinstance(b, dict)
+    assert b["min_x"] == 0.0
+    assert b["min_y"] == 0.0
+    assert b["max_x"] == 117.204
+    assert b["max_y"] == 117.204
+    assert b["width"] == 117.204
+    assert b["height"] == 117.204
+    # Invariante: bounds = footprint di TUTTI i punti delle paths.
+    xs = [pt[0] for p in res["preview"]["paths"] for pt in p["points"]]
+    ys = [pt[1] for p in res["preview"]["paths"] for pt in p["points"]]
+    assert b["min_x"] == min(xs) and b["max_x"] == max(xs)
+    assert b["min_y"] == min(ys) and b["max_y"] == max(ys)
 
 
 # ---------------------------------------------------------------------------

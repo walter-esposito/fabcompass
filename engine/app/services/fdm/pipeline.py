@@ -86,7 +86,10 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
     (riga per riga), senza caricare il testo intero in memoria.
 
     Ritorna {"unit":"mm","machine_id":str,"layers":[z...],
-             "paths":[{type,tool,points,rapid}],"est_time_min":float}.
+             "paths":[{type,tool,points,rapid}],"est_time_min":float,
+             "bounds":{min_x,min_y,max_x,max_y,width,height}|None}:
+    bounds e' l'ingombro XY (footprint) di tutti i punti delle paths
+    (mm, come cnc/laser), None se non ci sono punti (mai NaN).
     """
     paths: List[Dict[str, Any]] = []
     layers: List[float] = []
@@ -98,6 +101,8 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
     pos_mode_abs = True  # G90  / G91
     tool = "T0"
     feed = DEFAULT_FEED
+
+    min_x = min_y = max_x = max_y = None   # footprint XY per i bounds
 
     active: Dict[Tuple, Dict[str, Any]] = {}
     cur_key: Optional[Tuple] = None
@@ -111,6 +116,17 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
             paths.append(p)
         if key == cur_key:
             cur_key = None
+
+    def note(pt: List[float]) -> None:
+        nonlocal min_x, min_y, max_x, max_y
+        if min_x is None or pt[0] < min_x:
+            min_x = pt[0]
+        if max_x is None or pt[0] > max_x:
+            max_x = pt[0]
+        if min_y is None or pt[1] < min_y:
+            min_y = pt[1]
+        if max_y is None or pt[1] > max_y:
+            max_y = pt[1]
 
     with Path(gcode_path).open("r", encoding="utf-8", errors="replace") as f:
         for raw in f:
@@ -209,13 +225,28 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
                     {"type": "fdm", "tool": tool, "points": [], "rapid": not extruding},
                 )
                 # Punto di partenza del path: rende visibili i travel.
-                p["points"].append([round(ox, 3), round(oy, 3), round(oz, 3)])
+                pt0 = [round(ox, 3), round(oy, 3), round(oz, 3)]
+                p["points"].append(pt0)
+                note(pt0)
             else:
                 p = active[key]
-            p["points"].append([round(x, 3), round(y, 3), round(z, 3)])
+            pt = [round(x, 3), round(y, 3), round(z, 3)]
+            p["points"].append(pt)
+            note(pt)
 
     for k in sorted(active, key=lambda t: (t[2], t[0], t[1])):
         flush(k)
+
+    # Footprint XY (bounds) di tutti i punti delle paths: stessa forma e
+    # semantica di cnc/laser (_bbox), None se nessun punto (mai NaN); i
+    # punti sono gia' a 3 decimali.
+    bounds = None
+    if min_x is not None:
+        bounds = {
+            "min_x": min_x, "min_y": min_y,
+            "max_x": max_x, "max_y": max_y,
+            "width": round(max_x - min_x, 3), "height": round(max_y - min_y, 3),
+        }
 
     return {
         "unit": "mm",
@@ -223,4 +254,5 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
         "layers": sorted(set(layers)),
         "paths": paths,
         "est_time_min": _estimate_minutes(moves, default_feed=DEFAULT_FEED, use_3d=True),
+        "bounds": bounds,
     }
