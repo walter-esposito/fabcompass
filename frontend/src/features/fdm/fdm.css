@@ -207,3 +207,45 @@
     position: static;
   }
 }
+
+/* Preparation error state: prominent solid red frame (not the dashed empty look). */
+.fdm-stage-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 420px;
+  padding: 40px 24px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--err);
+  border-radius: var(--radius);
+}
+
+.fdm-stage-error p {
+  margin: 0;
+}
+
+.fdm-stage-error .error-icon {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--err);
+}
+
+.fdm-stage-error .error-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--err);
+}
+
+.fdm-stage-error ul {
+  margin: 4px 0 0;
+  text-align: left;
+}
+
+.fdm-stage-error .status-err {
+  max-width: 560px;
+  word-break: break-word;
+}

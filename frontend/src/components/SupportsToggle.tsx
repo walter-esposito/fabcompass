@@ -15,9 +15,9 @@ interface SupportsToggleProps {
 }
 
 const OPTIONS: { id: SupportsMode; label: string; hint: string }[] = [
-  { id: "on", label: "ON", hint: "Genera supporti" },
-  { id: "off", label: "OFF", hint: "Nessun supporto" },
-  { id: "auto", label: "AUTO", hint: "Default stampante (profilo macchina)" },
+  { id: "on", label: "Sì", hint: "Genera supporti" },
+  { id: "off", label: "No", hint: "Nessun supporto" },
+  { id: "auto", label: "Auto", hint: "Decide il profilo della stampante" },
 ];
 
 export default function SupportsToggle({
@@ -28,6 +28,7 @@ export default function SupportsToggle({
   onSupportTypeChange,
 }: SupportsToggleProps) {
   const { t } = useTranslation();
+  const activeHint = OPTIONS.find((o) => o.id === value)?.hint ?? "";
   return (
     <div className="supports-toggle">
       <span className="supports-label">{t("Supporti")}</span>
@@ -40,10 +41,11 @@ export default function SupportsToggle({
             title={t(o.hint)}
             onClick={() => onChange(o.id)}
           >
-            {o.label}
+            {t(o.label)}
           </button>
         ))}
       </div>
+      <div className="muted" style={{ flexBasis: "100%" }}>{t(activeHint)}</div>
       {showTree && value === "on" && (
         <div className="seg" role="group" aria-label={t("Tipo di supporto")}>
           {(["normal", "tree"] as SupportType[]).map((st) => (

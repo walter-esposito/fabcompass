@@ -16,9 +16,9 @@ import BumpGenerator from "./BumpGenerator";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
-  "Il piatto è pulito (niente polvere o ditate: si pulisce con alcol isopropilico) e libero da stampe precedenti.",
+  "Il piatto (la superficie di stampa) è pulito e privo di residui.",
   "È caricato il filamento giusto (materiale e colore) e ce n'è abbastanza per tutta la stampa.",
-  "Nulla ostacola i movimenti della testina e del piatto.",
+  "Nulla tocca o ostacola la testina (la punta che posiziona il filamento) o il piatto.",
   "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
 ];
 
@@ -38,6 +38,8 @@ export default function FdmPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checks, setChecks] = useState<FdmChecks | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // Profili ufficiali OrcaSlicer della stampante scelta (se disponibili).
   const [presets, setPresets] = useState<{ process: string[]; filament: string[] } | null>(null);
   const [processPreset, setProcessPreset] = useState("");
@@ -106,6 +108,7 @@ export default function FdmPage() {
     if (!file || !machineId) return;
     setBusy(true);
     setError("");
+    setTimedOut(false);
     setChecks(null);
     setJob(null);
     setPreview(null);
@@ -124,8 +127,7 @@ export default function FdmPage() {
       if (!alive.current) return;
       setJob(j);
       await poll(j.id, {
-        onTimeout: () =>
-          setError(t("Timeout nello slicing (lavorazione non completata).")),
+        onTimeout: () => setTimedOut(true),
         onError: (message) => setError(message),
         onDone: async (jd) => {
           if (!alive.current) return;
@@ -171,18 +173,18 @@ export default function FdmPage() {
           <h1>{t("Stampa 3D")}</h1>
           <p className="sub">
             {tab === "texture"
-              ? t("Applica una texture in rilievo (bump) a un modello 3D: l'engine (bumpmesh) sposta la superficie secondo una texture (griglia/scacchi/punti) e una proiezione (planar/triplanar) e restituisce una nuova STL in rilievo da scaricare; per un job macchina la STL si importa dalla pagina Importa.")
+              ? t("Aggiungi un rilievo (texture) a un modello 3D e scarica la nuova STL.")
               : tab === "coaster"
-              ? t("Genera un portachiavi/coaster 3D stampabile: l'engine crea la STL in codice (disco con foro + testo in rilievo + QR) e poi il job FDM come nel flusso normale.")
+              ? t("Crea un portachiavi o un coaster 3D stampabile (disco con foro, testo e QR in rilievo) e scaricalo.")
               : tab === "card"
-              ? t("Genera un biglietto da visita 3D stampabile: l'engine crea la STL in codice (base + nome e ruolo in rilievo + QR) e poi il job FDM come nel flusso normale.")
+              ? t("Crea un biglietto da visita 3D stampabile (nome, ruolo e QR in rilievo) e scaricalo.")
               : tab === "qr"
-                ? t("Genera un QR code 3D stampabile da un testo o un URL: l'engine crea la STL in codice e poi il job FDM come nel flusso normale.")
+                ? t("Crea un QR code 3D stampabile da un testo o un URL e scaricalo.")
                 : tab === "gcodegen"
-                  ? t("Genera il G-code nativo di una forma semplice (cubo/cilindro) in codice, senza OrcaSlicer: l'engine (FullControl) crea il file .gcode completo da scaricare; per un job macchina il file si importa dalla pagina Importa.")
+                  ? t("Genera un file G-code per una forma semplice (cubo o cilindro) e scaricalo.")
                 : tab === "colori"
-                  ? t("Colori di filamento reali (nome, marca, tonalità hex) dalla libreria community filamentcolors.xyz: cerca il colore da caricare e confronta la tinta prima di stampare.")
-                  : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e se servono i supporti. OrcaForge lo \"affetta\" in strati (slicing) con OrcaSlicer e prepara il file per la stampante.")}
+                  ? t("Cerca colori di filamento reali (nome, marca, tonalità) e confronta la tinta prima di stampare.")
+                  : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e OrcaForge prepara il file pronto per la stampa.")}
           </p>
         </div>
         <div className="actions">
@@ -203,7 +205,7 @@ export default function FdmPage() {
               {t("Colori filamento")}
             </button>
             <button type="button" className={tab === "gcodegen" ? "tab tab-active" : "tab"} onClick={() => setTab("gcodegen")}>
-              {t("G-code nativo")}
+              {t("G-code (forme semplici)")}
             </button>
             <button type="button" className={tab === "texture" ? "tab tab-active" : "tab"} onClick={() => setTab("texture")}>
               {t("Texture")}
@@ -216,14 +218,14 @@ export default function FdmPage() {
         <>
           <div className="fdm-workspace">
             <div className="fdm-controls">
-              <details className="panel guided-intro">
-                <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>
+              <details className="panel guided-intro" open>
+                <summary>{t("Come funziona la stampa 3D? (1 minuto di lettura)")}</summary>
                 <ul>
                   <li>
                     <Trans i18nKey="fdm.intro1" defaults="<b>Si aggiunge materiale invece di toglierlo:</b> la stampante scioglie un filo di plastica (filamento) e costruisce l'oggetto uno strato sopra l'altro." components={{ b: <strong /> }} />
                   </li>
                   <li>
-                    <Trans i18nKey="fdm.intro2" defaults="<b>Lo zero lo trova da sola:</b> niente azzeramento manuale, la stampante fa l'homing e (spesso) livella il piatto in automatico." components={{ b: <strong /> }} />
+                    <Trans i18nKey="fdm.intro2" defaults="<b>Lo zero lo trova da sola:</b> niente azzeramento manuale, la stampante si calibra da sola e (spesso) livella il piatto in automatico." components={{ b: <strong /> }} />
                   </li>
                   <li>
                     <Trans i18nKey="fdm.intro3" defaults="<b>Il file giusto è un modello 3D</b> (.3mf o .stl), non un disegno 2D." components={{ b: <strong /> }} />
@@ -244,6 +246,7 @@ export default function FdmPage() {
                       {t("Modello 3D (.3mf / .stl / .obj / .ply)")}
                       <input
                         type="file"
+                        ref={fileInputRef}
                         accept=".3mf,.stl,.obj,.ply"
                         onChange={(e) => {
                           setFile(e.target.files?.[0] ?? null);
@@ -258,7 +261,7 @@ export default function FdmPage() {
               </div>
 
               <div className={`fdm-step${machineId ? " is-done" : ""}`}>
-                <Step n={2} title={t("Stampante e profilo")}>
+                <Step n={2} title={t("Stampante e impostazioni")}>
                   <label>
                     {t("Stampante")}
                     <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
@@ -270,15 +273,13 @@ export default function FdmPage() {
                     </select>
                   </label>
                   {machine && (
-                    <div className="muted">
-                      {t("Bed {{x}}×{{y}}×{{z}} mm · nozzle {{nozzle}} mm · slicer: {{slicer}}", {
+                    <div className="muted" title={machine.slicer?.env}>
+                      {t("Area di stampa {{x}} × {{y}} × {{z}} mm · ugello {{nozzle}} mm", {
                         x: machine.bed.x,
                         y: machine.bed.y,
                         z: machine.bed.z,
                         nozzle: machine.nozzle?.diameter ?? "?",
-                        slicer: machine.slicer?.executable ?? "OrcaSlicer",
                       })}
-                      {machine.slicer?.env ? t(" (variabile {{env}})", { env: machine.slicer.env }) : ""}
                     </div>
                   )}
                   {presets && (
@@ -314,7 +315,7 @@ export default function FdmPage() {
                 </Step>
               </div>
 
-              <div className="fdm-step is-done">
+              <div className="fdm-step">
                 <Step n={3} title={t("Supporti")}>
                   <SupportsToggle
                     value={supports}
@@ -327,18 +328,28 @@ export default function FdmPage() {
               </div>
 
               <div className={`fdm-step${job && job.status === "ready" ? " is-done" : ""}`}>
-                <Step n={4} title={t("Slicing (OrcaSlicer)")}>
+                <Step
+                  n={4}
+                  title={
+                    <>
+                      {t("Prepara la stampa")}{" "}
+                      <span className="muted">{t("con OrcaSlicer")}</span>
+                    </>
+                  }
+                >
                   <button className="btn btn-primary" onClick={() => void generate()} disabled={busy || !file || !machineId}>
-                    {busy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Genera G-code (OrcaSlicer)")}
+                    {busy ? t("Preparo la stampa… ({{s}} s)", { s: elapsed }) : t("Prepara la stampa")}
                   </button>
+                  {!file ? <div className="muted">{t("Carica prima un modello (passo 1).")}</div> : null}
+                  {file && !machineId ? <div className="muted">{t("Scegli prima una stampante (passo 2).")}</div> : null}
                   {job && (
                     <div className="fdm-status">
                       {job.status === "ready" ? (
-                        <span className="fdm-status-badge status-ok">{t("Slicing completato")}</span>
+                        <span className="fdm-status-badge status-ok">{t("Preparazione completata")}</span>
                       ) : job.status === "error" ? (
                         <span className="fdm-status-badge status-err">{t("Errore")}</span>
                       ) : (
-                        <span className="fdm-status-badge status-warn">{t("In slicing…")}</span>
+                        <span className="fdm-status-badge status-warn">{t("In preparazione…")}</span>
                       )}
                       {job.status === "draft" && elapsed > 0 ? (
                         <span className="muted">{t("da {{s}} s", { s: elapsed })}</span>
@@ -360,48 +371,71 @@ export default function FdmPage() {
                 <div className="fdm-stage-empty">
                   <p className="empty-title">{t("Niente da mostrare")}</p>
                   <p className="empty-sub">{t("Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.")}</p>
+                  <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
+                    {t("Scegli il modello")}
+                  </button>
                 </div>
               ) : jobError ? (
-                <div className="fdm-stage-empty">
-                  <p className="empty-title">{t("Errore OrcaSlicer")}</p>
+                <div className="fdm-stage-error">
+                  <p className="error-icon" aria-hidden="true">⚠</p>
+                  <p className="error-title">{t("La preparazione non è riuscita")}</p>
                   <div className="status-err">{jobError}</div>
+                  <p className="muted">{t("Cosa puoi provare:")}</p>
+                  <ul>
+                    <li>{t("Il modello è più grande dell'area di stampa: scegli una stampante più grande (passo 2) o un file più piccolo.")}</li>
+                    <li>{t("L'errore riguarda il file: riprova con un altro formato (.3mf o .stl).")}</li>
+                  </ul>
+                  <button className="btn btn-secondary" onClick={() => void generate()}>
+                    {t("Riprova")}
+                  </button>
                 </div>
               ) : job && preview ? (
                 <div className="fdm-stage-viewer">
+                  <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
                   <div className="fdm-stats">
                     <div className="fdm-stat">
-                      <span className="muted">{t("Tempo stimato")}</span>
+                      <span className="muted">{t("Durata stimata")}</span>
                       <strong>
-                        {preview.est_time_min ?? 0} {t("min")}
+                        {preview.est_time_min ? preview.est_time_min + " " + t("min") : "—"}
                       </strong>
                     </div>
                     <div className="fdm-stat">
-                      <span className="muted">{t("Strati")}</span>
+                      <span className="muted" title={t("Numero di strati")}>{t("Strati")}</span>
                       <strong>{layers ? layers.length : "—"}</strong>
                     </div>
                     <div className="fdm-stat">
-                      <span className="muted">{t("Dimensioni")}</span>
+                      <span className="muted" title={t("Misure in piano del pezzo, incluso il contorno di stampa")}>{t("Ingombro alla base")}</span>
                       <strong>{dims ? t("{{w}} × {{h}} mm", { w: dims.width, h: dims.height }) : "—"}</strong>
-                    </div>
-                    <div className="fdm-stat">
-                      <span className="muted">{t("Stato")}</span>
-                      <strong>{job.status}</strong>
                     </div>
                   </div>
                   <ToolpathViewer mode="fdm" preview={preview} bed={machine?.bed} />
                   <div className="legend">
                     <span className="legend-item">
-                      <span className="legend-swatch legend-swatch-rapid" /> {t("travel")}
+                      <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
                     </span>
                     <span className="legend-item">
-                      <span className="legend-swatch legend-swatch-fdm" /> {t("estrusione")}
+                      <span className="legend-swatch legend-swatch-fdm" /> {t("filamento posato")}
                     </span>
                   </div>
                 </div>
-              ) : (
+              ) : !job ? (
                 <div className="fdm-stage-empty">
                   <p className="empty-title">{file.name}</p>
-                  <p className="empty-sub">{t("In slicing…")}</p>
+                  <p className="empty-sub">{t("Modello caricato. Scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.")}</p>
+                </div>
+              ) : timedOut ? (
+                <div className="fdm-stage-error">
+                  <p className="error-icon" aria-hidden="true">⚠</p>
+                  <p className="error-title">{t("La preparazione non è riuscita")}</p>
+                  <p className="muted">{t("Preparazione troppo lunga: il modello è molto grande o l'elaborazione è lenta. Riprova.")}</p>
+                  <button className="btn btn-secondary" onClick={() => void generate()}>
+                    {t("Riprova")}
+                  </button>
+                </div>
+              ) : (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{t("Preparo la stampa…")}</p>
+                  <p className="muted">{t("A seconda delle dimensioni del modello può richiedere da pochi secondi a qualche minuto.")}</p>
                   <div className="fdm-progress" aria-hidden="true">
                     <span />
                   </div>
@@ -489,7 +523,7 @@ function OverhangWarning({
         {t("I supporti ad albero (tree) sono un'impalcatura sottile che sorregge quelle parti e poi si stacca a mano: un po' di materiale e tempo in più. Se invece sono solo ponti corti tra due pareti, spesso si stampano bene anche senza.")}
       </p>
       <button className="btn btn-secondary" onClick={onFix} disabled={busy}>
-        {busy ? t("Sto rifacendo lo slicing…") : t("Rifai con i supporti (ad albero)")}
+        {busy ? t("Rifaccio la preparazione…") : t("Rifai con i supporti (ad albero)")}
       </button>
     </div>
   );

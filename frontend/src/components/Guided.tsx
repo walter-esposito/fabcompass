@@ -68,7 +68,7 @@ export function Step({
   children,
 }: {
   n: number;
-  title: string;
+  title: ReactNode;
   help?: ReactNode;
   children: ReactNode;
 }) {
@@ -186,7 +186,7 @@ export function RunPanel({
   return (
     <div className="panel guided-step">
       <h3>
-        <span className="guided-n">✓</span> {t("Prima di avviare")}
+        <span className="guided-n">✓</span> {t("Prima di avviare la stampa")}
       </h3>
       <div className="guided-help">
         {t("Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.")}
@@ -197,7 +197,9 @@ export function RunPanel({
           onClick={() => downloadText(gcode, filename)}
           disabled={!gcode}
         >
-          {t("Scarica {{file}}", { file: filename })}
+          {process === "fdm"
+            ? t("Scarica il file per la stampante ({{file}}.gcode)", { file: filename.replace(/\.gcode$/, "") })
+            : t("Scarica {{file}}", { file: filename })}
         </button>
       </div>
       <Checklist items={checklist} onComplete={setReady} />
@@ -206,7 +208,9 @@ export function RunPanel({
       ) : ready ? (
         <SendPanel process={process} machineId={machineId} jobId={jobId} />
       ) : (
-        <div className="muted">{t("Completa la checklist per inviare alla macchina.")}</div>
+        <div className="muted">{process === "fdm"
+            ? t("Completa la checklist per inviare alla stampante.")
+            : t("Completa la checklist per inviare alla macchina.")}</div>
       )}
     </div>
   );

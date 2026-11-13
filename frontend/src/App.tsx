@@ -33,7 +33,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/cnc", label: "CNC" },
       { to: "/laser", label: "Laser" },
-      { to: "/fdm", label: "FDM" },
+      { to: "/fdm", label: "Stampa 3D" },
     ],
   },
   {
@@ -81,7 +81,7 @@ function EngineStatus() {
       }
     >
       <span className={alive ? "status-dot status-dot-ok" : "status-dot status-dot-err"} />
-      {alive ? t("Engine online") : t("Engine offline")}
+      {alive ? t("Motore di calcolo online") : t("Motore di calcolo offline")}
     </div>
   );
 }

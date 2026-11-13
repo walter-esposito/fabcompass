@@ -199,7 +199,7 @@ export default function SendPanel({
           onClick={send}
           disabled={sending}
         >
-          {sending ? t("Invio…") : process === "fdm" ? t("Invia alla stampante") : t("Invia alla macchina")}
+          {sending ? t("Invio…") : dryRun ? t("Prova l'invio (nessuna stampa)") : process === "fdm" ? t("Invia alla stampante") : t("Invia alla macchina")}
         </button>
       </div>
       {sendError && (
@@ -211,9 +211,15 @@ export default function SendPanel({
         <div className="status-ok">
           <div style={{ fontWeight: 600, color: "var(--ok)", marginBottom: 8 }}>
             {dryRun && sendLines !== null
-              ? t("OK — {{n}} righe (dry run)", { n: sendLines })
+              ? t("Prova riuscita: la stampante risponde. Deseleziona «invio di prova» e premi di nuovo per inviare davvero.")
               : sendMessage ?? "OK"}
           </div>
+          {dryRun && sendLines !== null ? (
+            <details>
+              <summary>{t("Dettaglio tecnico")}</summary>
+              <div className="muted">{t("OK — {{n}} righe (dry run)", { n: sendLines })}</div>
+            </details>
+          ) : null}
           {remoteName ? (
             <>
               {spools.length > 0 && fileFilaments.length > 0 && (
@@ -237,7 +243,13 @@ export default function SendPanel({
               </div>
             </>
           ) : (
-            <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
+            <div>
+              <div className="muted">{t("Invio eseguito. Non posso avviare la stampa da qui: verifica lo stato direttamente sulla stampante.")}</div>
+              <details>
+                <summary>{t("Dettaglio tecnico (JSON)")}</summary>
+                <pre className="gcode">{JSON.stringify(sendResult, null, 2)}</pre>
+              </details>
+            </div>
           )}
           {startMsg && (
             <div style={{ color: startMsg.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>
