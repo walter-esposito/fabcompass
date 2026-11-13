@@ -160,6 +160,8 @@ export default function FdmPage() {
   const jobError =
     job && (job.status === "error" || job.error) ? job.error || t("Slicing fallito.") : "";
   const layers = (preview as (Preview & { layers?: number[] }) | null)?.layers;
+  // Misure per la striscia statistiche del palco: bounds del percorso o misure del disegno.
+  const dims = preview?.bounds ?? preview?.design_size ?? null;
 
   return (
     <section className="page">
@@ -212,199 +214,236 @@ export default function FdmPage() {
 
       {tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
-      <details className="panel guided-intro">
-        <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>
-        <ul>
-          <li>
-            <Trans i18nKey="fdm.intro1" defaults="<b>Si aggiunge materiale invece di toglierlo:</b> la stampante scioglie un filo di plastica (filamento) e costruisce l'oggetto uno strato sopra l'altro." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="fdm.intro2" defaults="<b>Lo zero lo trova da sola:</b> niente azzeramento manuale, la stampante fa l'homing e (spesso) livella il piatto in automatico." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="fdm.intro3" defaults="<b>Il file giusto è un modello 3D</b> (.3mf o .stl), non un disegno 2D." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="fdm.intro4" defaults="<b>Supporti:</b> le parti &quot;a sbalzo&quot; nel vuoto hanno bisogno di un'impalcatura che poi si stacca. In dubbio lascia &quot;auto&quot;." components={{ b: <strong /> }} />
-          </li>
-          <li>
-            <Trans i18nKey="fdm.intro5" defaults="<b>Il primo strato è tutto:</b> se non si attacca bene al piatto la stampa fallisce. Osservalo nei primi minuti." components={{ b: <strong /> }} />
-          </li>
-        </ul>
-      </details>
+          <div className="fdm-workspace">
+            <div className="fdm-controls">
+              <details className="panel guided-intro">
+                <summary>{t("Vengo dalla CNC o dal laser: cosa cambia con la stampa 3D?")}</summary>
+                <ul>
+                  <li>
+                    <Trans i18nKey="fdm.intro1" defaults="<b>Si aggiunge materiale invece di toglierlo:</b> la stampante scioglie un filo di plastica (filamento) e costruisce l'oggetto uno strato sopra l'altro." components={{ b: <strong /> }} />
+                  </li>
+                  <li>
+                    <Trans i18nKey="fdm.intro2" defaults="<b>Lo zero lo trova da sola:</b> niente azzeramento manuale, la stampante fa l'homing e (spesso) livella il piatto in automatico." components={{ b: <strong /> }} />
+                  </li>
+                  <li>
+                    <Trans i18nKey="fdm.intro3" defaults="<b>Il file giusto è un modello 3D</b> (.3mf o .stl), non un disegno 2D." components={{ b: <strong /> }} />
+                  </li>
+                  <li>
+                    <Trans i18nKey="fdm.intro4" defaults="<b>Supporti:</b> le parti &quot;a sbalzo&quot; nel vuoto hanno bisogno di un'impalcatura che poi si stacca. In dubbio lascia &quot;auto&quot;." components={{ b: <strong /> }} />
+                  </li>
+                  <li>
+                    <Trans i18nKey="fdm.intro5" defaults="<b>Il primo strato è tutto:</b> se non si attacca bene al piatto la stampa fallisce. Osservalo nei primi minuti." components={{ b: <strong /> }} />
+                  </li>
+                </ul>
+              </details>
 
-      <Step n={1} title={t("Modello 3D")}>
-        <div className="fdm-file">
-          <label>
-            {t("Modello 3D (.3mf / .stl / .obj / .ply)")}
-            <input
-              type="file"
-              accept=".3mf,.stl,.obj,.ply"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null);
-                setSourceMeta(null);
-              }}
-            />
-          </label>
-          <div className="muted">{t("Formati: .3mf (conserva i profili OrcaSlicer nel file), .stl, .obj, .ply.")}</div>
-          {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
-        </div>
-      </Step>
+              <div className={`fdm-step${file ? " is-done" : ""}`}>
+                <Step n={1} title={t("Modello 3D")}>
+                  <div className="fdm-file">
+                    <label>
+                      {t("Modello 3D (.3mf / .stl / .obj / .ply)")}
+                      <input
+                        type="file"
+                        accept=".3mf,.stl,.obj,.ply"
+                        onChange={(e) => {
+                          setFile(e.target.files?.[0] ?? null);
+                          setSourceMeta(null);
+                        }}
+                      />
+                    </label>
+                    <div className="muted">{t("Formati: .3mf (conserva i profili OrcaSlicer nel file), .stl, .obj, .ply.")}</div>
+                    {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
+                  </div>
+                </Step>
+              </div>
 
-      <Step n={2} title={t("Stampante e profilo")}>
-        <label>
-          {t("Stampante")}
-          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {machine && (
-          <div className="muted">
-            {t("Bed {{x}}×{{y}}×{{z}} mm · nozzle {{nozzle}} mm · slicer: {{slicer}}", {
-              x: machine.bed.x,
-              y: machine.bed.y,
-              z: machine.bed.z,
-              nozzle: machine.nozzle?.diameter ?? "?",
-              slicer: machine.slicer?.executable ?? "OrcaSlicer",
-            })}
-            {machine.slicer?.env ? t(" (variabile {{env}})", { env: machine.slicer.env }) : ""}
-          </div>
-        )}
-        {presets && (
-          <div className="guided-presets">
-            <label>
-              {t("Qualità di stampa")}
-              <select value={processPreset} onChange={(e) => setProcessPreset(e.target.value)}>
-                {presets.process.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="muted">
-              {t("Il numero è l'altezza dello strato: 0.20 \"Standard\" va bene quasi sempre; valori più piccoli = più dettagli ma più lento, più grandi (\"Draft\") = più veloce e grezzo. \"Strength\" fa pezzi più robusti.")}
+              <div className={`fdm-step${machineId ? " is-done" : ""}`}>
+                <Step n={2} title={t("Stampante e profilo")}>
+                  <label>
+                    {t("Stampante")}
+                    <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+                      {machines.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {machine && (
+                    <div className="muted">
+                      {t("Bed {{x}}×{{y}}×{{z}} mm · nozzle {{nozzle}} mm · slicer: {{slicer}}", {
+                        x: machine.bed.x,
+                        y: machine.bed.y,
+                        z: machine.bed.z,
+                        nozzle: machine.nozzle?.diameter ?? "?",
+                        slicer: machine.slicer?.executable ?? "OrcaSlicer",
+                      })}
+                      {machine.slicer?.env ? t(" (variabile {{env}})", { env: machine.slicer.env }) : ""}
+                    </div>
+                  )}
+                  {presets && (
+                    <div className="guided-presets">
+                      <label>
+                        {t("Qualità di stampa")}
+                        <select value={processPreset} onChange={(e) => setProcessPreset(e.target.value)}>
+                          {presets.process.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="muted">
+                        {t("Il numero è l'altezza dello strato: 0.20 \"Standard\" va bene quasi sempre; valori più piccoli = più dettagli ma più lento, più grandi (\"Draft\") = più veloce e grezzo. \"Strength\" fa pezzi più robusti.")}
+                      </div>
+                      <label>
+                        {t("Filamento")}
+                        <select value={filamentPreset} onChange={(e) => setFilamentPreset(e.target.value)}>
+                          {presets.filament.map((f) => (
+                            <option key={f} value={f}>
+                              {f}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="muted">
+                        {t("Scegli il materiale che caricherai (PLA, PETG, TPU…): imposta temperature e velocità giuste. Se non conosci la marca, usa \"Generic\" del materiale. Non sai quale materiale? Vedi la sezione Materiali.")}
+                      </div>
+                    </div>
+                  )}
+                </Step>
+              </div>
+
+              <div className="fdm-step is-done">
+                <Step n={3} title={t("Supporti")}>
+                  <SupportsToggle
+                    value={supports}
+                    onChange={setSupports}
+                    showTree
+                    supportType={supportType}
+                    onSupportTypeChange={setSupportType}
+                  />
+                </Step>
+              </div>
+
+              <div className={`fdm-step${job && job.status === "ready" ? " is-done" : ""}`}>
+                <Step n={4} title={t("Slicing (OrcaSlicer)")}>
+                  <button className="btn btn-primary" onClick={() => void generate()} disabled={busy || !file || !machineId}>
+                    {busy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Genera G-code (OrcaSlicer)")}
+                  </button>
+                  {job && (
+                    <div className="fdm-status">
+                      {job.status === "ready" ? (
+                        <span className="fdm-status-badge status-ok">{t("Slicing completato")}</span>
+                      ) : job.status === "error" ? (
+                        <span className="fdm-status-badge status-err">{t("Errore")}</span>
+                      ) : (
+                        <span className="fdm-status-badge status-warn">{t("In slicing…")}</span>
+                      )}
+                      {job.status === "draft" && elapsed > 0 ? (
+                        <span className="muted">{t("da {{s}} s", { s: elapsed })}</span>
+                      ) : null}
+                    </div>
+                  )}
+                  {job && job.status === "draft" && (
+                    <div className="fdm-progress" aria-hidden="true">
+                      <span />
+                    </div>
+                  )}
+                  {error && <div className={(!job || job.status === "error") ? "status-err" : "status-warn"}>{error}</div>}
+                </Step>
+              </div>
             </div>
-            <label>
-              {t("Filamento")}
-              <select value={filamentPreset} onChange={(e) => setFilamentPreset(e.target.value)}>
-                {presets.filament.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="muted">
-              {t("Scegli il materiale che caricherai (PLA, PETG, TPU…): imposta temperature e velocità giuste. Se non conosci la marca, usa \"Generic\" del materiale. Non sai quale materiale? Vedi la sezione Materiali.")}
+
+            <div className="fdm-stage">
+              {!file ? (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{t("Niente da mostrare")}</p>
+                  <p className="empty-sub">{t("Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.")}</p>
+                </div>
+              ) : jobError ? (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{t("Errore OrcaSlicer")}</p>
+                  <div className="status-err">{jobError}</div>
+                </div>
+              ) : job && preview ? (
+                <div className="fdm-stage-viewer">
+                  <div className="fdm-stats">
+                    <div className="fdm-stat">
+                      <span className="muted">{t("Tempo stimato")}</span>
+                      <strong>
+                        {preview.est_time_min ?? 0} {t("min")}
+                      </strong>
+                    </div>
+                    <div className="fdm-stat">
+                      <span className="muted">{t("Strati")}</span>
+                      <strong>{layers ? layers.length : "—"}</strong>
+                    </div>
+                    <div className="fdm-stat">
+                      <span className="muted">{t("Dimensioni")}</span>
+                      <strong>{dims ? t("{{w}} × {{h}} mm", { w: dims.width, h: dims.height }) : "—"}</strong>
+                    </div>
+                    <div className="fdm-stat">
+                      <span className="muted">{t("Stato")}</span>
+                      <strong>{job.status}</strong>
+                    </div>
+                  </div>
+                  <ToolpathViewer mode="fdm" preview={preview} bed={machine?.bed} />
+                  <div className="legend">
+                    <span className="legend-item">
+                      <span className="legend-swatch legend-swatch-rapid" /> {t("travel")}
+                    </span>
+                    <span className="legend-item">
+                      <span className="legend-swatch legend-swatch-fdm" /> {t("estrusione")}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{file.name}</p>
+                  <p className="empty-sub">{t("In slicing…")}</p>
+                  <div className="fdm-progress" aria-hidden="true">
+                    <span />
+                  </div>
+                  {elapsed > 0 ? <p className="muted">{t("da {{s}} s", { s: elapsed })}</p> : null}
+                </div>
+              )}
+              {job && !jobError && preview && checks?.overhangs?.needs_support && (
+                <OverhangWarning
+                  info={checks.overhangs}
+                  busy={busy}
+                  onFix={() => {
+                    setSupports("on");
+                    setSupportType("tree");
+                    void generate({ mode: "on", type: "tree" });
+                  }}
+                />
+              )}
+              {job && !jobError && preview && (
+                <RunPanel
+                  process="fdm"
+                  machineId={job.machine_id}
+                  jobId={job.id}
+                  gcode={gcode}
+                  filename={`${baseName(job.name)}.gcode`}
+                  checklist={FDM_CHECKLIST.map((s) => t(s))}
+                  handoffApp={
+                    machine?.connection?.type === "handoff"
+                      ? String(machine.connection.app ?? t("lo slicer del produttore"))
+                      : undefined
+                  }
+                />
+              )}
+              {job && !jobError && preview && (
+                <div className="panel">
+                  <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
+                    {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+                  </button>
+                  {showGcode && <pre className="gcode">{gcode}</pre>}
+                </div>
+              )}
             </div>
           </div>
-        )}
-      </Step>
-
-      <Step n={3} title={t("Supporti")}>
-        <SupportsToggle
-          value={supports}
-          onChange={setSupports}
-          showTree
-          supportType={supportType}
-          onSupportTypeChange={setSupportType}
-        />
-      </Step>
-
-      <Step n={4} title={t("Slicing (OrcaSlicer)")}>
-        <button className="btn btn-primary" onClick={() => void generate()} disabled={busy || !file || !machineId}>
-          {busy ? t("Sto sliceando… ({{s}}s)", { s: elapsed }) : t("Genera G-code (OrcaSlicer)")}
-        </button>
-        {job && (
-          <div className="fdm-status">
-            {job.status === "ready" ? (
-              <span className="fdm-status-badge status-ok">{t("Slicing completato")}</span>
-            ) : job.status === "error" ? (
-              <span className="fdm-status-badge status-err">{t("Errore")}</span>
-            ) : (
-              <span className="fdm-status-badge status-warn">{t("In slicing…")}</span>
-            )}
-            {job.status === "draft" && elapsed > 0 ? (
-              <span className="muted">{t("da {{s}} s", { s: elapsed })}</span>
-            ) : null}
-          </div>
-        )}
-        {job && job.status === "draft" && (
-          <div className="fdm-progress" aria-hidden="true">
-            <span />
-          </div>
-        )}
-        {error && <div className={(!job || job.status === "error") ? "status-err" : "status-warn"}>{error}</div>}
-      </Step>
-
-      {jobError && (
-        <div className="panel">
-          <h3>{t("Errore OrcaSlicer")}</h3>
-          <div className="status-warn">{jobError}</div>
-        </div>
-      )}
-
-      {job && !jobError && preview && checks?.overhangs?.needs_support && (
-        <OverhangWarning
-          info={checks.overhangs}
-          busy={busy}
-          onFix={() => {
-            setSupports("on");
-            setSupportType("tree");
-            void generate({ mode: "on", type: "tree" });
-          }}
-        />
-      )}
-
-      {job && !jobError && preview && (
-        <div className="grid2">
-          <div className="panel">
-            <h3>
-              {t("Preview 3D")}{" "}
-              <span className="muted">
-                {t("{{min}} min stimati", { min: preview.est_time_min ?? 0 })}
-                {layers ? t(" · {{n}} layer", { n: layers.length }) : ""}
-                {t(" · stato {{status}}", { status: job.status })}
-              </span>
-            </h3>
-            <ToolpathViewer preview={preview} />
-            <div className="legend">
-              <span className="legend-item">
-                <span className="legend-swatch legend-swatch-rapid" /> {t("travel")}
-              </span>
-              <span className="legend-item">
-                <span className="legend-swatch legend-swatch-cut" /> {t("estrusione")}
-              </span>
-            </div>
-          </div>
-          <RunPanel
-            process="fdm"
-            machineId={job.machine_id}
-            jobId={job.id}
-            gcode={gcode}
-            filename={`${baseName(job.name)}.gcode`}
-            checklist={FDM_CHECKLIST.map((s) => t(s))}
-            handoffApp={
-              machine?.connection?.type === "handoff"
-                ? String(machine.connection.app ?? t("lo slicer del produttore"))
-                : undefined
-            }
-          />
-        </div>
-      )}
-      {job && !jobError && preview && (
-        <div className="panel">
-          <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
-            {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
-          </button>
-          {showGcode && <pre className="gcode">{gcode}</pre>}
-        </div>
-      )}
         </>
       )}
     </section>

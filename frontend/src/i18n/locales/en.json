@@ -1814,5 +1814,11 @@
   "Divisori interni": "Internal dividers",
   "Divisori verticali": "Vertical dividers",
   "Divisori orizzontali": "Horizontal dividers",
-  "I divisori incrociati si incastrano a croce con incavi a meta' altezza (verticali dal bordo basso, orizzontali da quello alto): il reticolo si assembla senza sovrapposizioni.": "Crossed dividers interlock like a cross with half-height notches (verticals notched from the bottom edge, horizontals from the top): the grid assembles without overlaps."
+  "I divisori incrociati si incastrano a croce con incavi a meta' altezza (verticali dal bordo basso, orizzontali da quello alto): il reticolo si assembla senza sovrapposizioni.": "Crossed dividers interlock like a cross with half-height notches (verticals notched from the bottom edge, horizontals from the top): the grid assembles without overlaps.",
+  "Tempo stimato": "Estimated time",
+  "min": "min",
+  "Strati": "Layers",
+  "{{w}} × {{h}} mm": "{{w}} × {{h}} mm",
+  "Niente da mostrare": "Nothing to show yet",
+  "Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.": "Load a 3D model (step 1) and generate the G-code: the 3D preview will appear here."
 }

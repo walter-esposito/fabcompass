@@ -111,3 +111,99 @@
   padding: 3px 8px;
   font-size: 12px;
 }
+
+/* "Stampa" (slicer) tab: CAD-style two-pane workspace (controls left, 3D stage right). */
+.fdm-workspace {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Left column: sticky stack (intro + 4 steps). */
+.fdm-controls {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Flex gap is the only spacing inside the workspace (panels drop their margin). */
+.fdm-workspace .panel {
+  margin-bottom: 0;
+}
+
+/* Done state: the step number badge turns green. */
+.fdm-step.is-done .guided-n {
+  background: var(--ok);
+}
+
+/* Right column: dominant 3D stage + post-preview panels. */
+.fdm-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Placeholder centered in the stage (no file / slicing / error). */
+.fdm-stage-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 420px;
+  padding: 40px 24px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+/* Ready state: stats strip + 3D viewport + legend in one framed area. */
+.fdm-stage-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Stats strip above the 3D viewport. */
+.fdm-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.fdm-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fdm-stat strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* FDM extrusion legend swatch (amber). */
+.legend-swatch-fdm {
+  background: #f5a524;
+}
+
+/* Responsive: below 900px the controls stack above the stage. */
+@media (max-width: 900px) {
+  .fdm-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .fdm-controls {
+    position: static;
+  }
+}
