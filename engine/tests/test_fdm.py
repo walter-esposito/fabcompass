@@ -76,9 +76,34 @@ def test_parse_gcode_layers_and_travel(tmp_path):
         assert p["tool"] == "T0"
         assert len(p["points"]) >= 2
     assert res["est_time_min"] > 0
-    # Footprint XY di tutte le paths (stessa forma di cnc/laser).
+    # Bounds = footprint dei soli punti di lavoro (stessa forma di
+    # cnc/laser): nel sample i travel e l'home (0,0) coincidono col
+    # bordo del pezzo, quindi il valore e' identico a prima del fix.
     assert res["bounds"] == {"min_x": 0.0, "min_y": 0.0, "max_x": 20.0,
                              "max_y": 20.0, "width": 20.0, "height": 20.0}
+
+
+def test_parse_gcode_bounds_work_points_only(tmp_path):
+    """Bounds = footprint della PARTE (punti di lavoro/deposizione), NON
+    la span dall'origine: il pezzo e' piazzato lontano dall'origine
+    (105..115) e il G-code parte dall'home (0,0) con un travel verso il
+    pezzo. I travel e l'home non entrano nei bounds: il risultato e'
+    l'ingombro reale del pezzo (10x10), non 0..115."""
+    gcode = """M83
+G21
+G90
+T0
+G0 X105 Y105 Z0.2
+G1 X115 Y105 Z0.2 E1.0
+G1 X115 Y115 Z0.2 E1.0
+G0 X105 Y115 Z0.2
+G1 X105 Y105 Z0.2 E1.0
+"""
+    res = pipeline.parse_gcode(_write_gcode(tmp_path, gcode),
+                               machine_id="wonly")
+    assert res["bounds"] == {"min_x": 105.0, "min_y": 105.0,
+                             "max_x": 115.0, "max_y": 115.0,
+                             "width": 10.0, "height": 10.0}
 
 
 def test_parse_gcode_leading_dot_decimals(tmp_path):
@@ -463,30 +488,31 @@ def test_generate_e2e_binary_stl(tmp_path):
 
 @needs_slicer
 def test_generate_e2e_bounds(tmp_path):
-    """E2E: la preview del cube 10x10x10 emette bounds (footprint XY,
-    stessa forma di cnc/laser: min_x/min_y/max_x/max_y/width/height in mm)
-    coerenti col G-code reale: il cubo e' centrato sul bed 220x220
-    (105..115) e la skirt (default del processo generico) arriva a
-    117.204; min (0,0) = posizione di partenza prima del primo move
-    (stessa semantica home di cnc). Prima del fix: bounds assente e la
-    stat Dimensioni di FdmPage cadeva sul fallback "-"."""
+    """E2E: bounds = footprint della PARTE (punti di lavoro/deposizione),
+    non la span dall'origine bed. Il cube 10x10x10 e' centrato sul bed
+    220x220 (105..115): la preview restituisce l'ingombro reale del
+    pezzo + skirt (un po' sopra 10 mm), NON ~117 mm (bed-center +
+    half-extent, il sovrastima di prima). Invariante: bounds = min/max
+    dei soli punti di lavoro (paths rapid=False), forma come cnc/laser."""
     stl = _cube_stl(tmp_path)
     machine = _machine(id="fdm_e2e_bounds", bed={"x": 220, "y": 220, "z": 250},
                        nozzle={"diameter": 0.4})
     res = pipeline.generate(stl, machine)
     b = res["preview"]["bounds"]
     assert isinstance(b, dict)
-    assert b["min_x"] == 0.0
-    assert b["min_y"] == 0.0
-    assert b["max_x"] == 117.204
-    assert b["max_y"] == 117.204
-    assert b["width"] == 117.204
-    assert b["height"] == 117.204
-    # Invariante: bounds = footprint di TUTTI i punti delle paths.
-    xs = [pt[0] for p in res["preview"]["paths"] for pt in p["points"]]
-    ys = [pt[1] for p in res["preview"]["paths"] for pt in p["points"]]
+    # width/height presenti, > 0 e molto piu' piccole del bed 220
+    # (footprint del pezzo ~10mm + skirt, non la span 0..117).
+    assert b["width"] > 0 and b["height"] > 0
+    assert b["width"] < 100 and b["height"] < 100
+    # Invariante: bounds = min/max dei punti di LAVORO (paths rapid=False).
+    work = [p for p in res["preview"]["paths"] if not p["rapid"]]
+    xs = [pt[0] for p in work for pt in p["points"]]
+    ys = [pt[1] for p in work for pt in p["points"]]
+    assert xs, "il G-code reale deve contenere punti di lavoro"
     assert b["min_x"] == min(xs) and b["max_x"] == max(xs)
     assert b["min_y"] == min(ys) and b["max_y"] == max(ys)
+    assert b["width"] == round(b["max_x"] - b["min_x"], 3)
+    assert b["height"] == round(b["max_y"] - b["min_y"], 3)
 
 
 # ---------------------------------------------------------------------------

@@ -88,8 +88,12 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
     Ritorna {"unit":"mm","machine_id":str,"layers":[z...],
              "paths":[{type,tool,points,rapid}],"est_time_min":float,
              "bounds":{min_x,min_y,max_x,max_y,width,height}|None}:
-    bounds e' l'ingombro XY (footprint) di tutti i punti delle paths
-    (mm, come cnc/laser), None se non ci sono punti (mai NaN).
+    bounds e' l'ingombro XY (footprint) della PARTE: min/max dei soli
+    punti di lavoro/deposizione (paths rapid=False), cioe' il contorno
+    + infill e la skirt che lo slicer aggiunge (mm, come cnc/laser):
+    esclude i travel/rapid e l'home pre-primo-move (il pezzo e' centrato
+    sul bed, per cui la span 0..max sarebbe una sovrastima). None se non
+    ci sono punti di lavoro (mai NaN).
     """
     paths: List[Dict[str, Any]] = []
     layers: List[float] = []
@@ -102,7 +106,7 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
     tool = "T0"
     feed = DEFAULT_FEED
 
-    min_x = min_y = max_x = max_y = None   # footprint XY per i bounds
+    min_x = min_y = max_x = max_y = None   # footprint XY della parte (punti di lavoro) per i bounds
 
     active: Dict[Tuple, Dict[str, Any]] = {}
     cur_key: Optional[Tuple] = None
@@ -227,19 +231,25 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
                 # Punto di partenza del path: rende visibili i travel.
                 pt0 = [round(ox, 3), round(oy, 3), round(oz, 3)]
                 p["points"].append(pt0)
-                note(pt0)
+                # Bounds solo da punti di lavoro (deposizione).
+                if extruding:
+                    note(pt0)
             else:
                 p = active[key]
             pt = [round(x, 3), round(y, 3), round(z, 3)]
             p["points"].append(pt)
-            note(pt)
+            # Bounds = footprint della parte: soli punti di lavoro
+            # (deposizione), esclusi travel/rapid e l'home.
+            if extruding:
+                note(pt)
 
     for k in sorted(active, key=lambda t: (t[2], t[0], t[1])):
         flush(k)
 
-    # Footprint XY (bounds) di tutti i punti delle paths: stessa forma e
-    # semantica di cnc/laser (_bbox), None se nessun punto (mai NaN); i
-    # punti sono gia' a 3 decimali.
+    # Footprint XY (bounds) della PARTE: min/max dei soli punti di lavoro
+    # (deposizione), esclusi travel/rapid e l'home pre-primo-move; stessa
+    # forma e semantica di cnc/laser (_bbox), None se nessun punto di
+    # lavoro (mai NaN); i punti sono gia' a 3 decimali.
     bounds = None
     if min_x is not None:
         bounds = {
