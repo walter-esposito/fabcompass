@@ -223,6 +223,67 @@ G1 X5 Y0 Z0.4 E2.0 F2000
     assert extr[1]["points"][-1] == [5.0, 0.0, 0.4]
 
 
+def test_parse_gcode_g91_missing_axes_no_doubling(tmp_path):
+    """Regressione A1 Mini (Bambu): start-gcode reale = home assolute
+    (G0 X85 Y185 / G0 Z-1.01) + G91 + 20 move relativi (10 archi G2
+    wipe + 10 linee zigzag) che omettono Y e Z. Asse mancante in G91 =
+    offset 0, NON la posizione corrente: Y resta esatto 185 (mai
+    185*2^n), Z resta -1.01, X avanza solo dei delta dichiarati.
+    (Prima del fix: new = cur + cur per ogni asse mancante, composto a
+    ogni move -> Y ~ 192M mm e Z ~ -1.059.061, preview sub-pixel.)"""
+    gcode = """M83
+G21
+G90
+T0
+G0 X85 Y185
+G0 Z-1.01
+G91
+G2 X5 F6000
+G1 X-4
+G2 X-4 F6000
+G1 X4
+G2 X5 F6000
+G1 X-5
+G2 X-5 F6000
+G1 X5
+G2 X4 F6000
+G1 X-4
+G2 X-5 F6000
+G1 X5
+G2 X5 F6000
+G1 X-4
+G2 X-4 F6000
+G1 X4
+G2 X5 F6000
+G1 X-5
+G2 X-5 F6000
+G1 X4
+"""
+    res = pipeline.parse_gcode(_write_gcode(tmp_path, gcode),
+                               machine_id="a1mini_g91")
+    pts = [pt for p in res["paths"] for pt in p["points"]]
+    # Il blocco relativo sta a z = -1.01: G0 Z + 20 move (l'home Y185
+    # e il pt0 del path precedente restano a z = 0).
+    rel = [pt for pt in pts if pt[2] == -1.01]
+    assert len(rel) == 21
+    # Y non si muove MAI (ogni move lo omette): esatto 185.0 in ogni
+    # punto, mai 185*2^n; Z resta -1.01, mai -1.01*2^n.
+    assert all(pt[1] == 185.0 for pt in rel), \
+        f"Y deve restare 185.0 (mai 185*2^n): {rel[:4]}"
+    assert all(pt[2] == -1.01 for pt in rel)
+    # X: home 85 + solo i delta dichiarati; l'arco G2 e' modellato come
+    # spostamento al suo estremo (comportamento esistente del parser).
+    assert [pt[0] for pt in rel] == [
+        85.0,
+        90.0, 86.0, 82.0, 86.0, 91.0, 86.0, 81.0, 86.0,
+        90.0, 86.0, 81.0, 86.0, 91.0, 87.0, 83.0, 87.0,
+        92.0, 87.0, 82.0, 86.0,
+    ]
+    # Anti-esplosione: nessun punto oltre il bed A1 Mini (180x180); con
+    # il bug Y/Z raddoppiavano a ogni move (valori ~ 192.000.000).
+    assert max(abs(v) for pt in pts for v in pt) < 200
+
+
 # ---------------------------------------------------------------------------
 # Ricerca OrcaSlicer e template CLI
 # ---------------------------------------------------------------------------
@@ -513,6 +574,44 @@ def test_generate_e2e_bounds(tmp_path):
     assert b["min_y"] == min(ys) and b["max_y"] == max(ys)
     assert b["width"] == round(b["max_x"] - b["min_x"], 3)
     assert b["height"] == round(b["max_y"] - b["min_y"], 3)
+
+
+@needs_slicer
+def test_generate_e2e_a1_mini_start_gcode(tmp_path):
+    """E2E A1 Mini (profilo reale con start-gcode Bambu): lo slice del
+    cubo 10mm resta realistico. La start-gcode contiene il blocco G91
+    con 20 move relativi che omettono Y e Z (archi G2 wipe + zigzag) e
+    suoni M1006 "F10": prima del fix il parser produceva
+    |x|/|y| ~ 97M mm (asse mancante raddoppiato: preview sub-pixel) e
+    il feed F10 dei suoni mandava est_time oltre i 300 min. (Sanita'
+    reale: zmin ~ -5, zmax ~ 110 inclusa la post-gcode, ~21.839 mm 3D,
+    est ~ 6.1 min, ~651 paths.)"""
+    stl = _cube_stl(tmp_path)
+    machine = main_mod.MACHINES["bambu_lab_a1_mini"]
+    res = pipeline.generate(stl, machine)
+    assert Path(res["gcode_path"]).read_text(encoding="utf-8",
+                                             errors="replace").strip()
+    pv = res["preview"]
+    assert pv["paths"]
+    b = pv["bounds"]
+    assert isinstance(b, dict)
+    # Footprint realistico del cubo 10mm + skirt (non la sfera da
+    # 97M mm prodotta dal bug G91).
+    assert 0 < b["width"] < 100 and 0 < b["height"] < 100
+    # zmax della PARTE ~ 10 mm (layers 0.2..10.0 del cubo 10mm). Il
+    # profilo BBL A1M aggiunge un layer a z ~ 15: la purge "G1 E50"
+    # (senza assi) della start-gcode reale e' una deposizione
+    # reale a z 15 (comportamento corretto del parser, non
+    # esplosione G91): si considera solo il top layer <= 11.
+    part_layers = [lz for lz in pv["layers"] if lz <= 11.0]
+    assert part_layers
+    assert 9.0 < max(part_layers) < 11.0
+    # Feed modale non contaminato dai suoni M1006 "F10" (est ~ 6 min).
+    assert 0 < pv["est_time_min"] < 60
+    # Nessun punto esploso: il bug G91 produceva |x|/|y| ~ 97.000.000.
+    for p in pv["paths"]:
+        for pt in p["points"]:
+            assert abs(pt[0]) < 500 and abs(pt[1]) < 500, pt
 
 
 # ---------------------------------------------------------------------------

@@ -157,7 +157,10 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
             # movimento) che NON deve sovrascrivere il tool corrente.
             if "T" in letters and g is None and m is None:
                 tool = f"T{vals['T']:g}"
-            if "F" in letters and vals["F"] > 0:
+            # F modale: aggiornato solo dalle righe di movimento G0/G1:
+            # le righe M con F (es. i suoni M1006 "F10" della start-gcode
+            # reale A1 Mini) NON lo sovrascrivono: non sono movimenti.
+            if g in (0.0, 1.0) and "F" in letters and vals["F"] > 0:
                 feed = vals["F"]
 
             # G92 e' un set di assi, non un movimento: OrcaSlicer lo usa
@@ -196,13 +199,19 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
                 continue
 
             ox, oy, oz = x, y, z
-            nx = vals.get("X", x)
-            ny = vals.get("Y", y)
-            nz = vals.get("Z", z)
-            if not pos_mode_abs:
-                nx += x
-                ny += y
-                nz += z
+            # Assolute: asse mancante = posizione corrente. Relative:
+            # asse mancante = offset 0, NON la posizione corrente (prima
+            # del fix partiva da cur e vi aggiungeva cur di nuovo:
+            # new = cur + cur, raddoppiato a ogni move - start-gcode
+            # Bambu A1 Mini: Y ~ 97M mm, Z ~ -1.059.061).
+            if pos_mode_abs:
+                nx = vals.get("X", x)
+                ny = vals.get("Y", y)
+                nz = vals.get("Z", z)
+            else:
+                nx = x + vals.get("X", 0.0)
+                ny = y + vals.get("Y", 0.0)
+                nz = z + vals.get("Z", 0.0)
 
             x, y, z = nx, ny, nz
 
