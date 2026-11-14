@@ -343,3 +343,11 @@
   border: none;
   border-radius: 4px;
 }
+
+/* Avviso leggibilita' QR (QrHint) */
+.hint-warn {
+  color: var(--warn);
+  border-left: 3px solid var(--warn);
+  padding: 4px 8px;
+  line-height: 1.4;
+}

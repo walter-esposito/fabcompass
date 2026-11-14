@@ -33,11 +33,11 @@ import base64
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-import segno
+
 
 from app.services.fdm.card_icons import ICON_GRID, rasterize_icon
 from app.services.fdm.png_read import downsample_lum, read_png
-from app.services.fdm.qr3d import (box_lines, check_inlay, relief_z,
+from app.services.fdm.qr3d import (box_lines, make_qr, check_inlay, relief_z,
                                    union_boxes_lines)
 
 # --- font 5x7 a matrice di punti (originale) ---
@@ -281,7 +281,7 @@ def _card_layout(p: CardParams) -> \
     matrix: Optional[List[bytearray]] = None
     if p.qr:
         try:
-            matrix = segno.make(p.qr).matrix
+            matrix = make_qr(p.qr).matrix
         except Exception as e:
             # segno.DataOverflowError se il testo supera la capacita' max
             raise ValueError(f"testo QR troppo lungo: {e}") from e

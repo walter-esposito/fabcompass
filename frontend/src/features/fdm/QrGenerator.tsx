@@ -4,6 +4,7 @@ import { api, type FdmPreviewColor, type QrParams, type QrPreview } from "../../
 import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
+import QrHint from "./QrHint";
 
 // Generatore QR 3D (FDM), flusso per principianti: 1) cosa codificare,
 // 2) aspetto (rilievo basso a 2 colori = piu' leggibile, oppure alto),
@@ -157,6 +158,7 @@ export default function QrGenerator() {
               </label>
             </div>
           )}
+          <QrHint hasQr={twoColors} twoColors baseColor={baseColor} featureColor={featureColor} />
 
           <details className="gen-advanced">
             <summary>{t("Impostazioni avanzate")}</summary>

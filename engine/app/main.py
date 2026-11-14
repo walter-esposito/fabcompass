@@ -10,7 +10,7 @@ import base64
 import dataclasses
 import inspect
 import re
-import segno
+
 import json
 import logging
 import mimetypes
@@ -1769,7 +1769,7 @@ def _qr_span_mm(p: qr3d.QrParams) -> float:
     lato della matrice QR scelta da segno (stessa versione usata da
     build_qr_stl). ValueError se il testo non e' encodabile (es. troppo
     lungo)."""
-    n = len(segno.make(p.text).matrix)
+    n = len(qr3d.make_qr(p.text).matrix)
     return (n + 2 * p.quiet) * p.cell
 
 

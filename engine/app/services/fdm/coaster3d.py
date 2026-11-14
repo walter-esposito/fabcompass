@@ -38,11 +38,11 @@ import math
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-import segno
+
 
 from app.services.fdm.card3d import FONT, decode_icon_b64
 from app.services.fdm.card_icons import ICON_NAMES, rasterize_icon
-from app.services.fdm.qr3d import (box_lines, check_inlay, relief_z,
+from app.services.fdm.qr3d import (box_lines, make_qr, check_inlay, relief_z,
                                    union_boxes_lines)
 
 _QUIET = 4      # quiet zone del QR, in moduli (come card3d)
@@ -411,7 +411,7 @@ def _layout(p: CoasterParams) -> _Layout:
     matrix: Optional[List[bytearray]] = None
     if p.qr:
         try:
-            matrix = segno.make(p.qr).matrix
+            matrix = make_qr(p.qr).matrix
         except Exception as e:
             # segno.DataOverflowError se il testo supera la capacita' max
             raise ValueError(f"testo QR troppo lungo: {e}") from e

@@ -5,6 +5,7 @@ import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
+import QrHint from "./QrHint";
 
 // Generatore biglietto da visita 3D (FDM), flusso per principianti:
 // 1) cosa scrivere (nome, ruolo, QR; righe in piu' a richiesta),
@@ -303,6 +304,7 @@ export default function CardGenerator() {
           <div className="muted small">
             {t("Misura carta di credito (85,6 × 54 mm). Con 2 colori a contrasto scritte e QR si leggono molto meglio.")}
           </div>
+          <QrHint hasQr={qr.trim() !== ""} twoColors={twoColors && !flat} baseColor={baseColor} featureColor={featureColor} />
           <LetteringChoice
             lettering={lettering}
             onLettering={chooseLettering}

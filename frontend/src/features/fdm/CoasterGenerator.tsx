@@ -5,6 +5,7 @@ import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
+import QrHint from "./QrHint";
 
 // Generatore portachiavi/coaster 3D (FDM), flusso per principianti:
 // 1) cosa scrivere (testo + QR facoltativo), 2) aspetto (forma, misura,
@@ -201,7 +202,7 @@ export default function CoasterGenerator() {
             />
           </label>
           <div className="muted small">
-            {t("Il telefono lo legge inquadrandolo. Per un QR leggibile scegli la misura «Grande» e due colori a contrasto.")}
+            {t("Il telefono lo legge inquadrandolo. Per un QR leggibile scegli la misura «Grande» e 2 colori: quadratini scuri su base chiara. Più il testo è corto, più i quadratini sono grandi.")}
           </div>
         </Step>
 
@@ -280,6 +281,7 @@ export default function CoasterGenerator() {
               {t("Serve una stampante multicolore (es. AMS, 4 testine) oppure un cambio filamento manuale all'altezza delle scritte.")}
             </div>
           )}
+          <QrHint hasQr={qr.trim() !== ""} twoColors={twoColors && !flat} baseColor={baseColor} featureColor={featureColor} />
 
           <details className="gen-advanced">
             <summary>{t("Impostazioni avanzate")}</summary>

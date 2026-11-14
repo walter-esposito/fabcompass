@@ -129,3 +129,31 @@ def test_biglietto_si_adatta_da_solo(client):
     assert r.status_code == 200, r.text
     fit = r.json()["auto_fit"]
     assert fit["font"] < 4 and fit["font_was"] == 4
+
+
+# --- QR leggibili dal telefono: mai Micro QR (2026-11-14) ------------------
+# segno.make sceglie un Micro QR per i testi corti: i telefoni non lo
+# leggono. Tutti i generatori passano da qr3d.make_qr (micro=False).
+
+@pytest.mark.parametrize("testo", ["ciao", "12345", "HTTPS://A.IT", "A"])
+def test_make_qr_mai_micro(testo):
+    from app.services.fdm.qr3d import make_qr
+    qr = make_qr(testo)
+    assert not qr.is_micro
+    assert len(qr.matrix) >= 21  # QR standard: almeno 21x21 moduli
+
+
+def test_portachiavi_qr_corto_standard():
+    L = coaster3d._layout(coaster3d.CoasterParams(text="", qr="ciao",
+                                                  diameter=80, hole=0))
+    assert L.n == 21  # Micro QR sarebbe 15
+
+
+def test_qr3d_e_biglietto_testo_corto_standard(client):
+    r = client.post("/api/fdm/qr/preview", json={"text": "ciao"})
+    assert r.status_code == 200, r.text
+    from app.services.fdm import qr3d
+    assert main_mod._qr_span_mm(qr3d.QrParams(text="ciao")) == (21 + 8) * 2.0
+    from app.services.fdm import card3d
+    m = card3d.make_qr("ciao").matrix
+    assert len(m) == 21

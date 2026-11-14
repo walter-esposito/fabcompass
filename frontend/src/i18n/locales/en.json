@@ -151,7 +151,6 @@
   "Lettere A-Z, numeri e i segni . , - ( ) / @ & + ; : ! ? ' (niente accenti). Più è corto, più è leggibile.": "Letters A-Z, numbers and the symbols . , - ( ) / @ & + ; : ! ? ' (no accents). The shorter, the easier to read.",
   "QR code (facoltativo)": "QR code (optional)",
   "es. un link: https://…": "e.g. a link: https://…",
-  "Il telefono lo legge inquadrandolo. Per un QR leggibile scegli la misura «Grande» e due colori a contrasto.": "A phone reads it by pointing the camera at it. For a readable QR choose the «Large» size and two contrasting colours.",
   "Aspetto": "Look",
   "Misura": "Size",
   "Foro per l'anello": "Hole for the key ring",
@@ -2077,5 +2076,9 @@
   "Su tutti i lati (consigliato)": "On all sides (recommended)",
   "Vista dall'alto (sopra e sotto)": "Top view (top and bottom)",
   "Il rilievo si sposta di qualche decimo di mm sulla superficie: le misure del pezzo crescono un poco. Con un motivo fine il file diventa più pesante e serve un po' più di tempo.": "The relief moves the surface by a few tenths of a mm: the part gets slightly bigger. A fine pattern makes the file heavier and takes a little longer.",
-  "Prima carica un modello e premi «Applica texture».": "First load a model and press «Apply texture»."
+  "Prima carica un modello e premi «Applica texture».": "First load a model and press «Apply texture».",
+  "Con un solo colore il QR si vede solo dall'ombra del rilievo e il telefono di solito non lo legge. Scegli «2 colori»: quadratini scuri su base chiara.": "With a single colour the QR is only visible from the shadow of the relief and phones usually can't read it. Choose \"2 colours\": dark squares on a light base.",
+  "Il QR ha i quadratini più chiari dello sfondo: molti telefoni non lo leggono. Scegli una base chiara e le scritte scure (es. bianco e nero).": "The QR squares are lighter than the background: many phones can't read it. Choose a light base and dark lettering (e.g. white and black).",
+  "I due colori sono poco diversi: il telefono potrebbe non leggere il QR. Usa colori molto diversi, es. bianco e nero.": "The two colours are too similar: phones may not read the QR. Use very different colours, e.g. white and black.",
+  "Il telefono lo legge inquadrandolo. Per un QR leggibile scegli la misura «Grande» e 2 colori: quadratini scuri su base chiara. Più il testo è corto, più i quadratini sono grandi.": "Phones read it by pointing the camera at it. For a readable QR choose the \"Large\" size and 2 colours: dark squares on a light base. The shorter the text, the bigger the squares."
 }

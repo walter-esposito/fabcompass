@@ -35,6 +35,18 @@ class QrParams:
     base: float = 2.0      # spessore della piastra base
 
 
+def make_qr(text: str) -> "segno.QRCode":
+    """QR code "normale" (mai Micro QR) per il testo dato.
+
+    segno.make sceglie da solo un Micro QR quando il testo e' corto (es.
+    "ciao", "12345"): e' un formato diverso che le fotocamere dei telefoni
+    (iPhone, Android, Google Lens) NON leggono. Qui si forza sempre il QR
+    standard; versione minima e correzione d'errore aumentata quando lo
+    spazio lo consente (boost_error di segno).
+    """
+    return segno.make(text, micro=False)
+
+
 def _fmt(v: float) -> str:
     """Formattazione STL: 3 decimali, deterministica."""
     return f"{v:.3f}"
@@ -198,7 +210,7 @@ def build_qr_stl(p: QrParams) -> str:
 
     # --- matrice QR via segno (Apache-2.0) ---
     try:
-        qr = segno.make(p.text)
+        qr = make_qr(p.text)
     except Exception as e:
         # segno.DataOverflowError (sotto-classe di ValueError) se il testo
         # supera la capacita' massima: ri-lanciato come ValueError nostro.
@@ -253,7 +265,7 @@ def build_qr_split(p: QrParams) -> Tuple[str, str]:
         raise ValueError("quiet non puo' essere negativo")
 
     try:
-        qr = segno.make(p.text)
+        qr = make_qr(p.text)
     except Exception as e:
         raise ValueError(f"testo troppo lungo per un QR code: {e}") from e
 
@@ -306,7 +318,7 @@ def raster_qr(p: QrParams, base_color: Tuple[int, int, int],
         raise ValueError("px_per_mm deve essere int >= 1")
 
     try:
-        qr = segno.make(p.text)
+        qr = make_qr(p.text)
     except Exception as e:
         raise ValueError(f"testo troppo lungo per un QR code: {e}") from e
 
