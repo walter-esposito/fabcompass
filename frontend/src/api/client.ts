@@ -71,6 +71,8 @@ export interface CncMachineStatus {
   halt_reason: string | null;
   /** Compensazione utensile attiva ("none" | "length" | ...). */
   compensation: string | null;
+  /** Uscite lette dalla macchina (assenti = stato non noto). */
+  outputs?: { light?: boolean; vacuum?: boolean };
 }
 
 export const api = {
@@ -161,6 +163,47 @@ export const api = {
     http<Record<string, unknown>>(`/api/cnc/machines/${machineId}/home`, {
       method: "POST",
     }),
+
+  // Controllo manuale (2026-11-14, spunti dal pendant makera-z1-pendant):
+  // jog relativo, vai a (coordinate pezzo), origine pezzo, alzata fresa,
+  // luce/aspirazione, pausa/ripresa immediate, ricerca in rete.
+  cncMachineJog: (machineId: string, d: { x?: number; y?: number; z?: number; feed: number }) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/jog`, {
+      method: "POST",
+      body: JSON.stringify(d),
+    }),
+  cncMachineGoto: (machineId: string, p: { x?: number; y?: number; z?: number }) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/goto`, {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+  cncMachineZero: (machineId: string, p: { x?: number; y?: number; z?: number }) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/zero`, {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+  cncMachineSafeZ: (machineId: string) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/safe-z`, { method: "POST" }),
+  cncMachineOutput: (machineId: string, name: "light" | "vacuum", on: boolean) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/output`, {
+      method: "POST",
+      body: JSON.stringify({ name, on }),
+    }),
+  cncMachineHold: (machineId: string) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/hold`, { method: "POST" }),
+  cncMachineUnhold: (machineId: string) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${machineId}/unhold`, { method: "POST" }),
+  cncConnection: (machineId: string) =>
+    http<{ host: string | null; port: number }>(`/api/cnc/machines/${machineId}/connection`),
+  cncSetConnection: (machineId: string, host: string, port = 2222) =>
+    http<{ host: string; port: number }>(`/api/cnc/machines/${machineId}/connection`, {
+      method: "POST",
+      body: JSON.stringify({ host, port }),
+    }),
+  cncDiscover: (seconds = 3) =>
+    http<{ machines: { name: string; host: string; port: number; busy: boolean; state: string | null }[] }>(
+      `/api/cnc/discover?seconds=${seconds}`,
+    ),
 
   cncMachineOverrides: (
     machineId: string,

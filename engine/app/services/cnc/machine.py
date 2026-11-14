@@ -84,6 +84,7 @@ def _send_makera(machine, lines: List[str], mid) -> dict:
     host, port = _link_target(machine)
     link = makera_link.MakeraLink(host, port)
     try:
+        _check_active_tool(link.status(), lines)
         link.send_lines(lines)
         st = link.status()
         return {
@@ -96,6 +97,25 @@ def _send_makera(machine, lines: List[str], mid) -> dict:
         }
     finally:
         link.close()
+
+
+def _check_active_tool(status: dict, lines: List[str]) -> None:
+    """Il firmware Z1 rifiuta M3 senza un utensile attivo (T1..999):
+    "ERROR: No tool or probe tool!" e allarme (SpindleControl.cpp; z1-macros
+    firmware-reference, MIT). Meglio fermarsi PRIMA di inviare, spiegando
+    cosa fare, che a meta' lavoro."""
+    import re
+
+    if not any(re.match(r"^\s*M0*3(\D|$)", ln, re.I) for ln in lines):
+        return
+    tool = status.get("tool")
+    if tool and len(tool) > 0 and 1 <= tool[0] <= 999:
+        return
+    raise RuntimeError(
+        "la Z1 non ha un utensile attivo e non accenderebbe il mandrino "
+        "(andrebbe in allarme \"No tool\"). Monta la fresa e fai il cambio "
+        "utensile dalla macchina o da Makera Studio (utensile 1, con la "
+        "misura della lunghezza), poi riprova l'invio.")
 
 
 def _link_for(machine):
@@ -184,3 +204,92 @@ def machine_home(machine) -> dict:
         return link.home()
     finally:
         link.close()
+
+
+def _with_link(machine, fn):
+    link = _open_makera(machine)
+    try:
+        return fn(link)
+    finally:
+        link.close()
+
+
+def machine_jog(machine, deltas: dict, feed: float) -> dict:
+    return _with_link(machine, lambda l: l.jog(deltas, feed))
+
+
+def machine_goto(machine, target: dict) -> dict:
+    return _with_link(machine, lambda l: l.goto(target))
+
+
+def machine_zero(machine, values: dict) -> dict:
+    return _with_link(machine, lambda l: l.zero(values))
+
+
+def machine_safe_z(machine) -> dict:
+    return _with_link(machine, lambda l: l.safe_z())
+
+
+def machine_set_output(machine, name: str, on: bool) -> dict:
+    return _with_link(machine, lambda l: l.set_output(name, on))
+
+
+def machine_feed_hold(machine) -> dict:
+    return _with_link(machine, lambda l: l.feed_hold())
+
+
+def machine_cycle_resume(machine) -> dict:
+    return _with_link(machine, lambda l: l.cycle_resume())
+
+
+# --- Ricerca in rete (dal pendant makera-z1-pendant, MIT) ------------------
+# L'ESP32 della Z1 annuncia circa una volta al secondo, in broadcast UDP
+# sulla porta 3333, la riga "nome,ip,porta,busy,stato" (verificato su Z1
+# Pro: "Makera_Z1P_xxxxxx,<ip>,2222,0,Idle"). Basta ascoltare: nessun
+# pacchetto viene inviato.
+DISCOVERY_PORT = 3333
+
+
+def parse_announce(text: str, sender_ip: str = "") -> dict | None:
+    """Riga di annuncio -> {name, host, port, busy, state} (None se non valida)."""
+    p = [x.strip() for x in text.strip().strip("<>\x00").split(",")]
+    if len(p) < 2 or not p[0]:
+        return None
+    host = p[1] or sender_ip
+    if not host:
+        return None
+    try:
+        port = int(p[2]) if len(p) > 2 and p[2] else MAKERA_DEFAULT_PORT
+    except ValueError:
+        port = MAKERA_DEFAULT_PORT
+    return {"name": p[0], "host": host, "port": port,
+            "busy": len(p) > 3 and p[3] == "1",
+            "state": p[4] if len(p) > 4 and p[4] else None}
+
+
+def discover(seconds: float = 3.0, port: int = DISCOVERY_PORT) -> List[dict]:
+    """Ascolta gli annunci per `seconds` e ritorna le macchine trovate."""
+    import socket
+
+    found: dict = {}
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.bind(("0.0.0.0", port))
+        end = time.monotonic() + seconds
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            s.settimeout(min(0.25, left))
+            try:
+                data, addr = s.recvfrom(512)
+            except socket.timeout:
+                continue
+            item = parse_announce(data.decode("utf-8", "replace"), addr[0])
+            if item:
+                found[f"{item['host']}:{item['port']}"] = item
+    finally:
+        s.close()
+    return list(found.values())

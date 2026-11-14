@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import { api, type CncMachineStatus, type PcbParams, type PcbPreviewResponse } from "../../api/client";
+import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import "./cnc.css";
 import type {
   Job,
@@ -21,6 +21,7 @@ import {
   useIncomingFile,
 } from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
+import MachineControl from "./MachineControl";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
 
 // CNC guidata (2026-11-01): pensata per chi viene dalla stampa 3D o dal
@@ -564,255 +565,7 @@ function PcbTab({
   );
 }
 
-// Tab Macchina (2026-11-09): pannello di controllo per la Makera Z1
-// (protocollo framed TCP). Stato live (GET /status) + comandi
-// (pause/resume/stop/clear-alarm/home) + override feed/mandrino. Le altre
-// macchine (es. Grbl) restituiscono 502 dall'engine: il motivo (già in
-// italiano, via parseError) viene mostrato come errore.
-function MachineTab({
-  machines,
-  machineId,
-  setMachineId,
-}: {
-  machines: MachineProfile[];
-  machineId: string;
-  setMachineId: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [status, setStatus] = useState<CncMachineStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // Override come testo (10..1000 %); vuoto = non inviato.
-  const [feedOverride, setFeedOverride] = useState("");
-  const [spindleOverride, setSpindleOverride] = useState("");
-
-  const machine = machines.find((m) => m.id === machineId);
-
-  // Cambio macchina: lo stato letto dell'altra macchina non vale qui.
-  useEffect(() => {
-    setStatus(null);
-    setError("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machineId]);
-
-  // Formatta un valore (1 decimale) o "–" se assente/non valido.
-  const fmt = (v: number | undefined): string =>
-    typeof v === "number" && Number.isFinite(v) ? v.toFixed(1) : "–";
-
-  // Refresh: GET /status (nessun body).
-  async function doRefresh() {
-    if (machineId === "") return;
-    setBusy(true);
-    setError("");
-    try {
-      setStatus(await api.cncMachineStatus(machineId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // Comando macchina (POST senza body); poi riletto lo stato: lo stop/home
-  // richiedono tempo e l'esito si vede qui (l'errore 502 mostra il motivo).
-  async function doCommand(fn: () => Promise<unknown>) {
-    if (machineId === "") return;
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-      setStatus(await api.cncMachineStatus(machineId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // Override feed/mandrino: almeno uno richiesto (10..1000 %, il firmware
-  // fa il clamp); poi riletto lo stato per confermare i nuovi valori.
-  async function doOverrides() {
-    if (machineId === "") return;
-    const f = feedOverride.trim() === "" ? undefined : Number.parseInt(feedOverride, 10);
-    const s = spindleOverride.trim() === "" ? undefined : Number.parseInt(spindleOverride, 10);
-    if (f === undefined && s === undefined) {
-      setError(t("Inserisci almeno una regolazione (avanzamento o mandrino, 10..1000 %)."));
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await api.cncMachineOverrides(machineId, f, s);
-      setStatus(await api.cncMachineStatus(machineId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const hasOverrideInput = feedOverride.trim() !== "" || spindleOverride.trim() !== "";
-  // Dot di stato: stato macchina (Run/Idle ok, Hold warn, Alarm/Error err,
-  // resto neutro).
-  const stateLc = (status?.state ?? "").toLowerCase();
-  const dotClass =
-    stateLc === "alarm" || stateLc === "error"
-      ? " status-dot-err"
-      : stateLc === "hold"
-        ? " status-dot-warn"
-        : stateLc === "run" || stateLc === "idle"
-          ? " status-dot-ok"
-          : "";
-
-  return (
-    <>
-      {machines.length === 0 && (
-        <div className="status-warn">{t("Nessuna macchina CNC disponibile: aggiungi un profilo CNC in Profili.")}</div>
-      )}
-
-      <div className="panel">
-        <h3>{t("Macchina")}</h3>
-        <p className="muted">
-          {t("Pannello di controllo della Makera Z1: stato in tempo reale, comandi e regolazioni della velocità. Per le altre macchine questo pannello non è ancora disponibile.")}
-        </p>
-        <label>
-          {t("Macchina (CNC)")}
-          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {machine !== undefined && (
-          <div className="muted">
-            {t("Area di lavoro {{x}} × {{y}} mm, corsa Z {{z}} mm", {
-              x: machine.bed.x,
-              y: machine.bed.y,
-              z: machine.bed.z,
-            })}
-          </div>
-        )}
-        <button className="btn btn-secondary" onClick={doRefresh} disabled={busy || machineId === ""}>
-          {busy ? t("Aggiorno lo stato…") : t("Aggiorna stato")}
-        </button>
-      </div>
-
-      <div className="panel">
-        <h3>{t("Stato")}</h3>
-        {status === null && !busy && error === "" && (
-          <div className="empty">
-            <div className="empty-title">{t("Nessuno stato letto")}</div>
-            <div className="empty-sub">{t('Premi "Aggiorna stato" per leggere la macchina.')}</div>
-          </div>
-        )}
-        {status !== null && (
-          <>
-            <div className="cnc-machine-state">
-              <span className={"status-dot" + dotClass} />
-              <span className="cnc-machine-state-name">{status.state}</span>
-              <span className="muted">· {status.model ?? "–"}</span>
-            </div>
-            {status.halt_reason !== null && status.halt_reason !== "" && (
-              <div className="status-err">{status.halt_reason}</div>
-            )}
-            <div className="cnc-machine-stats">
-              <div className="cnc-machine-stat">
-                <div className="cnc-machine-stat-label">{t("Posizione macchina (MPos, mm)")}</div>
-                <div className="cnc-machine-axes">
-                  <div>X: {fmt(status.mpos[0])}</div>
-                  <div>Y: {fmt(status.mpos[1])}</div>
-                  <div>Z: {fmt(status.mpos[2])}</div>
-                </div>
-              </div>
-              {status.progress !== null && (
-                <div className="cnc-machine-stat">
-                  <div className="cnc-machine-stat-label">{t("Progresso")}</div>
-                  <div className="cnc-machine-value">{Math.round(status.progress[0] ?? 0)}%</div>
-                </div>
-              )}
-              <div className="cnc-machine-stat">
-                <div className="cnc-machine-stat-label">{t("Velocità di avanzamento (%)")}</div>
-                <div className="cnc-machine-value">{fmt(status.feed[2])}%</div>
-              </div>
-              <div className="cnc-machine-stat">
-                <div className="cnc-machine-stat-label">{t("Velocità mandrino (%)")}</div>
-                <div className="cnc-machine-value">{fmt(status.spindle[2])}%</div>
-              </div>
-            </div>
-          </>
-        )}
-        {busy && <div className="muted">{t("Parlo con la macchina…")}</div>}
-        {error !== "" && (
-          <div className="status-err">
-            {error}
-            <div className="small">
-              {t("Se l'errore si ripete, OrcaForge non riesce a parlare con la macchina: controlla che sia accesa e collegata (USB o Wi-Fi).")}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="panel">
-        <h3>{t("Comandi")}</h3>
-        <div className="cnc-btn-grid">
-          <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachinePause(machineId))}>
-            {t("Pausa")}
-          </button>
-          <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineResume(machineId))}>
-            {t("Riprendi")}
-          </button>
-          <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineHome(machineId))}>
-            {t("Home")}
-          </button>
-          <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineStop(machineId))}>
-            {t("Stop")}
-          </button>
-          <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void doCommand(() => api.cncMachineClearAlarm(machineId))}>
-            {t("Libera allarme")}
-          </button>
-        </div>
-        <div>
-          <span className="muted">
-            {t("Feed o mandrino in percentuale (10..1000); lascialo vuoto per non cambiarlo.")}
-          </span>
-        </div>
-        <div className="guided-row">
-          <label>
-            {t("Velocità di avanzamento (%)")}
-            <input
-              type="number"
-              min={10}
-              max={1000}
-              value={feedOverride}
-              disabled={busy}
-              onChange={(e) => setFeedOverride(e.target.value)}
-            />
-          </label>
-          <label>
-            {t("Velocità mandrino (%)")}
-            <input
-              type="number"
-              min={10}
-              max={1000}
-              value={spindleOverride}
-              disabled={busy}
-              onChange={(e) => setSpindleOverride(e.target.value)}
-            />
-          </label>
-          <button className="btn btn-secondary" type="button" disabled={busy || !hasOverrideInput} onClick={() => void doOverrides()}>
-            {t("Applica le regolazioni")}
-          </button>
-        </div>
-        {!hasOverrideInput && (
-          <div className="muted">{t("Inserisci almeno una regolazione (avanzamento o mandrino, 10..1000 %).")}</div>
-        )}
-      </div>
-    </>
-  );
-}
-
+// Tab Macchina: MachineControl.tsx (controllo manuale Makera Z1).
 export default function CncPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<MachineProfile[]>([]);
@@ -1009,7 +762,7 @@ export default function CncPage() {
       {/* MachineTab resta sempre montato (solo nascosto): lo stato letto
           sopravvive al cambio tab (comandi e override). */}
       <div style={{ display: tab === "macchina" ? "" : "none" }}>
-        <MachineTab machines={machines} machineId={machineId} setMachineId={setMachineId} />
+        <MachineControl machines={machines} machineId={machineId} setMachineId={setMachineId} active={tab === "macchina"} />
       </div>
       {tab === "guida" && (
         <>

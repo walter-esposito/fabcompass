@@ -135,3 +135,125 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
 }
+
+/* ---- Controllo manuale Makera Z1 (MachineControl.tsx) ---- */
+.cnc-control {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cnc-control .panel {
+  margin-bottom: 0;
+}
+.cnc-control-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+.cnc-control-head .gen-check,
+.cnc-control .gen-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cnc-safety {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border-color: var(--err);
+}
+.cnc-safety .muted {
+  flex-basis: 100%;
+}
+.cnc-stop {
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  min-width: 140px;
+  min-height: 44px;
+}
+.cnc-control-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+.cnc-dro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.cnc-dro-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto;
+  align-items: baseline;
+  gap: 10px;
+}
+.cnc-dro-axis {
+  font-weight: 800;
+  color: var(--cnc);
+}
+.cnc-dro-work {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 26px;
+  font-weight: 700;
+  text-align: right;
+}
+.cnc-dro-mach {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  min-width: 80px;
+  text-align: right;
+}
+.cnc-dro-actions,
+.cnc-outputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cnc-jog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 10px 0;
+}
+.cnc-jog-xy {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  grid-template-rows: repeat(3, 48px);
+  gap: 6px;
+}
+.cnc-jog-xy .btn,
+.cnc-jog-z .btn {
+  justify-content: center;
+}
+.cnc-jog-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cnc-jog-z {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 130px;
+}
+.cnc-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.cnc-connect .btn-primary {
+  margin: 6px 0 10px;
+}
+.cnc-conn-line .btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}

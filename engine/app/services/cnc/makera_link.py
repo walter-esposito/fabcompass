@@ -82,8 +82,13 @@ class MakeraLink:
         return self._sock
 
     def _handshake(self) -> None:
-        """Legge la riga "model = ..." (frame 0x90) e salva modello/stato."""
-        for line in self.command("model"):
+        """Legge la riga "model = ..." (frame 0x90) e salva modello/stato.
+
+        "model" e' un comando di shell: il firmware risponde con la sola
+        riga, SENZA "ok" (MakeraZ1Firmware SimpleShell::model_command):
+        si legge fino alla riga model, senza aspettare un ack."""
+        lines = self.command("model", until=lambda ln: ln.lower().startswith("model"))
+        for line in lines:
             try:
                 name, model_id, model_rev, state = z1proto.parse_model(line)
             except ValueError:
@@ -137,12 +142,21 @@ class MakeraLink:
 
     # -- comandi ---------------------------------------------------------------
 
-    def command(self, text: str, timeout: Optional[float] = None, ack: bool = True) -> list:
+    def command(self, text: str, timeout: Optional[float] = None, ack: bool = True,
+                until: Optional[Callable[[str], bool]] = None) -> list:
         """Invia un comando testuale (frame 0xA2) e ritorna le righe info accumulate.
 
         timeout: budget di attesa (default self.timeout); ack=False: non attende
         l'ack, ritorna subito dopo il primo lotto di frame ricevuto.
+        until: per i comandi di shell (senza "ok"): ritorna appena una riga
+        info soddisfa il predicato. Un comando di shell senza until e con
+        ack=True non attende un "ok" che il firmware non manda: si comporta
+        come ack=False.
         """
+        if until is None and ack and not z1proto.expects_ok(text):
+            ack = False
+        if until is not None:
+            ack = True  # si legge finche' until non trova la riga
         sock = self._sock_or_raise()
         budget = self.timeout if timeout is None else float(timeout)
         deadline = time.monotonic() + budget
@@ -171,6 +185,8 @@ class MakeraLink:
                             if kind == "job_fault":
                                 raise RuntimeError(f"guasto job macchina: {line}")
                             info.append(line)
+                            if until is not None and until(line):
+                                return info
                     elif ftype == z1proto.FRAME_TYPES["status"]:
                         self.last_status = z1proto.parse_status(
                             frame.payload.decode("utf-8", "replace").strip()
@@ -192,12 +208,126 @@ class MakeraLink:
             sock.sendall(z1proto.encode_frame(z1proto.FRAME_TYPES["control"], b"?"))
             while True:
                 for frame in self._read_frames(deadline):
+                    if frame.type == z1proto.FRAME_TYPES["diagnostics"]:
+                        self.last_diag = frame.payload.decode("utf-8", "replace")
                     if frame.type == z1proto.FRAME_TYPES["status"]:
                         st = z1proto.parse_status(frame.payload.decode("utf-8", "replace").strip())
+                        st["outputs"] = (z1proto.parse_diag(self.last_diag)
+                                         if self.last_diag else {})
                         self.last_status = st
                         return st
         except self.LinkTimeout:
             raise self.LinkTimeout(f"nessuna risposta della macchina entro {self.timeout:.1f} s")
+
+    # -- movimenti manuali e uscite (dal pendant makera-z1-pendant, MIT) ------
+
+    def _require_idle(self, what: str) -> dict:
+        st = self.status()
+        if st.get("state") != "Idle":
+            raise RuntimeError(
+                f"{what}: la macchina deve essere ferma (stato {st.get('state')})")
+        return st
+
+    @staticmethod
+    def _check_limits(target_m: dict) -> None:
+        """target_m: asse -> quota MACCHINA; ValueError se fuori corsa."""
+        for ax, v in target_m.items():
+            lo, hi = z1proto.SOFT_LIMITS[ax]
+            if v < lo - 1e-6 or v > hi + 1e-6:
+                raise ValueError(
+                    f"movimento {ax} fuori dalla corsa della macchina "
+                    f"(arriverebbe a {v:.3f}, limiti {lo:g}..{hi:g} in coordinate macchina)")
+
+    def jog(self, deltas: dict, feed: float) -> dict:
+        """Spostamento relativo (mm) a macchina ferma: G91 G1 ... F, poi
+        G90. Il passo viene ACCORCIATO per restare dentro la corsa (come
+        il pendant): un jog non manda mai la macchina in allarme."""
+        st = self._require_idle("spostamento")
+        mpos = st.get("mpos") or []
+        words = []
+        for i, ax in enumerate("XYZ"):
+            d = float(deltas.get(ax, 0.0) or 0.0)
+            if d == 0.0:
+                continue
+            if i < len(mpos):
+                lo, hi = z1proto.SOFT_LIMITS[ax]
+                d = min(max(mpos[i] + d, lo), hi) - mpos[i]
+            if abs(d) >= 0.0005:
+                words.append(f"{ax}{d:.3f}")
+        if not words:
+            return st  # gia' al limite: niente da fare
+        try:
+            self.command(f"G91 G1 {' '.join(words)} F{float(feed):.0f}", timeout=60.0)
+        finally:
+            self.command("G90")
+        return self.status()
+
+    def goto(self, target_w: dict) -> dict:
+        """Vai a una posizione LAVORO (G90 G0), rifiutata se fuori corsa."""
+        st = self._require_idle("posizionamento")
+        mpos, wpos = st.get("mpos") or [], st.get("wpos") or []
+        target_m, words = {}, []
+        for i, ax in enumerate("XYZ"):
+            if ax not in target_w or target_w[ax] is None:
+                continue
+            v = float(target_w[ax])
+            if i < len(mpos) and i < len(wpos):
+                target_m[ax] = mpos[i] + (v - wpos[i])
+            words.append(f"{ax}{v:.3f}")
+        if not words:
+            raise ValueError("nessuna quota indicata")
+        self._check_limits(target_m)
+        # La fresa non deve strisciare sul pezzo: se Z sale si alza PRIMA
+        # di spostarsi in XY, se scende si abbassa DOPO.
+        z_words = [w for w in words if w[0] == "Z"]
+        xy_words = [w for w in words if w[0] != "Z"]
+        z_up = "Z" in target_m and len(mpos) > 2 and target_m["Z"] > mpos[2]
+        steps = ([z_words, xy_words] if z_up else [xy_words, z_words])
+        for part in steps:
+            if part:
+                self.command(f"G90 G0 {' '.join(part)}", timeout=60.0)
+        return self.status()
+
+    def zero(self, values: dict) -> dict:
+        """Imposta l'origine pezzo: G10 L20 P0 X<v> (v=0 azzera; un altro
+        valore ripristina un'origine precedente = "annulla")."""
+        self._require_idle("azzeramento")
+        words = [f"{ax}{float(v):.3f}" for ax, v in values.items()
+                 if ax in ("X", "Y", "Z") and v is not None]
+        if not words:
+            raise ValueError("nessun asse da azzerare")
+        self.command(f"G10 L20 P0 {' '.join(words)}")
+        return self.status()
+
+    def safe_z(self) -> dict:
+        """Alza la fresa alla quota sicura: G53 G0 Z-2 (subito sotto la
+        home: Z0 andrebbe oltre il limite e darebbe allarme)."""
+        self._require_idle("alzata fresa")
+        self.command(f"G53 G0 Z{z1proto.SAFE_Z_MACHINE:g}", timeout=60.0)
+        return self.status()
+
+    def set_output(self, name: str, on: bool) -> dict:
+        """Luce (M821/M822) o aspirazione (M851/M852)."""
+        codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852")}
+        if name not in codes:
+            raise ValueError(f"uscita sconosciuta: {name}")
+        self.command(codes[name][0] if on else codes[name][1])
+        return self.status()
+
+    def feed_hold(self) -> dict:
+        """Pausa immediata del movimento (realtime '!'): ferma anche un
+        movimento manuale, non solo un file in esecuzione."""
+        sock = self._sock_or_raise()
+        sock.sendall(z1proto.encode_frame(z1proto.FRAME_TYPES["control"], b"!"))
+        time.sleep(_POLL_INTERVAL)
+        return self.status()
+
+    def cycle_resume(self) -> dict:
+        """Riprende dopo la pausa immediata (realtime '~')."""
+        sock = self._sock_or_raise()
+        sock.sendall(z1proto.encode_frame(z1proto.FRAME_TYPES["control"], b"~"))
+        time.sleep(_POLL_INTERVAL)
+        return self.status()
 
     def _status_tolerant(self, budget: Optional[float] = None) -> Optional[dict]:
         """Legge lo status (0x81) drenando le righe 0x90 (info/alarm/errore).
@@ -255,10 +385,11 @@ class MakeraLink:
         return st
 
     def spindle_override(self, pct: float) -> dict:
-        """Override mandrino (M223); il firmware clampa 10..1000: verifica via status."""
+        """Override mandrino (M223); il firmware Z1 clampa 50..200
+        (SpindleControl.cpp): verifica via status."""
         self.command(f"M223 S{pct:.0f}")
         st = self.status()
-        clamped = min(1000.0, max(10.0, float(pct)))
+        clamped = min(200.0, max(50.0, float(pct)))
         if abs(st["spindle"][2] - clamped) > 1e-3:
             raise RuntimeError("override spindle non confermato dalla macchina (M223)")
         return st

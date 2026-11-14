@@ -118,11 +118,12 @@ class MakeraLaserPost:
         lines.append("G21")            # mm
         lines.append("G90")            # coordinate assolute
         lines.append("G17")            # piano XY
-        lines.append("; OrcaForge (scaffold) - dialetto Makera laser (Smoothieware): S = potenza % 0-100 (non rpm) - verificare limiti macchina prima dell'uso")
+        lines.append("; OrcaForge - Makera laser: S = potenza % 0-100")
         lines.append("M321")           # ENTRA in laser mode (offset G92.5 Z0 working surface)
+        from ..cnc.makera_post import comment  # righe <= 63 caratteri (firmware Z1)
         for mv in moves:
             if mv.comment:
-                lines.append(f"; {mv.comment}")
+                lines.append(comment(mv.comment))
             if mv.m:
                 # S accompagna solo il code laser on (potenza % 0-100), mai rpm.
                 extra = f" S{_fmt(self._clamp_power(mv.s))}" if (mv.s and mv.m in (self.laser_on, "M3", "M4")) else ""

@@ -5,7 +5,8 @@ volta; un secondo client -> destroy) che implementa il sottoinsieme
 comandi/stati del protocollo Makera Z1 richiesto dai test (spec
 engine/tests/_spec_z1_4.md):
 
-- handshake "model" (frame 0x90: riga model + ok)
+- handshake "model" (frame 0x90: SOLO la riga model, SENZA ok, come il
+  firmware reale MakeraZ1Firmware SimpleShell::model_command)
 - diagnostics "diagnose" (frame 0x82)
 - status "?" (frame 0x81, statusText in formato esatto per
   z1proto.parse_status)
@@ -41,6 +42,9 @@ _RE_M223 = re.compile(r"^M223\s+S\s*(\d+(?:\.\d+)?)", re.I)
 _RE_M3 = re.compile(r"^M3\b", re.I)
 _RE_M5 = re.compile(r"^M5\b", re.I)
 _RE_GCODE = re.compile(r"^[GFM]\d")
+_RE_OUTPUT = re.compile(r"^M(821|822|851|852)\b", re.I)
+_RE_GWORD = re.compile(r"\bG(\d+)\b", re.I)
+_SIM_LIMITS = ((-206.0, -1.0), (-206.0, -1.0), (-102.0, -1.0))
 _RE_AXIS = re.compile(r"([XYZ])([-+]?(?:\d+(?:\.\d+)?|\.\d+))", re.I)
 
 
@@ -58,6 +62,8 @@ class Z1Sim:
         drop_acks: str | None = None,
         fail_at_line: int | None = None,
         delay: float = 0.001,
+        soft_limits: bool = False,
+        start_mpos: tuple | None = None,
     ) -> None:
         # Iniezione guasti e ritardi (delay clampato a 0..0.05)
         self._estop = bool(estop)
@@ -68,7 +74,16 @@ class Z1Sim:
         self._state = "Alarm" if self._estop else "Idle"
         self._halt_reason: int | None = 2 if self._estop else None
         self._mpos = [0.0] * 5
-        self._wpos = [0.0] * 5
+        if start_mpos is not None:
+            for i, v in enumerate(start_mpos[:3]):
+                self._mpos[i] = float(v)
+        self._offset = [0.0, 0.0, 0.0]   # origine pezzo (G10 L20): wpos = mpos - offset
+        self._wpos = list(self._mpos)
+        self._relative = False            # G91
+        self._light = False               # M821/M822
+        self._vacuum = False              # M851/M852
+        # limiti di corsa reali Z1 (coordinate macchina): oltre -> allarme
+        self._soft_limits = bool(soft_limits)
         self._feed_override = 100.0
         self._spindle_override = 100.0
         self._tool = 1
@@ -235,17 +250,27 @@ class Z1Sim:
             elif frame.payload == b"\x18":
                 # halt immediato (stesso byte di controllo del firmware)
                 self.halt(1, "ALARM: Halted - reset or $X to clear")
+            elif frame.payload == b"!":
+                # feed hold realtime: ferma il movimento in corso
+                if self._state == "Run":
+                    self._state = "Hold"
+            elif frame.payload == b"~":
+                # cycle resume realtime
+                if self._state == "Hold":
+                    self._state = "Idle"
 
     def _handle_command(self, raw: str) -> None:
         """Interpreta il payload testuale di un frame 0xA2 (spec 4)."""
         cmd = raw.rstrip("\r\n")
         self._commands_seen.append(cmd)
         if cmd == "model":
-            # handshake: riga model (con stato corrente) + ok, come 0x90
-            self._send_info([_MODEL_LINE.format(state=self._state), "ok"])
+            # handshake: SOLO la riga model (comando di shell: il firmware
+            # reale non manda "ok")
+            self._send_info([_MODEL_LINE.format(state=self._state)])
         elif cmd == "diagnose":
             # diagnostics 0x82: I=1 se boot estop, 0 altrimenti
-            payload = f"{{S:0,0|F:0,0|G:0,0,0,0,80|I:{1 if self._estop else 0}}}"
+            payload = (f"{{S:0,0|F:0,0|G:{int(self._light)},0,0,"
+                       f"{int(self._vacuum)},80|I:{1 if self._estop else 0}}}")
             self._send(z1proto.FRAME_TYPES["diagnostics"],
                        payload.encode("ascii"))
         elif cmd == "$H":
@@ -279,7 +304,16 @@ class Z1Sim:
             m = _RE_M223.match(cmd)
             if m is not None:
                 # override mandrino, clampato come il firmware
-                self._spindle_override = _clamp_pct(float(m.group(1)))
+                self._spindle_override = min(200.0, max(50.0, float(m.group(1))))  # SpindleControl.cpp: 50..200
+                self._send_info(["ok"])
+                return
+            m_out = _RE_OUTPUT.match(cmd)
+            if m_out is not None:
+                code = int(m_out.group(1))
+                if code in (821, 822):
+                    self._light = code == 821
+                else:
+                    self._vacuum = code == 851
                 self._send_info(["ok"])
                 return
             m3 = _RE_M3.match(cmd)
@@ -321,11 +355,39 @@ class Z1Sim:
 
     def _do_gcode(self, line: str) -> None:
         """Esegue una riga G-code: mpos/wpos, lines_played, guasti iniettivi."""
-        # coordinate X/Y/Z in mm (assolute): aggiorna mpos e wpos
-        for m in _RE_AXIS.finditer(line):
-            axis = "XYZ".index(m.group(1).upper())
-            self._mpos[axis] = float(m.group(2))
-            self._wpos[axis] = float(m.group(2))
+        gw = {int(g) for g in _RE_GWORD.findall(line)}
+        if 91 in gw:
+            self._relative = True
+        if 90 in gw:
+            self._relative = False
+        axes = [("XYZ".index(m.group(1).upper()), float(m.group(2)))
+                for m in _RE_AXIS.finditer(line)]
+        if 10 in gw and re.search(r"\bL20\b", line, re.I):
+            # origine pezzo: la posizione attuale vale v in coordinate pezzo
+            for axis, v in axes:
+                self._offset[axis] = self._mpos[axis] - v
+                self._wpos[axis] = v
+            self._send_info(["ok"])
+            return
+        # movimento: G53 = coordinate macchina (one-shot), G91 relativo,
+        # altrimenti coordinate pezzo (con offset 0 = comportamento storico)
+        new = list(self._mpos)
+        for axis, v in axes:
+            if 53 in gw:
+                new[axis] = v
+            elif self._relative:
+                new[axis] = self._mpos[axis] + v
+            else:
+                new[axis] = v + self._offset[axis]
+        if self._soft_limits:
+            for axis in range(3):
+                lo, hi = _SIM_LIMITS[axis]
+                if not lo - 1e-6 <= new[axis] <= hi + 1e-6:
+                    self.halt(4, f"ALARM: Soft Endstop {'XYZ'[axis]} was exceeded")
+                    return
+        self._mpos = new
+        for axis in range(3):
+            self._wpos[axis] = self._mpos[axis] - self._offset[axis]
         self._lines_played += 1
         # guasto iniettivo: N-esima riga eseguita -> halt probe (senza ok)
         if (self._fail_at_line is not None
@@ -424,6 +486,14 @@ class Z1Sim:
     @property
     def commands_seen(self) -> list:
         return list(self._commands_seen)
+
+    @property
+    def light(self) -> bool:
+        return self._light
+
+    @property
+    def vacuum(self) -> bool:
+        return self._vacuum
 
     @property
     def port(self):

@@ -477,6 +477,138 @@ def cnc_machine_overrides(machine_id: str, feed: int | None = None,
         raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
 
 
+# --- Movimenti manuali, origine, uscite, ricerca in rete (2026-11-14) ------
+# Spunti dal pendant makera-z1-pendant (MIT) verificati sul firmware
+# ufficiale MakeraZ1Firmware: jog a passi con limiti di corsa, "vai a",
+# azzeramento G10 L20 (+ annulla), alzata fresa G53 G0 Z-2, luce
+# M821/M822, aspirazione M851/M852, pausa/ripresa immediate ! e ~,
+# annunci UDP 3333. Fuori corsa / parametri non validi -> 422; macchina
+# non ferma o non raggiungibile -> 502 col motivo.
+
+
+class CncJogIn(BaseModel):
+    x: Optional[float] = None
+    y: Optional[float] = None
+    z: Optional[float] = None
+    feed: float = 1000.0       # mm/min
+
+
+class CncAxesIn(BaseModel):
+    x: Optional[float] = None
+    y: Optional[float] = None
+    z: Optional[float] = None
+
+
+class CncOutputIn(BaseModel):
+    name: str                  # "light" | "vacuum"
+    on: bool
+
+
+def _axes(body) -> dict:
+    return {ax: v for ax, v in (("X", body.x), ("Y", body.y), ("Z", body.z))
+            if v is not None}
+
+
+def _machine_call(machine_id: str, fn):
+    machine = _effective_machine(machine_id)
+    try:
+        return fn(machine)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
+
+
+@app.post("/api/cnc/machines/{machine_id}/jog")
+def cnc_machine_jog(machine_id: str, body: CncJogIn) -> dict:
+    """Spostamento relativo in mm (passo accorciato ai limiti di corsa)."""
+    if not 10.0 <= body.feed <= 3000.0:
+        raise HTTPException(status_code=422, detail="velocita' di spostamento fuori range (10..3000 mm/min)")
+    deltas = _axes(body)
+    if not deltas or any(abs(v) > 100.0 for v in deltas.values()):
+        raise HTTPException(status_code=422, detail="passo mancante o troppo grande (max 100 mm)")
+    return _machine_call(machine_id, lambda m: cnc_machine.machine_jog(m, deltas, body.feed))
+
+
+@app.post("/api/cnc/machines/{machine_id}/goto")
+def cnc_machine_goto(machine_id: str, body: CncAxesIn) -> dict:
+    """Vai a una posizione in coordinate pezzo (rifiutata se fuori corsa)."""
+    return _machine_call(machine_id, lambda m: cnc_machine.machine_goto(m, _axes(body)))
+
+
+@app.post("/api/cnc/machines/{machine_id}/zero")
+def cnc_machine_zero(machine_id: str, body: CncAxesIn) -> dict:
+    """Origine pezzo: valore 0 = azzera l'asse; altro valore = ripristina."""
+    return _machine_call(machine_id, lambda m: cnc_machine.machine_zero(m, _axes(body)))
+
+
+@app.post("/api/cnc/machines/{machine_id}/safe-z")
+def cnc_machine_safe_z(machine_id: str) -> dict:
+    """Alza la fresa alla quota sicura (G53 G0 Z-2)."""
+    return _machine_call(machine_id, cnc_machine.machine_safe_z)
+
+
+@app.post("/api/cnc/machines/{machine_id}/output")
+def cnc_machine_output(machine_id: str, body: CncOutputIn) -> dict:
+    """Accende/spegne luce o aspirazione."""
+    return _machine_call(machine_id, lambda m: cnc_machine.machine_set_output(m, body.name, body.on))
+
+
+@app.post("/api/cnc/machines/{machine_id}/hold")
+def cnc_machine_hold(machine_id: str) -> dict:
+    """Pausa immediata del movimento (anche manuale)."""
+    return _machine_call(machine_id, cnc_machine.machine_feed_hold)
+
+
+@app.post("/api/cnc/machines/{machine_id}/unhold")
+def cnc_machine_unhold(machine_id: str) -> dict:
+    """Riprende dopo la pausa immediata."""
+    return _machine_call(machine_id, cnc_machine.machine_cycle_resume)
+
+
+@app.get("/api/cnc/discover")
+def cnc_discover(seconds: float = 3.0) -> dict:
+    """Macchine Makera annunciate in rete (UDP 3333), senza digitare l'IP."""
+    seconds = min(max(seconds, 0.5), 10.0)
+    try:
+        return {"machines": cnc_machine.discover(seconds)}
+    except OSError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=("non riesco ad ascoltare la rete (porta UDP 3333 occupata o "
+                    f"bloccata dal firewall di Windows): {exc}")) from exc
+
+
+class CncConnectionIn(BaseModel):
+    host: str
+    port: int = 2222
+
+
+@app.get("/api/cnc/machines/{machine_id}/connection")
+def cnc_machine_connection(machine_id: str) -> dict:
+    """IP/porta della macchina Makera (null = non ancora collegata)."""
+    conn = _effective_machine(machine_id).get("connection") or {}
+    return {"host": conn.get("host") or None, "port": int(conn.get("port") or 2222)}
+
+
+@app.post("/api/cnc/machines/{machine_id}/connection")
+def cnc_machine_set_connection(machine_id: str, body: CncConnectionIn) -> dict:
+    """Salva IP/porta della Makera (dalla ricerca in rete o a mano): prima
+    l'unico modo era modificare il profilo JSON."""
+    machine = _effective_machine(machine_id)
+    if (machine.get("gcode_dialect") or "") != "smoothieware":
+        raise HTTPException(status_code=422, detail="funzione riservata alle macchine Makera")
+    host = body.host.strip()
+    if not host or " " in host or len(host) > 253:
+        raise HTTPException(status_code=422, detail="indirizzo IP non valido")
+    if not 1 <= body.port <= 65535:
+        raise HTTPException(status_code=422, detail="porta non valida (1..65535)")
+    stored = conn_store.get_stored(machine_id) or {}
+    stored.update({"host": host, "port": body.port})
+    conn_store.save_config(machine_id, stored)
+    return {"host": host, "port": body.port}
+
+
 @app.post("/api/cnc/machines/{machine_id}/send")
 def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
     if machine_id not in MACHINES:

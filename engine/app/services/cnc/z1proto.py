@@ -212,6 +212,53 @@ def parse_status(text: str) -> dict:
     return result
 
 
+# Righe che il firmware conferma con "ok": G-code, M-code, parole d'asse e
+# comandi "$" (es. $H, $X). I comandi di shell (model, version, diagnose,
+# suspend, resume...) rispondono SOLO con testo, senza "ok" (firmware
+# ufficiale MakeraZ1Firmware SimpleShell.cpp; confermato su Z1 Pro reale
+# da makera-z1-pendant, MIT). Aspettare un "ok" per loro = timeout.
+_EXPECTS_OK = re.compile(r"^\s*(\$|[GMTFSXYZABN]\s*[-+.\d])", re.I)
+
+
+def expects_ok(line: str) -> bool:
+    """True se il firmware risponde "ok" a questa riga (G/M-code, $...)."""
+    return bool(_EXPECTS_OK.match(line))
+
+
+# Limiti di corsa in coordinate MACCHINA (mm): il firmware Z1 (configZ1Pro
+# soft_endstop.*_min) arriva a -206/-206/-102; il massimo e' la posizione
+# di home (0): oltre -1 la macchina va in allarme "Soft Endstop exceeded"
+# (makera-z1-pendant DEVELOPMENT.md, verificato su Z1 Pro). Per questo
+# "alza la fresa" e' G53 G0 Z-2 e non Z0.
+SOFT_LIMITS = {"X": (-206.0, -1.0), "Y": (-206.0, -1.0), "Z": (-102.0, -1.0)}
+SAFE_Z_MACHINE = -2.0
+
+
+def parse_diag(text: str) -> dict:
+    """Uscite dalla risposta "diagnose" (frame 0x82):
+    '{S:...|G:light,beep,extendin,extendout,pwm|...}'. G[0] = luce
+    (M821/M822), G[3] = aspirazione / uscita extendout (M851/M852).
+    Campi assenti -> chiave assente (stato non noto)."""
+    body = text.strip()
+    if "{" in body:
+        body = body[body.index("{") + 1:]
+    if "}" in body:
+        body = body[:body.index("}")]
+    fields: dict[str, list[str]] = {}
+    for part in body.split("|"):
+        if ":" in part:
+            k, _, v = part.partition(":")
+            fields[k.strip()] = [x.strip() for x in v.split(",")]
+    out: dict = {}
+    g = fields.get("G")
+    if g:
+        if len(g) > 0 and g[0] != "":
+            out["light"] = g[0] == "1"
+        if len(g) > 3 and g[3] != "":
+            out["vacuum"] = g[3] == "1"
+    return out
+
+
 _MODEL_RE = re.compile(
     r"^model\s*=\s*([^,]+),\s*(\d+),\s*(\d+)(?:,\s*\d+,\s*([A-Za-z]+))?$"
 )

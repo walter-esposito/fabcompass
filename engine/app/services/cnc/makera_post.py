@@ -23,6 +23,18 @@ from typing import List
 
 from .postprocessor import Move, _fmt
 
+# Riproducendo un file, il firmware Z1 legge le righe in slot da 64 byte:
+# sopravvivono 63 caratteri (MakeraZ1Firmware Player.h, StaticQueue;
+# z1-macros firmware-reference, MIT). Ogni riga emessa resta entro il
+# limite; i commenti si accorciano.
+MAX_LINE = 63
+
+
+def comment(text: str) -> str:
+    """Riga di commento "; testo" lunga al massimo MAX_LINE caratteri."""
+    line = "; " + " ".join(str(text).split())
+    return line if len(line) <= MAX_LINE else line[:MAX_LINE - 1] + "~"
+
 
 class MakeraPost:
     def __init__(self, machine: dict):
@@ -34,14 +46,14 @@ class MakeraPost:
         lines.append("G21")            # mm (default)
         lines.append("G90")            # coordinate assolute (default)
         lines.append("G17")            # piano XY
-        lines.append("; OrcaForge (scaffold) - dialetto Makera (Smoothieware) - verificare limiti macchina prima dell'uso")
+        lines.append(comment("OrcaForge - Makera (Smoothieware)"))
         if self.air_assist:
             lines.append("M7")          # air assist on (aspirazione trucioli)
         for mv in moves:
             if mv.comment:
-                lines.append(f"; {mv.comment}")
+                lines.append(comment(mv.comment))
             if mv.tool:
-                lines.append(f"; {mv.tool} - CAMBIO UTENSILE MANUALE (leva) - confermare e proseguire")
+                lines.append(comment(f"{mv.tool} - CAMBIO UTENSILE MANUALE (leva)"))
             if mv.m:
                 extra = f" S{_fmt(mv.s)}" if (mv.s and mv.m in ("M3", "M4")) else ""
                 lines.append(f"{mv.m}{extra}")
