@@ -580,7 +580,7 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
-  qrJob: (p: QrParams, machineId: string) =>
+  qrJob: (p: QrParams & Partial<FdmPreviewColor>, machineId: string) =>
     http<FdmJob>("/api/fdm/qr/job", {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
@@ -599,7 +599,7 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
-  cardJob: (p: CardParams, machineId: string) =>
+  cardJob: (p: CardParams & Partial<FdmPreviewColor>, machineId: string) =>
     http<FdmJob>("/api/fdm/card/job", {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
@@ -619,7 +619,7 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
-  coasterJob: (p: CoasterParams, machineId: string) =>
+  coasterJob: (p: CoasterParams & Partial<FdmPreviewColor>, machineId: string) =>
     http<FdmJob>("/api/fdm/coaster/job", {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
@@ -968,6 +968,8 @@ export interface CoasterParams {
   qr_cell?: number;
   hole_x_mm?: number;
   hole_y_mm?: number;
+  // true = foro posizionato in automatico vicino al bordo (ignora X/Y).
+  hole_auto?: boolean;
   // 2026-11-07 (engine coaster3d): shape "tondo" (default, diametro) o
   // "quadrato" (lato side); text_pos "lato"|"sopra"|"sotto" = posizione
   // del testo; icona = nome di una delle 7 icone dot-matrix (stesse del

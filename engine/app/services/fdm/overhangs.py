@@ -152,6 +152,55 @@ def load_triangles(path: Union[str, Path]) -> np.ndarray:
     return np.asarray(mesh.triangles, dtype=float)
 
 
+FLAT_NZ = 0.999          # faccia "piatta": normale quasi verticale
+REST_TOL_MM = 0.05       # stessa quota entro questa tolleranza
+
+
+def _rests_on_part(tris: np.ndarray, nz: np.ndarray, valid: np.ndarray,
+                   over: np.ndarray) -> np.ndarray:
+    """Facce rivolte in basso che POGGIANO su un'altra parte del modello.
+
+    Caso tipico: rilievi (scritte, QR) come parte/oggetto separato sopra
+    una base: la loro faccia inferiore a z = spessore base non e' nel
+    vuoto, sta sulla faccia superiore della base. Una faccia piatta rivolta
+    in basso e' appoggiata se il suo baricentro cade dentro (in XY) una
+    faccia piatta rivolta in alto alla stessa quota."""
+    rests = np.zeros(len(tris), dtype=bool)
+    cand = np.nonzero(over & (nz < -FLAT_NZ))[0]
+    if len(cand) == 0:
+        return rests
+    up = np.nonzero(valid & (nz > FLAT_NZ))[0]
+    if len(up) == 0:
+        return rests
+    up_z = tris[up][:, :, 2].mean(axis=1)
+    cen = tris[cand].mean(axis=1)
+    for zl in np.unique(np.round(cen[:, 2], 2)):
+        ci = np.nonzero(np.abs(cen[:, 2] - zl) <= REST_TOL_MM)[0]
+        ui = up[np.abs(up_z - zl) <= REST_TOL_MM]
+        if len(ci) == 0 or len(ui) == 0:
+            continue
+        a = tris[ui, 0, :2]
+        v0 = tris[ui, 1, :2] - a
+        v1 = tris[ui, 2, :2] - a
+        d00 = (v0 * v0).sum(1)
+        d01 = (v0 * v1).sum(1)
+        d11 = (v1 * v1).sum(1)
+        den = d00 * d11 - d01 * d01
+        ok_tri = np.abs(den) > 1e-12
+        for s in range(0, len(ci), 512):
+            chunk = ci[s:s + 512]
+            p = cen[chunk, :2][:, None, :] - a[None, :, :]
+            d20 = (p * v0[None]).sum(2)
+            d21 = (p * v1[None]).sum(2)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                v = (d11 * d20 - d01 * d21) / den
+                w = (d00 * d21 - d01 * d20) / den
+            inside = ok_tri & (v >= -1e-6) & (w >= -1e-6) & (v + w <= 1 + 1e-6)
+            hit = inside.any(axis=1)
+            rests[cand[chunk[hit]]] = True
+    return rests
+
+
 def analyze_triangles(tris: np.ndarray, threshold_deg: float = DEFAULT_THRESHOLD_DEG
                       ) -> Dict[str, Any]:
     """Superfici sospese: area, quota e verdetto (needs_support)."""
@@ -171,6 +220,7 @@ def analyze_triangles(tris: np.ndarray, threshold_deg: float = DEFAULT_THRESHOLD
     z_max = float(tris[:, :, 2].max())
     face_low = tris[:, :, 2].min(axis=1)
     over = valid & (nz < 0) & (slope < threshold_deg) & (face_low > z_min + BED_TOLERANCE_MM)
+    over &= ~_rests_on_part(tris, nz, valid, over)
     total = float(area.sum())
     over_area = float(area[over].sum())
     needs = over_area >= max(MIN_AREA_MM2, MIN_AREA_FRACTION * total)

@@ -32,6 +32,22 @@ def test_fungo_cappello_sospeso():
     assert r["from_mm"] == 10.0 and r["to_mm"] == 10.0 and r["height_mm"] == 13.0
 
 
+def test_rilievo_appoggiato_sulla_base_non_e_sospeso():
+    """Scritte/QR come parte separata sopra una base: la loro faccia
+    inferiore poggia sulla faccia superiore della base, non nel vuoto."""
+    base = _box(0, 0, 0, 40, 40, 3)
+    rilievi = np.concatenate([_box(5 + 4 * i, 10, 3, 7 + 4 * i, 30, 4)
+                              for i in range(8)])
+    r = oh.analyze_triangles(np.concatenate([base, rilievi]))
+    assert not r["needs_support"] and r["area_mm2"] == 0
+
+
+def test_rilievo_fuori_dalla_base_resta_sospeso():
+    base = _box(0, 0, 0, 10, 10, 3)
+    sporgente = _box(20, 0, 3, 40, 20, 4)  # stessa quota ma nel vuoto
+    assert oh.analyze_triangles(np.concatenate([base, sporgente]))["needs_support"]
+
+
 def test_dettaglio_minuscolo_trascurato():
     pezzo = np.concatenate([_box(0, 0, 0, 20, 20, 20), _box(20, 0, 10, 21, 1, 11)])
     assert not oh.analyze_triangles(pezzo)["needs_support"]

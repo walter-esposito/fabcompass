@@ -73,6 +73,9 @@ export interface PreviewPath {
   // Solo job laser: true = laser acceso (lavoro), false = a vuoto/spento.
   // I job CNC non emettono questo campo.
   laser_on?: boolean | null;
+  // Solo FDM: deposizione che non e' il pezzo (torre di spurgo,
+  // skirt/brim, linee di pulizia iniziali).
+  aux?: boolean;
 }
 
 export interface PreviewBounds {

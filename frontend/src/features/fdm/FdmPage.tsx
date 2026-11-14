@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
-import ToolpathViewer from "../cnc/ToolpathViewer";
+import FdmResultViewer from "./FdmResultViewer";
 import { RunPanel, SourceBanner, Step, baseName, useIncomingFile } from "../../components/Guided";
 import "./fdm.css";
 import type { FdmJob, FdmMachine } from "./types";
@@ -161,9 +161,6 @@ export default function FdmPage() {
   const machine = machines.find((m) => m.id === machineId);
   const jobError =
     job && (job.status === "error" || job.error) ? job.error || t("Slicing fallito.") : "";
-  const layers = (preview as (Preview & { layers?: number[] }) | null)?.layers;
-  // Misure per la striscia statistiche del palco: bounds del percorso o misure del disegno.
-  const dims = preview?.bounds ?? preview?.design_size ?? null;
 
   return (
     <section className="page">
@@ -392,31 +389,7 @@ export default function FdmPage() {
               ) : job && preview ? (
                 <div className="fdm-stage-viewer">
                   <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
-                  <div className="fdm-stats">
-                    <div className="fdm-stat">
-                      <span className="muted">{t("Durata stimata")}</span>
-                      <strong>
-                        {preview.est_time_min ? preview.est_time_min + " " + t("min") : "—"}
-                      </strong>
-                    </div>
-                    <div className="fdm-stat">
-                      <span className="muted" title={t("Numero di strati")}>{t("Strati")}</span>
-                      <strong>{layers ? layers.length : "—"}</strong>
-                    </div>
-                    <div className="fdm-stat">
-                      <span className="muted" title={t("Misure in piano del pezzo, incluso il contorno di stampa")}>{t("Ingombro alla base")}</span>
-                      <strong>{dims ? t("{{w}} × {{h}} mm", { w: dims.width, h: dims.height }) : "—"}</strong>
-                    </div>
-                  </div>
-                  <ToolpathViewer mode="fdm" preview={preview} bed={machine?.bed} />
-                  <div className="legend">
-                    <span className="legend-item">
-                      <span className="legend-swatch legend-swatch-rapid" /> {t("spostamento a vuoto")}
-                    </span>
-                    <span className="legend-item">
-                      <span className="legend-swatch legend-swatch-fdm" /> {t("filamento posato")}
-                    </span>
-                  </div>
+                  <FdmResultViewer preview={preview} jobId={job.id} machine={machine} />
                 </div>
               ) : !job ? (
                 <div className="fdm-stage-empty">

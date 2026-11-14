@@ -83,6 +83,40 @@ def test_parse_gcode_layers_and_travel(tmp_path):
                              "max_y": 20.0, "width": 20.0, "height": 20.0}
 
 
+def test_parse_gcode_aux_features_excluded_from_bounds(tmp_path):
+    """Torre di spurgo / skirt / linee di avvio (;TYPE: dello slicer) sono
+    path aux=True e NON entrano in bounds e layers (il pezzo e' 100..120)."""
+    g = tmp_path / "aux.gcode"
+    g.write_text("\n".join([
+        "G90", "M83",
+        ";TYPE:Custom",
+        "G1 X5 Y5 Z0.2 F3000", "G1 X60 Y5 E5",       # linea di pulizia
+        ";TYPE:Skirt",
+        "G1 X95 Y95", "G1 X125 Y95 E1",
+        ";TYPE:Outer wall",
+        "G1 X100 Y100", "G1 X120 Y100 E1", "G1 X120 Y120 E1",
+        ";TYPE:Prime tower",
+        "G1 X200 Y200", "G1 X210 Y200 E1",
+        "G1 Z15", "G1 X212 Y200 E1",                  # spurgo a quota alta
+        ";TYPE:Outer wall",
+        "G1 X100 Y100 Z0.4", "G1 X120 Y100 E1",
+    ]) + "\n", encoding="utf-8")
+    res = pipeline.parse_gcode(g)
+    assert res["bounds"] == {"min_x": 100.0, "min_y": 100.0, "max_x": 120.0,
+                             "max_y": 120.0, "width": 20.0, "height": 20.0}
+    assert res["layers"] == [0.2, 0.4]
+    aux = [p for p in res["paths"] if p.get("aux")]
+    assert aux and all(not p["rapid"] for p in aux)
+    assert all("aux" not in p for p in res["paths"] if p["rapid"])
+
+
+def test_parse_gcode_only_aux_falls_back(tmp_path):
+    g = tmp_path / "onlyaux.gcode"
+    g.write_text(";TYPE:Custom\nG1 X0 Y0 Z0.2\nG1 X10 Y0 E1\n", encoding="utf-8")
+    res = pipeline.parse_gcode(g)
+    assert res["bounds"]["width"] == 10.0 and res["layers"] == [0.2]
+
+
 def test_parse_gcode_bounds_work_points_only(tmp_path):
     """Bounds = footprint della PARTE (punti di lavoro/deposizione), NON
     la span dall'origine: il pezzo e' piazzato lontano dall'origine
@@ -565,8 +599,10 @@ def test_generate_e2e_bounds(tmp_path):
     # (footprint del pezzo ~10mm + skirt, non la span 0..117).
     assert b["width"] > 0 and b["height"] > 0
     assert b["width"] < 100 and b["height"] < 100
-    # Invariante: bounds = min/max dei punti di LAVORO (paths rapid=False).
-    work = [p for p in res["preview"]["paths"] if not p["rapid"]]
+    # Invariante: bounds = min/max dei punti di LAVORO del PEZZO (paths
+    # rapid=False e non ausiliari: skirt/torre/linee di avvio escluse).
+    work = [p for p in res["preview"]["paths"]
+            if not p["rapid"] and not p.get("aux")]
     xs = [pt[0] for p in work for pt in p["points"]]
     ys = [pt[1] for p in work for pt in p["points"]]
     assert xs, "il G-code reale deve contenere punti di lavoro"
@@ -574,6 +610,34 @@ def test_generate_e2e_bounds(tmp_path):
     assert b["min_y"] == min(ys) and b["max_y"] == max(ys)
     assert b["width"] == round(b["max_x"] - b["min_x"], 3)
     assert b["height"] == round(b["max_y"] - b["min_y"], 3)
+    # Senza skirt il cubo da 10 mm misura ~10 mm (estrusione inclusa).
+    assert 9.0 < b["width"] < 11.0 and 9.0 < b["height"] < 11.0
+    assert any(p.get("aux") for p in res["preview"]["paths"]), \
+        "la skirt deve risultare ausiliaria"
+
+
+@needs_slicer
+def test_generate_e2e_coaster_color_3mf_parts_stay_on_base(tmp_path):
+    """E2E reale: il 3MF a colori del portachiavi (base + rilievi) va
+    affettato con i rilievi SOPRA la base. Prima erano 2 oggetti separati:
+    OrcaSlicer appoggiava i rilievi (T1) sul piatto accanto alla base."""
+    import base64
+    body = main_mod.CoasterPreviewParamsIn(
+        text="YOUTUBE", qr="yt.be/x", diameter=80, thickness=3, emboss=1,
+        hole=0, text_pos="sotto", font=4, qr_cell=1.5,
+        color=True, mode="rilievo", base_color="#e0e0e0",
+        feature_color="#cc0000")
+    data = base64.b64decode(main_mod.fdm_coaster_preview(body)["color_3mf_b64"])
+    f = tmp_path / "coaster.3mf"
+    f.write_bytes(data)
+    res = pipeline.generate(f, main_mod.MACHINES["snapmaker_u1"])
+    pv = res["preview"]
+    t1 = [pt for p in pv["paths"] if p["tool"] == "T1" and not p["rapid"]
+          and not p.get("aux") for pt in p["points"]]
+    assert t1, "i rilievi devono essere stampati col secondo filamento"
+    assert min(pt[2] for pt in t1) > 3.0     # sopra la base da 3 mm
+    b = pv["bounds"]
+    assert 78 < b["width"] < 82 and 78 < b["height"] < 82   # disco da 80
 
 
 @needs_slicer

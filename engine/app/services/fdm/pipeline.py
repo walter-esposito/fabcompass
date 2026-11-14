@@ -24,8 +24,11 @@ le stesse convenzioni dei processi CNC/laser (paths[{type,tool,points}]):
 - est_time_min = stima dell'estimatore condiviso cnc.pipeline
   (_estimate_minutes, distanza 3D, default_feed=6000).
 
-I movimenti sono raggruppati per (tool, tipo, layer): massimo un path per
-layer per tipo, per tenere la preview 3D leggibile anche con G-code lunghi.
+I movimenti sono raggruppati per (tool, tipo, layer, ausiliario): massimo
+un path per layer per tipo, per tenere la preview 3D leggibile anche con
+G-code lunghi. Le deposizioni ausiliarie (torre di spurgo, skirt/brim,
+linee di avvio "Custom", dai commenti ;TYPE: dello slicer) hanno aux=True
+e restano fuori da bounds e layers (che descrivono il PEZZO).
 """
 
 from __future__ import annotations
@@ -49,6 +52,22 @@ DEFAULT_FEED = 6000.0  # mm/min, se la riga non specifica F (valore passato
 # Il valore accetta anche il decimale senza cifra intera (leading dot,
 # es. "Z.4"/"E.8"): OrcaSlicer lo scrive cosi' per i valori < 1.0.
 _WORD = re.compile(r"([XYZEFGSTM])(-?(?:\d+\.?\d*|\.\d+))")
+
+# Marcatore di feature dello slicer: ";TYPE:Prime tower" (OrcaSlicer /
+# PrusaSlicer) o "; FEATURE: Prime tower" (Bambu Studio).
+_FEATURE = re.compile(r"^\s*;\s*(?:TYPE|FEATURE)\s*:\s*(.+?)\s*$")
+# Feature che non sono il pezzo: torre di spurgo, skirt/brim, linee di
+# avvio/pulizia del G-code macchina ("Custom"), spurgo del cambio colore.
+_AUX_FEATURES = frozenset({
+    "custom", "prime tower", "wipe tower", "skirt", "brim", "skirt/brim",
+    "purge", "flush", "wipe",
+})
+
+
+def _add_layer(layers: List[float], z: float) -> None:
+    """Registra z come layer se diversa dall'ultima registrata."""
+    if not layers or not math.isclose(z, layers[-1], abs_tol=1e-6):
+        layers.append(round(z, 3))
 
 
 def _machine_id(machine) -> str:
@@ -132,8 +151,28 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
         if max_y is None or pt[1] > max_y:
             max_y = pt[1]
 
+    def note_aux(pt: List[float]) -> None:
+        a = aux_min
+        a[0] = pt[0] if a[0] is None else min(a[0], pt[0])
+        a[1] = pt[1] if a[1] is None else min(a[1], pt[1])
+        a[2] = pt[0] if a[2] is None else max(a[2], pt[0])
+        a[3] = pt[1] if a[3] is None else max(a[3], pt[1])
+
+    # Feature corrente dai commenti dello slicer (";TYPE:Outer wall" in
+    # OrcaSlicer/PrusaSlicer, "; FEATURE: ..." in Bambu): le deposizioni
+    # ausiliarie (torre di spurgo, skirt/brim, linee di avvio "Custom")
+    # NON fanno parte del pezzo: path marcati aux=True, esclusi da bounds
+    # e layers (fallback a tutti i punti se il G-code ha solo quelli).
+    aux = False
+    aux_min: List[Optional[float]] = [None, None, None, None]
+    aux_layers: List[float] = []
+
     with Path(gcode_path).open("r", encoding="utf-8", errors="replace") as f:
         for raw in f:
+            if ";" in raw:
+                cm = _FEATURE.match(raw)
+                if cm:
+                    aux = cm.group(1).strip().lower() in _AUX_FEATURES
             line = raw.split(";", 1)[0].strip()
             if not line:
                 continue
@@ -192,10 +231,8 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
                 # Una prime "G1 E.8" (G0/G1 senza assi) non e' un
                 # movimento ma, se estrude su una z nuova, registra la z
                 # corrente come layer (deposizione).
-                if g in (0.0, 1.0) and extruding and (
-                        not layers or not math.isclose(
-                            z, layers[-1], abs_tol=1e-6)):
-                    layers.append(round(z, 3))
+                if g in (0.0, 1.0) and extruding:
+                    _add_layer(aux_layers if aux else layers, z)
                 continue
 
             ox, oy, oz = x, y, z
@@ -219,41 +256,50 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
             # G0/G1 con E>0) a z nuova, mai sul semplice cambio Z: cosi'
             # gli z_hop sopra il top layer ("Z10.2"/"Z10.4") restano
             # fuori da layers e ogni layer compare alla prima estrusione.
-            if g in (0.0, 1.0) and extruding and (
-                    not layers or not math.isclose(
-                        z, layers[-1], abs_tol=1e-6)):
-                layers.append(round(z, 3))
+            if g in (0.0, 1.0) and extruding:
+                _add_layer(aux_layers if aux else layers, z)
 
             # Move sintetico (posizione assoluta + feed della riga) per
             # l'estimatore condiviso dei tempi: distanza 3D, feed default
             # FDM (DEFAULT_FEED).
             moves.append(Move(g="G0" if g == 0.0 else "G1", x=nx, y=ny, z=nz, f=feed))
 
-            key = (tool, 1 if extruding else 0, round(z, 3))
+            is_aux = extruding and aux
+            key = (tool, 1 if extruding else 0, round(z, 3), is_aux)
             if key != cur_key:
                 flush(cur_key)
                 cur_key = key
-                p = active.setdefault(
-                    key,
-                    {"type": "fdm", "tool": tool, "points": [], "rapid": not extruding},
-                )
+                p = active.get(key)
+                if p is None:
+                    p = {"type": "fdm", "tool": tool, "points": [],
+                         "rapid": not extruding}
+                    if is_aux:
+                        p["aux"] = True
+                    active[key] = p
                 # Punto di partenza del path: rende visibili i travel.
                 pt0 = [round(ox, 3), round(oy, 3), round(oz, 3)]
                 p["points"].append(pt0)
-                # Bounds solo da punti di lavoro (deposizione).
+                # Bounds solo da punti di lavoro (deposizione) del pezzo.
                 if extruding:
-                    note(pt0)
+                    note_aux(pt0) if is_aux else note(pt0)
             else:
                 p = active[key]
             pt = [round(x, 3), round(y, 3), round(z, 3)]
             p["points"].append(pt)
             # Bounds = footprint della parte: soli punti di lavoro
-            # (deposizione), esclusi travel/rapid e l'home.
+            # (deposizione) non ausiliari, esclusi travel/rapid e l'home.
             if extruding:
-                note(pt)
+                note_aux(pt) if is_aux else note(pt)
 
-    for k in sorted(active, key=lambda t: (t[2], t[0], t[1])):
+    for k in sorted(active, key=lambda t: (t[2], t[0], t[1], t[3])):
         flush(k)
+
+    # G-code con sole deposizioni ausiliarie (o marcatori anomali):
+    # fallback ai punti/layer ausiliari, mai bounds/layers vuoti a torto.
+    if min_x is None and aux_min[0] is not None:
+        min_x, min_y, max_x, max_y = aux_min
+    if not layers:
+        layers = aux_layers
 
     # Footprint XY (bounds) della PARTE: min/max dei soli punti di lavoro
     # (deposizione), esclusi travel/rapid e l'home pre-primo-move; stessa

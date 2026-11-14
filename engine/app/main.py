@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import inspect
 import re
 import segno
@@ -1373,6 +1374,9 @@ def _preview_color_payload(body: PreviewColorIn, p,
             [("base", 0, base_v, base_t), ("features", 1, feat_v, feat_t)],
             {0: _hex_color_norm(body.base_color),
              1: _hex_color_norm(body.feature_color)},
+            # un oggetto con 2 parti: i rilievi restano SOPRA la base
+            # (con 2 oggetti separati lo slicer li appoggia sul piatto)
+            assembly_name="OrcaForge",
         )
         return {
             "color_3mf_b64": base64.b64encode(data).decode("ascii"),
@@ -1384,6 +1388,101 @@ def _preview_color_payload(body: PreviewColorIn, p,
     pixels, w, h = raster(p, base_rgb, feat_rgb, px_per_mm=body.px_per_mm)
     return {"png_b64": base64.b64encode(
         color_export.write_png(pixels, w, h)).decode("ascii")}
+
+
+def _fit_hint(exc: ValueError, p, build, kind: str) -> str:
+    """Messaggio 422 per principianti: a "testo troppo lungo" aggiunge una
+    correzione CONCRETA trovata provando (carattere piu' piccolo, QR piu'
+    fitto o pezzo piu' grande); gli altri errori restano invariati."""
+    msg = str(exc)
+
+    def fits(ignore_hole: bool = True, **kw) -> bool:
+        try:
+            build(dataclasses.replace(p, **kw))
+            return True
+        except ValueError as e:
+            # cercando la misura del testo, i problemi del foro sono un
+            # discorso a parte (hanno il loro suggerimento)
+            return ignore_hole and str(e).startswith("foro")
+
+    if kind == "coaster" and msg.startswith("foro"):
+        what = ("Il foro per l'anello e' troppo vicino al bordo"
+                if "bordo" in msg else
+                "Il foro per l'anello finisce sopra le scritte")
+        r = (p.side if getattr(p, "shape", "") == "quadrato" else p.diameter) / 2.0
+        for dy in range(1, int(r)):
+            for y in (-float(dy), float(dy)):
+                if fits(ignore_hole=False, hole_x_mm=0.0, hole_y_mm=y):
+                    where = "in basso" if y < 0 else "in alto"
+                    return (f"{what}. Scegli \"Posizione del foro: automatica\" "
+                            f"oppure spostalo {where}: Foro X = 0, Foro Y = {y:g} mm. "
+                            "Se non ti serve, metti il diametro del foro a 0.")
+        return (f"{what}: riduci il diametro del foro o mettilo a 0 "
+                "(nessun foro).")
+    if not msg.startswith("testo troppo lungo") or "QR" in msg:
+        return msg
+
+    tips: List[str] = []
+    f = round(p.font - 0.5, 1)
+    while f >= 2.0:
+        if fits(font=f):
+            tips.append(f"carattere {f:g} mm (ora {p.font:g})")
+            break
+        f = round(f - 0.5, 1)
+    if getattr(p, "qr", "") and p.qr_cell > 0.8:
+        c = round(p.qr_cell - 0.1, 1)
+        while c >= 0.8:
+            if fits(qr_cell=c):
+                tips.append(f"quadratini del QR da {c:g} mm (ora {p.qr_cell:g})")
+                break
+            c = round(c - 0.1, 1)
+    size_field = {"card": "width", "coaster": ("side" if getattr(p, "shape", "") == "quadrato"
+                                                else "diameter")}.get(kind)
+    if size_field:
+        cur = getattr(p, size_field)
+        v = cur + 5
+        while v <= cur + 120:
+            if fits(**{size_field: v}):
+                label = {"width": "larghezza", "side": "lato",
+                         "diameter": "diametro"}[size_field]
+                tips.append(f"{label} {v:g} mm (ora {cur:g})")
+                break
+            v += 5
+    base = ("Il contenuto non ci sta: scritte, QR e icone insieme sono "
+            "piu' grandi del pezzo.")
+    if tips:
+        return base + " Basta una di queste modifiche: " + "; ".join(tips) + \
+            ". In alternativa accorcia il testo."
+    return base + " Accorcia il testo o togli il QR."
+
+
+def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
+                      design_name: str) -> Tuple[str, bytes]:
+    """File da affettare per i job dei generatori (QR/Biglietto/
+    Portachiavi), coerente con l'anteprima:
+    - colore in rilievo: 3MF con UN oggetto e 2 parti (base = filamento 1,
+      scritte/QR = filamento 2), lo stesso che si scarica;
+    - modalita' piano: solo la base piatta;
+    - altrimenti l'STL completa (un colore), come prima."""
+    if body.mode not in ("rilievo", "piano"):
+        raise ValueError("mode deve essere 'rilievo' o 'piano'")
+    if body.mode == "piano":
+        base_stl, _f = build_split(p)
+        return design_name, base_stl.encode("utf-8")
+    if body.color:
+        _preview_hex_to_rgb(body.base_color)
+        _preview_hex_to_rgb(body.feature_color)
+        base_stl, feat_stl = build_split(p)
+        base_v, base_t = bumpmesh.load_mesh(base_stl.encode("utf-8"))
+        objs = [("base", 0, base_v, base_t)]
+        colors = {0: _hex_color_norm(body.base_color)}
+        if feat_stl.count("facet normal"):
+            feat_v, feat_t = bumpmesh.load_mesh(feat_stl.encode("utf-8"))
+            objs.append(("features", 1, feat_v, feat_t))
+            colors[1] = _hex_color_norm(body.feature_color)
+        data = color_export.write_3mf(objs, colors, assembly_name="OrcaForge")
+        return re.sub(r"\.stl$", ".3mf", design_name), data
+    return design_name, stl.encode("utf-8")
 
 
 class QrParamsIn(BaseModel):
@@ -1401,7 +1500,7 @@ class QrPreviewParamsIn(QrParamsIn, PreviewColorIn):
     colore/modo opzionali (assenti -> contratto precedente invariato)."""
 
 
-class QrJobParamsIn(QrParamsIn):
+class QrJobParamsIn(QrParamsIn, PreviewColorIn):
     machine_id: str
 
 
@@ -1499,8 +1598,13 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
     design_name = f"fdm_{job_id}_{_qr_filename(p.text)}"
+    try:
+        design_name, data = _generator_design(body, p, stl, qr3d.build_qr_split,
+                                              design_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     dest = DESIGNS_DIR / design_name
-    await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
+    await asyncio.to_thread(dest.write_bytes, data)
 
     job = Job(
         id=job_id,
@@ -1584,7 +1688,7 @@ class CardPreviewParamsIn(CardParamsIn, PreviewColorIn):
     colore/modo opzionali (assenti -> contratto precedente invariato)."""
 
 
-class CardJobParamsIn(CardParamsIn):
+class CardJobParamsIn(CardParamsIn, PreviewColorIn):
     machine_id: str
 
 
@@ -1712,6 +1816,7 @@ def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
     campi colore/modo (carattere non supportato, misure non valide, testo
     troppo lungo per l'area/QR, mode/colori/px_per_mm invalidi) -> 422
     col motivo (mai 500)."""
+    p = None
     try:
         p = _card_params(body)
         base_rgb, feat_rgb = _preview_color_kwargs(body)
@@ -1725,7 +1830,8 @@ def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
                                        card3d.build_card_split,
                                        card3d.raster_card)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=_fit_hint(
+            exc, p, card3d.build_card_stl, "card") if p else str(exc)) from exc
     resp = {
         "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
         "width_mm": round(p.width, 3),
@@ -1755,18 +1861,25 @@ async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
             status_code=404,
             detail=f"{machine.name} non e' una stampante FDM",
         )
+    p = None
     try:
         p = _card_params(body)
         stl = card3d.build_card_stl(p)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=_fit_hint(
+            exc, p, card3d.build_card_stl, "card") if p else str(exc)) from exc
 
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
     design_name = f"fdm_{job_id}_{_card_filename(p.name)}"
+    try:
+        design_name, data = _generator_design(body, p, stl, card3d.build_card_split,
+                                              design_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     dest = DESIGNS_DIR / design_name
-    await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
+    await asyncio.to_thread(dest.write_bytes, data)
 
     job = Job(
         id=job_id,
@@ -1826,6 +1939,9 @@ class CoasterParamsIn(BaseModel):
     logo_b64: Optional[str] = None     # logo PNG in base64 (assente = no logo)
     logo_size: Optional[float] = None  # lato in mm della zona logo (default 15.0)
     icona: Optional[str] = None        # nome icona dot-matrix (assente = no icona)
+    # true = foro dell'anello posizionato in automatico vicino al bordo
+    # (ignora hole_x_mm/hole_y_mm); assente/false = posizione manuale
+    hole_auto: Optional[bool] = None
 
 
 class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
@@ -1834,7 +1950,7 @@ class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
     invariato)."""
 
 
-class CoasterJobParamsIn(CoasterParamsIn):
+class CoasterJobParamsIn(CoasterParamsIn, PreviewColorIn):
     machine_id: str
 
 
@@ -1874,7 +1990,35 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["logo_size"] = body.logo_size
     if body.icona is not None:
         kwargs["icona"] = body.icona
-    return coaster3d.CoasterParams(**kwargs)
+    p = coaster3d.CoasterParams(**kwargs)
+    if body.hole_auto:
+        p = _auto_hole(p)
+    return p
+
+
+def _auto_hole(p: coaster3d.CoasterParams) -> coaster3d.CoasterParams:
+    """Foro dell'anello in posizione automatica (per principianti): vicino
+    al bordo dove non tocca scritte/QR/logo, provando alto, basso, destra,
+    sinistra e poi sempre piu' verso il centro. Senza foro o se nessuna
+    posizione va bene restituisce p invariato (l'errore spiega cosa fare)."""
+    if p.hole <= 0:
+        return p
+    r_out = (p.side if p.shape == "quadrato" else p.diameter) / 2.0
+    edge = r_out - 1.5 - p.hole / 2.0 - 0.5   # parete minima + margine
+    if edge <= 0:
+        return p
+    step = 0.5
+    d = edge
+    while d > 0:
+        for x, y in ((0.0, d), (0.0, -d), (d, 0.0), (-d, 0.0)):
+            q = dataclasses.replace(p, hole_x_mm=round(x, 2), hole_y_mm=round(y, 2))
+            try:
+                coaster3d._layout(q)
+                return q
+            except ValueError:
+                continue
+        d -= step
+    return p
 
 
 def _coaster_filename(text: str) -> str:
@@ -1906,6 +2050,7 @@ def fdm_coaster_preview(body: CoasterPreviewParamsIn) -> dict:
     l'area libera, foro sovrapposto al contenuto o troppo vicino al
     bordo, mode/colori/px_per_mm invalidi) -> 422 col motivo
     (mai 500)."""
+    p = None
     try:
         p = _coaster_params(body)
         base_rgb, feat_rgb = _preview_color_kwargs(body)
@@ -1919,7 +2064,8 @@ def fdm_coaster_preview(body: CoasterPreviewParamsIn) -> dict:
                                        coaster3d.build_coaster_split,
                                        coaster3d.raster_coaster)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=_fit_hint(
+            exc, p, coaster3d.build_coaster_stl, "coaster") if p else str(exc)) from exc
     resp = {
         "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
         "width_mm": round(p.diameter, 3),
@@ -1949,18 +2095,25 @@ async def create_fdm_coaster_job(body: CoasterJobParamsIn) -> dict:
             status_code=404,
             detail=f"{machine.name} non e' una stampante FDM",
         )
+    p = None
     try:
         p = _coaster_params(body)
         stl = coaster3d.build_coaster_stl(p)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=_fit_hint(
+            exc, p, coaster3d.build_coaster_stl, "coaster") if p else str(exc)) from exc
 
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
     design_name = f"fdm_{job_id}_{_coaster_filename(p.text)}"
+    try:
+        design_name, data = _generator_design(body, p, stl, coaster3d.build_coaster_split,
+                                              design_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     dest = DESIGNS_DIR / design_name
-    await asyncio.to_thread(dest.write_text, stl, encoding="utf-8")
+    await asyncio.to_thread(dest.write_bytes, data)
 
     job = Job(
         id=job_id,

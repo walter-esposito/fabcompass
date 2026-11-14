@@ -249,3 +249,78 @@
   max-width: 560px;
   word-break: break-word;
 }
+
+/* ---- Generatori (QR / Biglietto / Portachiavi): stesso workspace a due
+   colonne della Stampa 3D. Sinistra: passi 1-2; destra: anteprima +
+   "Stampalo" (passo 3). ---- */
+.gen-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.gen-controls,
+.gen-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.gen-layout .panel {
+  margin-bottom: 0;
+}
+.gen-advanced {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.gen-advanced > summary,
+.gen-downloads > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+}
+.gen-downloads {
+  margin-top: 10px;
+}
+.gen-downloads[open] > a {
+  display: inline-flex;
+  margin: 8px 8px 0 0;
+}
+.gen-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.gen-print-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0;
+}
+.gen-print-colors .muted {
+  flex-basis: 100%;
+}
+.gen-print-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.gen-print-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.fdm-travel-toggle {
+  cursor: pointer;
+  margin-left: auto;
+}
+@media (max-width: 900px) {
+  .gen-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -22,8 +22,10 @@ import base64
 import io
 import os
 import sys
+import tempfile
 import time
 import zipfile
+import xml.etree.ElementTree as ET
 
 import pytest
 from fastapi.testclient import TestClient
@@ -85,6 +87,24 @@ def _check_3mf(b64: str) -> None:
     assert "[Content_Types].xml" in names
     assert "_rels/.rels" in names
     assert "3D/3dmodel.model" in names
+    # UN oggetto con 2 parti (base T1, rilievi T2): con 2 oggetti separati
+    # lo slicer appoggiava i rilievi sul piatto accanto alla base.
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        top = z.read("3D/3dmodel.model").decode()
+        cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
+    assert top.count("<item ") == 1 and top.count("<component ") == 2
+    objs = cfg.findall("object")
+    assert len(objs) == 1
+    ext = [p.find("metadata[@key='extruder']").get("value")
+           for p in objs[0].findall("part")]
+    assert ext == ["1", "2"]
+    # i rilievi restano sopra la base (nessuna parte spostata a z=0)
+    from app.services.fdm import overhangs
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "x.3mf")
+        open(f, "wb").write(data)
+        r = overhangs.analyze_triangles(overhangs.load_triangles(f))
+    assert not r["needs_support"], r
 
 
 def _check_png(b64: str) -> None:

@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import { RunPanel, Step, baseName } from "../../components/Guided";
+import type { Preview } from "../../types";
+import FdmResultViewer from "./FdmResultViewer";
+import type { FdmJob, FdmMachine } from "./types";
+import { useFdmPolling } from "./useFdmPolling";
+
+// "Stampalo" dei generatori (QR 3D, Biglietto, Portachiavi): stampante ->
+// "Prepara la stampa" -> anteprima 3D del risultato -> invio/download.
+// Stesso lessico e stessi passi della pagina Stampa 3D, cosi' chi arriva
+// da un generatore non trova termini nuovi (job, slicing, bed, nozzle).
+
+const FDM_CHECKLIST = [
+  "Il piatto (la superficie di stampa) è pulito e privo di residui.",
+  "È caricato il filamento giusto (materiale e colore) e ce n'è abbastanza per tutta la stampa.",
+  "Nulla tocca o ostacola la testina (la punta che posiziona il filamento) o il piatto.",
+  "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
+];
+
+export default function GeneratorPrint({
+  ready,
+  notReadyHint,
+  createJob,
+  colors,
+  step = 3,
+}: {
+  ready: boolean;
+  notReadyHint: string;
+  createJob: (machineId: string) => Promise<FdmJob>;
+  // Colori scelti (base, scritte) se la stampa e' a 2 colori; null = 1 colore.
+  colors: string[] | null;
+  step?: number;
+}) {
+  const { t } = useTranslation();
+  const [machines, setMachines] = useState<FdmMachine[]>([]);
+  const [machineId, setMachineId] = useState("");
+  const [engineError, setEngineError] = useState("");
+  const [job, setJob] = useState<FdmJob | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [gcode, setGcode] = useState("");
+  const [showGcode, setShowGcode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { poll, elapsed, resetElapsed } = useFdmPolling();
+
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    api
+      .machines()
+      .then((m) => {
+        const fdm = m.filter((x) => x.process === "fdm") as FdmMachine[];
+        if (!alive.current) return;
+        setMachines(fdm);
+        setMachineId((cur) => cur || fdm[0]?.id || "");
+      })
+      .catch(() => {
+        if (alive.current) setEngineError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function prepare() {
+    if (!ready || !machineId) return;
+    setBusy(true);
+    setError("");
+    setJob(null);
+    setPreview(null);
+    setGcode("");
+    setShowGcode(false);
+    resetElapsed();
+    try {
+      const j = await createJob(machineId);
+      if (!alive.current) return;
+      setJob(j);
+      await poll(j.id, {
+        onTimeout: () => setError(t("Preparazione troppo lunga: il modello è molto grande o l'elaborazione è lenta. Riprova.")),
+        onError: (message) => setError(message),
+        onDone: async (jd) => {
+          if (!alive.current) return;
+          setJob(jd);
+          if (jd.status === "ready") {
+            const [pv, gc] = await Promise.all([api.fdmPreview(jd.id), api.fdmGcode(jd.id)]);
+            if (!alive.current) return;
+            setPreview(pv);
+            setGcode(gc);
+          } else {
+            setError(jd.error ?? t("La preparazione non è riuscita."));
+          }
+        },
+      });
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  const machine = machines.find((m) => m.id === machineId);
+  const done = job?.status === "ready" && preview !== null;
+
+  return (
+    <div className="gen-print">
+      <Step n={step} title={t("Stampalo")}>
+        {engineError && <div className="status-err">{engineError}</div>}
+        <div className="guided-row">
+          <label>
+            {t("Stampante")}
+            <select
+              value={machineId}
+              onChange={(e) => {
+                setMachineId(e.target.value);
+                setJob(null);
+                setPreview(null);
+              }}
+            >
+              {machines.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {machine && (
+          <div className="muted">
+            {t("Area di stampa {{x}} × {{y}} × {{z}} mm · ugello {{nozzle}} mm", {
+              x: machine.bed.x,
+              y: machine.bed.y,
+              z: machine.bed.z,
+              nozzle: machine.nozzle?.diameter ?? "?",
+            })}
+          </div>
+        )}
+        {colors && (
+          <div className="gen-print-colors">
+            {colors.map((c, i) => (
+              <span key={i} className="legend-item">
+                <span className="legend-swatch" style={{ background: c }} />{" "}
+                {i === 0 ? t("filamento 1: base") : t("filamento 2: scritte e QR")}
+              </span>
+            ))}
+            <div className="muted small">
+              {t("Stampa a 2 colori: carica i due filamenti negli slot 1 e 2 (o tieni pronto il cambio colore se la stampante ne ha uno solo).")}
+            </div>
+          </div>
+        )}
+        <div className="gen-print-actions">
+          <button className="btn btn-primary" onClick={() => void prepare()} disabled={!ready || !machineId || busy}>
+            {busy ? t("Preparo la stampa… ({{s}} s)", { s: elapsed }) : done ? t("Rifai la preparazione") : t("Prepara la stampa")}
+          </button>
+          {!ready && <span className="muted"> {notReadyHint}</span>}
+        </div>
+        {busy && (
+          <div className="fdm-progress" aria-hidden="true">
+            <span />
+          </div>
+        )}
+        {error && <div className="status-err">{error}</div>}
+      </Step>
+
+      {done && job && preview && (
+        <div className="panel gen-print-result">
+          <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
+          <FdmResultViewer preview={preview} jobId={job.id} machine={machine} colorHints={colors ?? undefined} />
+          <RunPanel
+            process="fdm"
+            machineId={job.machine_id}
+            jobId={job.id}
+            gcode={gcode}
+            filename={`${baseName(job.name)}.gcode`}
+            checklist={FDM_CHECKLIST.map((s) => t(s))}
+            handoffApp={
+              machine?.connection?.type === "handoff"
+                ? String(machine.connection.app ?? t("lo slicer del produttore"))
+                : undefined
+            }
+          />
+          <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
+            {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+          </button>
+          {showGcode && <pre className="gcode">{gcode}</pre>}
+        </div>
+      )}
+    </div>
+  );
+}

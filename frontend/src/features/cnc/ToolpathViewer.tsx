@@ -38,6 +38,16 @@ const NOTE_RED = "#e04444";
 // dal ciano CNC (#22d3ee) e dall'arancio laser (#ff5722).
 const DEFAULT_FDM_MATERIAL = "#f5a524";
 const RAPID_OPACITY = 0.55;
+// FDM: i travel sono migliaia e coprono il pezzo: piu' tenui.
+const FDM_RAPID_OPACITY = 0.18;
+// FDM: torre di spurgo, skirt/brim e linee di avvio (aux) = non il pezzo.
+const AUX_COLOR = "#7c8796";
+const AUX_OPACITY = 0.45;
+// Un colore per filamento (T0, T1, ...) quando il G-code non ne da' di
+// distinti: ambra, ciano, magenta, verde, viola, rosso, giallo, azzurro.
+export const FDM_TOOL_PALETTE = [
+  "#f5a524", "#22d3ee", "#f472b6", "#4ade80", "#a78bfa", "#f87171", "#facc15", "#60a5fa",
+];
 // Piastra del bed FDM: colore del corpo (scuro, semi-trasparente) e del
 // contorno; spessore in mm e distanza del bordo superiore da y=0 (la base
 // della parte, G-code z=0), cosi' la parte giace sopra la piastra.
@@ -57,17 +67,30 @@ type Mode = "cnc" | "laser" | "fdm";
 // Volume di costruzione macchina in mm (prop bed).
 type Bed = { x: number; y: number; z: number };
 
+function toolIndex(tool: string): number {
+  const n = parseInt(tool.replace(/^T/i, ""), 10);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
 function pathStyle(
   p: PreviewPath,
   mode: Mode,
   materialColor?: string,
-): { color: string; opacity: number } {
+  toolColors?: Record<string, string>,
+): { color: string; opacity: number } | null {
   if (p.note) return { color: NOTE_RED, opacity: 1 };
   const rapid = p.rapid === true;
   const laserOff = mode === "laser" && p.laser_on === false;
-  if (rapid || laserOff) return { color: GRAY, opacity: RAPID_OPACITY };
+  if (rapid || laserOff) return { color: GRAY, opacity: mode === "fdm" ? FDM_RAPID_OPACITY : RAPID_OPACITY };
   if (mode === "laser") return { color: ORANGE, opacity: 1 };
-  if (mode === "fdm") return { color: materialColor ?? DEFAULT_FDM_MATERIAL, opacity: 1 };
+  if (mode === "fdm") {
+    if (p.aux) return { color: AUX_COLOR, opacity: AUX_OPACITY };
+    const c = toolColors?.[p.tool];
+    if (c) return { color: c, opacity: 1 };
+    const i = toolIndex(p.tool);
+    if (i === 0) return { color: materialColor ?? DEFAULT_FDM_MATERIAL, opacity: 1 };
+    return { color: FDM_TOOL_PALETTE[i % FDM_TOOL_PALETTE.length], opacity: 1 };
+  }
   return { color: CYAN, opacity: 1 };
 }
 
@@ -81,6 +104,8 @@ interface MergedResult {
   groups: MergedGroup[];
   // Bounding box di tutti i punti validi (null se non ci sono punti validi).
   bounds: { min: THREE.Vector3; max: THREE.Vector3 } | null;
+  // Solo il PEZZO (lavoro, niente travel/aux): l'inquadratura FDM.
+  partBounds: { min: THREE.Vector3; max: THREE.Vector3 } | null;
 }
 
 // Fonde tutti i path in una geometria per stile (LINE_SEGMENTS): per ogni
@@ -94,14 +119,22 @@ function mergePaths(
   preview: Preview | undefined,
   mode: Mode,
   materialColor?: string,
+  toolColors?: Record<string, string>,
+  showTravel = true,
 ): MergedResult {
   const acc = new Map<string, { color: string; opacity: number; data: number[] }>();
   const min = new THREE.Vector3(Infinity, Infinity, Infinity);
   const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const pmin = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const pmax = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
   let hasPoints = false;
+  let hasPart = false;
 
   for (const p of preview?.paths ?? []) {
-    const s = pathStyle(p, mode, materialColor);
+    if (!showTravel && p.rapid === true) continue;
+    const s = pathStyle(p, mode, materialColor, toolColors);
+    if (!s) continue;
+    const isPart = p.rapid !== true && !p.aux && !p.note;
     const key = `${s.color}|${s.opacity}`;
     let group = acc.get(key);
     if (!group) {
@@ -128,6 +161,15 @@ function mergePaths(
       if (mx > max.x) max.x = mx;
       if (my > max.y) max.y = my;
       if (mz > max.z) max.z = mz;
+      if (isPart) {
+        hasPart = true;
+        if (mx < pmin.x) pmin.x = mx;
+        if (my < pmin.y) pmin.y = my;
+        if (mz < pmin.z) pmin.z = mz;
+        if (mx > pmax.x) pmax.x = mx;
+        if (my > pmax.y) pmax.y = my;
+        if (mz > pmax.z) pmax.z = mz;
+      }
       if (hasPrev) group.data.push(prevX, prevY, prevZ, mx, my, mz);
       prevX = mx;
       prevY = my;
@@ -145,7 +187,11 @@ function mergePaths(
     );
     groups.push({ color: g.color, opacity: g.opacity, geometry });
   }
-  return { groups, bounds: hasPoints ? { min, max } : null };
+  return {
+    groups,
+    bounds: hasPoints ? { min, max } : null,
+    partBounds: hasPart ? { min: pmin, max: pmax } : null,
+  };
 }
 
 // Piastra del piano di lavoro FDM (solo se la prop bed e' fornita): un box
@@ -186,16 +232,20 @@ function SceneContent({
   mode,
   bed,
   materialColor,
+  toolColors,
+  showTravel,
 }: {
   preview?: Preview;
   mode: Mode;
   bed?: Bed;
   materialColor?: string;
+  toolColors?: Record<string, string>;
+  showTravel: boolean;
 }) {
   const { camera, gl } = useThree();
   const merged = useMemo(
-    () => mergePaths(preview, mode, materialColor),
-    [preview, mode, materialColor],
+    () => mergePaths(preview, mode, materialColor, toolColors, showTravel),
+    [preview, mode, materialColor, toolColors, showTravel],
   );
   const controlsRef = useRef<OrbitControls | null>(null);
 
@@ -228,7 +278,16 @@ function SceneContent({
     const controls = controlsRef.current;
     if (!controls) return;
     let b = merged.bounds;
-    if (bed && b) {
+    if (mode === "fdm" && merged.partBounds) {
+      // FDM: inquadra il PEZZO (non torre/linee di avvio ne' l'intero
+      // piatto, che lo farebbe sembrare minuscolo); la rotella allontana.
+      const pb = merged.partBounds;
+      const pad = Math.max(10, 0.25 * pb.max.clone().sub(pb.min).length());
+      b = {
+        min: pb.min.clone().subScalar(pad),
+        max: pb.max.clone().addScalar(pad),
+      };
+    } else if (bed && b) {
       const bedMin = new THREE.Vector3(0, 0, -bed.y);
       const bedMax = new THREE.Vector3(bed.x, 0, 0);
       b = {
@@ -248,7 +307,8 @@ function SceneContent({
       controls.target.copy(center);
     }
     controls.update();
-  }, [preview, camera, merged.bounds, bed?.x, bed?.y]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, camera, mode, bed?.x, bed?.y]);
 
   // geometry.dispose() al rebuild (preview/mode nuovi) e allo unmount.
   // StrictMode-safe: dispose libera solo i buffer GPU; nel secondo ciclo di
@@ -273,9 +333,20 @@ function SceneContent({
   );
 }
 
-export default function ToolpathViewer({ preview, mode = "cnc", bed, materialColor }: {
+export default function ToolpathViewer({
+  preview,
+  mode = "cnc",
+  bed,
+  materialColor,
+  toolColors,
+  showTravel = true,
+}: {
   preview?: Preview;
   mode?: Mode;
+  // FDM: colore per filamento ("T0" -> "#rrggbb"); assente = tavolozza.
+  toolColors?: Record<string, string>;
+  // false = nasconde gli spostamenti a vuoto (vista piu' pulita).
+  showTravel?: boolean;
   // Volume di costruzione macchina in mm; se fornito, la scena disegna la
   // piastra del piano di lavoro (FDM) e l'auto-fit fotografa bed + parte.
   bed?: Bed;
@@ -300,6 +371,8 @@ export default function ToolpathViewer({ preview, mode = "cnc", bed, materialCol
           mode={mode}
           bed={bed}
           materialColor={materialColor}
+          toolColors={toolColors}
+          showTravel={showTravel}
         />
       </Canvas>
     </div>

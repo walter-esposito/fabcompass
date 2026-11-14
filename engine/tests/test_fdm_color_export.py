@@ -221,3 +221,29 @@ def test_valueerror():
         write_png([[ (255, 0, 0) ]], 2, 1)
     with pytest.raises(ValueError):
         write_png([[ (300, 0, 0) ]], 1, 1)      # componente fuori range
+
+def test_assembly_un_oggetto_con_parti():
+    """assembly_name: un solo oggetto (components) con una parte per
+    oggetto in ingresso, ognuna col proprio estruttore; deterministico."""
+    data = write_3mf(OBJECTS, COLORS, assembly_name="Pezzo")
+    assert data == write_3mf(OBJECTS, COLORS, assembly_name="Pezzo")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = set(z.namelist())
+        top = ET.fromstring(z.read("3D/3dmodel.model"))
+        sub = ET.fromstring(z.read("3D/Objects/object_1.model"))
+        cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
+    assert {"3D/Objects/object_1.model", "3D/_rels/3dmodel.model.rels",
+            "Metadata/model_settings.config"} <= names
+    items = top.findall(f"{NS}build/{NS}item")
+    assert len(items) == 1 and items[0].get("objectid") == "3"
+    comps = top.findall(f".//{NS}component")
+    assert [c.get("objectid") for c in comps] == ["1", "2"]
+    meshes = sub.findall(f"{NS}resources/{NS}object")
+    assert [m.get("id") for m in meshes] == ["1", "2"]
+    assert len(meshes[1].findall(f".//{NS}triangle")) == 2
+    obj = cfg.findall("object")
+    assert len(obj) == 1 and obj[0].get("id") == "3"
+    parts = obj[0].findall("part")
+    assert [p.get("id") for p in parts] == ["1", "2"]
+    assert [p.find("metadata[@key='extruder']").get("value")
+            for p in parts] == ["1", "2"]

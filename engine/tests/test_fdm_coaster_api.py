@@ -144,7 +144,7 @@ def test_coaster_preview_422_foro_sovrapposto_qr(client):
     r = client.post("/api/fdm/coaster/preview",
                     json={"qr": "https://example.com", "diameter": 120.0})
     assert r.status_code == 422
-    assert "foro sovrapposto" in r.json()["detail"]
+    assert "foro per l'anello finisce sopra le scritte" in r.json()["detail"]
 
 
 def test_coaster_preview_422_foro_vicino_bordo(client):
@@ -152,7 +152,7 @@ def test_coaster_preview_422_foro_vicino_bordo(client):
     minimo di 1.5 mm dal bordo del disco (diametro default 50)."""
     r = client.post("/api/fdm/coaster/preview", json={"hole_x_mm": 100.0})
     assert r.status_code == 422
-    assert "foro troppo vicino al bordo" in r.json()["detail"]
+    assert "troppo vicino al bordo" in r.json()["detail"]
 
 
 # --- POST /api/fdm/coaster/job --------------------------------------------------
@@ -330,3 +330,60 @@ def test_coaster_job_422_new_fields(client, body):
     r = client.post("/api/fdm/coaster/job", json=body)
     assert r.status_code == 422
     assert r.json()["detail"]
+
+
+# --- Principianti (2026-11-14): foro automatico, job a colori, suggerimenti ---
+
+
+def test_coaster_hole_auto_evita_il_testo(client):
+    """Foro centrale di default + testo = errore; con hole_auto il foro va
+    da solo vicino al bordo e l'anteprima riesce."""
+    body = {"text": "LUCA", "diameter": 50}
+    assert client.post("/api/fdm/coaster/preview", json=body).status_code == 422
+    r = client.post("/api/fdm/coaster/preview", json={**body, "hole_auto": True})
+    assert r.status_code == 200, r.text
+
+
+def test_coaster_foro_sovrapposto_suggerisce_la_posizione(client):
+    r = client.post("/api/fdm/coaster/preview", json={"text": "LUCA", "diameter": 50})
+    d = r.json()["detail"]
+    assert "Foro Y" in d and "foro_x" not in d
+
+
+def test_coaster_testo_troppo_lungo_suggerisce_misure(client):
+    r = client.post("/api/fdm/coaster/preview",
+                    json={"text": "YOUTUBE", "qr": "https://youtube.com",
+                          "diameter": 50, "hole": 0})
+    assert r.status_code == 422
+    assert "diametro" in r.json()["detail"]
+
+
+def test_card_testo_troppo_lungo_suggerisce_carattere(client):
+    r = client.post("/api/fdm/card/preview",
+                    json={"name": "MARIO ROSSI", "role": "MAKER",
+                          "qr": "https://example.com/mario"})
+    assert r.status_code == 422
+    assert "carattere" in r.json()["detail"]
+
+
+def test_coaster_job_a_colori_affetta_il_3mf(client):
+    """color=true sul job: si affetta il 3MF (base + rilievi come parti
+    di un oggetto), non l'STL a un colore."""
+    r = client.post("/api/fdm/coaster/job",
+                    json={"text": "LUCA", "diameter": 50, "hole_auto": True,
+                          "color": True, "base_color": "#ffffff",
+                          "feature_color": "#ff0000",
+                          "machine_id": "fdm_generic"})
+    assert r.status_code == 202, r.text
+    name = r.json()["name"]
+    assert name.endswith(".3mf")
+    import zipfile
+    with zipfile.ZipFile(main_mod.DESIGNS_DIR / name) as z:
+        assert "3D/Objects/object_1.model" in z.namelist()
+
+
+def test_coaster_job_senza_colore_resta_stl(client):
+    r = client.post("/api/fdm/coaster/job",
+                    json={"text": "LUCA", "diameter": 50, "hole_auto": True,
+                          "machine_id": "fdm_generic"})
+    assert r.status_code == 202 and r.json()["name"].endswith(".stl")

@@ -70,12 +70,22 @@ def _is_int(v) -> bool:
 
 
 def write_3mf(objects: list[tuple[str, int, list, list]],
-              colors: dict[int, str]) -> bytes:
+              colors: dict[int, str],
+              assembly_name: str | None = None) -> bytes:
     """Costruisce i byte di un file 3MF multi-colore (zip) deterministico.
 
     objects: lista di (name, mat_index, vertices, triangles), gia' in mm;
     mat_index e' l'indice di materiale (0-based) di quell'oggetto e deve
     esistere in colors. colors: indice di materiale -> "#rrggbb".
+
+    assembly_name: se dato, gli oggetti diventano le PARTI di un unico
+    oggetto (layout Bambu/OrcaSlicer: oggetto con <components> verso
+    3D/Objects/object_1.model + un <part> per parte, ognuno col proprio
+    estruttore, in model_settings.config). Serve ai generatori (base +
+    rilievi): con oggetti separati OrcaSlicer appoggia OGNI oggetto sul
+    piatto e li dispone a parte, cosi' i rilievi finivano a z=0 accanto
+    alla base (verificato con slice reale v2.4.2); come parti di un
+    oggetto restano dove sono (rilievi sopra la base).
     Alza ValueError su: objects vuota, colors non valido (non dict / vuoto /
     chiave non int / colore non #rrggbb), mat_index mancante o negativo,
     indici di triangolo negativi o fuori range.
@@ -131,6 +141,9 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
                 if idx < 0 or idx >= n:
                     raise ValueError("object: indice di triangolo fuori range")
         objs.append((name, mat_index, verts, tris))
+
+    if assembly_name is not None:
+        return _write_3mf_assembly(objs, colors, assembly_name)
 
     # --- [Content_Types].xml ---
     content_types = (
@@ -254,6 +267,133 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0
             z.writestr(zi, data)
+    return buf.getvalue()
+
+
+_P_NS = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
+_SUB_MODEL = "3D/Objects/object_1.model"
+_IDENT = "1 0 0 0 1 0 0 0 1 0 0 0"
+
+
+def _mesh_xml(p: list[str], mat_index: int, verts: list, tris: list,
+              indent: str) -> None:
+    """Appende a p il blocco <mesh> (vertici + triangoli col materiale)."""
+    p.append(f'{indent}<mesh>')
+    p.append(f'{indent}  <vertices>')
+    for (x, y, z) in verts:
+        p.append(f'{indent}    <vertex x="{_f(x)}" y="{_f(y)}" z="{_f(z)}"/>')
+    p.append(f'{indent}  </vertices>')
+    p.append(f'{indent}  <triangles>')
+    for (i, j, k) in tris:
+        p.append(
+            f'{indent}    <triangle v1="{i}" v2="{j}" v3="{k}" '
+            f'p1="{mat_index}" p2="{mat_index}" p3="{mat_index}" '
+            f'pid1="{mat_index}" pid2="{mat_index}" pid3="{mat_index}"/>'
+        )
+    p.append(f'{indent}  </triangles>')
+    p.append(f'{indent}</mesh>')
+
+
+def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
+                        colors: dict[int, str], assembly_name: str) -> bytes:
+    """3MF con UN oggetto composto da piu' parti (layout Bambu/OrcaSlicer).
+
+    - 3D/Objects/object_1.model: una mesh per parte (id 1..N);
+    - 3D/3dmodel.model: oggetto id N+1 con <components> verso le parti
+      (p:path), unico <item> della build;
+    - Metadata/model_settings.config: <object id=N+1> con un <part> per
+      parte (id = id della mesh, estruttore 1-based = mat_index + 1).
+    Verificato con OrcaSlicer v2.4.2 CLI: parti alla quota originale,
+    T0 sulla base e T1 sui rilievi.
+    """
+    n = len(objs)
+    top_id = n + 1
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+        f'  <Default Extension="rels" ContentType="{_CT_DEFAULT_RELS}"/>\n'
+        f'  <Default Extension="model" ContentType="{_CT_3DMODEL}"/>\n'
+        '</Types>\n'
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+        f'  <Relationship Id="rel-1" Type="{_REL_3DMODEL}" '
+        f'Target="/3D/3dmodel.model"/>\n'
+        '</Relationships>\n'
+    )
+    model_rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+        f'  <Relationship Id="rel-1" Type="{_REL_3DMODEL}" '
+        f'Target="/{_SUB_MODEL}"/>\n'
+        '</Relationships>\n'
+    )
+
+    s: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>',
+                    f'<model unit="millimeter" xml:lang="en-US" xmlns="{_M3MF_NS}">',
+                    '  <resources>']
+    for idx in sorted(colors):
+        s.append(f'    <basematerial id="{idx}" name="Color_{idx}" '
+                 f'color="{_esc(colors[idx])}"/>')
+    for oid, (name, mat_index, verts, tris) in enumerate(objs, start=1):
+        s.append(f'    <object id="{oid}" type="model" name="{_esc(name)}">')
+        _mesh_xml(s, mat_index, verts, tris, "      ")
+        s.append('    </object>')
+    s += ['  </resources>', '  <build/>', '</model>']
+    sub_xml = "\n".join(s) + "\n"
+
+    t: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>',
+                    f'<model unit="millimeter" xml:lang="en-US" xmlns="{_M3MF_NS}" '
+                    f'xmlns:p="{_P_NS}" requiredextensions="p">',
+                    '  <metadata name="Application">OrcaForge</metadata>',
+                    '  <metadata name="BambuStudio:3mfVersion">1</metadata>',
+                    '  <resources>',
+                    f'    <object id="{top_id}" type="model" name="{_esc(assembly_name)}">',
+                    '      <components>']
+    for oid in range(1, n + 1):
+        t.append(f'        <component p:path="/{_SUB_MODEL}" objectid="{oid}" '
+                 f'transform="{_IDENT}"/>')
+    t += ['      </components>', '    </object>', '  </resources>',
+          '  <build>',
+          f'    <item objectid="{top_id}" transform="{_IDENT}" printable="1"/>',
+          '  </build>', '</model>']
+    model_xml = "\n".join(t) + "\n"
+
+    r: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>', '<config>',
+                    f'  <object id="{top_id}">',
+                    f'    <metadata key="name" value="{_esc(assembly_name)}"/>',
+                    f'    <metadata key="extruder" value="{objs[0][1] + 1}"/>']
+    for oid, (name, mat_index, _v, _t) in enumerate(objs, start=1):
+        r += [f'    <part id="{oid}" subtype="normal_part">',
+              f'      <metadata key="name" value="{_esc(name)}"/>',
+              '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>',
+              f'      <metadata key="extruder" value="{mat_index + 1}"/>',
+              '    </part>']
+    r += ['  </object>', '  <plate>', '    <metadata key="plater_id" value="1"/>',
+          '    <model_instance>',
+          f'      <metadata key="object_id" value="{top_id}"/>',
+          '      <metadata key="instance_id" value="0"/>',
+          '      <metadata key="identify_id" value="1"/>',
+          '    </model_instance>', '  </plate>', '</config>']
+    settings_xml = "\n".join(r) + "\n"
+
+    buf = io.BytesIO()
+    entries = [
+        ("[Content_Types].xml", content_types),
+        ("_rels/.rels", rels),
+        ("3D/3dmodel.model", model_xml),
+        ("3D/_rels/3dmodel.model.rels", model_rels),
+        (_SUB_MODEL, sub_xml),
+        ("Metadata/model_settings.config", settings_xml),
+    ]
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED,
+                         compresslevel=9, allowZip64=False) as z:
+        for name, data in entries:
+            zi = zipfile.ZipInfo(filename=name, date_time=_FIXED_DT)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0
+            z.writestr(zi, data.encode("utf-8"))
     return buf.getvalue()
 
 
