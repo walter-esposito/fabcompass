@@ -996,6 +996,10 @@ export interface CardLine {
 // righe non valide (max 4, size_mm 1.5..10) o icona non valida (base64 non
 // valido, PNG non supportato, > 512 KB) -> 422 col motivo.
 export interface CardParams {
+  // scritte "a filo" dentro la base (superficie liscia): solo a 2 colori
+  inlay?: boolean;
+  // se il contenuto non ci sta, l'engine riduce carattere e QR da solo
+  auto_fit?: boolean;
   name?: string;
   role?: string;
   qr?: string;
@@ -1019,6 +1023,8 @@ export type CardPreviewParams = CardParams & FdmPreviewColor;
 // png_b64 (mode piano: PNG del disegno piatto a colori in base64); mode
 // piano riduce la STL alla base (height_mm = base).
 export interface CardPreview {
+  // adattamento automatico applicato (null se non serviva)
+  auto_fit?: { font: number; font_was: number; qr_cell: number; qr_cell_was: number } | null;
   stl_b64: string;
   width_mm: number;
   depth_mm: number;
@@ -1113,6 +1119,8 @@ export interface GcodegenParams {
   travel_speed?: number;
   hotend?: number;
   bed?: number;
+  // stampante FDM: pezzo al centro del suo piatto + controllo ingombro
+  machine_id?: string;
 }
 
 // Anteprima G-code nativo: testo G-code completo + numero righe + layer

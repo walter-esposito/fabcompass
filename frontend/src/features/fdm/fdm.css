@@ -324,3 +324,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Selettore colore dei generatori: un campione ben visibile (prima il
+   tema degli input lo riduceva a una linea sottile). */
+.gen-controls input[type="color"] {
+  width: 64px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.gen-controls input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.gen-controls input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}

@@ -300,6 +300,102 @@ def _sample(p: BumpParams, pos: Vec3, nrm: Vec3) -> float:
     return texel(p.texture, x * p.scale, y * p.scale)
 
 
+MAX_TRIANGLES = 120000   # tetto della suddivisione (file e tempi gestibili)
+_MIN_EDGE = 0.25          # lato minimo utile (mm): sotto, l'ugello non lo vede
+
+
+def _weld(verts: List[Vec3], tris: List[Tri]) -> Tuple[List[Vec3], List[Tri]]:
+    """Unisce i vertici coincidenti (4 decimali), scarta i degeneri."""
+    index: dict = {}
+    out_v: List[Vec3] = []
+    out_t: List[Tri] = []
+    for t in tris:
+        ids = []
+        for i in t:
+            x, y, z = verts[i]
+            k = (round(x, 4), round(y, 4), round(z, 4))
+            j = index.get(k)
+            if j is None:
+                j = index[k] = len(out_v)
+                out_v.append(verts[i])
+            ids.append(j)
+        if len(set(ids)) == 3:
+            out_t.append((ids[0], ids[1], ids[2]))
+    return out_v, out_t
+
+
+def _area(verts: List[Vec3], tris: List[Tri]) -> float:
+    tot = 0.0
+    for a, b, c in tris:
+        n = _cross(_sub(verts[b], verts[a]), _sub(verts[c], verts[a]))
+        tot += math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) / 2.0
+    return tot
+
+
+def _max_edge(verts: List[Vec3], tris: List[Tri], p: BumpParams) -> float:
+    """Lato massimo voluto: 1/6 del periodo della texture, ma non tanto
+    piccolo da superare MAX_TRIANGLES (stima: triangolo ~0.43 l^2)."""
+    edge = max(_MIN_EDGE, (1.0 / p.scale) / 6.0)
+    by_cap = math.sqrt(_area(verts, tris) / (0.43 * MAX_TRIANGLES))
+    return max(edge, by_cap)
+
+
+def _subdivide(verts: List[Vec3], tris: List[Tri],
+               max_edge: float) -> Tuple[List[Vec3], List[Tri]]:
+    """Divide a meta' i lati piu' lunghi di max_edge (punto medio condiviso
+    tra i due triangoli del lato: la mesh resta chiusa, niente
+    T-junction) e ritriangola ogni triangolo secondo i lati divisi.
+    Ripete finche' serve o fino a MAX_TRIANGLES."""
+    verts = list(verts)
+    lim2 = max_edge * max_edge
+    for passo in range(16):
+        if passo and len(tris) * 4 > MAX_TRIANGLES:
+            break   # il prossimo passo (fino a x4) supererebbe il tetto
+        mids: dict = {}
+
+        def mid(i: int, j: int) -> Optional[int]:
+            k = (i, j) if i < j else (j, i)
+            if k in mids:
+                return mids[k]
+            a, b = verts[i], verts[j]
+            if (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 <= lim2:
+                mids[k] = None
+                return None
+            mids[k] = len(verts)
+            verts.append(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0,
+                          (a[2] + b[2]) / 2.0))
+            return mids[k]
+
+        new: List[Tri] = []
+        changed = False
+        for t in tris:
+            v = list(t)
+            m = [mid(v[0], v[1]), mid(v[1], v[2]), mid(v[2], v[0])]
+            n = sum(x is not None for x in m)
+            if n == 0:
+                new.append(t)
+                continue
+            changed = True
+            if n == 3:
+                a, b, c = v
+                ab, bc, ca = m
+                new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+                continue
+            # ruota cosi' che il primo lato (v0,v1) sia diviso
+            r = next(i for i in range(3) if m[i] is not None
+                     and (n == 1 or m[(i + 1) % 3] is not None))
+            a, b, c = v[r], v[(r + 1) % 3], v[(r + 2) % 3]
+            m1, m2 = m[r], m[(r + 1) % 3]
+            if n == 1:
+                new += [(a, m1, c), (m1, b, c)]
+            else:   # lati a-b e b-c divisi
+                new += [(m1, b, m2), (a, m1, m2), (a, m2, c)]
+        tris = new
+        if not changed or len(tris) > MAX_TRIANGLES:
+            break
+    return verts, tris
+
+
 def build_bumped_stl(data: bytes, p: BumpParams) -> str:
     """Costruisce l'STL ASCII in rilievo da una mesh STL/OBJ in byte.
 
@@ -333,6 +429,12 @@ def build_bumped_stl(data: bytes, p: BumpParams) -> str:
     verts, tris = load_mesh(data)
     if not tris:
         raise ValueError("mesh vuota: nessun triangolo da spostare")
+    # Vertici condivisi (gli STL hanno 3 vertici propri per facet: spostati
+    # ognuno con la normale della sua faccia, la mesh si apriva) e lati
+    # suddivisi fino a una frazione del periodo della texture (su facce
+    # grandi, es. un cubo, prima il rilievo non compariva affatto).
+    verts, tris = _weld(verts, tris)
+    verts, tris = _subdivide(verts, tris, _max_edge(verts, tris, p))
 
     # normali per vertice: somma delle normali (cross) dei triangoli
     # incidenti sull'indice

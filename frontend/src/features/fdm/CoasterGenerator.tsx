@@ -4,6 +4,7 @@ import { api, type FdmPreviewColor, type CoasterParams, type CoasterPreview } fr
 import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
+import LetteringChoice, { type Lettering } from "./LetteringChoice";
 
 // Generatore portachiavi/coaster 3D (FDM), flusso per principianti:
 // 1) cosa scrivere (testo + QR facoltativo), 2) aspetto (forma, misura,
@@ -60,10 +61,10 @@ export default function CoasterGenerator() {
   const [flat, setFlat] = useState(false);
   // Scritte in rilievo (sporgono) o a filo (dentro la base: superficie
   // liscia, i due colori affiancati sugli stessi strati; solo a 2 colori).
-  const [lettering, setLettering] = useState<"rilievo" | "filo">("rilievo");
+  const [lettering, setLettering] = useState<Lettering>("rilievo");
   const inlay = lettering === "filo";
 
-  function chooseLettering(v: "rilievo" | "filo") {
+  function chooseLettering(v: Lettering) {
     setLettering(v);
     if (v === "filo") {
       setTwoColors(true);
@@ -255,36 +256,13 @@ export default function CoasterGenerator() {
           {withHole && holeAuto && (
             <div className="muted small">{t("Il foro viene messo da solo vicino al bordo, lontano dalle scritte.")}</div>
           )}
-          <div className="guided-row">
-            <label>
-              {t("Scritte")}
-              <div className="seg">
-                <button type="button" className={!inlay ? "active" : ""} onClick={() => chooseLettering("rilievo")}>
-                  {t("In rilievo")}
-                </button>
-                <button type="button" className={inlay ? "active" : ""} onClick={() => chooseLettering("filo")}>
-                  {t("A filo (liscio)")}
-                </button>
-              </div>
-            </label>
-            <label>
-              {inlay ? t("Spessore del colore") : t("Altezza scritte")}
-              <select value={emboss} onChange={(e) => setEmboss(e.target.value)}>
-                <option value="0.6">{t("0,6 mm (3 strati)")}</option>
-                <option value="1.0">{t("1 mm")}</option>
-                <option value="1.5">{t("1,5 mm")}</option>
-                <option value="2.0">{t("2 mm")}</option>
-                {!["0.6", "1.0", "1.5", "2.0"].includes(emboss) && <option value={emboss}>{emboss} mm</option>}
-              </select>
-            </label>
-          </div>
-          <div className="muted small">
-            {inlay
-              ? t("Le scritte stanno dentro la base: la faccia sopra è liscia e i due colori sono affiancati sugli stessi strati. Serve la stampa a 2 colori.")
-              : twoColors
-                ? t("Le scritte sporgono dalla base. A 2 colori vengono anche ancorate 0,6 mm dentro la base, così non si staccano.")
-                : t("Le scritte sporgono dalla base, nello stesso colore: si leggono grazie all'ombra.")}
-          </div>
+          <LetteringChoice
+            lettering={lettering}
+            onLettering={chooseLettering}
+            emboss={emboss}
+            onEmboss={setEmboss}
+            twoColors={twoColors}
+          />
           {twoColors && (
             <div className="guided-row">
               <label>

@@ -95,6 +95,36 @@ def _face_lines(lines: List[str], v, tris) -> None:
         lines.append("  endfacet")
 
 
+INLAY_FLOOR = 0.6   # base piena minima sotto le scritte a filo (mm)
+
+
+def relief_z(base: float, emboss: float, inlay: bool = False,
+             anchor: float = 0.0, split: bool = True) -> Tuple[float, float]:
+    """Quote (z0, z1) dei rilievi dei generatori sopra una base di
+    spessore base:
+    - a filo (inlay): DENTRO la base, negli ultimi
+      min(emboss, base - INLAY_FLOOR) mm: faccia sopra liscia, i due
+      colori affiancati sugli stessi strati (solo a 2 colori);
+    - in rilievo: da base a base + emboss; con split (parte del 3MF a 2
+      colori) anche anchor mm dentro la base, per ancorarli."""
+    if inlay:
+        d = min(emboss, base - INLAY_FLOOR)
+        return base - d, base
+    a = min(anchor, base / 2.0) if split else 0.0
+    return base - a, base + emboss
+
+
+def check_inlay(base: float, inlay: bool, anchor: float = 0.0) -> None:
+    """ValueError se la base e' troppo sottile per le scritte a filo o
+    anchor e' negativo."""
+    if inlay and base < INLAY_FLOOR + 0.4 - 1e-6:
+        raise ValueError("base troppo sottile per le scritte a filo: "
+                         f"serve uno spessore base di almeno "
+                         f"{INLAY_FLOOR + 0.4:g} mm")
+    if anchor < 0:
+        raise ValueError("anchor non puo' essere negativo")
+
+
 def union_boxes_lines(boxes, z0: float, z1: float) -> List[str]:
     """Facet STL dell'UNIONE di rettangoli assi-paralleli estrusi da z0 a z1,
     come un solido unico chiuso: celle di una griglia compressa (tutte le

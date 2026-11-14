@@ -856,3 +856,32 @@ def test_fdm_job_supports_invalid_422(client, tmp_path):
         "/api/fdm/jobs", params={"supports": "on", "support_type": "grid"},
         files=up,
     ).status_code == 422
+
+
+@needs_slicer
+def test_generate_e2e_card_color_scritte_su_ogni_strato(tmp_path):
+    """Biglietto a 2 colori: scritte su ogni strato sopra la base (prima
+    la mesh "zuppa" faceva sparire tutto dopo il primo strato) e, a filo,
+    entrambi i filamenti sull'ultimo strato."""
+    import base64
+    for inlay in (False, True):
+        body = main_mod.CardPreviewParamsIn(name="MARIO", role="TEST",
+                                            color=True, inlay=inlay)
+        data = base64.b64decode(main_mod.fdm_card_preview(body)["color_3mf_b64"])
+        f = tmp_path / f"card_{inlay}.3mf"
+        f.write_bytes(data)
+        pv = pipeline.generate(f, main_mod.MACHINES["snapmaker_u1"])["preview"]
+        pts = [(p["tool"], pt) for p in pv["paths"]
+               if not p["rapid"] and not p.get("aux") for pt in p["points"]]
+        top = max(pt[2] for _t, pt in pts)
+        if inlay:
+            assert top < 2.2
+            assert {t for t, pt in pts if abs(pt[2] - top) < 0.01} >= {"T0", "T1"}
+        else:
+            per_z: dict = {}
+            for t, pt in pts:
+                if t == "T1" and pt[2] > 2.05:
+                    per_z[round(pt[2], 2)] = per_z.get(round(pt[2], 2), 0) + 1
+            assert len(per_z) >= 4, per_z
+            c = sorted(per_z.values())
+            assert c[0] > c[-1] * 0.3, per_z

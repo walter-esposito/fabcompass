@@ -4,6 +4,7 @@ import { api, type CardLine, type CardParams, type CardPreview, type FdmPreviewC
 import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
+import LetteringChoice, { type Lettering } from "./LetteringChoice";
 
 // Generatore biglietto da visita 3D (FDM), flusso per principianti:
 // 1) cosa scrivere (nome, ruolo, QR; righe in piu' a richiesta),
@@ -57,6 +58,21 @@ export default function CardGenerator() {
   const [iconB64, setIconB64] = useState("");
   const [iconPreviewUrl, setIconPreviewUrl] = useState("");
   const [flat, setFlat] = useState(false);
+  // Scritte in rilievo o a filo (dentro la base, liscio; solo a 2 colori).
+  const [lettering, setLettering] = useState<Lettering>("rilievo");
+  const inlay = lettering === "filo";
+
+  function chooseLettering(v: Lettering) {
+    setLettering(v);
+    if (v === "filo") {
+      setTwoColors(true);
+      setFlat(false);
+    }
+  }
+  function chooseColors(two: boolean) {
+    setTwoColors(two);
+    if (!two && inlay) setLettering("rilievo");
+  }
   const [twoColors, setTwoColors] = useState(false);
   const [baseColor, setBaseColor] = useState("#e0e0e0");
   const [featureColor, setFeatureColor] = useState("#111111");
@@ -113,8 +129,10 @@ export default function CardGenerator() {
       char_spacing: num(charSpacing),
       ...(cardLines.length > 0 ? { lines: cardLines } : {}),
       ...(iconB64 !== "" ? { icon_b64: iconB64 } : {}),
+      ...(inlay ? { inlay: true } : {}),
+      auto_fit: true,
     };
-  }, [name, role, qr, width, height, base, emboss, font, charSpacing, lines, iconB64]);
+  }, [name, role, qr, width, height, base, emboss, font, charSpacing, lines, iconB64, inlay]);
 
   const colorFields: FdmPreviewColor = useMemo(
     () => ({
@@ -262,10 +280,10 @@ export default function CardGenerator() {
           <label>
             {t("Colori")}
             <div className="seg">
-              <button type="button" className={!twoColors ? "active" : ""} onClick={() => setTwoColors(false)}>
+              <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
                 {t("1 colore")}
               </button>
-              <button type="button" className={twoColors ? "active" : ""} onClick={() => setTwoColors(true)}>
+              <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
                 {t("2 colori")}
               </button>
             </div>
@@ -285,6 +303,13 @@ export default function CardGenerator() {
           <div className="muted small">
             {t("Misura carta di credito (85,6 × 54 mm). Con 2 colori a contrasto scritte e QR si leggono molto meglio.")}
           </div>
+          <LetteringChoice
+            lettering={lettering}
+            onLettering={chooseLettering}
+            emboss={emboss}
+            onEmboss={setEmboss}
+            twoColors={twoColors}
+          />
 
           <details className="gen-advanced">
             <summary>{t("Impostazioni avanzate")}</summary>
@@ -313,10 +338,6 @@ export default function CardGenerator() {
                 {t("Spessore base (mm)")}
                 <input type="number" min={0.5} step={0.5} value={base} onChange={(e) => setBase(e.target.value)} />
               </label>
-              <label>
-                {t("Altezza scritte (mm)")}
-                <input type="number" min={0.2} step={0.2} value={emboss} onChange={(e) => setEmboss(e.target.value)} />
-              </label>
             </div>
             <label>
               {t("Icona a sinistra (PNG o SVG)")}
@@ -334,10 +355,12 @@ export default function CardGenerator() {
                 </button>
               </div>
             )}
-            <label className="gen-check">
-              <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} />{" "}
-              {t("Solo la base piatta (senza scritte in rilievo)")}
-            </label>
+            {!inlay && (
+              <label className="gen-check">
+                <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} />{" "}
+                {t("Solo la base piatta (senza scritte in rilievo)")}
+              </label>
+            )}
           </details>
         </Step>
       </div>
@@ -364,6 +387,21 @@ export default function CardGenerator() {
               <div className="muted">
                 {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
               </div>
+              {preview.auto_fit && (
+                <div className="muted small">
+                  {t("Per far stare tutto ho rimpicciolito:")}{" "}
+                  {[
+                    preview.auto_fit.font !== preview.auto_fit.font_was &&
+                      t("carattere {{f}} mm (era {{fw}})", { f: preview.auto_fit.font, fw: preview.auto_fit.font_was }),
+                    preview.auto_fit.qr_cell !== preview.auto_fit.qr_cell_was &&
+                      t("quadratini del QR {{c}} mm (erano {{cw}})", { c: preview.auto_fit.qr_cell, cw: preview.auto_fit.qr_cell_was }),
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  {". "}
+                  {t("Se preferisci, accorcia il testo o scegli un biglietto più grande in «Impostazioni avanzate».")}
+                </div>
+              )}
               <details className="gen-downloads">
                 <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
                 <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>

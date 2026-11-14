@@ -13,7 +13,12 @@ Struttura del file generato:
 - uno strato alla volta (z = layer, 2*layer, ... fino a <= z):
   contorno (rectangleXY per il cubo, circleXY per il cilindro) +
   riempimento a quadra (squarewaveXYpolar) + hop di salita;
-- footer: estrusore off + G91/G28 Z0/M84 (fine sicura).
+- avvio sicuro (2026-11-14): G90/M83, riscaldamento, G28 (homing)
+  PRIMA di ogni movimento, attesa temperature, linea di spurgo davanti
+  al pezzo; pezzo centrato sul piatto della stampante scelta
+  (bed_x/bed_y) e rifiutato se non ci sta;
+- fine sicura: riscaldatori e ventola spenti, ugello ALZATO di 10 mm
+  (mai G28 Z: riporterebbe l'ugello giu' sul pezzo), motori liberi.
 
 Geometria del riempimento: un "tappeto" di linee a quadra, centrato
 nella sezione della forma, di lato span (lungo la direzione di
@@ -82,6 +87,11 @@ class GenParams:
     travel_speed: float = 3000.0
     hotend: float = 210.0
     bed: float = 60.0
+    # piatto della stampante (mm): se dati, pezzo al centro + controllo
+    # ingombro; assenti = pezzo all'origine (0,0), senza linea di spurgo
+    bed_x: float | None = None
+    bed_y: float | None = None
+    bed_z: float | None = None
 
 
 def _valida(p: GenParams) -> None:
@@ -105,6 +115,88 @@ def _valida(p: GenParams) -> None:
     for nome, val in altri:
         if val <= 0:
             raise ValueError("{} deve essere > 0 (ricevuto {})".format(nome, val))
+    if p.hotend > 300 or p.bed > 120:
+        raise ValueError("temperature troppo alte (ugello max 300, piatto max 120 gradi)")
+    lato_y = p.x if p.shape == "cilindro" else p.y
+    if p.bed_x and p.bed_y:
+        if p.x > p.bed_x - 20 or lato_y > p.bed_y - 20:
+            raise ValueError(
+                "il pezzo ({:g} x {:g} mm) non sta sul piatto ({:g} x {:g} mm, "
+                "serve 1 cm di margine per lato)".format(
+                    p.x, lato_y, p.bed_x, p.bed_y))
+    if p.bed_z and p.z > p.bed_z - 10:
+        raise ValueError("il pezzo e' troppo alto per la stampante "
+                         "(max {:g} mm)".format(p.bed_z - 10))
+
+
+def origine(p: GenParams) -> tuple:
+    """Angolo del pezzo sul piatto: centrato se il piatto e' noto."""
+    if p.bed_x and p.bed_y:
+        lato_y = p.x if p.shape == "cilindro" else p.y
+        return (round((p.bed_x - p.x) / 2.0, 3),
+                round((p.bed_y - lato_y) / 2.0, 3))
+    return 0.0, 0.0
+
+
+def _inizio(p: GenParams, ox: float, oy: float) -> str:
+    """Avvio sicuro: homing prima di muoversi, poi temperature e linea di
+    spurgo 4 mm davanti al pezzo (solo col piatto noto)."""
+    righe = [
+        "; OrcaForge: avvio",
+        "G90 ; coordinate assolute",
+        "M83 ; estrusione relativa",
+        "M140 S{:g} ; piatto".format(p.bed),
+        "M104 S150 ; ugello tiepido durante l'homing (non cola)",
+        "G28 ; homing di tutti gli assi PRIMA di ogni movimento",
+        "M190 S{:g} ; attendi il piatto".format(p.bed),
+        "M109 S{:g} ; attendi l'ugello".format(p.hotend),
+    ]
+    if p.bed_x and p.bed_y and oy >= 6:
+        lun = min(p.x, 60.0)
+        righe += [
+            "G0 Z5 F600",
+            "G0 X{:g} Y{:g} F{:g}".format(ox, round(oy - 4.0, 3), p.travel_speed),
+            "G0 Z0.3 F600",
+            "G1 X{:g} E{:g} F{:g} ; linea di spurgo".format(
+                round(ox + lun, 3), round(lun * 0.06, 4), min(p.print_speed, 1200)),
+            "G1 E-0.8 F2400 ; ritrazione",
+            "G0 Z1 F600",
+            "G1 E0.8 F2400",
+        ]
+    return "\n".join(righe)
+
+
+def _fine(p: GenParams) -> str:
+    """Fine sicura: tutto spento, ugello ALZATO (mai G28 Z: scenderebbe
+    sul pezzo appena stampato), motori liberi."""
+    alza = 10.0
+    if p.bed_z:
+        alza = max(0.0, min(10.0, p.bed_z - p.z - 1.0))
+    return "\n".join([
+        "; OrcaForge: fine",
+        "M104 S0 ; ugello spento",
+        "M140 S0 ; piatto spento",
+        "M106 S0 ; ventola spenta",
+        "G91",
+        "G1 E-1 F2400 ; ritrazione",
+        "G0 Z{:g} F600 ; alza l'ugello dal pezzo".format(alza),
+        "G90",
+        "M84 ; motori liberi",
+        "; fine",
+    ])
+
+
+def _sposta(steps: list, ox: float, oy: float) -> list:
+    """Trasla i punti del percorso di (ox, oy)."""
+    if not ox and not oy:
+        return steps
+    out = []
+    for st in steps:
+        if isinstance(st, fc.Point):
+            st = fc.Point(x=None if st.x is None else st.x + ox,
+                          y=None if st.y is None else st.y + oy, z=st.z)
+        out.append(st)
+    return out
 
 
 def _num_layer(p: GenParams) -> int:
@@ -209,13 +301,16 @@ def build_gcode(p: GenParams) -> str:
     Deterministico: stesso GenParams -> byte identici."""
     _valida(p)
     n = _num_layer(p)
+    ox, oy = origine(p)
     steps: list = []
-    # --- header ---
+    # --- header: avvio sicuro (homing prima di muoversi) ---
     steps.append(fc.GcodeComment(text="OrcaForge gcode nativo (FullControl)"))
+    steps.append(fc.ManualGcode(text=_inizio(p, ox, oy)))
     steps.append(fc.Printer(print_speed=p.print_speed,
                              travel_speed=p.travel_speed))
-    steps.append(fc.Hotend(temp=p.hotend, wait=True, tool=0))
-    steps.append(fc.Buildplate(temp=p.bed, wait=True))
+    steps.append(fc.Extruder(on=False))
+    # primo punto raggiunto a vuoto (niente strisciata dallo spurgo)
+    steps.append(fc.Point(x=p.inset, y=p.inset, z=round(p.layer, 6)))
     steps.append(fc.Extruder(on=True, relative_gcode=True, travel_format="G0"))
     # --- strati: contorno + riempimento, hop di salita tra strati ---
     for i in range(1, n + 1):
@@ -232,10 +327,13 @@ def build_gcode(p: GenParams) -> str:
             steps.append(fc.Extruder(on=False))
             steps.append(fc.Point(x=p.inset, y=p.inset,
                                   z=round((i + 1) * p.layer, 6)))
-    # --- footer: fine sicura (estrusore off, Z a zero, assi liberi) ---
+    # --- footer: fine sicura (spento tutto, ugello alzato, motori liberi)
     steps.append(fc.Extruder(on=False))
-    steps.append(fc.ManualGcode(text="G91\nG28 Z0\nM84\n; fine"))
+    steps.append(fc.ManualGcode(text=_fine(p)))
+    steps = _sposta(steps, ox, oy)
+    # "Custom": nessun avvio/primer di FullControl (l'avvio e' il nostro)
     return fc.transform(steps, "gcode",
-                        fc.GcodeControls(printer_name="generic",
+                        fc.GcodeControls(printer_name="custom",
+                                         initialization_data={"relative_e": True},
                                          include_date=False),
                         show_tips=False)

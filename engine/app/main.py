@@ -1669,6 +1669,31 @@ def _fit_hint(exc: ValueError, p, build, kind: str) -> str:
     return base + " Accorcia il testo o togli il QR."
 
 
+# A 2 colori i rilievi sottili appoggiati sulla base si staccano: li si
+# annega 0.6 mm (3 strati da 0.2) nella base (portachiavi e biglietto).
+COASTER_ANCHOR_MM = 0.6
+
+
+def _lettering_kwargs(body) -> dict:
+    """Campi inlay/anchor dei generatori con scritte (portachiavi,
+    biglietto): inlay = scritte "a filo" dentro la base (superficie
+    liscia), solo a 2 colori (ValueError altrimenti); anchor assente ->
+    0.6 mm a colori, 0 a un colore."""
+    out: dict = {}
+    color = bool(getattr(body, "color", False))
+    if getattr(body, "inlay", None):
+        if not color or getattr(body, "mode", "rilievo") != "rilievo":
+            raise ValueError("Le scritte a filo si vedono solo a 2 colori: "
+                             "scegli \"2 colori\" oppure le scritte in rilievo.")
+        out["inlay"] = True
+    anchor = getattr(body, "anchor", None)
+    if anchor is not None:
+        out["anchor"] = anchor
+    elif color:
+        out["anchor"] = COASTER_ANCHOR_MM
+    return out
+
+
 def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
                       design_name: str) -> Tuple[str, bytes]:
     """File da affettare per i job dei generatori (QR/Biglietto/
@@ -1894,6 +1919,14 @@ class CardParamsIn(BaseModel):
     lines: Optional[List[CardLineIn]] = None
     icon_b64: Optional[str] = None
     char_spacing: Optional[float] = None
+    # true = scritte "a filo" dentro la base (superficie liscia): solo a
+    # 2 colori; anchor = mm di rilievo annegati nella base (assente: 0.6 a
+    # colori)
+    inlay: Optional[bool] = None
+    anchor: Optional[float] = None
+    # true = se il contenuto non ci sta, riduce da solo carattere e
+    # quadratini del QR (risposta: fit_note con cosa e' cambiato)
+    auto_fit: Optional[bool] = None
 
 
 class CardPreviewParamsIn(CardParamsIn, PreviewColorIn):
@@ -1995,7 +2028,56 @@ def _card_params(body: CardParamsIn) -> card3d.CardParams:
         kwargs["icon"] = icon
     if body.char_spacing is not None:
         kwargs["char_spacing"] = body.char_spacing
-    return card3d.CardParams(**kwargs)
+    kwargs.update(_lettering_kwargs(body))
+    p = card3d.CardParams(**kwargs)
+    if body.auto_fit:
+        p, _note = _auto_fit_card(p)
+    return p
+
+
+def _auto_fit_card(p: card3d.CardParams) -> Tuple[card3d.CardParams, str]:
+    """Contenuto che non ci sta ("troppo lungo"): prova carattere piu'
+    piccolo (fino a 2.5 mm) e poi quadratini del QR piu' piccoli (fino a
+    1.0 mm). Ritorna (parametri, nota per l'utente; "" se non serviva o
+    se niente basta: allora resta l'errore con i suggerimenti)."""
+    def ok(q) -> bool:
+        try:
+            card3d.build_card_stl(q)
+            return True
+        except ValueError as e:
+            if "troppo lungo" not in str(e):
+                return True   # altri errori: non e' un problema di spazio
+            return False
+    if ok(p):
+        return p, ""
+    cells = [p.qr_cell] + ([c for c in (1.2, 1.0) if c < p.qr_cell] if p.qr else [])
+    for cell in cells:
+        f = p.font
+        while f >= 2.5 - 1e-9:
+            q = dataclasses.replace(p, font=round(f, 1), qr_cell=cell)
+            if ok(q):
+                parts = []
+                if q.font != p.font:
+                    parts.append(f"carattere {q.font:g} mm (era {p.font:g})")
+                if q.qr_cell != p.qr_cell:
+                    parts.append(f"quadratini del QR {q.qr_cell:g} mm (era {p.qr_cell:g})")
+                return q, ("Per far stare tutto ho ridotto: " + ", ".join(parts) + ".")
+            f -= 0.5
+    return p, ""
+
+
+def _auto_fit_info(body, p) -> Optional[dict]:
+    """Adattamento automatico applicato (None se non e' servito):
+    {font, font_was, qr_cell, qr_cell_was} in mm."""
+    if not getattr(body, "auto_fit", None):
+        return None
+    was_font = body.font if body.font is not None else card3d.CardParams.font
+    was_cell = (body.qr_cell if body.qr_cell is not None
+                else card3d.CardParams.qr_cell)
+    if p.font == was_font and p.qr_cell == was_cell:
+        return None
+    return {"font": p.font, "font_was": was_font,
+            "qr_cell": p.qr_cell, "qr_cell_was": was_cell}
 
 
 def _card_filename(name: str) -> str:
@@ -2011,6 +2093,8 @@ def _card_height_mm(p: card3d.CardParams) -> float:
     testo (name/role), QR, righe aggiuntive non vuote o icona, base sola
     altrimenti (solo la piastra)."""
     has_lines = any(ln[0] for ln in (p.lines or []))
+    if p.inlay:
+        return p.base
     if p.name or p.role or p.qr or p.icon is not None or has_lines:
         return p.base + p.emboss
     return p.base
@@ -2052,6 +2136,8 @@ def fdm_card_preview(body: CardPreviewParamsIn) -> dict:
         "height_mm": round(height_mm, 3),
         "filename": _card_filename(p.name),
     }
+    if body.auto_fit:
+        resp["auto_fit"] = _auto_fit_info(body, p)
     resp.update(extra)
     return resp
 
@@ -2155,10 +2241,8 @@ class CoasterParamsIn(BaseModel):
     # true = foro dell'anello posizionato in automatico vicino al bordo
     # (ignora hole_x_mm/hole_y_mm); assente/false = posizione manuale
     hole_auto: Optional[bool] = None
-    # true = scritte "a filo" (dentro la base, superficie liscia): solo a
-    # 2 colori (color=true, mode rilievo)
+    # scritte a filo / ancoraggio: vedi LetteringIn
     inlay: Optional[bool] = None
-    # mm di rilievo annegati nella base a 2 colori (assente: 0.6 a colori)
     anchor: Optional[float] = None
 
 
@@ -2208,25 +2292,11 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["logo_size"] = body.logo_size
     if body.icona is not None:
         kwargs["icona"] = body.icona
-    color = bool(getattr(body, "color", False))
-    if body.inlay:
-        if not color or getattr(body, "mode", "rilievo") != "rilievo":
-            raise ValueError("Le scritte a filo si vedono solo a 2 colori: "
-                             "scegli \"2 colori\" oppure le scritte in rilievo.")
-        kwargs["inlay"] = True
-    if body.anchor is not None:
-        kwargs["anchor"] = body.anchor
-    elif color:
-        # a 2 colori i rilievi sottili appoggiati sulla base si staccano:
-        # li si annega 0.6 mm (3 strati da 0.2) nella base
-        kwargs["anchor"] = COASTER_ANCHOR_MM
+    kwargs.update(_lettering_kwargs(body))
     p = coaster3d.CoasterParams(**kwargs)
     if body.hole_auto:
         p = _auto_hole(p)
     return p
-
-
-COASTER_ANCHOR_MM = 0.6
 
 
 def _auto_hole(p: coaster3d.CoasterParams) -> coaster3d.CoasterParams:
@@ -2613,6 +2683,8 @@ class GcodegenParamsIn(BaseModel):
     travel_speed: Optional[float] = None
     hotend: Optional[float] = None
     bed: Optional[float] = None
+    # stampante FDM: pezzo centrato sul suo piatto + controllo ingombro
+    machine_id: Optional[str] = None
 
 
 # Assi delle righe G0/G1: FullControl emette solo gli assi che cambiano
@@ -2632,6 +2704,14 @@ def _gcodegen_params(body: GcodegenParamsIn) -> fullcontrol_gcode.GenParams:
         val = getattr(body, nome)
         if val is not None:
             kwargs[nome] = val
+    if body.machine_id:
+        m = MACHINES.get(body.machine_id)
+        if m is None or m.process != Process.FDM:
+            raise ValueError("stampante non trovata: " + body.machine_id)
+        bed = m.bed or {}
+        for k in ("x", "y", "z"):
+            if bed.get(k):
+                kwargs["bed_" + k] = float(bed[k])
     return fullcontrol_gcode.GenParams(**kwargs)
 
 
@@ -2640,6 +2720,7 @@ def _gcodegen_rangi(gcode: str) -> dict:
     ricostruite cumulativamente (gli assi assenti ereditano la riga
     precedente). ValueError se non trova righe G0/G1."""
     x = y = z = 0.0
+    seen_xy = False
     xs: list = []
     ys: list = []
     zs: list = []
@@ -2654,6 +2735,10 @@ def _gcodegen_rangi(gcode: str) -> dict:
                 y = float(m.group(2))
             else:
                 z = float(m.group(2))
+        if not seen_xy and re.search(r"\bX", riga) and re.search(r"\bY", riga):
+            seen_xy = True
+        if not seen_xy:
+            continue   # movimenti solo-Z dell'avvio: X/Y ancora ignoti
         xs.append(x)
         ys.append(y)
         zs.append(z)
@@ -2755,12 +2840,13 @@ async def fdm_bump_preview(
         stl = bumpmesh.build_bumped_stl(data, p)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    verts, tris = bumpmesh.load_mesh(data)
+    # conteggi del RISULTATO (suddiviso), non del modello caricato
+    ntri = stl.count("facet normal")
     stem = Path(file.filename or "model.stl").stem or "model"
     return {
         "stl_b64": base64.b64encode(stl.encode("utf-8")).decode("ascii"),
-        "vertices": len(verts),
-        "triangles": len(tris),
+        "vertices": ntri * 3,
+        "triangles": ntri,
         "filename": f"bump_{p.texture}_{stem}.stl",
     }
 

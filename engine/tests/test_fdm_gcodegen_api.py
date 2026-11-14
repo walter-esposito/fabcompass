@@ -139,3 +139,35 @@ def test_gcodegen_preview_no_job(client):
     dopo = client.get("/api/fdm/jobs").json()
     assert len(dopo) == len(prima)
     assert all("gcodegen" not in j.get("name", "") for j in dopo)
+
+
+# --- avvio/fine sicuri e pezzo centrato (2026-11-14) ---
+
+def _righe_mov(gcode):
+    return [i for i, r in enumerate(gcode.splitlines())
+            if r.split() and r.split()[0] in ("G0", "G1")]
+
+
+def test_gcodegen_homing_prima_di_muoversi_e_fine_sicura():
+    from app.services.fdm.fullcontrol_gcode import GenParams, build_gcode
+    g = build_gcode(GenParams(bed_x=220, bed_y=220, bed_z=250))
+    righe = g.splitlines()
+    home = next(i for i, r in enumerate(righe) if r.startswith("G28"))
+    assert home < _righe_mov(g)[0]               # homing prima di tutto
+    assert sum(r.startswith("G28") for r in righe) == 1   # mai G28 Z a fine
+    coda = "\n".join(righe[-12:])
+    assert "M104 S0" in coda and "M140 S0" in coda and "M84" in coda
+    assert "G0 Z10" in coda                      # ugello alzato, non abbassato
+
+
+def test_gcodegen_pezzo_centrato_sulla_stampante():
+    from fastapi.testclient import TestClient
+    from app import main as m
+    c = TestClient(m.app)
+    r = c.post("/api/fdm/gcodegen/preview",
+               json={"machine_id": "bambu_lab_a1_mini"})   # piatto 180
+    assert r.status_code == 200, r.text
+    assert r.json()["x_range"] == [80.0, 100.0]   # pezzo 80..100 sul piatto da 180
+    r = c.post("/api/fdm/gcodegen/preview",
+               json={"machine_id": "bambu_lab_a1_mini", "x": 175, "y": 20})
+    assert r.status_code == 422 and "non sta sul piatto" in r.json()["detail"]

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type BumpParams, type BumpPreview } from "../../api/client";
 import StlPreview from "./StlPreview";
+import GeneratorPrint from "./GeneratorPrint";
 
 // Bump mesh (fdm/bumpmesh, 2026-11-06): da una mesh STL (ASCII o binario) o
 // OBJ l'engine sposta ogni vertice lungo la propria normale di un'altezza
@@ -32,8 +33,9 @@ export default function BumpGenerator() {
   // numerici restano assenti e l'engine applica i suoi default.
   const [file, setFile] = useState<File | null>(null);
   const [texture, setTexture] = useState<"griglia" | "scacchi" | "punti">("griglia");
-  const [height, setHeight] = useState("1.0");
-  const [scale, setScale] = useState("0.02");
+  const [height, setHeight] = useState("0.6");
+  // Grandezza del motivo in mm (l'engine vuole la scala = 1/grandezza).
+  const [patternMm, setPatternMm] = useState("5");
   const [projection, setProjection] = useState<"planar" | "triplanar">("triplanar");
 
   const [preview, setPreview] = useState<BumpPreview | null>(null);
@@ -54,10 +56,13 @@ export default function BumpGenerator() {
     () => ({
       texture,
       height: num(height),
-      scale: num(scale),
+      scale: (() => {
+        const p = num(patternMm);
+        return p && p > 0 ? 1 / p : undefined;
+      })(),
       projection,
     }),
-    [texture, height, scale, projection],
+    [texture, height, patternMm, projection],
   );
 
   async function applyTexture() {
@@ -114,23 +119,31 @@ export default function BumpGenerator() {
             </select>
           </label>
           <label>
-            {t("Altezza (mm)")}
-            <input type="number" min={0.01} step={0.1} value={height} onChange={(e) => setHeight(e.target.value)} />
+            {t("Profondità del rilievo (mm)")}
+            <select value={height} onChange={(e) => setHeight(e.target.value)}>
+              <option value="0.3">{t("Leggero · 0,3 mm")}</option>
+              <option value="0.6">{t("Medio · 0,6 mm")}</option>
+              <option value="1.0">{t("Marcato · 1 mm")}</option>
+            </select>
           </label>
           <label>
-            {t("Scala (unità texture/mm)")}
-            <input type="number" min={0.001} step={0.01} value={scale} onChange={(e) => setScale(e.target.value)} />
+            {t("Grandezza del motivo (mm)")}
+            <select value={patternMm} onChange={(e) => setPatternMm(e.target.value)}>
+              <option value="2">{t("Fine · 2 mm")}</option>
+              <option value="5">{t("Medio · 5 mm")}</option>
+              <option value="10">{t("Grande · 10 mm")}</option>
+            </select>
           </label>
         </div>
         <label>
-          {t("Proiezione")}
+          {t("Dove applicarla")}
           <select value={projection} onChange={(e) => setProjection(e.target.value as "planar" | "triplanar")}>
-            <option value="planar">{t("Planar (XY)")}</option>
-            <option value="triplanar">{t("Triplanar")}</option>
+            <option value="triplanar">{t("Su tutti i lati (consigliato)")}</option>
+            <option value="planar">{t("Vista dall'alto (sopra e sotto)")}</option>
           </select>
         </label>
-        <div className="muted">
-          {t("Valori di partenza: griglia, altezza 1.0 mm, scala 0.02, proiezione triplanar. I campi vuoti usano i valori consigliati.")}
+        <div className="muted small">
+          {t("Il rilievo si sposta di qualche decimo di mm sulla superficie: le misure del pezzo crescono un poco. Con un motivo fine il file diventa più pesante e serve un po' più di tempo.")}
         </div>
 
         <button className="btn btn-primary" type="button" onClick={() => void applyTexture()} disabled={busy || !file}>
@@ -170,9 +183,17 @@ export default function BumpGenerator() {
         )}
       </div>
 
-      <div className="muted">
-        {t("Nota: la STL con la texture applicata può essere importata dalla pagina \"Importa\" per creare un job macchina (scegli la stampante e carica questo file .stl).")}
-      </div>
+      <GeneratorPrint
+        ready={preview !== null}
+        notReadyHint={t("Prima carica un modello e premi «Applica texture».")}
+        colors={null}
+        createJob={(machineId) => {
+          const bin = atob(preview!.stl_b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return api.createFdmJob(new File([bytes], preview!.filename), machineId);
+        }}
+      />
     </>
   );
 }

@@ -37,7 +37,8 @@ import segno
 
 from app.services.fdm.card_icons import ICON_GRID, rasterize_icon
 from app.services.fdm.png_read import downsample_lum, read_png
-from app.services.fdm.qr3d import box_lines, union_boxes_lines
+from app.services.fdm.qr3d import (box_lines, check_inlay, relief_z,
+                                   union_boxes_lines)
 
 # --- font 5x7 a matrice di punti (originale) ---
 # Ogni carattere: 7 righe di 5 bit; il bit i (valore 2**i) e' la colonna i
@@ -152,6 +153,10 @@ class CardParams:
     icon_size_mm: float = 14.0        # lato della zona icona (mm)
     char_spacing: float = 0.0         # spaziatura orizzontale tra
     # caratteri (mm); 0.0 = comportamento originale (glifi a contatto)
+    # scritte "a filo" dentro la base (superficie liscia, solo a 2 colori)
+    # e mm di rilievo annegati nella base a 2 colori (vedi qr3d.relief_z)
+    inlay: bool = False
+    anchor: float = 0.0
 
 
 def _check_measures(p: CardParams) -> None:
@@ -164,6 +169,7 @@ def _check_measures(p: CardParams) -> None:
             raise ValueError(f"{label} deve essere > 0")
     if not (0.0 <= p.char_spacing <= 5.0):
         raise ValueError("char_spacing deve essere nel range 0..5 mm")
+    check_inlay(p.base, p.inlay, p.anchor)
 
 
 def _check_charset(s: str, campo: str) -> str:
@@ -527,7 +533,7 @@ def build_card_stl(p: CardParams) -> str:
     """
     name_rects, role_rects, lines_rects, icon_rects, qr_rects = \
         _card_layout(p)
-    top = p.base + p.emboss
+    z0, top = relief_z(p.base, p.emboss, p.inlay, p.anchor, split=False)
 
     out: List[str] = ["solid orcaforge_card"]
 
@@ -541,7 +547,7 @@ def build_card_stl(p: CardParams) -> str:
     for rects in (name_rects, role_rects, *lines_rects, icon_rects,
                   qr_rects):
         for (x0, y0, x1, y1) in rects:
-            out.extend(box_lines(x0, y0, p.base, x1, y1, top))
+            out.extend(box_lines(x0, y0, z0, x1, y1, top))
 
     out.append("endsolid orcaforge_card")
     return "\n".join(out) + "\n"
@@ -567,9 +573,10 @@ def build_card_split(p: CardParams) -> Tuple[str, str]:
     feats: List[str] = ["solid orcaforge_card_features"]
     # solido unico chiuso: parte "rilievi" del 3MF a 2 colori (box che si
     # toccano come parte di un 3MF venivano scartati da OrcaSlicer)
+    z0, z1 = relief_z(p.base, p.emboss, p.inlay, p.anchor, split=True)
     feats.extend(union_boxes_lines(
         [r for rects in (name_rects, role_rects, *lines_rects, icon_rects,
-                         qr_rects) for r in rects], p.base, top))
+                         qr_rects) for r in rects], z0, z1))
     feats.append("endsolid orcaforge_card_features")
 
     return "\n".join(base) + "\n", "\n".join(feats) + "\n"

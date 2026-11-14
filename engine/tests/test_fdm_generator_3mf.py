@@ -105,3 +105,27 @@ def test_api_rilievo_a_colori_ancorato(client):
           if ln.strip().startswith("vertex")]
     assert min(zs) == pytest.approx(3.0 - main_mod.COASTER_ANCHOR_MM)
     assert max(zs) == pytest.approx(4.0)
+
+
+def test_biglietto_a_filo_e_ancorato(client):
+    body = {"name": "MARIO", "color": True}
+    r = client.post("/api/fdm/card/preview", json={**body, "inlay": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["height_mm"] == 2.0                   # tutto nella base
+    r = client.post("/api/fdm/card/preview", json=body)
+    feats = base64.b64decode(r.json()["features_stl_b64"]).decode()
+    zs = [float(ln.split()[3]) for ln in feats.splitlines()
+          if ln.strip().startswith("vertex")]
+    assert min(zs) == pytest.approx(2.0 - main_mod.COASTER_ANCHOR_MM)
+    r = client.post("/api/fdm/card/preview", json={"name": "MARIO", "inlay": True})
+    assert r.status_code == 422
+
+
+def test_biglietto_si_adatta_da_solo(client):
+    body = {"name": "MARIO ROSSI", "role": "FOTOGRAFO",
+            "qr": "https://example.com", "font": 4, "char_spacing": 1}
+    assert client.post("/api/fdm/card/preview", json=body).status_code == 422
+    r = client.post("/api/fdm/card/preview", json={**body, "auto_fit": True})
+    assert r.status_code == 200, r.text
+    fit = r.json()["auto_fit"]
+    assert fit["font"] < 4 and fit["font_was"] == 4

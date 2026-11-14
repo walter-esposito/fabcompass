@@ -168,8 +168,9 @@ def test_bump_preview_200_stl_cube(client):
     assert set(body) == {"stl_b64", "vertices", "triangles", "filename"}
     stl = base64.b64decode(body["stl_b64"]).decode("ascii")
     assert stl.startswith("solid") and stl.rstrip().endswith("endsolid orcaforge_bump")
-    assert body["vertices"] == 36
-    assert body["triangles"] == 12
+    # conteggi del risultato (lati lunghi suddivisi): almeno l'ingresso
+    assert body["triangles"] == stl.count("facet normal") >= 12
+    assert body["vertices"] == 3 * body["triangles"]
     assert body["filename"] == "bump_griglia_cubo.stl"
 
 
@@ -188,8 +189,9 @@ def test_bump_preview_200_obj(client):
     body = r.json()
     stl = base64.b64decode(body["stl_b64"]).decode("ascii")
     assert stl.startswith("solid") and stl.rstrip().endswith("endsolid orcaforge_bump")
-    assert body["vertices"] == 4
-    assert body["triangles"] == 2
+    # conteggi del risultato (lati lunghi suddivisi): almeno l'ingresso
+    assert body["triangles"] == stl.count("facet normal") >= 2
+    assert body["vertices"] == 3 * body["triangles"]
     assert body["filename"] == "bump_scacchi_piano.stl"
 
 

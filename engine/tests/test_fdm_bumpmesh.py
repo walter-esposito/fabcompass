@@ -135,7 +135,8 @@ def _check_wellformed(stl: str, n_facet: int):
     assert stl.startswith("solid orcaforge_bump")
     assert stl.rstrip().endswith("endsolid orcaforge_bump")
     blocks = _blocks(stl)
-    assert len(blocks) == n_facet
+    # i lati lunghi vengono suddivisi (2026-11-14): almeno le facet in ingresso
+    assert len(blocks) >= n_facet
     for b in blocks:
         assert b[0].startswith("facet normal") and b[-1] == "endfacet"
         assert sum(1 for l in b if l.startswith("vertex")) == 3
@@ -259,3 +260,19 @@ def test_mesh_vuota_valueerror():
     assert load_mesh(empty) == ([], [])
     with pytest.raises(ValueError, match="vuota"):
         build_bumped_stl(empty, BumpParams())
+
+def test_cubo_liscio_riceve_la_texture_e_resta_chiuso():
+    """Un cubo da 12 triangoli: prima la texture non compariva (solo 8
+    vertici) e la mesh si apriva (vertici spostati per faccia)."""
+    import collections
+    from app.services.fdm.bumpmesh import _weld, load_mesh
+    stl = _cube_ascii().encode("ascii")
+    v0, t0 = _weld(*load_mesh(stl))
+    out = build_bumped_stl(stl, BumpParams(texture="punti", scale=0.5))
+    v, t = _weld(*load_mesh(out.encode()))
+    assert len(t) > 50 * len(t0)
+    edges = collections.Counter()
+    for a, b, c in t:
+        for i, j in ((a, b), (b, c), (c, a)):
+            edges[(min(i, j), max(i, j))] += 1
+    assert set(edges.values()) == {2}          # chiusa: niente buchi

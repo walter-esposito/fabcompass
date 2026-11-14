@@ -42,7 +42,8 @@ import segno
 
 from app.services.fdm.card3d import FONT, decode_icon_b64
 from app.services.fdm.card_icons import ICON_NAMES, rasterize_icon
-from app.services.fdm.qr3d import box_lines, union_boxes_lines
+from app.services.fdm.qr3d import (box_lines, check_inlay, relief_z,
+                                   union_boxes_lines)
 
 _QUIET = 4      # quiet zone del QR, in moduli (come card3d)
 _GAP = 2.0     # gap (mm) tra bordo QR e bordo testo (sopra/sotto)
@@ -305,17 +306,10 @@ class CoasterParams:
     anchor: float = 0.0
 
 
-INLAY_FLOOR = 0.6   # base piena minima sotto le scritte a filo (mm)
-
-
 def feature_z(p: CoasterParams, split: bool = True) -> Tuple[float, float]:
-    """Quote (z0, z1) dei rilievi: a filo dentro la base; in rilievo
-    sopra la base (con split, anche anchor mm dentro la base)."""
-    if p.inlay:
-        d = min(p.emboss, p.thickness - INLAY_FLOOR)
-        return p.thickness - d, p.thickness
-    a = min(p.anchor, p.thickness / 2.0) if split else 0.0
-    return p.thickness - a, p.thickness + p.emboss
+    """Quote (z0, z1) dei rilievi (qr3d.relief_z): a filo dentro la base;
+    in rilievo sopra la base (con split, anche anchor mm dentro)."""
+    return relief_z(p.thickness, p.emboss, p.inlay, p.anchor, split)
 
 
 def _check_charset(s: str, campo: str) -> str:
@@ -406,12 +400,7 @@ def _layout(p: CoasterParams) -> _Layout:
                      ("qr_cell", p.qr_cell), ("logo_size", p.logo_size)):
         if v <= 0:
             raise ValueError(f"{label} deve essere > 0")
-    if p.inlay and p.thickness < INLAY_FLOOR + 0.4 - _EPS:
-        raise ValueError("base troppo sottile per le scritte a filo: "
-                         f"serve uno spessore base di almeno "
-                         f"{INLAY_FLOOR + 0.4:g} mm")
-    if p.anchor < 0:
-        raise ValueError("anchor non puo' essere negativo")
+    check_inlay(p.thickness, p.inlay, p.anchor)
     if p.hole < 0:
         raise ValueError("hole non puo' essere negativo")
     if p.hole >= p.diameter / 2.0:

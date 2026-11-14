@@ -35,6 +35,25 @@ export default function GcodegenGenerator() {
   const [travelSpeed, setTravelSpeed] = useState("3000");
   const [hotend, setHotend] = useState("210");
   const [bed, setBed] = useState("60");
+  // Stampante: il pezzo va al centro del suo piatto (e si controlla che
+  // ci stia); il file parte con l'homing e finisce alzando l'ugello.
+  const [machines, setMachines] = useState<{ id: string; name: string }[]>([]);
+  const [machineId, setMachineId] = useState("");
+  useEffect(() => {
+    let on = true;
+    api
+      .machines()
+      .then((m) => {
+        if (!on) return;
+        const fdm = m.filter((x) => x.process === "fdm").map((x) => ({ id: x.id, name: x.name }));
+        setMachines(fdm);
+        setMachineId((cur) => cur || fdm[0]?.id || "");
+      })
+      .catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, []);
 
   const [preview, setPreview] = useState<GcodegenPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,8 +85,9 @@ export default function GcodegenGenerator() {
       travel_speed: num(travelSpeed),
       hotend: num(hotend),
       bed: num(bed),
+      ...(machineId ? { machine_id: machineId } : {}),
     }),
-    [shape, x, y, z, layer, inset, infillSpacing, infillAngle, printSpeed, travelSpeed, hotend, bed],
+    [shape, x, y, z, layer, inset, infillSpacing, infillAngle, printSpeed, travelSpeed, hotend, bed, machineId],
   );
 
   async function generate() {
@@ -100,6 +120,20 @@ export default function GcodegenGenerator() {
         <p className="muted">
           {t("Scegli la forma e le misure: OrcaForge crea direttamente il file per la stampante (G-code), senza passare dallo slicer. Scaricalo e, per inviarlo alla stampante, aprilo dalla pagina Importa.")}
         </p>
+
+        <label>
+          {t("Stampante")}
+          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="muted small">
+          {t("Il pezzo viene messo al centro del piatto di questa stampante. Il file parte con l'azzeramento degli assi (homing) e alla fine spegne il riscaldamento e alza l'ugello.")}
+        </div>
 
         <label>
           {t("Forma")}
