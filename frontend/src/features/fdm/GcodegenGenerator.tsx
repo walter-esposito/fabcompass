@@ -98,7 +98,7 @@ export default function GcodegenGenerator() {
       <div className="panel">
         <h3>{t("Generatore G-code nativo (FullControl)")}</h3>
         <p className="muted">
-          {t("Scegli la forma e le misure: l'engine genera il G-code completo in codice (niente OrcaSlicer, niente slicing). Scarica il file .gcode e, se vuoi un job macchina, importalo dalla pagina Importa.")}
+          {t("Scegli la forma e le misure: OrcaForge crea direttamente il file per la stampante (G-code), senza passare dallo slicer. Scaricalo e, per inviarlo alla stampante, aprilo dalla pagina Importa.")}
         </p>
 
         <label>
@@ -110,7 +110,7 @@ export default function GcodegenGenerator() {
         </label>
         {shape === "cilindro" && (
           <div className="muted">
-            {t("Per il cilindro X è il diametro: l'engine usa solo X (Y deve comunque essere > 0).")}
+            {t("Per il cilindro X è il diametro (Y viene ignorato ma deve essere maggiore di 0).")}
           </div>
         )}
 
@@ -176,7 +176,7 @@ export default function GcodegenGenerator() {
         {error && (
           <div className="status-err">
             {error}
-            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+            <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
           </div>
         )}
       </div>
@@ -211,7 +211,7 @@ export default function GcodegenGenerator() {
         {error && (
           <div className="status-err">
             {error}
-            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+            <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
           </div>
         )}
       </div>

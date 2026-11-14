@@ -23,7 +23,7 @@ export default function ProfilesPage() {
         setError(
           e instanceof Error
             ? e.message
-            : t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."),
+            : t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."),
         ),
       );
   }, [t]);

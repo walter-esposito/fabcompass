@@ -87,7 +87,7 @@ export default function BumpGenerator() {
       <div className="panel">
         <h3>{t("Generatore texture in rilievo (bump mesh)")}</h3>
         <p className="muted">
-          {t("Carica un modello STL (ASCII o binario) o OBJ e scegli la texture: l'engine sposta ogni vertice lungo la propria normale e restituisce una nuova STL in rilievo, con le statistiche (vertici/triangoli) e il download.")}
+          {t("Carica un modello STL o OBJ e scegli la texture: OrcaForge aggiunge il rilievo sulla superficie e ti dà la nuova STL da scaricare.")}
         </p>
 
         <label>
@@ -130,7 +130,7 @@ export default function BumpGenerator() {
           </select>
         </label>
         <div className="muted">
-          {t("Default: griglia, altezza 1.0 mm, scala 0.02, proiezione triplanar. I campi vuoti usano i valori di default dell'engine.")}
+          {t("Valori di partenza: griglia, altezza 1.0 mm, scala 0.02, proiezione triplanar. I campi vuoti usano i valori consigliati.")}
         </div>
 
         <button className="btn btn-primary" type="button" onClick={() => void applyTexture()} disabled={busy || !file}>
@@ -139,7 +139,7 @@ export default function BumpGenerator() {
         {error && (
           <div className="status-err">
             {error}
-            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+            <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
           </div>
         )}
       </div>
@@ -165,7 +165,7 @@ export default function BumpGenerator() {
         {error && (
           <div className="status-err">
             {error}
-            <div className="small">{t("Se l'errore persiste: verifica che l'engine sia in esecuzione (python -m uvicorn app.main:app) e riprova.")}</div>
+            <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
           </div>
         )}
       </div>

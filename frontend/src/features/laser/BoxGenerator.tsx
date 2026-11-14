@@ -8,7 +8,7 @@ import ToolpathViewer from "../cnc/ToolpathViewer";
 
 // Generatore di casse (laser): da larghezza/profondita'/altezza + spessore
 // (e kerf + misura dita) l'engine genera la piattina 2D a diti incrociati.
-// "Avvia job" crea il job laser da quella piattina (stessi RunPanel e preview
+// "Prepara il lavoro" crea il job laser da quella piattina (stessi RunPanel e preview
 // 3D del toolpath del flusso disegno). La 3D della cassa assemblata e' in v2.
 
 // Numero mm da campo testo (accetta sia il punto che la virgola).
@@ -61,7 +61,7 @@ export default function BoxGenerator() {
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
       .catch(() =>
-        setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.")),
+        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -124,10 +124,10 @@ export default function BoxGenerator() {
     for (let i = 0; i < tries; i++) {
       const j = await api.laserJob(jobId);
       if (j.status === "ready") return j;
-      if (j.status === "failed") throw new Error(t("La generazione del job è fallita."));
+      if (j.status === "failed") throw new Error(t("La preparazione non è riuscita."));
       await new Promise((r) => setTimeout(r, waitMs));
     }
-    throw new Error(t("Il job non è pronto: riprova."));
+    throw new Error(t("Il lavoro non è pronto: riprova."));
   }
 
   async function startJob() {
@@ -201,7 +201,7 @@ export default function BoxGenerator() {
               <input type="number" min={0.1} step={0.1} value={thickness} onChange={(e) => setThickness(e.target.value)} />
             </label>
             <label>
-              {t("Kerf (mm)")}
+              {t("Spessore del taglio – kerf (mm)")}
               <input type="number" min={0} step={0.05} value={kerf} onChange={(e) => setKerf(e.target.value)} />
             </label>
             <label>
@@ -314,14 +314,14 @@ export default function BoxGenerator() {
           )}
 
           <button className="btn btn-primary" onClick={startJob} disabled={!ready || jobBusy || previewLoading}>
-            {jobBusy ? t("Creo il job…") : t("Avvia job")}
+            {jobBusy ? t("Preparo il lavoro…") : t("Prepara il lavoro")}
           </button>
           {!ready && <span className="muted"> {t("Scegli un laser e imposta le misure.")}</span>}
           {jobError && (
             <div className="status-err">
               {jobError}
               <div className="small">
-                {t("Se l'errore 502 persiste: l'engine non riesce a completare la richiesta — verifica che l'engine sia in esecuzione e riprova.")}
+                {t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}
               </div>
             </div>
           )}
@@ -365,7 +365,7 @@ export default function BoxGenerator() {
         <>
           <div className="panel">
             <h3>{t("Risultato")}</h3>
-            <div className="status-ok">{t("Job pronto: {{name}}", { name: baseName(job.name) })}</div>
+            <div className="status-ok">{t("Lavoro pronto: {{name}}", { name: baseName(job.name) })}</div>
             <div className="muted">
               {job.preview.bounds &&
                 t("Percorso {{w}} × {{h}} mm · ", { w: job.preview.bounds.width, h: job.preview.bounds.height })}

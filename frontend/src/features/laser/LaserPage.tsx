@@ -98,7 +98,7 @@ export default function LaserPage() {
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
       .catch(() =>
-        setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.")),
+        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")),
       );
     api.tools().then((tl) => setTools(tl.filter((x) => x.type === "laser"))).catch(() => undefined);
     api
@@ -186,7 +186,7 @@ export default function LaserPage() {
           <h1>{t("Incisione laser")}</h1>
           <p className="sub">
             {tab === "casse"
-              ? t("Genera una cassa a diti incrociati dalle misure in millimetri: la piattina 2D si aggiorna da sola e da lì avvia il job laser.")
+              ? t("Crea una scatola a incastro dalle misure in millimetri: il disegno dei pezzi si aggiorna da solo e da lì prepari il taglio laser.")
               : t("Incidi o taglia legno, compensato, cartone, plexiglass… da un disegno 2D: 1 file → 2 operazioni → 3 anteprima → 4 invio. I valori consigliati sono già compilati.")}
           </p>
         </div>
@@ -386,7 +386,7 @@ export default function LaserPage() {
             <div className="status-err">
               {error}
               <div className="small">
-                {t("Se l'errore 502 persiste: l'engine non riesce a completare la richiesta — verifica che l'engine sia in esecuzione e riprova.")}
+                {t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}
               </div>
             </div>
           )}

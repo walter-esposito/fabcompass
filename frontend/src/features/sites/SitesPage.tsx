@@ -173,7 +173,7 @@ export default function SitesPage() {
       .catch(() => {
         if (!alive.current) return;
         setMachinesError(
-          t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."),
+          t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."),
         );
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -282,7 +282,7 @@ export default function SitesPage() {
         // FDM: 202, slicing in background.
         await poll(j.id, {
           onTimeout: () =>
-            setLoadError(t("Timeout nello slicing (lavorazione non completata).")),
+            setLoadError(t("Preparazione troppo lunga: il modello è molto grande o l'elaborazione è lenta. Riprova.")),
           onError: (message) => setLoadError(message),
           onDone: async (jd) => {
             if (!alive.current) return;
@@ -858,7 +858,7 @@ export default function SitesPage() {
                     >
                       {loadBusy
                         ? slicing
-                          ? t("Sto sliceando… ({{s}}s)", { s: elapsed })
+                          ? t("Preparo la stampa… ({{s}} s)", { s: elapsed })
                           : t("Scaricando e preparando…")
                         : t("Scarica e carica")}
                     </button>
@@ -888,7 +888,7 @@ export default function SitesPage() {
       {/* ---------------- RIGA JOB ---------------- */}
       {job && (
         <p className="muted">
-          {t("Job: {{name}} · processo {{process}} · stato {{status}}", {
+          {t("Lavoro: {{name}} · {{process}} · {{status}}", {
             name: job.name,
             process: job.process,
             status: job.status,

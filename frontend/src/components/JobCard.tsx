@@ -34,7 +34,7 @@ export interface JobCardJob {
   process_overrides?: JobProcessOverrides | null;
 }
 
-// Blocco "Scheda job": la fonte progetto varia per pagina (ImportPage:
+// Blocco "Scheda del lavoro": la fonte progetto varia per pagina (ImportPage:
 // job.source; SitesPage: detail con badge per-source) -> la head
 // (badge + titolo) viene passata come ReactNode; url/autore/licenza/
 // tag si rendono qui.
@@ -145,7 +145,7 @@ export default function JobCard({
           13px, fonte progetto, istruzioni e allegati in un solo panel. */}
       <div className="panel">
         <div style={titleRow}>
-          <h3 style={{ margin: 0 }}>{t("Scheda job")}</h3>
+          <h3 style={{ margin: 0 }}>{t("Scheda del lavoro")}</h3>
           <div style={badgeRow}>
             <span className={`badge badge-${job.process}`}>{job.process}</span>
             <span className={`badge ${statusBadgeClass(job.status)}`}>{job.status}</span>

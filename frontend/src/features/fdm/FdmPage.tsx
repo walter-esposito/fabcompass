@@ -77,7 +77,7 @@ export default function FdmPage() {
       })
       .catch(() => {
         if (!alive.current) return;
-        setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."));
+        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

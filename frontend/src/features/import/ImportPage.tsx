@@ -83,7 +83,7 @@ export default function ImportPage() {
       })
       .catch(() => {
         if (!alive.current) return;
-        setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`."));
+        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -138,7 +138,7 @@ export default function ImportPage() {
         // FDM: 202, slicing in background.
         await poll(j.id, {
           onTimeout: () =>
-            setError(t("Timeout nello slicing (lavorazione non completata).")),
+            setError(t("Preparazione troppo lunga: il modello è molto grande o l'elaborazione è lenta. Riprova.")),
           onError: (message) => setError(message),
           onDone: async (jd) => {
             if (!alive.current) return;
@@ -181,14 +181,14 @@ export default function ImportPage() {
           <div className="overline">{t("Risorse")}</div>
           <h1>{t("Importa progetto")}</h1>
           <p className="sub">
-            {t("Importa un progetto (es. Makerables) con file, istruzioni e allegati: l'engine crea il job per il processo della macchina scelta e genera G-code + preview 3D; da qui si invia alla macchina in dry run o in trasmissione reale.")}
+            {t("Importa un progetto (es. da Makerables) con file, istruzioni e allegati: OrcaForge lo prepara per la macchina scelta, ti mostra l'anteprima 3D e da qui puoi provare l'invio o mandarlo davvero alla macchina.")}
           </p>
         </div>
       </header>
 
       {job && (
         <div className="import-jobline">
-          <span className="muted">{t("Job:")}</span>
+          <span className="muted">{t("Lavoro:")}</span>
           <strong>{job.name}</strong>
           <span className={`badge badge-${job.process}`}>{job.process}</span>
           <span className={`badge ${jobStatusClass(job.status)}`}>{job.status}</span>
@@ -346,9 +346,9 @@ export default function ImportPage() {
         >
           {busy
             ? slicing
-              ? t("Sto sliceando… ({{s}}s)", { s: elapsed })
+              ? t("Preparo la stampa… ({{s}} s)", { s: elapsed })
               : t("Preparazione…")
-            : t("Prepara job")}
+            : t("Prepara il lavoro")}
         </button>
         {error && (
           <div className="import-err">

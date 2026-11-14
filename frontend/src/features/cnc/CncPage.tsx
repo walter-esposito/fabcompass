@@ -207,7 +207,7 @@ function PcbTab({
   // Job: POST /api/cnc/pcb/job (201 {job_id}, subito ready) poi
   // dettaglio/preview/G-code dagli endpoint esistenti /api/cnc/jobs/{id}.
   // Se la creazione riesce ma la lettura fallisce, il job_id resta in stato:
-  // il pannello lo mostra con l'errore e "Rileggi job" rilancia solo la
+  // il pannello lo mostra con l'errore e "Riprova a leggerlo" rilancia solo la
   // lettura di quel job (niente job orfano invisibile, nessun job duplicato).
   async function startJob() {
     if (!params || !machineId) return;
@@ -231,7 +231,7 @@ function PcbTab({
   }
 
   // Rilegge un job gia' creato (dettaglio + G-code) senza crearne uno nuovo:
-  // lo usa "Rileggi job" se la lettura iniziale e' fallita.
+  // lo usa "Riprova a leggerlo" se la lettura iniziale e' fallita.
   async function readJob(id: string) {
     setJobBusy(true);
     setJobError("");
@@ -485,7 +485,7 @@ function PcbTab({
           </div>
         )}
         <button className="btn btn-secondary" onClick={startJob} disabled={!ready || jobBusy}>
-          {jobBusy ? t("Creo il job…") : t("Avvia job")}
+          {jobBusy ? t("Preparo il lavoro…") : t("Prepara il lavoro")}
         </button>
         {!ready && <span className="muted"> {t("Imposta le misure e scegli una macchina CNC.")}</span>}
         {jobError !== "" && <div className="status-err">{jobError}</div>}
@@ -493,20 +493,20 @@ function PcbTab({
 
       {jobId !== "" && (
         <div className="panel">
-          <h3>{t("Job creato")}</h3>
+          <h3>{t("Lavoro pronto")}</h3>
           <div>
             <strong>{jobId}</strong>{" "}
             <span className="muted">
               {job !== null
-                ? t("job pronto: percorso, anteprima 3D, G-code e invio sotto.")
+                ? t("lavoro pronto: qui sotto trovi il percorso, l'anteprima 3D e l'invio alla macchina.")
                 : jobBusy
-                  ? t("creazione del job in corso…")
-                  : t("Il job {{id}} è stato creato ma la lettura ha fallito.", { id: jobId })}
+                  ? t("preparazione del lavoro in corso…")
+                  : t("Il lavoro {{id}} è stato creato ma non riesco a rileggerlo.", { id: jobId })}
             </span>
           </div>
           {job === null && !jobBusy && (
             <button className="btn btn-ghost" onClick={() => readJob(jobId)}>
-              {t("Rileggi job")}
+              {t("Riprova a leggerlo")}
             </button>
           )}
         </div>
@@ -636,7 +636,7 @@ function MachineTab({
     const f = feedOverride.trim() === "" ? undefined : Number.parseInt(feedOverride, 10);
     const s = spindleOverride.trim() === "" ? undefined : Number.parseInt(spindleOverride, 10);
     if (f === undefined && s === undefined) {
-      setError(t("Inserisci almeno un override (feed o mandrino, 10..1000 %)."));
+      setError(t("Inserisci almeno una regolazione (avanzamento o mandrino, 10..1000 %)."));
       return;
     }
     setBusy(true);
@@ -673,7 +673,7 @@ function MachineTab({
       <div className="panel">
         <h3>{t("Macchina")}</h3>
         <p className="muted">
-          {t("Pannello di controllo per la Makera Z1 (protocollo framed TCP): stato live, comandi e override. Le altre macchine (es. Grbl) restituiscono un errore 502 dall'engine, con il motivo già in italiano.")}
+          {t("Pannello di controllo della Makera Z1: stato in tempo reale, comandi e regolazioni della velocità. Per le altre macchine questo pannello non è ancora disponibile.")}
         </p>
         <label>
           {t("Macchina (CNC)")}
@@ -733,11 +733,11 @@ function MachineTab({
                 </div>
               )}
               <div className="cnc-machine-stat">
-                <div className="cnc-machine-stat-label">{t("Override feed (%)")}</div>
+                <div className="cnc-machine-stat-label">{t("Velocità di avanzamento (%)")}</div>
                 <div className="cnc-machine-value">{fmt(status.feed[2])}%</div>
               </div>
               <div className="cnc-machine-stat">
-                <div className="cnc-machine-stat-label">{t("Override mandrino (%)")}</div>
+                <div className="cnc-machine-stat-label">{t("Velocità mandrino (%)")}</div>
                 <div className="cnc-machine-value">{fmt(status.spindle[2])}%</div>
               </div>
             </div>
@@ -748,7 +748,7 @@ function MachineTab({
           <div className="status-err">
             {error}
             <div className="small">
-              {t("Se l'errore 502 persiste: l'engine non riesce a parlare con la macchina — verifica l'engine in esecuzione e il collegamento (USB/WiFi).")}
+              {t("Se l'errore si ripete, OrcaForge non riesce a parlare con la macchina: controlla che sia accesa e collegata (USB o Wi-Fi).")}
             </div>
           </div>
         )}
@@ -780,7 +780,7 @@ function MachineTab({
         </div>
         <div className="guided-row">
           <label>
-            {t("Override feed (%)")}
+            {t("Velocità di avanzamento (%)")}
             <input
               type="number"
               min={10}
@@ -791,7 +791,7 @@ function MachineTab({
             />
           </label>
           <label>
-            {t("Override mandrino (%)")}
+            {t("Velocità mandrino (%)")}
             <input
               type="number"
               min={10}
@@ -802,11 +802,11 @@ function MachineTab({
             />
           </label>
           <button className="btn btn-secondary" type="button" disabled={busy || !hasOverrideInput} onClick={() => void doOverrides()}>
-            {t("Applica override")}
+            {t("Applica le regolazioni")}
           </button>
         </div>
         {!hasOverrideInput && (
-          <div className="muted">{t("Inserisci almeno un override (feed o mandrino, 10..1000 %).")}</div>
+          <div className="muted">{t("Inserisci almeno una regolazione (avanzamento o mandrino, 10..1000 %).")}</div>
         )}
       </div>
     </>
@@ -860,7 +860,7 @@ export default function CncPage() {
         setMachines(cnc);
         setMachineId((cur) => cur || cnc[0]?.id || "");
       })
-      .catch(() => setError(t("Engine non raggiungibile: avvia `python -m uvicorn app.main:app`.")));
+      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
     api.tools().then((tl) => setTools(tl.filter((x) => x.type !== "laser"))).catch(() => undefined);
     api
       .materials()
@@ -979,9 +979,9 @@ export default function CncPage() {
           <h1>{t("Fresatura CNC")}</h1>
           <p className="sub">
             {tab === "pcb"
-              ? t("Progetta una basetta PCB 2D (contorno, fori e tracce) da misure e caricala come job CNC: il contorno e i fori vengono fresati, le tracce incise.")
+              ? t("Progetta una basetta PCB (contorno, fori e piste) dalle misure e preparala per la fresa: contorno e fori vengono fresati, le piste incise.")
               : tab === "macchina"
-                ? t("Controlla la macchina: leggi lo stato, invia comandi (pausa, stop, home…) e regola gli override di feed e mandrino.")
+                ? t("Controlla la macchina: leggi lo stato, invia comandi (pausa, stop, ritorno a casa…) e regola al volo la velocità di avanzamento e del mandrino.")
                 : t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
           </p>
         </div>
