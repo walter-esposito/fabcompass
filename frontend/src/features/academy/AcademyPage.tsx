@@ -20,6 +20,41 @@ import "./academy.css";
 
 const STORAGE_KEY = "orcaforge.accademia.v1";
 
+// Guide esterne per chi inizia con la CNC (dalla lista awesome-makera,
+// link verificati il 2026-11-14).
+const CNC_GUIDES: { title: string; url: string; what: string }[] = [
+  {
+    title: "Makera Wiki – Getting Started",
+    url: "https://wiki.makera.com/en/GettingStarted",
+    what: "La guida ufficiale per iniziare: cosa serve sapere prima di fresare il primo pezzo.",
+  },
+  {
+    title: "How to Set the Speeds & Feeds for Your CNC Projects",
+    url: "https://www.instructables.com/How-to-Set-the-Speeds-Feeds-for-Your-CNC-Projects/",
+    what: "Guida passo passo di Makera per scegliere giri del mandrino e velocità di avanzamento.",
+  },
+  {
+    title: "CNC Machining A to Z",
+    url: "https://github.com/Carvera-Community/cnc_a_to_z",
+    what: "Il manuale della community per principianti: dalla fresa al fissaggio del pezzo, tutto spiegato da zero.",
+  },
+  {
+    title: "Workholding Techniques for Small CNC Machines",
+    url: "https://www.makera.com/blogs/article/best-workholding-techniques-for-small-cnc-machines",
+    what: "Come bloccare il pezzo: morse, staffe, piastre e nastro biadesivo.",
+  },
+  {
+    title: "Makera Z1 & Z1 Pro – How To's (video)",
+    url: "https://www.youtube.com/playlist?list=PL7zu0ucQCuYQphHaGfYE3FWDDg4winQFE",
+    what: "Brevi video ufficiali sull'uso pratico della Z1.",
+  },
+  {
+    title: "Makera Wiki",
+    url: "https://wiki.makera.com/",
+    what: "Manuali ufficiali, risoluzione dei problemi e manutenzione.",
+  },
+];
+
 interface LessonProgress {
   answers: Record<number, number>; // domanda -> risposta scelta (l'ultima)
   firstTry: Record<number, boolean>; // domanda -> giusta al primo colpo?
@@ -178,6 +213,25 @@ export default function AcademyPage() {
           />
         );
       })}
+
+      {track === "cnc" && (
+        <div className="panel academy-links">
+          <h3>{t("Per saperne di più")}</h3>
+          <p className="muted small">
+            {t("Guide scelte dalla lista della community «awesome-makera». Sono in inglese: il traduttore del browser funziona bene.")}
+          </p>
+          <ul>
+            {CNC_GUIDES.map((g) => (
+              <li key={g.url}>
+                <a href={g.url} target="_blank" rel="noopener noreferrer">
+                  {g.title} ↗
+                </a>
+                <div className="muted small">{t(g.what)}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="panel">
         <button

@@ -257,3 +257,36 @@
   font: inherit;
   text-decoration: underline;
 }
+
+/* ---- Spianatura (FacingTab.tsx): due colonne come i generatori ---- */
+.cnc-facing {
+  display: grid;
+  grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.cnc-facing-controls,
+.cnc-facing-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cnc-facing .panel {
+  margin-bottom: 0;
+}
+.cnc-facing .gen-advanced {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.cnc-facing .gen-advanced > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .cnc-facing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

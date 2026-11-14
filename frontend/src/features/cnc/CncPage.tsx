@@ -22,6 +22,7 @@ import {
 } from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
 import MachineControl from "./MachineControl";
+import FacingTab from "./FacingTab";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
 
 // CNC guidata (2026-11-01): pensata per chi viene dalla stampa 3D o dal
@@ -591,7 +592,7 @@ export default function CncPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Tab della pagina: flusso guidato (disegno 2D) o generatore basette PCB.
-  const [tab, setTab] = useState<"guida" | "pcb" | "macchina">("guida");
+  const [tab, setTab] = useState<"guida" | "pcb" | "spianatura" | "macchina">("guida");
   // Materiale scelto dalla guida Materiali ("Usalo nella CNC")
   const location = useLocation();
   const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
@@ -731,7 +732,9 @@ export default function CncPage() {
           <p className="overline">{t("PRODUZIONE")}</p>
           <h1>{t("Fresatura CNC")}</h1>
           <p className="sub">
-            {tab === "pcb"
+            {tab === "spianatura"
+              ? t("Spiana un pezzo grezzo o il piano di sacrificio a uno spessore preciso, senza disegni né CAM: inserisci le misure e OrcaForge prepara le passate.")
+              : tab === "pcb"
               ? t("Progetta una basetta PCB (contorno, fori e piste) dalle misure e preparala per la fresa: contorno e fori vengono fresati, le piste incise.")
               : tab === "macchina"
                 ? t("Controlla la macchina: leggi lo stato, invia comandi (pausa, stop, ritorno a casa…) e regola al volo la velocità di avanzamento e del mandrino.")
@@ -746,6 +749,9 @@ export default function CncPage() {
             <button type="button" className={tab === "pcb" ? "tab tab-active" : "tab"} onClick={() => setTab("pcb")}>
               {t("PCB")}
             </button>
+            <button type="button" className={tab === "spianatura" ? "tab tab-active" : "tab"} onClick={() => setTab("spianatura")}>
+              {t("Spianatura")}
+            </button>
             <button type="button" className={tab === "macchina" ? "tab tab-active" : "tab"} onClick={() => setTab("macchina")}>
               {t("Macchina")}
             </button>
@@ -756,6 +762,9 @@ export default function CncPage() {
       {/* PcbTab resta sempre montato (solo nascosto): misure, fori e SVG
           sopravvivono al cambio tab; la tab guidata non subisce effetti
           (stato in CncPage, render condizionale invariato). */}
+      <div style={{ display: tab === "spianatura" ? "" : "none" }}>
+        <FacingTab machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
+      </div>
       <div style={{ display: tab === "pcb" ? "" : "none" }}>
         <PcbTab machines={machines} machineId={machineId} setMachineId={setMachineId} />
       </div>

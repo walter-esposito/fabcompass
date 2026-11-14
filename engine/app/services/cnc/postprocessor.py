@@ -55,7 +55,7 @@ class GrblPost:
                 lines.append(f"{mv.m}{extra}")
                 continue
             if mv.dwell_ms is not None:
-                lines.append(f"G4 P{int(mv.dwell_ms)}")
+                lines.append(f"G4 P{_fmt(mv.dwell_ms / 1000.0)}")  # Grbl 1.1: P in SECONDI
                 continue
             if mv.g:
                 parts = [mv.g]

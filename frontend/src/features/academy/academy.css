@@ -68,3 +68,14 @@
   font-size: 13px;
   line-height: 1.5;
 }
+.academy-links ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.academy-links li {
+  margin-bottom: 8px;
+}
+.academy-links a {
+  color: var(--accent);
+  font-weight: 600;
+}

@@ -75,6 +75,38 @@ export interface CncMachineStatus {
   outputs?: { light?: boolean; vacuum?: boolean };
 }
 
+export interface FacingParams {
+  machine_id: string;
+  width: number;
+  length: number;
+  stock_height: number;
+  final_height: number;
+  tool_dia?: number;
+  stepover_pct?: number;
+  pass_depth?: number;
+  feed?: number;
+  plunge_feed?: number;
+  rpm?: number;
+  safe_z?: number;
+}
+
+export interface FacingSummary {
+  passes: number;
+  pass_depth_mm: number;
+  depth_mm: number;
+  rows: number;
+  stepover_mm: number;
+  est_time_min: number;
+  reach_x_mm: number;
+  reach_y_mm: number;
+}
+
+export interface FacingPreview {
+  summary: FacingSummary;
+  warnings: string[];
+  preview: Preview;
+}
+
 export const api = {
   health: () => http<Health>("/health"),
   machines: () => http<MachineProfile[]>("/api/machines"),
@@ -193,6 +225,15 @@ export const api = {
     http<CncMachineStatus>(`/api/cnc/machines/${machineId}/hold`, { method: "POST" }),
   cncMachineUnhold: (machineId: string) =>
     http<CncMachineStatus>(`/api/cnc/machines/${machineId}/unhold`, { method: "POST" }),
+  // Spianatura (2026-11-14): anteprima automatica e lavoro pronto.
+  facingPreview: (p: FacingParams) =>
+    http<FacingPreview>("/api/cnc/facing/preview", { method: "POST", body: JSON.stringify(p) }),
+  facingJob: (p: FacingParams) =>
+    http<{ job_id: string; summary: FacingSummary }>("/api/cnc/facing/job", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
   cncConnection: (machineId: string) =>
     http<{ host: string | null; port: number }>(`/api/cnc/machines/${machineId}/connection`),
   cncSetConnection: (machineId: string, host: string, port = 2222) =>

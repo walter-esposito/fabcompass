@@ -5,7 +5,7 @@ GrblLaserPost (dialetto LightBurn-compatible):
 - S = POTENZA laser in % (power_unit dal profilo, default "percent"), NON rpm mandrino.
 - Nessun G94 (il feed e' sempre in mm/min) e nessun code refrigerante: nel laser
   on/off usano i code configurabili dal profilo (extra "laser"), default M3/M5.
-- Dwell: G4 P<millisecondi> (Grbl usa i ms).
+- Dwell: G4 P<secondi> (Grbl 1.1 come LinuxCNC: P in secondi; P500 = 500 s!).
 - Fine programma: M5 (laser off) + M2 (Grbl).
 
 MakeraLaserPost (dialetto Makera, firmware basato su Smoothieware - NON Grbl;
@@ -58,7 +58,7 @@ class GrblLaserPost:
                 lines.append(f"{mv.m}{extra}")
                 continue
             if mv.dwell_ms is not None:
-                lines.append(f"G4 P{int(mv.dwell_ms)}")    # Grbl: millisecondi
+                lines.append(f"G4 P{_fmt(mv.dwell_ms / 1000.0)}")    # Grbl 1.1: P in SECONDI (non ms)
                 continue
             if mv.g:
                 parts = [mv.g]

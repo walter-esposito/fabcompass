@@ -809,6 +809,87 @@ def cnc_pcb_kicad(file: UploadFile = File(...),
     }
 
 
+# ---------------------------------------------------------------------------
+# Spianatura (cnc/facing, 2026-11-14): pezzo grezzo o piano di sacrificio a
+# spessore preciso, senza CAM. POST /api/cnc/facing/preview -> {summary,
+# warnings, preview} (nessun job); POST /api/cnc/facing/job -> {job_id}
+# READY (G-code col post della macchina, preview dalla stessa sequenza di
+# moves). 404 macchina ignota/non CNC, 422 parametri non validi.
+# ---------------------------------------------------------------------------
+
+
+class FacingIn(BaseModel):
+    machine_id: str
+    width: float
+    length: float
+    stock_height: float
+    final_height: float
+    tool_dia: float = 3.175
+    stepover_pct: float = 60.0
+    pass_depth: float = 0.5
+    feed: float = 800.0
+    plunge_feed: float = 200.0
+    rpm: int = 10000
+    safe_z: float = 5.0
+
+
+def _facing_build(body: FacingIn):
+    from .services.cnc import facing as cnc_facing
+
+    machine = MACHINES.get(body.machine_id)
+    if machine is None or machine.process != Process.CNC:
+        raise HTTPException(status_code=404, detail="macchina CNC non trovata")
+    m = machine.model_dump()
+    p = cnc_facing.FacingParams(**body.model_dump(exclude={"machine_id"}))
+    max_rpm = ((m.get("spindle") or {}).get("max_rpm") or 0)
+    warnings: List[str] = []
+    if max_rpm and p.rpm > max_rpm:
+        warnings.append(f"Giri ridotti a {max_rpm} (massimo del mandrino di {machine.name}).")
+        p.rpm = int(max_rpm)
+    try:
+        moves, info = cnc_facing.build_moves(p)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    warnings = cnc_facing.warnings_for(p, info, m.get("bed") or {}) + warnings
+    gcode = cnc_pipeline._select_postprocessor(m).to_gcode(moves)
+    work, rapid, _pos = cnc_pipeline._preview_paths(moves, "facing", "T1")
+    preview = {
+        "unit": "mm",
+        "machine_id": machine.id,
+        "paths": work + rapid,
+        "est_time_min": info["est_time_min"],
+        "bounds": {"min_x": 0.0, "min_y": 0.0, "max_x": round(p.width, 3),
+                   "max_y": round(p.length, 3), "width": round(p.width, 3),
+                   "height": round(p.length, 3)},
+        "design_size": {"width": round(p.width, 3), "height": round(p.length, 3)},
+        "warnings": warnings,
+    }
+    return machine, p, info, gcode, preview
+
+
+@app.post("/api/cnc/facing/preview")
+def cnc_facing_preview(body: FacingIn) -> dict:
+    _machine, _p, info, _gcode, preview = _facing_build(body)
+    return {"summary": info, "warnings": preview["warnings"], "preview": preview}
+
+
+@app.post("/api/cnc/facing/job", status_code=201)
+def cnc_facing_job(body: FacingIn) -> dict:
+    machine, p, info, gcode, preview = _facing_build(body)
+    job_id = uuid.uuid4().hex[:8]
+    name = f"spianatura_{p.width:g}x{p.length:g}_a_{p.final_height:g}mm"
+    dest = DESIGNS_DIR / f"facing_{job_id}.json"
+    dest.write_text(json.dumps(body.model_dump(), indent=2), encoding="utf-8")
+    gcode_file = GCODE_DIR / f"{job_id}.nc"
+    gcode_file.write_text(gcode, encoding="utf-8")
+    job = Job(id=job_id, name=name, process=Process.CNC, design_file=str(dest),
+              machine_id=machine.id, status=JobStatus.READY, created=_now(),
+              gcode_path=str(gcode_file), preview=preview)
+    _JOBS[job_id] = job
+    _prune_jobs()
+    return {"job_id": job_id, "summary": info}
+
+
 @app.post("/api/cnc/pcb/job", status_code=201)
 def create_cnc_pcb_job(body: PcbJobParamsIn) -> dict:
     """Job CNC reale dalla basetta generata (stesso flusso di

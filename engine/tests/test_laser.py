@@ -55,7 +55,7 @@ def test_grbl_laser_post_dialect():
     assert "G17" in gc
     assert "G94" not in gc            # niente code feed (il laser non ha mandrino)
     assert "M3 S60" in gc             # laser on a 60% di potenza
-    assert "G4 P500" in gc            # Grbl: dwell in millisecondi
+    assert "G4 P0.5" in gc            # Grbl 1.1: dwell in SECONDI (500 ms -> 0.5 s)
     assert "M5" in gc                 # laser off
     assert "M2" in gc                 # fine programma (Grbl)
     # S e' usato solo come potenza %: nessun valore > 100 (rpm mandrino).
