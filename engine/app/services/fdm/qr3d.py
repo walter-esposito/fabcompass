@@ -78,15 +78,64 @@ def _box_lines(x0: float, y0: float, z0: float,
     ]
     lines: List[str] = []
     for tris in faces:
-        for a, b, c in tris:
-            pa, pb, pc = v[a], v[b], v[c]
-            nx, ny, nz = _normal(*pa, *pb, *pc)
-            lines.append(f"  facet normal {_fmt(nx)} {_fmt(ny)} {_fmt(nz)}")
-            lines.append("    outer loop")
-            for pv in (pa, pb, pc):
-                lines.append(f"      vertex {_fmt(pv[0])} {_fmt(pv[1])} {_fmt(pv[2])}")
-            lines.append("    endloop")
-            lines.append("  endfacet")
+        _face_lines(lines, v, tris)
+    return lines
+
+
+def _face_lines(lines: List[str], v, tris) -> None:
+    """Appende a lines i facet STL dei triangoli tris (indici in v)."""
+    for a, b, c in tris:
+        pa, pb, pc = v[a], v[b], v[c]
+        nx, ny, nz = _normal(*pa, *pb, *pc)
+        lines.append(f"  facet normal {_fmt(nx)} {_fmt(ny)} {_fmt(nz)}")
+        lines.append("    outer loop")
+        for pv in (pa, pb, pc):
+            lines.append(f"      vertex {_fmt(pv[0])} {_fmt(pv[1])} {_fmt(pv[2])}")
+        lines.append("    endloop")
+        lines.append("  endfacet")
+
+
+def union_boxes_lines(boxes, z0: float, z1: float) -> List[str]:
+    """Facet STL dell'UNIONE di rettangoli assi-paralleli estrusi da z0 a z1,
+    come un solido unico chiuso: celle di una griglia compressa (tutte le
+    coordinate dei rettangoli), facce sopra/sotto per cella e pareti solo
+    dove la cella vicina e' vuota.
+
+    Serve per la parte "rilievi" dei 3MF a 2 colori: centinaia di box che
+    si toccano (facce coincidenti, non-manifold) come parte di un 3MF
+    venivano quasi del tutto scartati da OrcaSlicer (scritte mancanti);
+    l'STL a un colore li tollera e resta invariato."""
+    def k(v: float) -> float:
+        return round(v, 4)
+
+    boxes = list(boxes)
+    if not boxes:
+        return []
+    xs = sorted({k(b[0]) for b in boxes} | {k(b[2]) for b in boxes})
+    ys = sorted({k(b[1]) for b in boxes} | {k(b[3]) for b in boxes})
+    xi = {x: i for i, x in enumerate(xs)}
+    yi = {y: j for j, y in enumerate(ys)}
+    occ = set()
+    for x0, y0, x1, y1 in boxes:
+        for i in range(xi[k(x0)], xi[k(x1)]):
+            for j in range(yi[k(y0)], yi[k(y1)]):
+                occ.add((i, j))
+    lines: List[str] = []
+    for i, j in sorted(occ):
+        v = [(xs[i], ys[j], z0), (xs[i + 1], ys[j], z0),
+             (xs[i + 1], ys[j + 1], z0), (xs[i], ys[j + 1], z0),
+             (xs[i], ys[j], z1), (xs[i + 1], ys[j], z1),
+             (xs[i + 1], ys[j + 1], z1), (xs[i], ys[j + 1], z1)]
+        tris = [(0, 3, 2), (0, 2, 1), (4, 5, 6), (4, 6, 7)]
+        if (i - 1, j) not in occ:
+            tris += [(0, 4, 7), (0, 7, 3)]
+        if (i + 1, j) not in occ:
+            tris += [(1, 2, 6), (1, 6, 5)]
+        if (i, j - 1) not in occ:
+            tris += [(0, 1, 5), (0, 5, 4)]
+        if (i, j + 1) not in occ:
+            tris += [(3, 7, 6), (3, 6, 2)]
+        _face_lines(lines, v, tris)
     return lines
 
 

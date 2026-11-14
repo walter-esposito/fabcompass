@@ -69,6 +69,33 @@ def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def weld_mesh(verts, tris, ndigits: int = 4) -> tuple[list, list]:
+    """Unisce i vertici coincidenti (arrotondati a ndigits decimali) e
+    scarta i triangoli degeneri.
+
+    Le mesh lette da STL sono una "zuppa" di triangoli (3 vertici propri
+    per facet, nessun lato condiviso): come parte di un 3MF OrcaSlicer non
+    le ricuce e dei rilievi stampava solo il primo strato (scritte quasi
+    sparite, verificato con slice reale v2.4.2). Con i vertici condivisi
+    la mesh e' chiusa e si affetta come l'STL."""
+    index: dict = {}
+    out_v: list = []
+    out_t: list = []
+    for tri in tris:
+        ids = []
+        for i in tri:
+            x, y, z = verts[i]
+            key = (round(x, ndigits), round(y, ndigits), round(z, ndigits))
+            j = index.get(key)
+            if j is None:
+                j = index[key] = len(out_v)
+                out_v.append((x, y, z))
+            ids.append(j)
+        if len(set(ids)) == 3:
+            out_t.append(tuple(ids))
+    return out_v, out_t
+
+
 def write_3mf(objects: list[tuple[str, int, list, list]],
               colors: dict[int, str],
               assembly_name: str | None = None) -> bytes:
@@ -143,7 +170,9 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
         objs.append((name, mat_index, verts, tris))
 
     if assembly_name is not None:
-        return _write_3mf_assembly(objs, colors, assembly_name)
+        return _write_3mf_assembly(
+            [(nm, mi, *weld_mesh(v, t)) for nm, mi, v, t in objs],
+            colors, assembly_name)
 
     # --- [Content_Types].xml ---
     content_types = (

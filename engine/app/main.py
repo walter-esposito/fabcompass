@@ -2155,6 +2155,11 @@ class CoasterParamsIn(BaseModel):
     # true = foro dell'anello posizionato in automatico vicino al bordo
     # (ignora hole_x_mm/hole_y_mm); assente/false = posizione manuale
     hole_auto: Optional[bool] = None
+    # true = scritte "a filo" (dentro la base, superficie liscia): solo a
+    # 2 colori (color=true, mode rilievo)
+    inlay: Optional[bool] = None
+    # mm di rilievo annegati nella base a 2 colori (assente: 0.6 a colori)
+    anchor: Optional[float] = None
 
 
 class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
@@ -2203,10 +2208,25 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["logo_size"] = body.logo_size
     if body.icona is not None:
         kwargs["icona"] = body.icona
+    color = bool(getattr(body, "color", False))
+    if body.inlay:
+        if not color or getattr(body, "mode", "rilievo") != "rilievo":
+            raise ValueError("Le scritte a filo si vedono solo a 2 colori: "
+                             "scegli \"2 colori\" oppure le scritte in rilievo.")
+        kwargs["inlay"] = True
+    if body.anchor is not None:
+        kwargs["anchor"] = body.anchor
+    elif color:
+        # a 2 colori i rilievi sottili appoggiati sulla base si staccano:
+        # li si annega 0.6 mm (3 strati da 0.2) nella base
+        kwargs["anchor"] = COASTER_ANCHOR_MM
     p = coaster3d.CoasterParams(**kwargs)
     if body.hole_auto:
         p = _auto_hole(p)
     return p
+
+
+COASTER_ANCHOR_MM = 0.6
 
 
 def _auto_hole(p: coaster3d.CoasterParams) -> coaster3d.CoasterParams:
@@ -2245,6 +2265,8 @@ def _coaster_filename(text: str) -> str:
 def _coaster_height_mm(p: coaster3d.CoasterParams) -> float:
     """Altezza complessiva del pezzo in mm: thickness + emboss se e'
     presente testo o QR, thickness sola altrimenti (solo il disco)."""
+    if p.inlay:
+        return p.thickness
     if p.text or p.qr:
         return p.thickness + p.emboss
     return p.thickness

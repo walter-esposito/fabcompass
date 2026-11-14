@@ -154,6 +154,9 @@ export default function StlPreview({
         side: THREE.DoubleSide,
         roughness: 0.55,
         metalness: 0.15,
+        // Pezzi dopo il primo (scritte) un filo "davanti": con le scritte
+        // a filo la faccia sopra coincide con la base e sfarfallerebbe.
+        ...(i > 0 ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {}),
       });
       materials.push(material);
       scene.add(new THREE.Mesh(geometries[i], material));

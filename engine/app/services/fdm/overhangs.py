@@ -198,7 +198,51 @@ def _rests_on_part(tris: np.ndarray, nz: np.ndarray, valid: np.ndarray,
             inside = ok_tri & (v >= -1e-6) & (w >= -1e-6) & (v + w <= 1 + 1e-6)
             hit = inside.any(axis=1)
             rests[cand[chunk[hit]]] = True
-    return rests
+    return rests | _inside_other_part(tris, nz, valid, over & ~rests)
+
+
+INSIDE_MAX_TRIS = 60000   # oltre, il test e' troppo costoso: si salta
+
+
+def _inside_other_part(tris: np.ndarray, nz: np.ndarray, valid: np.ndarray,
+                       cand_mask: np.ndarray) -> np.ndarray:
+    """Facce piatte rivolte in basso il cui baricentro (appena sotto) sta
+    DENTRO un altro solido del modello: rilievi a 2 colori ancorati dentro
+    la base, scritte a filo. Test di parita' con un raggio verso il basso
+    (facce attraversate sotto il punto: numero dispari = dentro)."""
+    out = np.zeros(len(tris), dtype=bool)
+    cand = np.nonzero(cand_mask & (nz < -FLAT_NZ))[0]
+    if len(cand) == 0 or len(tris) > INSIDE_MAX_TRIS:
+        return out
+    cross = np.nonzero(valid & (np.abs(nz) > 1e-6))[0]
+    a3 = tris[cross, 0, :]
+    a = a3[:, :2]
+    v0 = tris[cross, 1, :2] - a
+    v1 = tris[cross, 2, :2] - a
+    z0 = a3[:, 2]
+    dz1 = tris[cross, 1, 2] - z0
+    dz2 = tris[cross, 2, 2] - z0
+    d00 = (v0 * v0).sum(1)
+    d01 = (v0 * v1).sum(1)
+    d11 = (v1 * v1).sum(1)
+    den = d00 * d11 - d01 * d01
+    ok_tri = np.abs(den) > 1e-12
+    pts = tris[cand].mean(axis=1)
+    pts[:, 2] -= 0.02
+    for s in range(0, len(cand), 256):
+        chunk = np.arange(s, min(s + 256, len(cand)))
+        p = pts[chunk, :2][:, None, :] - a[None, :, :]
+        d20 = (p * v0[None]).sum(2)
+        d21 = (p * v1[None]).sum(2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            v = (d11 * d20 - d01 * d21) / den
+            w = (d00 * d21 - d01 * d20) / den
+        # semiaperto su un lato: un punto su un lato condiviso conta una volta
+        inside = ok_tri & (v > 1e-9) & (w >= 0) & (v + w <= 1)
+        zt = z0[None, :] + v * dz1[None, :] + w * dz2[None, :]
+        below = inside & (zt < pts[chunk, 2][:, None])
+        out[cand[chunk[(below.sum(axis=1) % 2) == 1]]] = True
+    return out
 
 
 def analyze_triangles(tris: np.ndarray, threshold_deg: float = DEFAULT_THRESHOLD_DEG

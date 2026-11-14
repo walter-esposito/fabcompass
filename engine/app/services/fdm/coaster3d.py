@@ -42,7 +42,7 @@ import segno
 
 from app.services.fdm.card3d import FONT, decode_icon_b64
 from app.services.fdm.card_icons import ICON_NAMES, rasterize_icon
-from app.services.fdm.qr3d import box_lines
+from app.services.fdm.qr3d import box_lines, union_boxes_lines
 
 _QUIET = 4      # quiet zone del QR, in moduli (come card3d)
 _GAP = 2.0     # gap (mm) tra bordo QR e bordo testo (sopra/sotto)
@@ -295,6 +295,27 @@ class CoasterParams:
     logo_b64: str | None = None    # logo PNG base64 (None = assente)
     logo_size: float = 15.0        # lato della zona logo in mm
     icona: str | None = None       # icona card_icons (None = assente)
+    # Scritte "a filo" (intarsio): i rilievi stanno DENTRO la base, negli
+    # ultimi min(emboss, thickness - INLAY_FLOOR) mm, cosi' la faccia sopra
+    # e' liscia e i due colori sono affiancati sugli stessi strati. Solo a
+    # 2 colori (a un colore non si vedrebbero).
+    inlay: bool = False
+    # Rilievi a 2 colori: mm di scritte annegati nella base (split), per
+    # ancorarle: appoggiate e basta, scritte sottili si staccano.
+    anchor: float = 0.0
+
+
+INLAY_FLOOR = 0.6   # base piena minima sotto le scritte a filo (mm)
+
+
+def feature_z(p: CoasterParams, split: bool = True) -> Tuple[float, float]:
+    """Quote (z0, z1) dei rilievi: a filo dentro la base; in rilievo
+    sopra la base (con split, anche anchor mm dentro la base)."""
+    if p.inlay:
+        d = min(p.emboss, p.thickness - INLAY_FLOOR)
+        return p.thickness - d, p.thickness
+    a = min(p.anchor, p.thickness / 2.0) if split else 0.0
+    return p.thickness - a, p.thickness + p.emboss
 
 
 def _check_charset(s: str, campo: str) -> str:
@@ -385,6 +406,12 @@ def _layout(p: CoasterParams) -> _Layout:
                      ("qr_cell", p.qr_cell), ("logo_size", p.logo_size)):
         if v <= 0:
             raise ValueError(f"{label} deve essere > 0")
+    if p.inlay and p.thickness < INLAY_FLOOR + 0.4 - _EPS:
+        raise ValueError("base troppo sottile per le scritte a filo: "
+                         f"serve uno spessore base di almeno "
+                         f"{INLAY_FLOOR + 0.4:g} mm")
+    if p.anchor < 0:
+        raise ValueError("anchor non puo' essere negativo")
     if p.hole < 0:
         raise ValueError("hole non puo' essere negativo")
     if p.hole >= p.diameter / 2.0:
@@ -710,15 +737,21 @@ def _feature_boxes(L: _Layout,
     return boxes
 
 
-def _feature_lines(L: _Layout, p: CoasterParams) -> List[str]:
+def _feature_lines(L: _Layout, p: CoasterParams,
+                   split: bool = False) -> List[str]:
     """Facet STL dei rilievi, stessa sequenza (riga per riga) di
-    build_coaster_stl: ogni rettangolo di _feature_boxes e' un box estruso da
-    z=thickness a z=thickness+emboss, scritto con box_lines di qr3d.
+    build_coaster_stl: ogni rettangolo di _feature_boxes e' un box estruso
+    tra le quote di feature_z (default: da z=thickness a
+    z=thickness+emboss), scritto con box_lines di qr3d.
     """
-    top = p.thickness + p.emboss
+    z0, top = feature_z(p, split)
+    if split:
+        # parte "rilievi" del 3MF: solido unico chiuso (vedi
+        # union_boxes_lines: box che si toccano = scritte perse)
+        return union_boxes_lines(_feature_boxes(L, p), z0, top)
     lines: List[str] = []
     for bx0, by0, bx1, by1 in _feature_boxes(L, p):
-        lines.extend(box_lines(bx0, by0, p.thickness, bx1, by1, top))
+        lines.extend(box_lines(bx0, by0, z0, bx1, by1, top))
     return lines
 
 
@@ -760,7 +793,7 @@ def build_coaster_split(p: CoasterParams) -> Tuple[str, str]:
     base.append("endsolid orcaforge_coaster_base")
 
     feats: List[str] = ["solid orcaforge_coaster_features"]
-    feats.extend(_feature_lines(L, p))
+    feats.extend(_feature_lines(L, p, split=True))
     feats.append("endsolid orcaforge_coaster_features")
 
     return "\n".join(base) + "\n", "\n".join(feats) + "\n"

@@ -2047,5 +2047,17 @@
   "Ingombro alla base": "Footprint",
   "Numero di strati": "Number of layers",
   "Misure in piano del pezzo, incluso il contorno di stampa": "Top-view measures of the part, including the print outline",
-  "Scegli il modello": "Choose the model"
+  "Scegli il modello": "Choose the model",
+  "Scritte": "Lettering",
+  "In rilievo": "Raised",
+  "A filo (liscio)": "Flush (smooth)",
+  "Spessore del colore": "Colour thickness",
+  "Altezza scritte": "Lettering height",
+  "0,6 mm (3 strati)": "0.6 mm (3 layers)",
+  "1 mm": "1 mm",
+  "1,5 mm": "1.5 mm",
+  "2 mm": "2 mm",
+  "Le scritte stanno dentro la base: la faccia sopra è liscia e i due colori sono affiancati sugli stessi strati. Serve la stampa a 2 colori.": "The lettering sits inside the base: the top face is smooth and the two colours are side by side on the same layers. Needs 2-colour printing.",
+  "Le scritte sporgono dalla base. A 2 colori vengono anche ancorate 0,6 mm dentro la base, così non si staccano.": "The lettering sticks out of the base. With 2 colours it is also anchored 0.6 mm into the base, so it doesn't come off.",
+  "Le scritte sporgono dalla base, nello stesso colore: si leggono grazie all'ombra.": "The lettering sticks out of the base in the same colour: it reads thanks to the shadow."
 }

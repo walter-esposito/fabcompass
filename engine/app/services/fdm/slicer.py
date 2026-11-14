@@ -453,6 +453,24 @@ def convert_binary_stl_to_ascii(src: Union[str, Path],
     return dst
 
 
+def is_orcaforge_3mf(path: Union[str, Path]) -> bool:
+    """True se il .3mf e' stato scritto da OrcaForge (metadata
+    Application = OrcaForge nel modello principale): i generatori lo
+    centrano sull'origine, quindi va disposto sul piatto dallo slicer."""
+    import zipfile
+
+    path = Path(path)
+    if path.suffix.lower() != ".3mf":
+        return False
+    try:
+        with zipfile.ZipFile(path) as z:
+            head = z.read("3D/3dmodel.model")[:4096].decode("utf-8", "ignore")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return False
+    return bool(re.search(
+        r'<metadata name="Application">\s*OrcaForge', head))
+
+
 def project_filaments(path: Union[str, Path]) -> List[Dict[str, str]]:
     """Filamenti di un progetto .3mf (OrcaSlicer/Bambu Studio/Snapmaker
     Orca): [{color, type}] da Metadata/project_settings.config, almeno
@@ -638,8 +656,12 @@ def run_slicer(
         args[i:i] = ["--load-filaments", ";".join(str(f) for f in filament_files)]
     # Modelli singoli (STL/OBJ/PLY): al centro del piatto. OrcaSlicer lo fa
     # da solo, Anycubic Slicer Next no (il cubo finiva nell'angolo 0,0).
-    # I progetti .3mf restano dove li ha messi l'utente.
-    if Path(input_path).suffix.lower() != ".3mf" and "--arrange" not in args \
+    # I progetti .3mf restano dove li ha messi l'utente; quelli generati da
+    # OrcaForge (portachiavi/QR/biglietto a colori) sono centrati
+    # sull'origine e senza arrange finirebbero mezzi fuori dal piatto
+    # ("Nothing to be sliced" sulla Kobra X).
+    if (Path(input_path).suffix.lower() != ".3mf"
+            or is_orcaforge_3mf(input_path)) and "--arrange" not in args \
             and str(input_path) in args:
         i = args.index(str(input_path))
         args[i:i] = ["--arrange", "1"]

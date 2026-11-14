@@ -304,15 +304,26 @@ def _facets_named(stl):
 
 
 def test_split_somma_facet():
-    # la somma delle facet di base e features e' quella dell'output combinato
+    # base identica a quella del pezzo unico; i rilievi del 3MF sono un
+    # solido unico chiuso con la stessa impronta (area in pianta) dei box
     for params in (CoasterParams(),
                    CoasterParams(text="ABC", hole_y_mm=-20.0),
                    CoasterParams(text="ABC", hole=0.0),
                    CoasterParams(text="A", qr="https://example.com",
                                  diameter=120.0, hole_y_mm=-55.0)):
         base, feats = build_coaster_split(params)
-        assert len(_facets_named(base)) + len(_facets_named(feats)) == \
-            len(_facets(build_coaster_stl(params)))
+        whole = _facets(build_coaster_stl(params))
+        nb = len(_facets_named(base))
+        assert whole[:nb] == _facets_named(base)
+        top = params.thickness + params.emboss
+
+        def area(fs):
+            return sum(abs((b[0] - a[0]) * (c[1] - a[1])
+                           - (c[0] - a[0]) * (b[1] - a[1])) / 2.0
+                       for a, b, c in fs if all(abs(v[2] - top) < 1e-6
+                                                for v in (a, b, c)))
+        assert area(_facets_named(feats)) == pytest.approx(area(whole[nb:]),
+                                                           abs=1e-3)
 
 
 def test_split_z_base_e_features():

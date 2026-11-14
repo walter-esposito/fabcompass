@@ -1054,6 +1054,8 @@ export interface CoasterParams {
   hole_y_mm?: number;
   // true = foro posizionato in automatico vicino al bordo (ignora X/Y).
   hole_auto?: boolean;
+  // scritte "a filo" dentro la base (superficie liscia): solo a 2 colori
+  inlay?: boolean;
   // 2026-11-07 (engine coaster3d): shape "tondo" (default, diametro) o
   // "quadrato" (lato side); text_pos "lato"|"sopra"|"sotto" = posizione
   // del testo; icona = nome di una delle 7 icone dot-matrix (stesse del

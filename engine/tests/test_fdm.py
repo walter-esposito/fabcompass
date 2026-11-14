@@ -635,9 +635,41 @@ def test_generate_e2e_coaster_color_3mf_parts_stay_on_base(tmp_path):
     t1 = [pt for p in pv["paths"] if p["tool"] == "T1" and not p["rapid"]
           and not p.get("aux") for pt in p["points"]]
     assert t1, "i rilievi devono essere stampati col secondo filamento"
-    assert min(pt[2] for pt in t1) > 3.0     # sopra la base da 3 mm
+    # ancorati 0.6 mm dentro la base da 3 mm, mai piu' in basso
+    assert min(pt[2] for pt in t1) > 2.3
     b = pv["bounds"]
     assert 78 < b["width"] < 82 and 78 < b["height"] < 82   # disco da 80
+    # Rilievi presenti su OGNI strato sopra la base, non solo sul primo:
+    # con la mesh "zuppa di triangoli" OrcaSlicer stampava il primo
+    # strato e poi poche schegge (scritte quasi sparite).
+    per_z: dict = {}
+    for p in pv["paths"]:
+        if p["tool"] == "T1" and not p["rapid"] and not p.get("aux"):
+            for pt in p["points"]:
+                if pt[2] > 3.05:
+                    per_z[round(pt[2], 2)] = per_z.get(round(pt[2], 2), 0) + 1
+    assert len(per_z) >= 4, per_z
+    counts = sorted(per_z.values())
+    assert counts[0] > counts[-1] * 0.3, per_z
+
+
+@needs_slicer
+def test_generate_e2e_coaster_inlay_smooth_top(tmp_path):
+    """Scritte a filo: nessun rilievo sopra la base e, nell'ultimo strato,
+    entrambi i filamenti (colori affiancati, superficie liscia)."""
+    import base64
+    body = main_mod.CoasterPreviewParamsIn(
+        text="LUCA", diameter=50, thickness=3, emboss=1, hole=6,
+        hole_auto=True, inlay=True, color=True, mode="rilievo")
+    data = base64.b64decode(main_mod.fdm_coaster_preview(body)["color_3mf_b64"])
+    f = tmp_path / "coaster.3mf"
+    f.write_bytes(data)
+    res = pipeline.generate(f, main_mod.MACHINES["snapmaker_u1"])
+    pts = [(p["tool"], pt) for p in res["preview"]["paths"]
+           if not p["rapid"] and not p.get("aux") for pt in p["points"]]
+    top = max(pt[2] for _t, pt in pts)
+    assert top < 3.2                       # niente sopra la base
+    assert {t for t, pt in pts if abs(pt[2] - top) < 0.01} >= {"T0", "T1"}
 
 
 @needs_slicer

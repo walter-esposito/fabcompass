@@ -185,17 +185,34 @@ def test_nome_troppo_lungo_con_qr():
 
 # --- split: base + features (export 3MF multi-colore) ---
 
+def _top_area(stl_text, z):
+    """Area delle facce orizzontali alla quota z (impronta dei rilievi)."""
+    v = _verts(stl_text)
+    tot = 0.0
+    for i in range(0, len(v), 3):
+        a, b, c = v[i], v[i + 1], v[i + 2]
+        if all(abs(q[2] - z) < 1e-6 for q in (a, b, c)):
+            tot += abs((b[0] - a[0]) * (c[1] - a[1])
+                       - (c[0] - a[0]) * (b[1] - a[1])) / 2.0
+    return tot
+
+
 def test_split_facet_count():
+    # i rilievi del 3MF sono un solido unico (pareti interne tolte):
+    # meno facet del pezzo unico, mai di piu'
     stl = _stl()
     base, feats = build_card_split(_P)
-    assert stl.count("facet normal") == (
-        base.count("facet normal") + feats.count("facet normal"))
+    assert base.count("facet normal") == 12
+    assert feats.count("facet normal") > 12
+    assert stl.count("facet normal") > 12
 
 
 def test_split_stessa_geometria():
     stl = _stl()
     base, feats = build_card_split(_P)
-    assert _verts(base) + _verts(feats) == _verts(stl)
+    top = _P.base + _P.emboss
+    # stessa impronta dei rilievi del pezzo unico
+    assert _top_area(feats, top) == pytest.approx(_top_area(stl, top), abs=1e-6)
     zb = [v[2] for v in _verts(base)]
     assert max(zb) == pytest.approx(_P.base, abs=1e-3)
     assert min(zb) == pytest.approx(0.0, abs=1e-3)
@@ -269,12 +286,12 @@ _SNAP = {
     "s1_default": (
         "179d7de83842b782a9913fd4e6c3c268f5f9afe5e3765c1815ae778310e66f77",
         "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
-        "6648e859dbf95dfeb69e24265ee60766ac2c00d4d5080447390288a466f88bf1",
+        "8c74a30c57b66b6c482277c928c6929c1d6ce1824a55b3ed62e032a97b43afa8",
     ),
     "s2_only_A": (
         "be2843ec166dee3e278d90e8a5f1f45a5442a222c5a9c976a1b2b8f7837c3391",
         "01196d81ae236afbe69ee3de3cca11152439dcd86c1b1b7091e7a0f3fd14c97b",
-        "b55456f92418259c07d8c622e1f071d64f3bfd1014f7697b3f1d52c4ec8502e5",
+        "31f74e9c515c44473ef0db7b5c2d7835c73678b09f6345d2a0a15978a180367a",
     ),
     "s3_empty": (
         "4769aa975baa9b48585588426f1e6939225ad8f09d5f45e437d949178bb78fdb",
@@ -353,8 +370,7 @@ def test_split_con_righe_e_icona():
     p = CardParams(name="A", lines=[("B", 4.0)], icon=icon)
     stl = build_card_stl(p)
     base, feats = build_card_split(p)
-    assert stl.count("facet normal") == (
-        base.count("facet normal") + feats.count("facet normal"))
+    assert stl.count("facet normal") > 12
     assert base.count("facet normal") == 12      # solo la piastra
     assert feats.count("facet normal") > 12      # nome + riga + icona
     zf = [v[2] for v in _verts(feats)]

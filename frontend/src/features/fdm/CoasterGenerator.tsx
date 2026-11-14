@@ -58,6 +58,22 @@ export default function CoasterGenerator() {
   const [logoB64, setLogoB64] = useState("");
   const [logoSize, setLogoSize] = useState("15.0");
   const [flat, setFlat] = useState(false);
+  // Scritte in rilievo (sporgono) o a filo (dentro la base: superficie
+  // liscia, i due colori affiancati sugli stessi strati; solo a 2 colori).
+  const [lettering, setLettering] = useState<"rilievo" | "filo">("rilievo");
+  const inlay = lettering === "filo";
+
+  function chooseLettering(v: "rilievo" | "filo") {
+    setLettering(v);
+    if (v === "filo") {
+      setTwoColors(true);
+      setFlat(false);
+    }
+  }
+  function chooseColors(two: boolean) {
+    setTwoColors(two);
+    if (!two && inlay) setLettering("rilievo");
+  }
 
   const [preview, setPreview] = useState<CoasterPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -97,8 +113,9 @@ export default function CoasterGenerator() {
       text_pos: effectiveTextPos,
       ...(icona !== "" ? { icona } : {}),
       ...(logoB64 !== "" ? { logo_b64: logoB64, logo_size: num(logoSize) } : {}),
+      ...(inlay ? { inlay: true } : {}),
     };
-  }, [text, qr, shape, size, thickness, hole, withHole, holeAuto, emboss, font, holeX, holeY, effectiveTextPos, icona, logoB64, logoSize]);
+  }, [text, qr, shape, size, thickness, hole, withHole, holeAuto, emboss, font, holeX, holeY, effectiveTextPos, icona, logoB64, logoSize, inlay]);
 
   const colorFields: FdmPreviewColor = useMemo(
     () => ({
@@ -226,10 +243,10 @@ export default function CoasterGenerator() {
             <label>
               {t("Colori")}
               <div className="seg">
-                <button type="button" className={!twoColors ? "active" : ""} onClick={() => setTwoColors(false)}>
+                <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
                   {t("1 colore")}
                 </button>
-                <button type="button" className={twoColors ? "active" : ""} onClick={() => setTwoColors(true)}>
+                <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
                   {t("2 colori")}
                 </button>
               </div>
@@ -238,6 +255,36 @@ export default function CoasterGenerator() {
           {withHole && holeAuto && (
             <div className="muted small">{t("Il foro viene messo da solo vicino al bordo, lontano dalle scritte.")}</div>
           )}
+          <div className="guided-row">
+            <label>
+              {t("Scritte")}
+              <div className="seg">
+                <button type="button" className={!inlay ? "active" : ""} onClick={() => chooseLettering("rilievo")}>
+                  {t("In rilievo")}
+                </button>
+                <button type="button" className={inlay ? "active" : ""} onClick={() => chooseLettering("filo")}>
+                  {t("A filo (liscio)")}
+                </button>
+              </div>
+            </label>
+            <label>
+              {inlay ? t("Spessore del colore") : t("Altezza scritte")}
+              <select value={emboss} onChange={(e) => setEmboss(e.target.value)}>
+                <option value="0.6">{t("0,6 mm (3 strati)")}</option>
+                <option value="1.0">{t("1 mm")}</option>
+                <option value="1.5">{t("1,5 mm")}</option>
+                <option value="2.0">{t("2 mm")}</option>
+                {!["0.6", "1.0", "1.5", "2.0"].includes(emboss) && <option value={emboss}>{emboss} mm</option>}
+              </select>
+            </label>
+          </div>
+          <div className="muted small">
+            {inlay
+              ? t("Le scritte stanno dentro la base: la faccia sopra è liscia e i due colori sono affiancati sugli stessi strati. Serve la stampa a 2 colori.")
+              : twoColors
+                ? t("Le scritte sporgono dalla base. A 2 colori vengono anche ancorate 0,6 mm dentro la base, così non si staccano.")
+                : t("Le scritte sporgono dalla base, nello stesso colore: si leggono grazie all'ombra.")}
+          </div>
           {twoColors && (
             <div className="guided-row">
               <label>
@@ -262,10 +309,6 @@ export default function CoasterGenerator() {
               <label>
                 {t("Spessore base (mm)")}
                 <input type="number" min={0.5} step={0.5} value={thickness} onChange={(e) => setThickness(e.target.value)} />
-              </label>
-              <label>
-                {t("Altezza scritte (mm)")}
-                <input type="number" min={0.2} step={0.2} value={emboss} onChange={(e) => setEmboss(e.target.value)} />
               </label>
               <label>
                 {t("Carattere (mm)")}
@@ -353,10 +396,12 @@ export default function CoasterGenerator() {
                 </button>
               </div>
             )}
-            <label className="gen-check">
-              <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} />{" "}
-              {t("Solo la base piatta (senza scritte in rilievo)")}
-            </label>
+            {!inlay && (
+              <label className="gen-check">
+                <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} />{" "}
+                {t("Solo la base piatta (senza scritte in rilievo)")}
+              </label>
+            )}
           </details>
         </Step>
       </div>

@@ -37,7 +37,7 @@ import segno
 
 from app.services.fdm.card_icons import ICON_GRID, rasterize_icon
 from app.services.fdm.png_read import downsample_lum, read_png
-from app.services.fdm.qr3d import box_lines
+from app.services.fdm.qr3d import box_lines, union_boxes_lines
 
 # --- font 5x7 a matrice di punti (originale) ---
 # Ogni carattere: 7 righe di 5 bit; il bit i (valore 2**i) e' la colonna i
@@ -565,10 +565,11 @@ def build_card_split(p: CardParams) -> Tuple[str, str]:
     base.append("endsolid orcaforge_card_base")
 
     feats: List[str] = ["solid orcaforge_card_features"]
-    for rects in (name_rects, role_rects, *lines_rects, icon_rects,
-                  qr_rects):
-        for (x0, y0, x1, y1) in rects:
-            feats.extend(box_lines(x0, y0, p.base, x1, y1, top))
+    # solido unico chiuso: parte "rilievi" del 3MF a 2 colori (box che si
+    # toccano come parte di un 3MF venivano scartati da OrcaSlicer)
+    feats.extend(union_boxes_lines(
+        [r for rects in (name_rects, role_rects, *lines_rects, icon_rects,
+                         qr_rects) for r in rects], p.base, top))
     feats.append("endsolid orcaforge_card_features")
 
     return "\n".join(base) + "\n", "\n".join(feats) + "\n"
