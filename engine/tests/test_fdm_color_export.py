@@ -247,3 +247,34 @@ def test_assembly_un_oggetto_con_parti():
     assert [p.get("id") for p in parts] == ["1", "2"]
     assert [p.find("metadata[@key='extruder']").get("value")
             for p in parts] == ["1", "2"]
+
+
+def test_upgrade_legacy_3mf_oggetti_separati_diventano_parti():
+    """3MF di OrcaForge vecchio formato (2 oggetti) -> un oggetto con 2
+    parti, estrusori 1 e 2."""
+    from app.services.fdm.color_export import upgrade_legacy_3mf
+    new = upgrade_legacy_3mf(write_3mf(OBJECTS, COLORS))
+    assert new is not None
+    with zipfile.ZipFile(io.BytesIO(new)) as z:
+        cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
+    parts = cfg.find("object").findall("part")
+    assert [p.find("metadata[@key='extruder']").get("value")
+            for p in parts] == ["1", "2"]
+
+
+def test_upgrade_legacy_3mf_non_tocca_altri_file():
+    from app.services.fdm.color_export import upgrade_legacy_3mf
+    # gia' nel formato nuovo
+    assert upgrade_legacy_3mf(write_3mf(OBJECTS, COLORS, assembly_name="X")) is None
+    # non e' un 3MF
+    assert upgrade_legacy_3mf(b"solid x\nendsolid x\n") is None
+    # 3MF di un altro programma
+    data = write_3mf(OBJECTS, COLORS).replace(b"", b"")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(buf, "w") as out:
+        for n in src.namelist():
+            d = src.read(n)
+            if n == "3D/3dmodel.model":
+                d = d.replace(b">OrcaForge<", b">AltroSlicer<")
+            out.writestr(n, d)
+    assert upgrade_legacy_3mf(buf.getvalue()) is None

@@ -397,6 +397,49 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
     return buf.getvalue()
 
 
+def upgrade_legacy_3mf(data: bytes) -> bytes | None:
+    """3MF a colori scritto da OrcaForge PRIMA del 2026-11-14 (base e
+    rilievi come oggetti separati, senza <components>) -> stesso contenuto
+    come UN oggetto con parti (write_3mf con assembly_name). None se il
+    file non e' di quel tipo (file di altri programmi: mai toccati).
+    Serve ai file gia' scaricati: con oggetti separati lo slicer appoggia
+    i rilievi sul piatto accanto alla base."""
+    import xml.etree.ElementTree as ET
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            root = ET.fromstring(z.read("3D/3dmodel.model"))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError):
+        return None
+    ns = "{" + _M3MF_NS + "}"
+    app = [m.text for m in root.findall(f"{ns}metadata")
+           if m.get("name") == "Application"]
+    if app != ["OrcaForge"] or root.find(f".//{ns}components") is not None:
+        return None
+    colors: dict[int, str] = {}
+    for bm in root.iter(f"{ns}basematerial"):
+        try:
+            colors[int(bm.get("id"))] = bm.get("color")
+        except (TypeError, ValueError):
+            return None
+    objs: list[tuple[str, int, list, list]] = []
+    for ob in root.iter(f"{ns}object"):
+        verts = [(float(v.get("x")), float(v.get("y")), float(v.get("z")))
+                 for v in ob.iter(f"{ns}vertex")]
+        tris_el = list(ob.iter(f"{ns}triangle"))
+        tris = [(int(t.get("v1")), int(t.get("v2")), int(t.get("v3")))
+                for t in tris_el]
+        if not verts or not tris:
+            continue
+        mat = int(tris_el[0].get("p1") or 0)
+        objs.append((ob.get("name") or f"part{len(objs) + 1}", mat, verts, tris))
+    if len(objs) < 2 or not colors:
+        return None
+    try:
+        return write_3mf(objs, colors, assembly_name="OrcaForge")
+    except ValueError:
+        return None
+
+
 def _is_num(v) -> bool:
     """True se v e' un numero (int/float, bool escluso)."""
     return (isinstance(v, (int, float)) and not isinstance(v, bool))

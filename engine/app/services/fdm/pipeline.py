@@ -42,6 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from ...config import GCODE_DIR
 from ..cnc.pipeline import _estimate_minutes
 from ..cnc.postprocessor import Move
+from .color_export import upgrade_legacy_3mf
 from .slicer import run_slicer
 
 DEFAULT_FEED = 6000.0  # mm/min, se la riga non specifica F (valore passato
@@ -92,10 +93,29 @@ def generate(design_path: Union[str, Path], machine,
     o multi-plate: il job gestisce un'unica plate).
     """
     job_dir = GCODE_DIR / f"fdm_{uuid.uuid4().hex[:8]}"
+    design_path = _upgrade_legacy_design(Path(design_path), job_dir)
     res = run_slicer(machine, design_path, job_dir,
                      process_overrides=process_overrides)
     preview = parse_gcode(res["gcode_path"], machine_id=_machine_id(machine))
     return {"gcode_path": res["gcode_path"], "preview": preview}
+
+
+def _upgrade_legacy_design(design: Path, job_dir: Path) -> Path:
+    """3MF a colori di OrcaForge di vecchio formato (oggetti separati) ->
+    copia convertita in un oggetto con parti nella cartella del job;
+    ogni altro file resta com'e'."""
+    if design.suffix.lower() != ".3mf":
+        return design
+    try:
+        new = upgrade_legacy_3mf(design.read_bytes())
+    except OSError:
+        return design
+    if new is None:
+        return design
+    job_dir.mkdir(parents=True, exist_ok=True)
+    out = job_dir / design.name
+    out.write_bytes(new)
+    return out
 
 
 def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str, Any]:
