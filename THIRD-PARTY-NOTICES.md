@@ -49,7 +49,8 @@ Il backend e il frontend usano librerie open con licenze permissive; ognuna
 mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 
 - **Backend (Python):** FastAPI, Starlette, Uvicorn, Pydantic, httpx,
-  paho-mqtt, ezdxf — licenze MIT/BSD/Apache-2.0.
+  paho-mqtt, ezdxf — licenze MIT/BSD/Apache-2.0; Pillow (lettura foto
+  PNG/JPEG per litofanie e foto a strati) — licenza HPND (MIT-CMU).
 - **Frontend (JavaScript/TypeScript):** React, Vite, React Router — licenza MIT.
 - **Desktop:** Tauri — licenza MIT / Apache-2.0.
 

@@ -276,7 +276,17 @@ def _process_preset(machine,
     }
     preset.update({str(k): str(v) for k, v in dict(extra).items()})
     _apply_support_overrides(preset, process_overrides)
+    _apply_process_set(preset, process_overrides)
     return preset
+
+
+def _apply_process_set(preset: Dict[str, Any],
+                       process_overrides: Optional[Dict[str, Any]]) -> None:
+    """Impostazioni di processo imposte dal generatore (es. foto:
+    layer_height 0.12, sparse_infill_density 100%): process_overrides
+    ["process_set"] = {chiave OrcaSlicer: valore stringa}."""
+    for k, v in ((process_overrides or {}).get("process_set") or {}).items():
+        preset[str(k)] = str(v)
 
 
 def _apply_support_overrides(preset: Dict[str, Any],
@@ -632,6 +642,7 @@ def run_slicer(
         except presets.PresetError as exc:
             raise FdmSlicerError(str(exc)) from exc
         _apply_support_overrides(p_preset, process_overrides)
+        _apply_process_set(p_preset, process_overrides)
         # Progetto multicolore: la CLI vuole un profilo filamento per ogni
         # filamento del progetto ("filament_is_support's count 1 not equal
         # to filament_colour's size 2", exit -5): stesso profilo scelto,

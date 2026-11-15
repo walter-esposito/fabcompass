@@ -1,0 +1,512 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { api, type PhotoMode, type PhotoParams, type PhotoPreview, type PhotoSuggest } from "../../api/client";
+import { Step } from "../../components/Guided";
+import StlPreview from "./StlPreview";
+import GeneratorPrint from "./GeneratorPrint";
+
+// Scheda Foto (2026-11-15, analisi in docs/photo_print.md): da una foto
+// PNG/JPEG
+// - LITOFANIA: lastra che in controluce mostra la foto (1 filamento, bianco);
+// - FOTO A STRATI: rilievo in scala di grigi, il filamento cambia a quote
+//   precise dal più scuro al più chiaro (stampante multicolore o cambio a
+//   mano con pausa).
+// Anteprima automatica: modello 3D leggero + immagine simulata; bobine
+// consigliate da Spoolman; 3MF completo da scaricare; "Stampalo".
+
+const AUTO_PREVIEW_MS = 800;
+const MAX_MB = 15;
+
+const SIZES = ["60", "80", "100", "150"];
+const DEFAULT_COLORS: Record<number, string[]> = {
+  2: ["#111111", "#ffffff"],
+  3: ["#111111", "#808080", "#ffffff"],
+  4: ["#111111", "#555555", "#aaaaaa", "#ffffff"],
+};
+
+function fmt(n: number): string {
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+export default function PhotoGenerator() {
+  const { t } = useTranslation();
+  const [imageB64, setImageB64] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageName, setImageName] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [mode, setMode] = useState<PhotoMode>("litofania");
+  const [size, setSize] = useState("100");
+  const [negative, setNegative] = useState(false);
+  // litofania
+  const [shape, setShape] = useState<"piatta" | "curva" | "cilindro">("piatta");
+  const [standing, setStanding] = useState(true);
+  const [withFrame, setWithFrame] = useState(true);
+  const [minT, setMinT] = useState("0.8");
+  const [maxT, setMaxT] = useState("3.0");
+  const [arc, setArc] = useState("120");
+  const [lithoColor, setLithoColor] = useState("#ffffff");
+  // foto a strati
+  const [nColors, setNColors] = useState(3);
+  const [colors, setColors] = useState<string[]>(DEFAULT_COLORS[3]);
+  const [manual, setManual] = useState(false);
+  const [base, setBase] = useState("0.6");
+  const [height, setHeight] = useState("2.4");
+
+  const [preview, setPreview] = useState<PhotoPreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [suggest, setSuggest] = useState<PhotoSuggest | null>(null);
+  const [suggestBusy, setSuggestBusy] = useState(false);
+  const [downloadBusy, setDownloadBusy] = useState(false);
+
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setFileError("");
+    if (!/\.(png|jpe?g)$/i.test(f.name) && !/^image\/(png|jpeg)$/.test(f.type)) {
+      setFileError(t("Carica una foto PNG o JPEG."));
+      return;
+    }
+    if (f.size > MAX_MB * 1024 * 1024) {
+      setFileError(t("La foto è troppo grande (massimo {{mb}} MB).", { mb: MAX_MB }));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result || "");
+      const comma = url.indexOf(",");
+      setImageB64(comma >= 0 ? url.slice(comma + 1) : "");
+      setImageUrl(url);
+      setImageName(f.name);
+    };
+    reader.readAsDataURL(f);
+  }
+
+  function chooseColors(n: number) {
+    setNColors(n);
+    setColors(DEFAULT_COLORS[n]);
+    setSuggest(null);
+  }
+
+  const params = useMemo<PhotoParams | null>(() => {
+    if (!imageB64) return null;
+    const num = (s: string): number | undefined => {
+      const n = Number.parseFloat(s.replace(",", "."));
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const common = { image_b64: imageB64, mode, width: num(size), negative };
+    if (mode === "litofania") {
+      return {
+        ...common,
+        shape,
+        standing,
+        frame: withFrame ? 3 : 0,
+        min_t: num(minT),
+        max_t: num(maxT),
+        ...(shape === "curva" ? { arc: num(arc) } : {}),
+        litho_color: lithoColor,
+      };
+    }
+    return { ...common, colors, base: num(base), height: num(height), manual_change: manual };
+  }, [imageB64, mode, size, negative, shape, standing, withFrame, minT, maxT, arc, lithoColor, colors, base, height, manual]);
+
+  useEffect(() => {
+    if (!params) {
+      setPreview(null);
+      setPreviewError("");
+      return;
+    }
+    let cancelled = false;
+    const h = window.setTimeout(async () => {
+      setPreviewBusy(true);
+      try {
+        const r = await api.photoPreview(params);
+        if (cancelled || !alive.current) return;
+        setPreview(r);
+        setPreviewError("");
+      } catch (e) {
+        if (cancelled || !alive.current) return;
+        setPreviewError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled && alive.current) setPreviewBusy(false);
+      }
+    }, AUTO_PREVIEW_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(h);
+    };
+  }, [params]);
+
+  const grams: number[] = preview
+    ? Array.isArray(preview.grams)
+      ? preview.grams
+      : [preview.grams]
+    : [];
+
+  async function askSpoolman() {
+    setSuggestBusy(true);
+    try {
+      const r = await api.photoSuggest(mode, mode === "strati" ? nColors : 2, grams);
+      if (alive.current) setSuggest(r);
+    } catch (e) {
+      if (alive.current)
+        setSuggest({ configured: true, error: e instanceof Error ? e.message : String(e), suggestion: [] });
+    } finally {
+      if (alive.current) setSuggestBusy(false);
+    }
+  }
+
+  function useSuggestion() {
+    if (!suggest || suggest.suggestion.length === 0) return;
+    if (mode === "litofania") setLithoColor(suggest.suggestion[0].color);
+    else setColors(suggest.suggestion.map((s) => s.color));
+  }
+
+  async function download() {
+    if (!params) return;
+    setDownloadBusy(true);
+    try {
+      const blob = await api.photoModel(params);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = preview?.filename ?? "foto.3mf";
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setDownloadBusy(false);
+    }
+  }
+
+  const ready = params !== null && !previewError && preview !== null;
+  const printColors = mode === "litofania" ? [lithoColor] : colors;
+  const labels =
+    mode === "litofania"
+      ? [t("filamento 1: chiaro (meglio bianco)")]
+      : colors.map((_c, i) =>
+          i === 0
+            ? t("filamento 1: il più scuro (base)")
+            : i === colors.length - 1
+              ? t("filamento {{n}}: il più chiaro", { n: i + 1 })
+              : t("filamento {{n}}", { n: i + 1 }),
+        );
+  const note =
+    mode === "litofania"
+      ? t("Litofania: un solo filamento chiaro, strati da 0,12 mm e riempimento al 100% (li imposto io). Si guarda con una luce dietro.")
+      : manual
+        ? t("Cambio a mano: carica il filamento 1; la stampante si ferma a ogni cambio colore e tu metti il filamento successivo.")
+        : t("Carica i filamenti negli slot nell'ordine indicato: dal più scuro al più chiaro. Strati da 0,12 mm e riempimento al 100% (li imposto io).");
+
+  return (
+    <div className="gen-layout">
+      <div className="gen-controls">
+        <Step n={1} title={t("La foto")}>
+          <label>
+            {t("Foto (PNG o JPEG)")}
+            <input type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" onChange={onFile} />
+          </label>
+          {fileError && <div className="status-err small">{fileError}</div>}
+          {imageUrl && (
+            <div className="photo-thumb">
+              <img src={imageUrl} alt="" />
+              <span className="muted small">{imageName}</span>
+            </div>
+          )}
+          <label>
+            {t("Cosa vuoi stampare")}
+            <div className="seg">
+              <button type="button" className={mode === "litofania" ? "active" : ""} onClick={() => { setMode("litofania"); setSuggest(null); }}>
+                {t("Litofania")}
+              </button>
+              <button type="button" className={mode === "strati" ? "active" : ""} onClick={() => { setMode("strati"); setSuggest(null); }}>
+                {t("Foto a strati (grigi)")}
+              </button>
+            </div>
+          </label>
+          <div className="muted small">
+            {mode === "litofania"
+              ? t("Una lastra sottile che, messa davanti a una luce, mostra la foto: dove la foto è scura la plastica è più spessa. Si stampa con un solo filamento, meglio bianco.")
+              : t("Un quadretto in rilievo che si guarda con la luce normale: il filamento cambia a certe altezze, dal più scuro al più chiaro, e più strato chiaro c'è sopra, più il punto è chiaro.")}
+          </div>
+          <div className="photo-soon">
+            <div className="small"><strong>{t("In arrivo")}</strong></div>
+            <ul className="muted small">
+              <li>{t("Foto a colori «a mosaico»: la foto ridotta ai colori delle tue bobine, stampata piatta")}</li>
+              <li>{t("Foto a colori a strati (ciano, magenta, giallo e bianco)")}</li>
+              <li>{t("Esportazione per Snapmaker Orca (FullSpectrum) per la Snapmaker U1")}</li>
+            </ul>
+          </div>
+        </Step>
+
+        <Step n={2} title={t("Aspetto")}>
+          {mode === "litofania" && (
+            <label>
+              {t("Forma")}
+                <div className="seg">
+                  <button type="button" className={shape === "piatta" ? "active" : ""} onClick={() => setShape("piatta")}>
+                    {t("Piatta")}
+                  </button>
+                  <button type="button" className={shape === "curva" ? "active" : ""} onClick={() => setShape("curva")}>
+                    {t("Curva")}
+                  </button>
+                  <button type="button" className={shape === "cilindro" ? "active" : ""} onClick={() => setShape("cilindro")}>
+                    {t("Lampada")}
+                  </button>
+                </div>
+            </label>
+          )}
+          <div className="guided-row">
+            {mode === "strati" && (
+              <label>
+                {t("Quanti colori")}
+                <div className="seg">
+                  {[2, 3, 4].map((n) => (
+                    <button key={n} type="button" className={nColors === n ? "active" : ""} onClick={() => chooseColors(n)}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </label>
+            )}
+            <label>
+              {mode === "litofania" && shape === "cilindro" ? t("Giro della lampada") : t("Larghezza")}
+              <select value={size} onChange={(e) => setSize(e.target.value)}>
+                {SIZES.map((s) => (
+                  <option key={s} value={s}>
+                    {s} mm
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {mode === "litofania" && shape === "piatta" && (
+            <label>
+              {t("Come stamparla")}
+              <div className="seg">
+                <button type="button" className={standing ? "active" : ""} onClick={() => setStanding(true)}>
+                  {t("In piedi (più dettaglio)")}
+                </button>
+                <button type="button" className={!standing ? "active" : ""} onClick={() => setStanding(false)}>
+                  {t("Sdraiata (più facile)")}
+                </button>
+              </div>
+            </label>
+          )}
+          {mode === "litofania" && (
+            <div className="muted small">
+              {shape === "cilindro"
+                ? t("Un cilindro da mettere sopra una lucina LED (mai una lampadina che scalda): la foto gira tutto intorno.")
+                : shape === "curva"
+                  ? t("Una lastra ad arco: sta in piedi da sola e si illumina bene con una lucina dietro.")
+                  : standing
+                    ? t("Stampata in piedi i dettagli sono più fini; ha un piedino per non cadere.")
+                    : t("Stampata sdraiata è più facile, ma i passaggi di tono sono un po' a gradini.")}
+            </div>
+          )}
+
+          {mode === "strati" && (
+            <>
+              <div className="muted small">{t("Colori dal più scuro (sotto) al più chiaro (sopra):")}</div>
+              <div className="guided-row photo-colors">
+                {colors.map((c, i) => (
+                  <label key={i}>
+                    {i + 1}
+                    <input
+                      type="color"
+                      value={c}
+                      onChange={(e) => setColors((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                  </label>
+                ))}
+              </div>
+              <label>
+                {t("Cambio colore")}
+                <div className="seg">
+                  <button type="button" className={!manual ? "active" : ""} onClick={() => setManual(false)}>
+                    {t("Automatico")}
+                  </button>
+                  <button type="button" className={manual ? "active" : ""} onClick={() => setManual(true)}>
+                    {t("A mano (pausa)")}
+                  </button>
+                </div>
+              </label>
+              <div className="muted small">
+                {manual
+                  ? t("La stampante si ferma alle altezze indicate e tu cambi il filamento: va bene anche con una stampante a un solo colore.")
+                  : t("Per stampanti multicolore (AMS, ACE, più testine): cambia filamento da sola.")}
+              </div>
+            </>
+          )}
+
+          <div className="photo-spool">
+            <button className="btn btn-secondary" type="button" onClick={() => void askSpoolman()} disabled={suggestBusy || !preview}>
+              {suggestBusy ? t("Cerco…") : t("Proponi le bobine da Spoolman")}
+            </button>
+            {suggest && !suggest.configured && (
+              <div className="muted small">
+                {t("Spoolman non è collegato: impostalo nella pagina")} <Link to="/magazzino">{t("Magazzino")}</Link>.{" "}
+                {mode === "litofania"
+                  ? t("Intanto: usa PLA bianco.")
+                  : t("Intanto: usa nero, grigio e bianco dello stesso materiale.")}
+              </div>
+            )}
+            {suggest?.error && <div className="status-err small">{suggest.error}</div>}
+            {suggest && suggest.configured && !suggest.error && suggest.suggestion.length === 0 && (
+              <div className="muted small">
+                {t("Fra le tue bobine non ne trovo abbastanza adatte (servono colori neutri, dal più scuro al più chiaro).")}
+              </div>
+            )}
+            {suggest && suggest.suggestion.length > 0 && (
+              <>
+                <ul className="photo-spool-list">
+                  {suggest.suggestion.slice(0, mode === "litofania" ? 1 : nColors).map((s, i) => (
+                    <li key={s.id}>
+                      <span className="legend-swatch" style={{ background: s.color }} />{" "}
+                      <strong>{mode === "litofania" ? t("Slot 1") : t("Slot {{n}}", { n: i + 1 })}</strong>:{" "}
+                      {[s.vendor, s.material, s.name].filter(Boolean).join(" · ")} (#{s.id}
+                      {s.remaining_g != null ? `, ${t("restano {{g}} g", { g: Math.round(s.remaining_g) })}` : ""})
+                      {s.location ? ` · ${s.location}` : ""}
+                      {s.enough === false && <span className="status-warn"> ⚠ {t("potrebbe non bastare")}</span>}
+                    </li>
+                  ))}
+                </ul>
+                <button className="btn btn-ghost" type="button" onClick={useSuggestion}>
+                  {t("Usa questi colori")}
+                </button>
+              </>
+            )}
+          </div>
+
+          <details className="gen-advanced">
+            <summary>{t("Impostazioni avanzate")}</summary>
+            {mode === "litofania" ? (
+              <>
+                <div className="guided-row">
+                  <label>
+                    {t("Spessore minimo (mm)")}
+                    <input type="number" min={0.4} step={0.1} value={minT} onChange={(e) => setMinT(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Spessore massimo (mm)")}
+                    <input type="number" min={1} step={0.1} value={maxT} onChange={(e) => setMaxT(e.target.value)} />
+                  </label>
+                </div>
+                {shape === "curva" && (
+                  <label>
+                    {t("Ampiezza dell'arco (gradi)")}
+                    <input type="number" min={30} max={300} step={10} value={arc} onChange={(e) => setArc(e.target.value)} />
+                  </label>
+                )}
+                <label className="check">
+                  <input type="checkbox" checked={withFrame} onChange={(e) => setWithFrame(e.target.checked)} />{" "}
+                  {t("Cornice di 3 mm")}
+                </label>
+                <label>
+                  {t("Colore del filamento (per l'anteprima)")}
+                  <input type="color" value={lithoColor} onChange={(e) => setLithoColor(e.target.value)} />
+                </label>
+              </>
+            ) : (
+              <div className="guided-row">
+                <label>
+                  {t("Base del primo colore (mm)")}
+                  <input type="number" min={0.2} step={0.12} value={base} onChange={(e) => setBase(e.target.value)} />
+                </label>
+                <label>
+                  {t("Altezza massima (mm)")}
+                  <input type="number" min={1} step={0.12} value={height} onChange={(e) => setHeight(e.target.value)} />
+                </label>
+              </div>
+            )}
+            <label className="check">
+              <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}
+              {t("Inverti chiari e scuri (negativo)")}
+            </label>
+          </details>
+        </Step>
+      </div>
+
+      <div className="gen-stage">
+        <div className="panel gen-preview">
+          <h3>
+            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+          </h3>
+          {previewError ? <div className="status-err">{previewError}</div> : null}
+          {preview ? (
+            <div style={previewError ? { opacity: 0.4 } : undefined}>
+              <div className="photo-preview">
+                <div>
+                  <StlPreview
+                    stlB64={preview.stl_b64}
+                    parts={[{ stlB64: preview.stl_b64, colorHex: mode === "litofania" ? lithoColor : "#9aa3b2" }]}
+                    height="340px"
+                    zUp={mode === "litofania" && (shape !== "piatta" || standing)}
+                  />
+                </div>
+                <figure>
+                  <img src={"data:image/png;base64," + preview.sim_png_b64} alt="" />
+                  <figcaption className="muted small">
+                    {mode === "litofania"
+                      ? t("Come apparirà con una luce dietro (simulazione)")
+                      : t("Come apparirà (simulazione approssimata)")}
+                  </figcaption>
+                </figure>
+              </div>
+              <div className="muted">
+                {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                {" · "}
+                {mode === "litofania"
+                  ? t("circa {{g}} g di filamento", { g: Math.round(grams[0] ?? 0) })
+                  : grams.map((g, i) => t("filamento {{n}}: {{g}} g", { n: i + 1, g: Math.max(1, Math.round(g)) })).join(" · ")}
+              </div>
+              {preview.changes && preview.changes.length > 0 && (
+                <ul className="muted small photo-changes">
+                  {preview.changes.map((c) => (
+                    <li key={c.z}>
+                      {manual
+                        ? t("a {{z}} mm la stampante si ferma: metti il filamento {{n}}", { z: fmt(c.z), n: c.filament })
+                        : t("da {{z}} mm: filamento {{n}}", { z: fmt(c.z), n: c.filament })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <details className="gen-downloads">
+                <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
+                  {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
+                </button>
+              </details>
+            </div>
+          ) : !previewError ? (
+            <div className="empty">
+              <div className="empty-title">{t("Carica una foto")}</div>
+              <div className="empty-sub">{t("Funzionano meglio le foto nitide e ben contrastate, con il soggetto grande. L'anteprima si aggiorna da sola.")}</div>
+            </div>
+          ) : null}
+        </div>
+
+        <GeneratorPrint
+          ready={ready}
+          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Carica prima una foto (passo 1).")}
+          colors={printColors}
+          colorLabels={labels}
+          colorNote={note}
+          createJob={(machineId) => api.photoJob(params!, machineId)}
+        />
+      </div>
+    </div>
+  );
+}

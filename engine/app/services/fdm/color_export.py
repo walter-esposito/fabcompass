@@ -32,6 +32,7 @@ Contratto di write_3mf (tuple ESTESA, 4 campi):
 from __future__ import annotations
 
 import io
+import json
 import struct
 import zipfile
 import zlib
@@ -98,7 +99,9 @@ def weld_mesh(verts, tris, ndigits: int = 4) -> tuple[list, list]:
 
 def write_3mf(objects: list[tuple[str, int, list, list]],
               colors: dict[int, str],
-              assembly_name: str | None = None, copies: int = 1) -> bytes:
+              assembly_name: str | None = None, copies: int = 1,
+              layer_changes: list[tuple[float, int]] | None = None,
+              manual_change: bool = False) -> bytes:
     """Costruisce i byte di un file 3MF multi-colore (zip) deterministico.
 
     objects: lista di (name, mat_index, vertices, triangles), gia' in mm;
@@ -116,6 +119,12 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
     copies (solo con assembly_name): numero di copie identiche del pezzo
     sullo stesso piatto, 1..50; ogni copia e' un oggetto a se' (affiancate
     in fila, poi OrcaSlicer le ridispone con --arrange).
+    layer_changes (solo con assembly_name): cambi filamento per altezza,
+    [(top_z, filamento 1-based)] -> Metadata/custom_gcode_per_layer.xml
+    (cambio testina; manual_change=True: pausa della stampante per il
+    cambio a mano, con un solo filamento nel progetto).
+    In assembly scrive anche Metadata/project_settings.config con i colori
+    dei filamenti (arrivano nel G-code e nel conteggio dei filamenti).
     Alza ValueError su: objects vuota, colors non valido (non dict / vuoto /
     chiave non int / colore non #rrggbb), mat_index mancante o negativo,
     indici di triangolo negativi o fuori range.
@@ -176,10 +185,15 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
         raise ValueError("copies deve essere un intero tra 1 e 50")
     if copies > 1 and assembly_name is None:
         raise ValueError("copies > 1 richiede assembly_name")
+    for z, ext in layer_changes or []:
+        if not _is_num(z) or z <= 0 or not _is_int(ext) or ext < 1:
+            raise ValueError("layer_changes: servono (quota > 0, filamento >= 1)")
+        if ext - 1 not in colors:
+            raise ValueError(f"layer_changes: filamento {ext} senza colore")
     if assembly_name is not None:
         return _write_3mf_assembly(
             [(nm, mi, *weld_mesh(v, t)) for nm, mi, v, t in objs],
-            colors, assembly_name, copies)
+            colors, assembly_name, copies, layer_changes or [], manual_change)
 
     # --- [Content_Types].xml ---
     content_types = (
@@ -337,7 +351,9 @@ def _copy_name(name: str, k: int, copies: int) -> str:
 
 def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
                         colors: dict[int, str], assembly_name: str,
-                        copies: int = 1) -> bytes:
+                        copies: int = 1,
+                        layer_changes: list[tuple[float, int]] = (),
+                        manual_change: bool = False) -> bytes:
     """3MF con UN oggetto composto da piu' parti (layout Bambu/OrcaSlicer).
 
     - 3D/Objects/object_1.model: una mesh per parte (id 1..N);
@@ -441,7 +457,27 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
         ("3D/_rels/3dmodel.model.rels", model_rels),
         (_SUB_MODEL, sub_xml),
         ("Metadata/model_settings.config", settings_xml),
+        # colori dei filamenti del progetto (prima arrivavano tutti #FFFFFF)
+        ("Metadata/project_settings.config", json.dumps(
+            # cambio a mano: un solo filamento (con piu' filamenti
+            # OrcaSlicer ignora le pause per strato, verificato)
+            {"filament_colour": [colors[k].upper() for k in sorted(colors)]
+             [:1 if (manual_change and layer_changes) else None]},
+            indent=1) + "\n"),
     ]
+    if layer_changes:
+        # cambio a mano = PAUSA (type 1 -> machine_pause_gcode del profilo,
+        # es. M600 sulla Kobra X); il tipo "color change" (0) con la CLI
+        # 2.4.2 non scrive nulla (color_change_gcode vuoto). Verificato.
+        typ, gc, mode = (("1", "", "SingleExtruder") if manual_change
+                         else ("2", "tool_change", "MultiAsSingle"))
+        lc = ['<?xml version="1.0" encoding="utf-8"?>', '<custom_gcodes_per_layer>',
+              '<plate>', '<plate_info id="1"/>']
+        for z, ext in sorted(layer_changes):
+            lc.append(f'<layer top_z="{z:g}" type="{typ}" extruder="{1 if manual_change else ext}" '
+                      f'color="{_esc(colors[ext - 1].upper())}" extra="" gcode="{gc}"/>')
+        lc += [f'<mode value="{mode}"/>', '</plate>', '</custom_gcodes_per_layer>']
+        entries.append(("Metadata/custom_gcode_per_layer.xml", "\n".join(lc) + "\n"))
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=9, allowZip64=False) as z:
         for name, data in entries:

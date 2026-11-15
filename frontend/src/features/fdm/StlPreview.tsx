@@ -65,10 +65,14 @@ export default function StlPreview({
   stlB64,
   parts,
   height = "420px",
+  zUp = false,
 }: {
   stlB64: string;
   parts?: StlPart[];
   height?: string;
+  // Z del modello verso l'alto (pezzi stampati in piedi, es. litofanie):
+  // senza, la Z punta verso chi guarda (pezzi piatti come portachiavi).
+  zUp?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -108,6 +112,7 @@ export default function StlPreview({
     const geometries: THREE.BufferGeometry[] = [];
     for (const s of spec) {
       const g = parseStl(s.b64);
+      if (g && zUp) g.rotateX(-Math.PI / 2);
       if (g) geometries.push(g);
     }
     if (geometries.length === 0) return;
@@ -232,7 +237,7 @@ export default function StlPreview({
       renderer.domElement.remove();
       scene.clear();
     };
-  }, [stlB64, partsKey]);
+  }, [stlB64, partsKey, zUp]);
 
   return <div ref={containerRef} className="stl-preview" style={{ height }} />;
 }

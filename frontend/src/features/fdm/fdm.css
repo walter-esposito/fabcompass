@@ -351,3 +351,52 @@
   padding: 4px 8px;
   line-height: 1.4;
 }
+
+/* Scheda Foto (PhotoGenerator) */
+.photo-thumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.photo-thumb img {
+  max-width: 120px;
+  max-height: 90px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.photo-soon {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+.photo-soon ul,
+.photo-changes,
+.photo-spool-list {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.photo-spool {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.photo-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.photo-preview figure {
+  margin: 0;
+}
+.photo-preview figure img {
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .photo-preview {
+    grid-template-columns: 1fr;
+  }
+}

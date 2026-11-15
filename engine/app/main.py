@@ -55,6 +55,7 @@ from .services.fdm import coaster3d
 from .services.fdm import color_export
 from .services.fdm import fullcontrol_gcode
 from .services.fdm import qr3d
+from .services.fdm import photo3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
@@ -2719,6 +2720,206 @@ async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = Tr
         return out
     job.status = JobStatus.SENT
     return out
+
+# ---------------------------------------------------------------------------
+# Foto -> stampa 3D (fdm/photo3d, 2026-11-15): litofania (piatta/curva/
+# cilindro) e foto a strati in scala di grigi (cambi filamento per altezza
+# nel 3MF). Immagine PNG/JPEG in base64 nel body (come i loghi).
+# POST /api/fdm/photo/preview -> anteprima leggera (STL binario) + PNG
+#   simulato (controluce o colori) + misure + grammi;
+# POST /api/fdm/photo/model -> 3MF completo da scaricare;
+# POST /api/fdm/photo/job -> job FDM (202) col 3MF completo e le
+#   impostazioni consigliate (strato 0.12, riempimento 100%);
+# GET /api/fdm/photo/suggest -> bobine consigliate da Spoolman.
+# ---------------------------------------------------------------------------
+
+PHOTO_MODES = ("litofania", "strati")
+
+
+class PhotoParamsIn(BaseModel):
+    image_b64: str
+    mode: str = "litofania"
+    width: Optional[float] = None
+    negative: bool = False
+    autocontrast: bool = True
+    # litofania
+    shape: Optional[str] = None
+    min_t: Optional[float] = None
+    max_t: Optional[float] = None
+    frame: Optional[float] = None
+    standing: Optional[bool] = None
+    arc: Optional[float] = None
+    litho_color: str = "#FFFFFF"
+    # foto a strati
+    base: Optional[float] = None
+    height: Optional[float] = None
+    colors: Optional[List[str]] = None
+    layer: Optional[float] = None
+    # cambio colore a mano (pausa M600) invece del cambio automatico
+    manual_change: bool = False
+
+
+class PhotoJobParamsIn(PhotoParamsIn):
+    machine_id: str
+
+
+def _photo_image(body: PhotoParamsIn) -> bytes:
+    s = body.image_b64 or ""
+    if "," in s[:100] and s.startswith("data:"):
+        s = s.split(",", 1)[1]
+    try:
+        return base64.b64decode(s, validate=False)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Immagine non valida: carica una foto PNG o JPEG.") from exc
+
+
+def _photo_params(body: PhotoParamsIn):
+    if body.mode not in PHOTO_MODES:
+        raise ValueError("Modalità non valida: litofania o strati.")
+    kw = {"negative": body.negative, "autocontrast": body.autocontrast}
+    if body.width is not None:
+        kw["width"] = body.width
+    if body.mode == "litofania":
+        for k in ("shape", "min_t", "max_t", "frame", "standing", "arc"):
+            if getattr(body, k) is not None:
+                kw[k] = getattr(body, k)
+        _preview_hex_to_rgb(body.litho_color)
+        return photo3d.LithoParams(**kw)
+    for k in ("base", "height", "layer"):
+        if getattr(body, k) is not None:
+            kw[k] = getattr(body, k)
+    if body.colors is not None:
+        kw["colors"] = tuple(_hex_color_norm(c) for c in body.colors)
+    return photo3d.LayeredParams(**kw)
+
+
+def _photo_build(body: PhotoParamsIn, preview: bool) -> Tuple[object, dict]:
+    p = _photo_params(body)
+    data = _photo_image(body)
+    if body.mode == "litofania":
+        return p, photo3d.build_lithophane(data, p, preview=preview)
+    return p, photo3d.build_layered(data, p, preview=preview)
+
+
+def _photo_filename(body: PhotoParamsIn) -> str:
+    return "litofania.3mf" if body.mode == "litofania" else "foto_a_strati.3mf"
+
+
+def _photo_3mf(body: PhotoParamsIn, p, r: dict) -> bytes:
+    objs = [(f"parte_{i + 1}" if i else "foto", 0, v.tolist(), f.tolist())
+            for i, (v, f) in enumerate(r["meshes"])]
+    if body.mode == "litofania":
+        return color_export.write_3mf(objs, {0: _hex_color_norm(body.litho_color)},
+                                      assembly_name="OrcaForge")
+    colors = {i: c for i, c in enumerate(p.colors)}
+    return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
+                                  layer_changes=r["changes"],
+                                  manual_change=body.manual_change)
+
+
+@app.post("/api/fdm/photo/preview")
+def fdm_photo_preview(body: PhotoParamsIn) -> dict:
+    """Anteprima della foto stampabile: modello leggero (STL binario in
+    base64), immagine simulata (controluce per la litofania, colori per la
+    foto a strati), misure, grammi stimati e (strati) quote dei cambi.
+    422 col motivo se immagine o misure non vanno."""
+    try:
+        p, r = _photo_build(body, preview=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    out = {
+        "stl_b64": base64.b64encode(photo3d.mesh_to_binary_stl(r["meshes"])).decode("ascii"),
+        "width_mm": round(r["width_mm"], 1),
+        "depth_mm": round(r["depth_mm"], 1),
+        "height_mm": round(r["height_mm"], 2),
+        "grams": r["grams"],
+        "filename": _photo_filename(body),
+    }
+    if body.mode == "litofania":
+        out["sim_png_b64"] = base64.b64encode(r["light_png"]).decode("ascii")
+    else:
+        out["sim_png_b64"] = base64.b64encode(r["sim_png"]).decode("ascii")
+        out["changes"] = [{"z": z, "filament": f} for z, f in r["changes"]]
+        out["layer"] = p.layer
+    return out
+
+
+@app.post("/api/fdm/photo/model")
+def fdm_photo_model(body: PhotoParamsIn) -> Response:
+    """Il 3MF completo (risoluzione piena) da scaricare."""
+    try:
+        p, r = _photo_build(body, preview=False)
+        data = _photo_3mf(body, p, r)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=data, media_type="model/3mf", headers={
+        "Content-Disposition": f'attachment; filename="{_photo_filename(body)}"'})
+
+
+@app.post("/api/fdm/photo/job", status_code=202)
+async def create_fdm_photo_job(body: PhotoJobParamsIn) -> dict:
+    """Job FDM dalla foto (stesso contratto dei generatori: 202 DRAFT +
+    worker): 3MF completo, impostazioni consigliate (strato 0.12,
+    riempimento 100%) passate allo slicer."""
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    if machine.process != Process.FDM:
+        raise HTTPException(status_code=404, detail=f"{machine.name} non e' una stampante FDM")
+    try:
+        p, r = await asyncio.to_thread(_photo_build, body, False)
+        data = await asyncio.to_thread(_photo_3mf, body, p, r)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    process_set = (photo3d.litho_process() if body.mode == "litofania"
+                   else photo3d.layered_process(p))
+    job_id = uuid.uuid4().hex[:8]
+    design_name = f"fdm_{job_id}_{_photo_filename(body)}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, data)
+    job = Job(id=job_id, name=design_name, process=Process.FDM,
+              design_file=str(dest), machine_id=body.machine_id,
+              status=JobStatus.DRAFT, created=_now())
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine,
+                                     {"process_set": process_set}))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+@app.get("/api/fdm/photo/suggest")
+async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
+                            grams: Optional[str] = None) -> dict:
+    """Bobine consigliate per la foto, prese da Spoolman: litofania -> la
+    piu' vicina al bianco; strati -> `colors` bobine dalla piu' scura alla
+    piu' chiara. grams: grammi necessari (uno, o uno per colore separati
+    da virgola) per segnalare le bobine che non bastano. Sempre 200:
+    configured false se Spoolman non e' impostato, error se non risponde."""
+    if mode not in PHOTO_MODES:
+        raise HTTPException(status_code=422, detail="mode: litofania o strati")
+    if not 2 <= colors <= 4:
+        raise HTTPException(status_code=422, detail="colors tra 2 e 4")
+    need: List[float] = []
+    for g in (grams or "").split(","):
+        try:
+            need.append(float(g))
+        except ValueError:
+            pass
+    url = spoolman_svc.get_url()
+    if not url:
+        return {"configured": False, "suggestion": []}
+    try:
+        spools = await spoolman_svc.SpoolmanClient(url).spools()
+    except spoolman_svc.SpoolmanError as exc:
+        return {"configured": True, "error": str(exc), "suggestion": []}
+    if mode == "litofania":
+        sug = photo3d.suggest_litho(spools, need[0] if need else None)
+    else:
+        sug = photo3d.suggest_layered(spools, colors, need if len(need) == colors else None)
+    return {"configured": True, "suggestion": sug, "spools": len(spools)}
+
 
 # ---------------------------------------------------------------------------
 # Generatore G-code nativo FDM (fullcontrol_gcode, 2026-11-06): anteprima

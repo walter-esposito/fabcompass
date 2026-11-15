@@ -1,0 +1,147 @@
+# Foto → stampa 3D (litofania, foto a strati, colore)
+
+Analisi del 2026-11-15 e stato di avanzamento. Scheda **Stampa 3D → Foto**
+(frontend `features/fdm/PhotoGenerator.tsx`, engine `services/fdm/photo3d.py`).
+
+## Stato
+
+| Fase | Contenuto | Stato |
+|---|---|---|
+| 1 | Litofania (piatta in piedi/sdraiata, curva, lampada a cilindro) + JPEG + bobina chiara da Spoolman | **FATTA** (2026-11-15) |
+| 2 | Foto a strati in scala di grigi (2–4 filamenti, cambi per altezza) + bobine da Spoolman | **FATTA** (2026-11-15) |
+| 3 | Foto a colori «a mosaico» (foto ridotta ai colori delle bobine, stampata piatta a filo) | IN ARRIVO |
+| 4 | Foto a colori a strati CMY + bianco, con calibrazione della trasparenza dei filamenti | IN ARRIVO |
+| 5 | Esportazione per Snapmaker Orca (FullSpectrum), solo Snapmaker U1 | IN ARRIVO (da valutare) |
+
+Nella scheda le fasi 3–5 compaiono nel riquadro «In arrivo».
+
+## 1. Litofania (fatta)
+
+- La foto diventa una lastra di spessore variabile: nero → `max_t` (3 mm),
+  bianco → `min_t` (0,8 mm). In controluce si vede la foto.
+- Forme:
+  - **piatta**: in piedi con piedino d'appoggio (più dettaglio, consigliata) o sdraiata;
+  - **curva**: arco, 120° di default;
+  - **lampada**: cilindro chiuso ad anello, la larghezza è la circonferenza.
+- Cornice opzionale di 3 mm allo spessore massimo; negativo; autocontrasto.
+- Mesh: griglia sull'immagine (passo 0,25 mm, al massimo 250k punti) →
+  «foglio» chiuso (superficie in rilievo, fondo, pareti), vettoriale con
+  numpy. Orientamento delle facce verificato col volume con segno; i test
+  controllano che ogni lato sia condiviso da 2 triangoli opposti.
+- Stampa:
+  - 3MF assemblato (un oggetto, `--arrange`);
+  - impostazioni imposte allo slicer (`process_overrides.process_set`):
+    `layer_height 0.12`, `sparse_infill_density 100%`, `wall_loops 3`.
+- Verifica: slice reale su Kobra X, 637 strati da 0,12 mm, riempimento 100%.
+- Anteprima:
+  - modello leggero (STL binario, 25k punti);
+  - immagine simulata in controluce (trasmissione ~ e^(−1,3·t));
+  - grammi stimati (PLA 1,24 g/cm³).
+
+## 2. Foto a strati in scala di grigi (fatta)
+
+- Tecnica «alla HueForge»: rilievo sdraiato, più alto dove la foto è
+  chiara; il filamento cambia a quote precise, dal più scuro al più chiaro.
+- Un solo modello 3D. I cambi sono scritti nel 3MF in
+  `Metadata/custom_gcode_per_layer.xml` (formato Bambu/Orca).
+- **Verificato con la CLI di OrcaSlicer 2.4.2 (Kobra X)**:
+  - `type="2"` (tool change, mode `MultiAsSingle`) → T1/T2 esattamente
+    sullo strato la cui cima è `top_z`;
+  - cambio a mano → `type="1"` (pausa → `machine_pause_gcode`, M600 sulla
+    Kobra X) con **un solo** filamento nel progetto, mode `SingleExtruder`;
+  - con più filamenti nel progetto le pause vengono ignorate, e il tipo 0
+    («color change») non scrive niente perché `color_change_gcode` è vuoto
+    nei profili.
+- Quote:
+  - base del primo colore 0,6 mm, altezza massima 2,4 mm;
+  - strati da 0,12 mm con primo strato da 0,2 mm;
+  - le quote si allineano alla cima degli strati (`photo3d.color_bands` /
+    `layer_changes`).
+- Simulazione: ogni colore copre quello sotto in proporzione allo spessore
+  (`td` = 1,5 mm, stima).
+- Il 3MF scrive anche `Metadata/project_settings.config` con i colori dei
+  filamenti: ora arrivano nel G-code (prima erano tutti #FFFFFF). Vale
+  anche per QR/Biglietto/Portachiavi.
+
+## Spoolman: bobine consigliate (fatto per 1 e 2)
+
+`GET /api/fdm/photo/suggest?mode=litofania|strati&colors=N&grams=...`
+legge le bobine da Spoolman, se collegato nella pagina Magazzino:
+
+- **litofania**: la più vicina al bianco (chiara e neutra), preferendo il
+  PLA e quelle che bastano;
+- **strati**: N bobine dalla più scura alla più chiara, grigi neutri
+  preferiti, stesso materiale quando possibile;
+- per ogni bobina segnala «potrebbe non bastare» confrontando i grammi
+  stimati per colore con quelli rimasti.
+
+Limiti noti:
+
+- Spoolman non sa quale bobina è montata in quale slot: OrcaForge propone,
+  l'utente carica.
+- Spoolman non ha un campo per la trasparenza (TD) dei filamenti: serve
+  per la fase 4 (campo «extra» di Spoolman o stampa di prova).
+
+## 3–5. Foto a colori (in arrivo): analisi
+
+**FullSpectrum** (colori misti alternando strati sottili di filamenti
+diversi):
+
+- nato come fork AGPL-3.0 di Snapmaker Orca (ratdoux/OrcaSlicer-FullSpectrum),
+  integrato in Snapmaker Orca dalla 2.3.3;
+- le fonti non lo danno nell'OrcaSlicer ufficiale (2.4.2) che usiamo;
+- le fonti descrivono solo l'uso con l'interfaccia grafica, non da riga di
+  comando;
+- il formato dei «mixed filaments» nel 3MF non è documentato (si
+  ricaverebbe dal sorgente AGPL, ma è fragile a ogni loro rilascio);
+- rende davvero su cambio-testina (Snapmaker U1), con strati da
+  0,08–0,12 mm e filamenti semitrasparenti; su AMS o cambio filamento
+  spreca molto filamento e tempo (Hackaday: 19 h su MMU contro meno di
+  7 h su cambio-testina).
+
+**Conclusione: FullSpectrum oggi non si integra nella preparazione automatica.**
+
+Strade in ordine di priorità:
+
+- **Fase 3, mosaico.**
+  - Come: la foto viene ridotta (k-means nello spazio Lab) ai colori delle
+    bobine scelte da Spoolman, cioè la combinazione con l'errore minore;
+    ogni colore diventa una parte a filo nella faccia, come le scritte del
+    portachiavi (`inlay`), anche con la faccia sul piatto (`face_down`).
+  - Pro: robusto, funziona su tutte le multicolore.
+  - Resa: illustrazione/poster, non fotografica.
+- **Fase 4, CMY + bianco a strati.**
+  - Come: stessa macchina della fase 2 (cambi per altezza), ma per pixel
+    serve un'altezza per colore. Si farebbe con parti per fascia o
+    cercando un ordine di strati comune; va calibrato con la TD reale dei
+    filamenti (stampa di prova a gradini da misurare).
+  - Resa: più vicina a una foto.
+- **Fase 5, esportazione per Snapmaker Orca.**
+  - Come: un 3MF con le definizioni dei filamenti misti, da aprire e
+    affettare in Snapmaker Orca.
+  - Quando: solo se la fase 4 non basta e per chi ha la U1.
+  - Strumenti di terzi («Spectrum Forge», «Paint Forge») sono servizi a
+    pagamento: non integrati.
+
+## TODO
+
+- [ ] Fase 3: mosaico a colori + scelta dei colori dalle bobine con
+      anteprima dell'errore.
+- [ ] Fase 4: CMY + bianco a strati + stampa di calibrazione TD (e campo
+      TD in Spoolman).
+- [ ] Fase 5: valutare l'esportazione FullSpectrum (formato 3MF dal
+      sorgente AGPL) quando sarà stabile.
+- [ ] Litofania: forme «cuore»/«ovale», base luminosa (portalampada LED)
+      come pezzo aggiuntivo.
+- [ ] Foto a strati: TD per filamento (oggi una stima unica di 1,5 mm),
+      quote dei cambi scelte a mano dall'utente.
+- [ ] Verifica su stampa reale (non ancora stampato: verifiche fatte su
+      geometria e slice reale OrcaSlicer).
+
+Fonti dell'analisi:
+
+- [Snapmaker blog](https://www.snapmaker.com/blog/four-filaments-a-full-spectrum-of-color/)
+- [Forum Snapmaker](https://forum.snapmaker.com/t/getting-started-with-full-spectrum-slicing/42105)
+- [Repository FullSpectrum](https://github.com/ratdoux/OrcaSlicer-FullSpectrum)
+- [Hackaday](https://hackaday.com/2026/03/17/fullspectrum-is-like-hueforge-for-3d-models-but-bring-your-toolchanger/)
+- [All3DP](https://all3dp.com/4/new-orca-slicer-fork-unlocks-virtual-color-printing-for-any-3d-printer/)

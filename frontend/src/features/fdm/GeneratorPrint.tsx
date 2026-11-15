@@ -24,6 +24,8 @@ export default function GeneratorPrint({
   notReadyHint,
   createJob,
   colors,
+  colorLabels,
+  colorNote,
   step = 3,
 }: {
   ready: boolean;
@@ -31,6 +33,9 @@ export default function GeneratorPrint({
   createJob: (machineId: string) => Promise<FdmJob>;
   // Colori scelti (base, scritte) se la stampa e' a 2 colori; null = 1 colore.
   colors: string[] | null;
+  // Etichette e nota per i filamenti (default: base + scritte/QR, 2 colori)
+  colorLabels?: string[];
+  colorNote?: string;
   step?: number;
 }) {
   const { t } = useTranslation();
@@ -145,11 +150,11 @@ export default function GeneratorPrint({
             {colors.map((c, i) => (
               <span key={i} className="legend-item">
                 <span className="legend-swatch" style={{ background: c }} />{" "}
-                {i === 0 ? t("filamento 1: base") : t("filamento 2: scritte e QR")}
+                {colorLabels?.[i] ?? (i === 0 ? t("filamento 1: base") : t("filamento 2: scritte e QR"))}
               </span>
             ))}
             <div className="muted small">
-              {t("Stampa a 2 colori: carica i due filamenti negli slot 1 e 2 (o tieni pronto il cambio colore se la stampante ne ha uno solo).")}
+              {colorNote ?? t("Stampa a 2 colori: carica i due filamenti negli slot 1 e 2 (o tieni pronto il cambio colore se la stampante ne ha uno solo).")}
             </div>
           </div>
         )}

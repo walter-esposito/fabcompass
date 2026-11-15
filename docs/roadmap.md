@@ -46,3 +46,13 @@
 ## Aperto
 - Import `.kicad_pcb` (endpoint `POST /api/cnc/pcb/kicad`): COMPLETATO
   2026-11-08 (vedi `docs/pcb.md`).
+
+## Foto -> stampa 3D (analisi 2026-11-15, dettagli in `docs/photo_print.md`)
+- [x] Fase 1: litofania (piatta in piedi/sdraiata, curva, lampada) da PNG/JPEG
+  + bobina chiara proposta da Spoolman.
+- [x] Fase 2: foto a strati in scala di grigi (2-4 filamenti, cambi per
+  altezza nel 3MF, automatico o con pausa) + bobine da Spoolman.
+- [ ] Fase 3 (in arrivo): foto a colori «a mosaico» con i colori delle bobine.
+- [ ] Fase 4 (in arrivo): foto a colori a strati CMY + bianco, calibrazione TD.
+- [ ] Fase 5 (in arrivo, da valutare): esportazione per Snapmaker Orca
+  FullSpectrum (Snapmaker U1); oggi non integrabile nella CLI OrcaSlicer 2.4.2.

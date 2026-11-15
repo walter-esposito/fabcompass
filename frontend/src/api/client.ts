@@ -709,6 +709,30 @@ export const api = {
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
 
+  // Scheda Foto (2026-11-15): litofania e foto a strati da PNG/JPEG
+  // (immagine in base64 nel body). Anteprima leggera + immagine simulata;
+  // il 3MF completo si scarica da /model; job 202 come gli altri generatori.
+  photoPreview: (p: PhotoParams) =>
+    http<PhotoPreview>("/api/fdm/photo/preview", { method: "POST", body: JSON.stringify(p) }),
+  photoModel: async (p: PhotoParams): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/fdm/photo/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(p),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
+  photoJob: (p: PhotoParams, machineId: string) =>
+    http<FdmJob>("/api/fdm/photo/job", {
+      method: "POST",
+      body: JSON.stringify({ ...p, machine_id: machineId }),
+    }),
+  photoSuggest: (mode: PhotoMode, colors: number, grams: number[]) =>
+    http<PhotoSuggest>(
+      `/api/fdm/photo/suggest?mode=${mode}&colors=${colors}&grams=${encodeURIComponent(grams.join(","))}`,
+    ),
+
   // Generatore G-code nativo FDM (FullControl, 2026-11-06): forme semplici
   // (cubo/cilindro) -> G-code completo in codice (niente OrcaSlicer,
   // niente job): anteprima 200 {gcode, lines, layers, x_range, y_range,
@@ -944,6 +968,57 @@ export interface FdmPreviewColor {
   // valgono per il 3MF scaricato e per il job
   face_down?: boolean;
   copies?: number;
+}
+
+// Scheda Foto: litofania (lastra in controluce) o foto a strati (rilievo
+// con cambi filamento per altezza, dal colore piu' scuro al piu' chiaro).
+export type PhotoMode = "litofania" | "strati";
+export interface PhotoParams {
+  image_b64: string;
+  mode: PhotoMode;
+  width?: number;
+  negative?: boolean;
+  autocontrast?: boolean;
+  shape?: "piatta" | "curva" | "cilindro";
+  min_t?: number;
+  max_t?: number;
+  frame?: number;
+  standing?: boolean;
+  arc?: number;
+  litho_color?: string;
+  base?: number;
+  height?: number;
+  colors?: string[];
+  layer?: number;
+  manual_change?: boolean;
+}
+export interface PhotoPreview {
+  stl_b64: string;
+  sim_png_b64: string;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+  // litofania: grammi totali; strati: grammi per colore
+  grams: number | number[];
+  filename: string;
+  changes?: { z: number; filament: number }[];
+  layer?: number;
+}
+export interface PhotoSuggestSpool {
+  id: number;
+  name: string | null;
+  material: string | null;
+  vendor: string | null;
+  color: string;
+  remaining_g: number | null;
+  location: string | null;
+  enough: boolean | null;
+}
+export interface PhotoSuggest {
+  configured: boolean;
+  error?: string;
+  suggestion: PhotoSuggestSpool[];
+  spools?: number;
 }
 
 // Generatore QR 3D (FDM): testo/URL -> STL in codice (engine qr3d + segno).
