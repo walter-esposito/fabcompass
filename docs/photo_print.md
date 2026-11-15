@@ -9,8 +9,9 @@ Analisi del 2026-11-15 e stato di avanzamento. Scheda **Stampa 3D → Foto**
 |---|---|---|
 | 1 | Litofania (piatta in piedi/sdraiata, curva, lampada a cilindro) + JPEG + bobina chiara da Spoolman | **FATTA** (2026-11-15) |
 | 2 | Foto a strati in scala di grigi (2–4 filamenti, cambi per altezza) + bobine da Spoolman | **FATTA** (2026-11-15) |
+| 2b | **Litofania a colori** CMY + bianco (4 filamenti, in controluce) + bobine da Spoolman | **FATTA** (2026-11-15) |
 | 3 | Foto a colori «a mosaico» (foto ridotta ai colori delle bobine, stampata piatta a filo) | IN ARRIVO |
-| 4 | Foto a colori a strati CMY + bianco, con calibrazione della trasparenza dei filamenti | IN ARRIVO |
+| 4 | Foto a colori a strati CMY + bianco **da guardare con la luce normale** (non in controluce), con calibrazione della trasparenza dei filamenti | IN ARRIVO |
 | 5 | Esportazione per Snapmaker Orca (FullSpectrum), solo Snapmaker U1 | IN ARRIVO (da valutare) |
 
 Nella scheda le fasi 3–5 compaiono nel riquadro «In arrivo».
@@ -63,7 +64,35 @@ Nella scheda le fasi 3–5 compaiono nel riquadro «In arrivo».
   filamenti: ora arrivano nel G-code (prima erano tutti #FFFFFF). Vale
   anche per QR/Biglietto/Portachiavi.
 
-## Spoolman: bobine consigliate (fatto per 1 e 2)
+## 2b. Litofania a colori CMY + bianco (fatta)
+
+- Stampata sdraiata. Sul piatto c'è una **zona colore** di 3 fasce da
+  `layers` strati (0,1 mm, primo strato 0,2): ciano, poi magenta, poi
+  giallo. Sopra c'è la litofania bianca (spessore da K = 1 − max(R,G,B)).
+- Separazione per pixel (griglia 0,4 mm ≈ ugello):
+  - K va nello spessore del bianco;
+  - C, M e Y «puliti» = (1 − canale − K) / (1 − K);
+  - strati del colore = round(valore × layers);
+  - intensità: Tenui 3, Normali 5, Carichi 7 strati.
+- Geometria:
+  - il bianco è una lastra piena da 0 alla cima (parte 1);
+  - ciano, magenta e giallo sono solidi a **voxel** (`photo3d.voxel_mesh`:
+    facce solo verso voxel vuoti, nodi condivisi, chiusi) DENTRO la lastra
+    (parti 2-4);
+  - le sovrapposizioni le risolve OrcaSlicer (vince la parte successiva).
+- **Verificato con slice reale (Kobra X)**:
+  - T1 da 0,2 a 0,6 mm, T2 da 0,7 a 1,1, T3 da 1,2 a 1,6, sopra solo T0;
+  - strato 0,1 mm, riempimento 100%;
+  - colori `#FFFFFF;#00AEEF;#EC008C;#FFF200` nel G-code.
+- Serve una stampante a 4 colori: il cambio a mano non è proponibile,
+  perché ci sono cambi a ogni strato della zona colore.
+- Simulazione: la luce della litofania bianca moltiplicata per i filtri
+  dei colori scelti. È approssimata: la resa vera dipende dalla
+  trasparenza dei filamenti.
+- Spoolman: `suggest_cmyw` propone le bobine più vicine a bianco, ciano,
+  magenta e giallo.
+
+## Spoolman: bobine consigliate (fatto per 1, 2 e 2b)
 
 `GET /api/fdm/photo/suggest?mode=litofania|strati&colors=N&grams=...`
 legge le bobine da Spoolman, se collegato nella pagina Magazzino:

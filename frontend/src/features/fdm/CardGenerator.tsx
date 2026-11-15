@@ -6,6 +6,7 @@ import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
+import FontChoice, { fontHint } from "./FontChoice";
 import PlateOptions from "./PlateOptions";
 
 // Generatore biglietto da visita 3D (FDM), flusso per principianti:
@@ -49,6 +50,7 @@ export default function CardGenerator() {
   const [emboss, setEmboss] = useState("1.0");
   // 4 mm: nome e QR insieme ci stanno molto piu' spesso (6 mm era troppo).
   const [font, setFont] = useState("4.0");
+  const [fontFace, setFontFace] = useState("classico");
   const [charSpacing, setCharSpacing] = useState("1.0");
   const [lines, setLines] = useState([
     { text: "", size: "4", icon: "", align: "" },
@@ -137,13 +139,14 @@ export default function CardGenerator() {
       base: num(base),
       emboss: num(emboss),
       font: num(font),
+      ...(fontFace !== "classico" ? { font_face: fontFace } : {}),
       char_spacing: num(charSpacing),
       ...(cardLines.length > 0 ? { lines: cardLines } : {}),
       ...(iconB64 !== "" ? { icon_b64: iconB64 } : {}),
       ...(inlay ? { inlay: true } : {}),
       auto_fit: true,
     };
-  }, [name, role, qr, width, height, base, emboss, font, charSpacing, lines, iconB64, inlay]);
+  }, [name, role, qr, width, height, base, emboss, font, fontFace, charSpacing, lines, iconB64, inlay]);
 
   const colorFields: FdmPreviewColor = useMemo(
     () => ({
@@ -225,19 +228,18 @@ export default function CardGenerator() {
         <Step n={1} title={t("Cosa scrivere")}>
           <label>
             {t("Nome")}
-            <input type="text" value={name} placeholder={t("es. MARIO ROSSI")} onChange={(e) => setName(e.target.value)} />
+            <input type="text" value={name} placeholder={fontFace === "classico" ? t("es. MARIO ROSSI") : t("es. Mario Rossi")} onChange={(e) => setName(e.target.value)} />
           </label>
           <label>
             {t("Ruolo")}
-            <input type="text" value={role} placeholder={t("es. FOTOGRAFO")} onChange={(e) => setRole(e.target.value)} />
+            <input type="text" value={role} placeholder={fontFace === "classico" ? t("es. FOTOGRAFO") : t("es. Fotografo")} onChange={(e) => setRole(e.target.value)} />
           </label>
           <label>
             {t("QR code (facoltativo)")}
             <input type="text" value={qr} placeholder={t("es. il tuo sito o il tuo contatto")} onChange={(e) => setQr(e.target.value)} />
           </label>
-          <div className="muted small">
-            {t("Lettere A-Z, numeri e i segni . , - ( ) / @ & + ; : ! ? ' (niente accenti).")}
-          </div>
+          <FontChoice value={fontFace} onChange={setFontFace} />
+          <div className="muted small">{fontHint(fontFace, t)}</div>
           {lines.slice(0, shownLines).map((l, i) => (
             <div className="gen-line" key={i}>
               <div className="guided-row">
@@ -355,8 +357,8 @@ export default function CardGenerator() {
               </label>
             </div>
             <label>
-              {t("Icona a sinistra (PNG o SVG)")}
-              <input type="file" accept=".png,.svg" onChange={(e) => void onIconFile(e)} />
+              {t("Icona o logo a sinistra (PNG, JPEG o SVG)")}
+              <input type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" onChange={(e) => void onIconFile(e)} />
             </label>
             {iconPreviewUrl !== "" && (
               <div className="guided-row" style={{ alignItems: "center" }}>

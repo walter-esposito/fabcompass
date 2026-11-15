@@ -30,13 +30,18 @@ dai bordi della carta, o collide con il QR, si alza ValueError.
 from __future__ import annotations
 
 import base64
+import io
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 
 
 from app.services.fdm.card_icons import ICON_GRID, rasterize_icon
+import numpy as np
+from PIL import Image, ImageOps
+
 from app.services.fdm.png_read import downsample_lum, read_png
+from app.services.fdm import fonts3d
 from app.services.fdm.qr3d import (box_lines, make_qr, check_inlay, relief_z,
                                    union_boxes_lines)
 
@@ -157,6 +162,9 @@ class CardParams:
     # e mm di rilievo annegati nella base a 2 colori (vedi qr3d.relief_z)
     inlay: bool = False
     anchor: float = 0.0
+    # font delle scritte (fonts3d.FACES): "classico" = puntini 5x7 (solo
+    # maiuscole), gli altri TrueType (minuscole e accenti ammessi)
+    font_face: str = "classico"
 
 
 def _check_measures(p: CardParams) -> None:
@@ -169,6 +177,7 @@ def _check_measures(p: CardParams) -> None:
             raise ValueError(f"{label} deve essere > 0")
     if not (0.0 <= p.char_spacing <= 5.0):
         raise ValueError("char_spacing deve essere nel range 0..5 mm")
+    fonts3d.check_face(p.font_face)
     check_inlay(p.base, p.inlay, p.anchor)
 
 
@@ -222,7 +231,7 @@ def _check_lines(p: CardParams) -> List[Tuple[str, float, Optional[str],
         if not isinstance(align, str) or align not in _ALIGNS:
             raise ValueError(
                 f"lines[{i}]: align non supportato: {align!r}")
-        out.append((_check_charset(text, f"line {i + 1}"), float(size),
+        out.append((_chk(text, f"line {i + 1}", p.font_face), float(size),
                     icon_name, align))
     return out
 
@@ -268,8 +277,8 @@ def _card_layout(p: CardParams) -> \
     riga non ci sta, collide con il QR o esce dai bordi.
     """
     _check_measures(p)
-    name = _check_charset(p.name, "name")
-    role = _check_charset(p.role, "role")
+    name = _chk(p.name, "name", p.font_face)
+    role = _chk(p.role, "role", p.font_face)
     lines = _check_lines(p)
     icon_n, icon_grid = _check_icon(p)
     # messaggio esteso se in uso i nuovi campi (lines/icon)
@@ -343,7 +352,7 @@ def _card_layout(p: CardParams) -> \
         len(text)*font + (len(text)-1)*gap (niente gap dopo l'ultimo
         carattere).
         """
-        lw = len(text) * font + max(0, len(text) - 1) * gap
+        lw = _tw(text, font, gap, p.font_face)
         tx0 = x0_start if not icon_side else \
             x0_start + icon_side + _LINE_ICON_GAP
         avail = area_w - tx0
@@ -361,7 +370,7 @@ def _card_layout(p: CardParams) -> \
         """Box (x0, y0, x1, y1) della riga; ValueError se non sta in area."""
         if not text:
             return None
-        lw = len(text) * font + max(0, len(text) - 1) * gap
+        lw = _tw(text, font, gap, p.font_face)
         tx0 = x0_start if not icon_side else \
             x0_start + icon_side + _LINE_ICON_GAP
         avail = area_w - tx0
@@ -407,9 +416,9 @@ def _card_layout(p: CardParams) -> \
     # (quadrato icon_side a x_start, verticalmente centrato sulla riga)
     lines_rects: List[List[_Rect]] = []
     for (lt, ls, cy, li, la, icon_side) in lines_geo:
-        lines_rects.append(_line_rects(
+        lines_rects.append(_trects(
             lt, cy, line_x0(lt, ls, x_start, icon_side, la),
-            ls, ls / 5.0, 7.0 * (ls / 5.0), gap))
+            ls, ls / 5.0, 7.0 * (ls / 5.0), gap, p.font_face))
         lic: List[_Rect] = []
         if li is not None:
             grid = rasterize_icon(li)
@@ -432,17 +441,39 @@ def _card_layout(p: CardParams) -> \
                         lic.append((bx, by1 - cell, bx + cell, by1))
         lines_rects.append(lic)
 
-    name_lw = len(name) * p.font + max(0, len(name) - 1) * gap
-    role_lw = len(role) * p.font + max(0, len(role) - 1) * gap
-    return (_line_rects(name, name_cy,
-                        x_start + (area_w - x_start - name_lw) / 2.0,
-                        p.font, dot, line_h, gap),
-            _line_rects(role, role_cy,
-                        x_start + (area_w - x_start - role_lw) / 2.0,
-                        p.font, dot, line_h, gap),
+    name_lw = _tw(name, p.font, gap, p.font_face)
+    role_lw = _tw(role, p.font, gap, p.font_face)
+    return (_trects(name, name_cy,
+                    x_start + (area_w - x_start - name_lw) / 2.0,
+                    p.font, dot, line_h, gap, p.font_face),
+            _trects(role, role_cy,
+                    x_start + (area_w - x_start - role_lw) / 2.0,
+                    p.font, dot, line_h, gap, p.font_face),
             lines_rects,
             icon_rects,
             _qr_module_rects(matrix, n, p, qr_size))
+
+
+def _chk(s: str, campo: str, face: str) -> str:
+    """Testo valido per il font: classico -> maiuscole del charset 5x7."""
+    if fonts3d.is_classic(face):
+        return _check_charset(s, campo)
+    return fonts3d.check_text(s, campo)
+
+
+def _tw(text: str, font: float, gap: float, face: str) -> float:
+    """Larghezza della riga (mm) nel font scelto."""
+    if fonts3d.is_classic(face):
+        return len(text) * font + max(0, len(text) - 1) * gap
+    return fonts3d.text_width(text, font, face, gap)
+
+
+def _trects(text: str, cy: float, x0_left: float, font: float, dot: float,
+            line_h: float, gap: float, face: str) -> List[_Rect]:
+    """Rettangoli della riga nel font scelto (classico: puntini 5x7)."""
+    if fonts3d.is_classic(face):
+        return _line_rects(text, cy, x0_left, font, dot, line_h, gap)
+    return fonts3d.text_rects(text, x0_left, cy + line_h / 2.0, font, face, gap)
 
 
 def _line_rects(text: str, cy: float, x0_left: float, font: float,
@@ -497,23 +528,64 @@ def _qr_module_rects(matrix: Optional[List[bytearray]], n: int,
     return rects
 
 
-def decode_icon_b64(b64: str) -> Tuple[List[List[bool]], int]:
-    """Da stringa base64 di un'immagine PNG 8-bit a griglia bool 28x28.
+def image_ink_grid(raw: bytes, n: int = _ICON_GRID_DEFAULT) -> List[List[bool]]:
+    """Immagine PNG o JPEG -> griglia bool n x n delle parti da mettere in
+    rilievo ("inchiostro"), con Pillow (2026-11-15):
 
-    Percorso: base64 -> read_png (luminanza con alpha gia' applicato) ->
-    downsample_lum alla griglia 28x28. Ritorna (grid, 28). Alza ValueError
-    (messaggi in italiano) se la base64 e' malformata o il PNG non e'
-    supportato (vedi png_read).
-    """
+    - PNG con trasparenza: in rilievo le parti piene (alpha >= 128);
+    - senza trasparenza (JPEG, PNG pieni): in rilievo cio' che si
+      distingue dallo sfondo, letto sul bordo dell'immagine (logo scuro su
+      bianco -> il logo; scritta chiara su nero -> la scritta);
+    - margini vuoti tolti e proporzioni mantenute (centrata nel quadrato).
+    Prima (read_png) andava in rilievo il CHIARO: un logo scuro su sfondo
+    bianco usciva al contrario. ValueError col motivo se il file non va."""
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+    except Exception as e:
+        raise ValueError("immagine non valida: carica un PNG o un JPEG") from e
+    if im.format not in ("PNG", "JPEG", "MPO"):
+        raise ValueError("formato non supportato: carica un PNG o un JPEG")
+    im = ImageOps.exif_transpose(im)
+    rgba = np.asarray(im.convert("RGBA"), dtype=np.float32)
+    alpha = rgba[..., 3]
+    lum = np.asarray(im.convert("L"), dtype=np.float32)
+    border = np.concatenate([lum[0], lum[-1], lum[:, 0], lum[:, -1]])
+    bg = float(np.median(border))
+    clear_bg = True
+    if alpha.min() < 128:
+        ink = alpha >= 128
+    elif np.mean(np.abs(border - bg) <= 64) >= 0.8:
+        ink = np.abs(lum - bg) > 64
+    else:
+        # sfondo non riconoscibile (bordo misto): regola di prima, in
+        # rilievo il chiaro, immagine intera
+        ink = lum >= 128
+        clear_bg = False
+    ys, xs = np.nonzero(ink)
+    if ys.size == 0:
+        return [[False] * n for _ in range(n)]
+    if clear_bg:
+        ink = ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    h, w = ink.shape
+    side = max(h, w)
+    sq = np.zeros((side, side), np.uint8)
+    sq[(side - h) // 2:(side - h) // 2 + h, (side - w) // 2:(side - w) // 2 + w] = ink * 255
+    small = Image.fromarray(sq, "L").resize((n, n), Image.BOX)
+    return (np.asarray(small) >= 128).tolist()
+
+
+def decode_icon_b64(b64: str) -> Tuple[List[List[bool]], int]:
+    """Da stringa base64 di un'immagine PNG o JPEG a griglia bool 28x28
+    (image_ink_grid). Ritorna (grid, 28). ValueError (in italiano) se la
+    base64 e' malformata o l'immagine non e' supportata."""
     if not isinstance(b64, str):
         raise ValueError("icona: base64 deve essere str")
     try:
         raw = base64.b64decode(b64.encode("ascii"), validate=True)
     except Exception as e:
         raise ValueError("icona: base64 non valido") from e
-    lum, w, h = read_png(raw)
-    return downsample_lum(lum, w, h, _ICON_GRID_DEFAULT), \
-        _ICON_GRID_DEFAULT
+    return image_ink_grid(raw), _ICON_GRID_DEFAULT
 
 
 def build_card_stl(p: CardParams) -> str:

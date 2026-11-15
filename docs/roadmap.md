@@ -52,6 +52,8 @@
   + bobina chiara proposta da Spoolman.
 - [x] Fase 2: foto a strati in scala di grigi (2-4 filamenti, cambi per
   altezza nel 3MF, automatico o con pausa) + bobine da Spoolman.
+- [x] Fase 2b: litofania a colori CMY + bianco (4 filamenti, zona colore a voxel).
+- [x] Biglietto/Portachiavi: scelta del font (classico 5x7 + 5 font OFL) e logo/icona PNG o JPEG.
 - [ ] Fase 3 (in arrivo): foto a colori «a mosaico» con i colori delle bobine.
 - [ ] Fase 4 (in arrivo): foto a colori a strati CMY + bianco, calibrazione TD.
 - [ ] Fase 5 (in arrivo, da valutare): esportazione per Snapmaker Orca

@@ -709,6 +709,9 @@ export const api = {
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
 
+  // Font delle scritte di Biglietto e Portachiavi (con anteprima PNG).
+  fdmFonts: () => http<{ fonts: FdmFont[] }>("/api/fdm/fonts"),
+
   // Scheda Foto (2026-11-15): litofania e foto a strati da PNG/JPEG
   // (immagine in base64 nel body). Anteprima leggera + immagine simulata;
   // il 3MF completo si scarica da /model; job 202 come gli altri generatori.
@@ -972,7 +975,12 @@ export interface FdmPreviewColor {
 
 // Scheda Foto: litofania (lastra in controluce) o foto a strati (rilievo
 // con cambi filamento per altezza, dal colore piu' scuro al piu' chiaro).
-export type PhotoMode = "litofania" | "strati";
+export type PhotoMode = "litofania" | "strati" | "colori";
+export interface FdmFont {
+  id: string;
+  label: string;
+  sample_png_b64?: string;
+}
 export interface PhotoParams {
   image_b64: string;
   mode: PhotoMode;
@@ -991,6 +999,8 @@ export interface PhotoParams {
   colors?: string[];
   layer?: number;
   manual_change?: boolean;
+  // litofania a colori: strati per colore (C, M, Y)
+  color_layers?: number;
 }
 export interface PhotoPreview {
   stl_b64: string;
@@ -1003,6 +1013,8 @@ export interface PhotoPreview {
   filename: string;
   changes?: { z: number; filament: number }[];
   layer?: number;
+  // litofania a colori: una STL per parte (bianco, ciano, magenta, giallo)
+  parts_stl_b64?: string[];
 }
 export interface PhotoSuggestSpool {
   id: number;
@@ -1076,6 +1088,8 @@ export interface CardLine {
 // righe non valide (max 4, size_mm 1.5..10) o icona non valida (base64 non
 // valido, PNG non supportato, > 512 KB) -> 422 col motivo.
 export interface CardParams {
+  // font delle scritte (GET /api/fdm/fonts), assente = classico 5x7
+  font_face?: string;
   // scritte "a filo" dentro la base (superficie liscia): solo a 2 colori
   inlay?: boolean;
   // se il contenuto non ci sta, l'engine riduce carattere e QR da solo
@@ -1128,6 +1142,7 @@ export interface CardPreview {
 // troppo grande, foro sovrapposto a testo/QR o troppo vicino al bordo o
 // testo/QR troppo grandi per l'area libera -> 422 col motivo.
 export interface CoasterParams {
+  font_face?: string;
   text?: string;
   qr?: string;
   diameter?: number;

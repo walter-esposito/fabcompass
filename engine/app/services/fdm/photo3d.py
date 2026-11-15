@@ -454,3 +454,217 @@ def suggest_layered(spools: List[dict], k: int,
         chosen.insert(-1, min(rest, key=lambda s: abs(s["_lum"] - target) + 0.3 * s["_chroma"]))
     chosen.sort(key=lambda s: s["_lum"])
     return [_public(s, None if need_g is None else need_g[i]) for i, s in enumerate(chosen)]
+
+
+# ------------------------------------------------- litofania a colori (CMY+W)
+#
+# Tecnica CMY + bianco (2026-11-15): stampata sdraiata. Sul piatto una
+# zona di strati sottili dove ciano, magenta e giallo fanno da FILTRI
+# (ognuno nella sua fascia di `layers` strati: per pixel, quanti strati
+# del colore servono), sopra la litofania bianca che da' luci e ombre.
+# Separazione: K = 1 - max(R, G, B) va nella litofania (spessore), i
+# canali C/M/Y "puliti" (senza la parte grigia) nei filtri.
+# Parti del 3MF: 1 = bianco (lastra piena dalla base alla cima),
+# 2/3/4 = ciano/magenta/giallo come solidi a voxel DENTRO la lastra: le
+# parti sovrapposte le risolve OrcaSlicer (vince la parte successiva,
+# verificato con le scritte a filo). Servono 4 filamenti: stampante
+# multicolore (i cambi sono a ogni strato della zona colore).
+
+CMYW_DEFAULT = ("#FFFFFF", "#00AEEF", "#EC008C", "#FFF200")   # bianco, C, M, Y
+
+
+def load_image_rgb(data: bytes) -> Image.Image:
+    """Come load_image ma a colori (RGB)."""
+    load_image(data)          # stessi controlli di formato/dimensione
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+    if im.mode in ("RGBA", "LA", "P", "PA"):
+        rgba = im.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        bg.alpha_composite(rgba)
+        im = bg
+    return im.convert("RGB")
+
+
+@dataclass
+class ColorLithoParams:
+    width: float = 100.0
+    min_t: float = 0.6          # litofania bianca: spessore dove e' chiaro
+    max_t: float = 2.6          # ... dove e' scuro
+    layers: int = 5             # strati per ogni colore (C, M, Y)
+    layer: float = 0.1          # altezza strato della zona colore
+    first_layer: float = 0.2
+    color_cell: float = 0.4     # pixel dei filtri colore (mm, ~ugello)
+    cell: float = 0.25          # pixel della litofania bianca
+    frame: float = 3.0
+    colors: Sequence[str] = CMYW_DEFAULT
+    autocontrast: bool = True
+
+
+def _check_color_litho(p: ColorLithoParams) -> None:
+    if not 20 <= p.width <= 250:
+        raise ValueError("Larghezza tra 20 e 250 mm.")
+    if not 0.4 <= p.min_t < p.max_t <= 8:
+        raise ValueError("Spessori: minimo almeno 0,4 mm e minore del massimo (al massimo 8 mm).")
+    if not 2 <= p.layers <= 10:
+        raise ValueError("Strati per colore tra 2 e 10.")
+    if len(p.colors) != 4:
+        raise ValueError("Servono 4 colori: bianco, ciano, magenta, giallo.")
+    for c in p.colors:
+        _rgb(c)
+    if not 0 <= p.frame <= 20:
+        raise ValueError("Cornice tra 0 e 20 mm.")
+
+
+def _zone_levels(p: ColorLithoParams) -> np.ndarray:
+    """Quote degli strati della zona colore: 0, primo strato, poi +layer."""
+    n = 3 * p.layers
+    return np.concatenate([[0.0], p.first_layer + np.arange(n) * p.layer])
+
+
+def _cmy(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """RGB 0..1 (ny, nx, 3) -> (K, CMY puliti 0..1 (ny, nx, 3))."""
+    k = 1.0 - rgb.max(axis=-1)
+    den = np.maximum(1.0 - k, 1e-6)[..., None]
+    cmy = np.clip((1.0 - rgb - k[..., None]) / den, 0, 1)
+    return k, cmy
+
+
+def _color_grids(img: Image.Image, p: ColorLithoParams, preview: bool):
+    """(K litofania sulla griglia fine, passo, CMY sulla griglia colore,
+    passo x, passo y della griglia colore)."""
+    inner_w = max(1.0, p.width - 2 * p.frame)
+    if p.autocontrast:
+        img = ImageOps.autocontrast(img, cutoff=1)
+    w, h = img.size
+    inner_h = inner_w * h / w
+    lim = PREVIEW_POINTS if preview else MAX_POINTS
+    cell = max(p.cell, math.sqrt(inner_w * inner_h / lim))
+    nx, ny = int(round(inner_w / cell)) + 1, int(round(inner_h / cell)) + 1
+    cell = inner_w / (nx - 1)
+    rgb_f = np.asarray(img.resize((nx, ny), Image.LANCZOS), np.float32) / 255.0
+    k, _ = _cmy(rgb_f)
+    ccell = max(p.color_cell, math.sqrt(inner_w * inner_h / (lim / 2)))
+    cnx, cny = max(2, int(round(inner_w / ccell))), max(2, int(round(inner_h / ccell)))
+    rgb_c = np.asarray(img.resize((cnx, cny), Image.BOX), np.float32) / 255.0
+    _k, cmy = _cmy(rgb_c)
+    return k, cell, cmy, inner_w / cnx, inner_h / cny
+
+
+def voxel_mesh(occ: np.ndarray, xs: np.ndarray, ys: np.ndarray, zs: np.ndarray) -> Mesh:
+    """Superficie chiusa dell'unione dei voxel occupati occ[nz, ny, nx]:
+    quadrati solo dove il vicino e' vuoto, vertici sui nodi della griglia
+    (condivisi -> niente buchi). xs/ys/zs: quote dei nodi (nx+1, ny+1,
+    nz+1). Orientamento delle facce sistemato col volume con segno."""
+    nz, ny, nx = occ.shape
+    pad = np.pad(occ, 1)
+
+    def node(k, j, i):
+        return (k * (ny + 1) + j) * (nx + 1) + i
+
+    K, J, I = np.nonzero(occ)
+    faces_by_dir = {
+        (0, 0, -1): lambda k, j, i: [node(k, j, i), node(k, j + 1, i), node(k + 1, j + 1, i), node(k + 1, j, i)],
+        (0, 0, 1): lambda k, j, i: [node(k, j, i + 1), node(k + 1, j, i + 1), node(k + 1, j + 1, i + 1), node(k, j + 1, i + 1)],
+        (0, -1, 0): lambda k, j, i: [node(k, j, i), node(k + 1, j, i), node(k + 1, j, i + 1), node(k, j, i + 1)],
+        (0, 1, 0): lambda k, j, i: [node(k, j + 1, i), node(k, j + 1, i + 1), node(k + 1, j + 1, i + 1), node(k + 1, j + 1, i)],
+        (-1, 0, 0): lambda k, j, i: [node(k, j, i), node(k, j, i + 1), node(k, j + 1, i + 1), node(k, j + 1, i)],
+        (1, 0, 0): lambda k, j, i: [node(k + 1, j, i), node(k + 1, j + 1, i), node(k + 1, j + 1, i + 1), node(k + 1, j, i + 1)],
+    }
+    quads = []
+    for (dk, dj, di), f in faces_by_dir.items():
+        empty = ~pad[K + 1 + dk, J + 1 + dj, I + 1 + di]
+        k, j, i = K[empty], J[empty], I[empty]
+        if k.size:
+            quads.append(np.stack(f(k, j, i), axis=1))
+    if not quads:
+        return np.zeros((0, 3)), np.zeros((0, 3), np.int64)
+    q = np.concatenate(quads)
+    tris = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+    used, inv = np.unique(tris, return_inverse=True)
+    kk, rem = np.divmod(used, (ny + 1) * (nx + 1))
+    jj, ii = np.divmod(rem, nx + 1)
+    verts = np.stack([xs[ii], ys[jj], zs[kk]], axis=1).astype(np.float64)
+    faces = inv.reshape(-1, 3).astype(np.int64)
+    if signed_volume((verts, faces)) < 0:
+        faces = faces[:, ::-1].copy()
+    return verts, faces
+
+
+def build_color_litho(data: bytes, p: ColorLithoParams, preview: bool = False) -> dict:
+    _check_color_litho(p)
+    img = load_image_rgb(data)
+    k, cell, cmy, cw, ch = _color_grids(img, p, preview)
+    zl = _zone_levels(p)
+    zone_h = float(zl[-1])
+    # litofania bianca: lastra piena da 0 a zona colore + spessore
+    T = zone_h + p.min_t + k * (p.max_t - p.min_t)
+    fc = int(round(p.frame / cell)) if p.frame > 0 else 0
+    if fc:
+        T = np.pad(T, fc, constant_values=zone_h + p.max_t)
+    ny, nx = T.shape
+    W, H = (nx - 1) * cell, (ny - 1) * cell
+    white = sheet_mesh(T, cell, lambda U, V, D: np.stack([U - W / 2, V - H / 2, D], -1))
+    # filtri: colore c nella sua fascia, n strati = round(cmy * layers)
+    cny, cnx = cmy.shape[:2]
+    inner_w, inner_h = cnx * cw, cny * ch
+    xs = -inner_w / 2 + np.arange(cnx + 1) * cw
+    ys = inner_h / 2 - np.arange(cny + 1) * ch
+    n = np.rint(cmy * p.layers).astype(int)              # (cny, cnx, 3)
+    meshes = [white]
+    for c in range(3):
+        occ = np.zeros((3 * p.layers, cny, cnx), bool)
+        for li in range(p.layers):
+            occ[c * p.layers + li] = n[..., c] > li
+        meshes.append(voxel_mesh(occ, xs, ys, zl))
+    w, d, h = _bounds([m for m in meshes if len(m[1])])
+    vol_w = abs(signed_volume(white))
+    vc = [float(n[..., c].sum() * cw * ch * p.layer) for c in range(3)]
+    grams = [round((vol_w - sum(vc)) / 1000 * PLA_DENSITY, 1)] + \
+        [round(v / 1000 * PLA_DENSITY, 1) for v in vc]
+    return {"meshes": meshes, "width_mm": w, "depth_mm": d, "height_mm": h,
+            "grams": grams, "sim_png": _png(_color_sim(img, p))}
+
+
+def _color_sim(img: Image.Image, p: ColorLithoParams) -> np.ndarray:
+    """Simulazione in controluce: litofania bianca (luminosita') per i
+    filtri dei colori scelti, ognuno pesato dal suo spessore."""
+    w, h = img.size
+    s = min(1.0, math.sqrt(SIM_POINTS / (w * h)))
+    im = img.resize((max(2, int(w * s)), max(2, int(h * s))), Image.LANCZOS)
+    if p.autocontrast:
+        im = ImageOps.autocontrast(im, cutoff=1)
+    k, cmy = _cmy(np.asarray(im, np.float32) / 255.0)
+    t = p.min_t + k * (p.max_t - p.min_t)
+    kk = 1.3
+    tr = (np.exp(-kk * t) - math.exp(-kk * p.max_t)) / (math.exp(-kk * p.min_t) - math.exp(-kk * p.max_t))
+    light = np.array([255, 244, 225], float) * np.clip(tr, 0, 1)[..., None]
+    for c in range(3):
+        col = _rgb(p.colors[c + 1]) / 255.0
+        a = (np.rint(cmy[..., c] * p.layers) / p.layers)[..., None]
+        light = light * ((1 - a) + a * col)
+    return light
+
+
+def color_litho_process(p: ColorLithoParams) -> Dict[str, str]:
+    return {"layer_height": f"{p.layer:g}",
+            "initial_layer_print_height": f"{p.first_layer:g}",
+            "sparse_infill_density": "100%"}
+
+
+def suggest_cmyw(spools: List[dict], need_g: Optional[Sequence[float]] = None) -> List[dict]:
+    """Bobine piu' vicine a bianco, ciano, magenta, giallo (distinte);
+    [] se una delle quattro manca (nessuna abbastanza vicina)."""
+    cand = _usable(spools)
+    out: List[dict] = []
+    used: set = set()
+    for i, target in enumerate(CMYW_DEFAULT):
+        tr = _rgb(target)
+        rest = [s for s in cand if id(s) not in used]
+        if not rest:
+            return []
+        best = min(rest, key=lambda s: float(np.linalg.norm(s["_rgb"] - tr)))
+        if float(np.linalg.norm(best["_rgb"] - tr)) > 160:
+            return []
+        used.add(id(best))
+        out.append(_public(best, None if need_g is None else need_g[i]))
+    return out

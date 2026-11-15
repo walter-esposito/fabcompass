@@ -42,6 +42,7 @@ from typing import List, Optional, Tuple
 
 from app.services.fdm.card3d import FONT, decode_icon_b64
 from app.services.fdm.card_icons import ICON_NAMES, rasterize_icon
+from app.services.fdm import fonts3d
 from app.services.fdm.qr3d import (box_lines, make_qr, check_inlay, relief_z,
                                    union_boxes_lines)
 
@@ -288,6 +289,8 @@ class CoasterParams:
     emboss: float = 1.0     # altezza del rilievo testo/QR sopra la base
     font: float = 5.0       # larghezza cella carattere (h = 7/5*font)
     qr_cell: float = 1.5    # lato modulo QR (solo se qr non vuoto)
+    # font della scritta (fonts3d.FACES): "classico" = puntini 5x7
+    font_face: str = "classico"
     hole_x_mm: float = 0.0  # offset X del centro foro dal centro disco (mm)
     hole_y_mm: float = 0.0  # offset Y del centro foro dal centro disco (mm)
     shape: str = "tondo"           # forma del disco (tondo/quadrato)
@@ -405,7 +408,9 @@ def _layout(p: CoasterParams) -> _Layout:
         raise ValueError("hole non puo' essere negativo")
     if p.hole >= p.diameter / 2.0:
         raise ValueError("hole deve essere < diameter/2 (o 0 per nessun foro)")
-    text = _check_charset(p.text, "text")
+    fonts3d.check_face(p.font_face)
+    text = (_check_charset(p.text, "text") if fonts3d.is_classic(p.font_face)
+            else fonts3d.check_text(p.text.strip(), "text"))
 
     # --- matrice QR via segno (solo se qr non vuoto) ---
     matrix: Optional[List[bytearray]] = None
@@ -423,7 +428,8 @@ def _layout(p: CoasterParams) -> _Layout:
     # --- dimensioni del blocco testo+QR ---
     dot = p.font / 5.0               # lato di una cella della matrice
     line_h = 7.0 * dot               # altezza riga (7/5*font)
-    text_w = len(text) * p.font if text else 0.0
+    text_w = ((len(text) * p.font if fonts3d.is_classic(p.font_face)
+               else fonts3d.text_width(text, p.font, p.font_face)) if text else 0.0)
     n = len(matrix) if matrix is not None else 0
     qr_size = (n + 2 * _QUIET) * p.qr_cell if n else 0.0
     if p.text_pos == "lato":
@@ -678,16 +684,7 @@ def _feature_boxes(L: _Layout,
                     ty1 = -(L.qr_size / 2.0 + _GAP)
             else:
                 ty1 = L.line_h / 2.0
-            for i, ch in enumerate(L.text):
-                glyph = FONT[ch]
-                gx = tx0 + i * p.font
-                for r in range(7):
-                    bits = glyph[r]
-                    for c in range(5):
-                        if bits & (1 << c):
-                            bx = gx + c * L.dot
-                            by1 = ty1 - r * L.dot
-                            boxes.append((bx, by1 - L.dot, bx + L.dot, by1))
+            _append_text_boxes(L, p, tx0, ty1, boxes)
         _append_logo_boxes(L, p, boxes)
         return boxes
     x0 = -L.block_w / 2.0
@@ -700,16 +697,7 @@ def _feature_boxes(L: _Layout,
     if L.text:
         # riga di testo centrata verticalmente nell'origine
         ty1 = L.line_h / 2.0
-        for i, ch in enumerate(L.text):
-            glyph = FONT[ch]
-            gx = x0 + i * p.font
-            for r in range(7):
-                bits = glyph[r]
-                for c in range(5):
-                    if bits & (1 << c):
-                        bx = gx + c * L.dot
-                        by1 = ty1 - r * L.dot
-                        boxes.append((bx, by1 - L.dot, bx + L.dot, by1))
+        _append_text_boxes(L, p, x0, ty1, boxes)
     if L.matrix is not None:
         # QR centrato verticalmente, alla destra del testo
         qx0 = x0 + L.text_w
@@ -724,6 +712,25 @@ def _feature_boxes(L: _Layout,
                 boxes.append((mx, my1 - p.qr_cell, mx + p.qr_cell, my1))
     _append_logo_boxes(L, p, boxes)
     return boxes
+
+
+def _append_text_boxes(L: _Layout, p: CoasterParams, x0: float, ty1: float,
+                       boxes: List[Tuple[float, float, float, float]]) -> None:
+    """Box della riga di testo con bordo sinistro x0 e bordo alto ty1:
+    puntini 5x7 (classico) o font TrueType (fonts3d)."""
+    if not fonts3d.is_classic(p.font_face):
+        boxes.extend(fonts3d.text_rects(L.text, x0, ty1, p.font, p.font_face))
+        return
+    for i, ch in enumerate(L.text):
+        glyph = FONT[ch]
+        gx = x0 + i * p.font
+        for r in range(7):
+            bits = glyph[r]
+            for c in range(5):
+                if bits & (1 << c):
+                    bx = gx + c * L.dot
+                    by1 = ty1 - r * L.dot
+                    boxes.append((bx, by1 - L.dot, bx + L.dot, by1))
 
 
 def _feature_lines(L: _Layout, p: CoasterParams,

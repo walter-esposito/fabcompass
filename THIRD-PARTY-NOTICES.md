@@ -51,6 +51,9 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 - **Backend (Python):** FastAPI, Starlette, Uvicorn, Pydantic, httpx,
   paho-mqtt, ezdxf — licenze MIT/BSD/Apache-2.0; Pillow (lettura foto
   PNG/JPEG per litofanie e foto a strati) — licenza HPND (MIT-CMU).
+- **Font delle scritte (Biglietto/Portachiavi):** Lilita One, Archivo Black,
+  Bebas Neue, Pacifico, Black Ops One (Google Fonts) — SIL Open Font
+  License 1.1; file e licenze in `engine/app/services/fdm/fonts/`.
 - **Frontend (JavaScript/TypeScript):** React, Vite, React Router — licenza MIT.
 - **Desktop:** Tauri — licenza MIT / Apache-2.0.
 

@@ -6,6 +6,7 @@ import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
+import FontChoice, { fontHint } from "./FontChoice";
 import PlateOptions from "./PlateOptions";
 
 // Generatore portachiavi/coaster 3D (FDM), flusso per principianti:
@@ -54,6 +55,7 @@ export default function CoasterGenerator() {
   const [hole, setHole] = useState("6.0");
   const [emboss, setEmboss] = useState("1.0");
   const [font, setFont] = useState("5.0");
+  const [fontFace, setFontFace] = useState("classico");
   const [holeX, setHoleX] = useState("0");
   const [holeY, setHoleY] = useState("0");
   const [textPos, setTextPos] = useState<"lato" | "sopra" | "sotto">("lato");
@@ -120,6 +122,7 @@ export default function CoasterGenerator() {
       hole: withHole ? num(hole) : 0,
       emboss: num(emboss),
       font: num(font),
+      ...(fontFace !== "classico" ? { font_face: fontFace } : {}),
       ...(withHole && !holeAuto ? { hole_x_mm: num(holeX), hole_y_mm: num(holeY) } : {}),
       ...(withHole && holeAuto ? { hole_auto: true } : {}),
       text_pos: effectiveTextPos,
@@ -127,7 +130,7 @@ export default function CoasterGenerator() {
       ...(logoB64 !== "" ? { logo_b64: logoB64, logo_size: num(logoSize) } : {}),
       ...(inlay ? { inlay: true } : {}),
     };
-  }, [text, qr, shape, size, thickness, hole, withHole, holeAuto, emboss, font, holeX, holeY, effectiveTextPos, icona, logoB64, logoSize, inlay]);
+  }, [text, qr, shape, size, thickness, hole, withHole, holeAuto, emboss, font, fontFace, holeX, holeY, effectiveTextPos, icona, logoB64, logoSize, inlay]);
 
   const colorFields: FdmPreviewColor = useMemo(
     () => ({
@@ -201,8 +204,9 @@ export default function CoasterGenerator() {
               onChange={(e) => setText(e.target.value)}
             />
           </label>
+          <FontChoice value={fontFace} onChange={setFontFace} />
           <div className="muted small">
-            {t("Lettere A-Z, numeri e i segni . , - ( ) / @ & + ; : ! ? ' (niente accenti). Più è corto, più è leggibile.")}
+            {fontHint(fontFace, t)} {t("Più è corto, più è leggibile.")}
           </div>
           <label>
             {t("QR code (facoltativo)")}
@@ -369,8 +373,8 @@ export default function CoasterGenerator() {
                 </select>
               </label>
               <label>
-                {t("Logo (PNG)")}
-                <input type="file" accept=".png" onChange={(e) => onLogoFile(e)} />
+                {t("Logo o immagine (PNG o JPEG)")}
+                <input type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" onChange={(e) => onLogoFile(e)} />
               </label>
             </div>
             {logoB64 !== "" && (

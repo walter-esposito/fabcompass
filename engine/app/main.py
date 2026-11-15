@@ -56,6 +56,7 @@ from .services.fdm import color_export
 from .services.fdm import fullcontrol_gcode
 from .services.fdm import qr3d
 from .services.fdm import photo3d
+from .services.fdm import fonts3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
@@ -1786,6 +1787,20 @@ def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
     return design_name, stl.encode("utf-8")
 
 
+@app.get("/api/fdm/fonts")
+def fdm_fonts() -> dict:
+    """Font per le scritte di Biglietto e Portachiavi: id, nome e
+    anteprima (PNG in base64, assente per il classico a puntini)."""
+    out = []
+    for f in fonts3d.faces():
+        item = dict(f)
+        if not fonts3d.is_classic(f["id"]):
+            item["sample_png_b64"] = base64.b64encode(
+                fonts3d.sample_png(f["id"])).decode("ascii")
+        out.append(item)
+    return {"fonts": out}
+
+
 class QrParamsIn(BaseModel):
     """Contratto QrParams: campi opzionali assenti/None -> default del
     dataclass qr3d (height 12.0, cell 2.0, quiet 4, base 2.0)."""
@@ -1990,6 +2005,7 @@ class CardParamsIn(BaseModel):
     lines: Optional[List[CardLineIn]] = None
     icon_b64: Optional[str] = None
     char_spacing: Optional[float] = None
+    font_face: Optional[str] = None
     # true = scritte "a filo" dentro la base (superficie liscia): solo a
     # 2 colori; anchor = mm di rilievo annegati nella base (assente: 0.6 a
     # colori)
@@ -2020,15 +2036,15 @@ def _card_icon_grid(icon_b64: Optional[str]) -> Optional[List[List[bool]]]:
         raw = base64.b64decode(icon_b64.encode("ascii"), validate=True)
     except Exception as e:
         raise ValueError("icona: base64 non valido") from e
-    if len(raw) > 512 * 1024:
-        raise ValueError("icona: immagine troppo grande (max 512 KB)")
-    if raw[:4] == bytes([0x89, 0x50, 0x4E, 0x47]):
+    if len(raw) > 5 * 1024 * 1024:
+        raise ValueError("icona: immagine troppo grande (max 5 MB)")
+    if raw[:4] == bytes([0x89, 0x50, 0x4E, 0x47]) or raw[:3] == b"\xff\xd8\xff":
         grid, _n = card3d.decode_icon_b64(icon_b64)
         return grid
     try:
         text = raw.decode("utf-8")
     except Exception as e:
-        raise ValueError("l\'icona deve essere un PNG o un SVG valido") from e
+        raise ValueError("l\'icona deve essere un PNG, un JPEG o un SVG valido") from e
     if "<svg" in text.lower():
         return card_icons.svg_icon_grid(text)
     raise ValueError("l\'icona deve essere un PNG o un SVG valido")
@@ -2090,6 +2106,8 @@ def _card_params(body: CardParamsIn) -> card3d.CardParams:
         kwargs["emboss"] = body.emboss
     if body.font is not None:
         kwargs["font"] = body.font
+    if getattr(body, "font_face", None) is not None:
+        kwargs["font_face"] = body.font_face
     if body.qr_cell is not None:
         kwargs["qr_cell"] = body.qr_cell
     if body.lines is not None:
@@ -2306,7 +2324,8 @@ class CoasterParamsIn(BaseModel):
     shape: Optional[str] = None        # "tondo" (default) o "quadrato"
     side: Optional[float] = None       # lato in mm del quadrato (default 50.0)
     text_pos: Optional[str] = None     # "lato" (default), "sopra" o "sotto"
-    logo_b64: Optional[str] = None     # logo PNG in base64 (assente = no logo)
+    logo_b64: Optional[str] = None     # logo PNG/JPEG in base64 (assente = no logo)
+    font_face: Optional[str] = None    # font della scritta (fonts3d.FACES)
     logo_size: Optional[float] = None  # lato in mm della zona logo (default 15.0)
     icona: Optional[str] = None        # nome icona dot-matrix (assente = no icona)
     # true = foro dell'anello posizionato in automatico vicino al bordo
@@ -2345,6 +2364,8 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["emboss"] = body.emboss
     if body.font is not None:
         kwargs["font"] = body.font
+    if getattr(body, "font_face", None) is not None:
+        kwargs["font_face"] = body.font_face
     if body.qr_cell is not None:
         kwargs["qr_cell"] = body.qr_cell
     if body.hole_x_mm is not None:
@@ -2733,7 +2754,7 @@ async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = Tr
 # GET /api/fdm/photo/suggest -> bobine consigliate da Spoolman.
 # ---------------------------------------------------------------------------
 
-PHOTO_MODES = ("litofania", "strati")
+PHOTO_MODES = ("litofania", "strati", "colori")
 
 
 class PhotoParamsIn(BaseModel):
@@ -2757,6 +2778,8 @@ class PhotoParamsIn(BaseModel):
     layer: Optional[float] = None
     # cambio colore a mano (pausa M600) invece del cambio automatico
     manual_change: bool = False
+    # litofania a colori: strati per ciascun colore (C, M, Y)
+    color_layers: Optional[int] = None
 
 
 class PhotoJobParamsIn(PhotoParamsIn):
@@ -2775,7 +2798,16 @@ def _photo_image(body: PhotoParamsIn) -> bytes:
 
 def _photo_params(body: PhotoParamsIn):
     if body.mode not in PHOTO_MODES:
-        raise ValueError("Modalità non valida: litofania o strati.")
+        raise ValueError("Modalità non valida: litofania, strati o colori.")
+    if body.mode == "colori":
+        kc: dict = {"autocontrast": body.autocontrast}
+        for k, src in (("width", "width"), ("min_t", "min_t"), ("max_t", "max_t"),
+                       ("frame", "frame"), ("layers", "color_layers")):
+            if getattr(body, src) is not None:
+                kc[k] = getattr(body, src)
+        if body.colors is not None:
+            kc["colors"] = tuple(_hex_color_norm(c) for c in body.colors)
+        return photo3d.ColorLithoParams(**kc)
     kw = {"negative": body.negative, "autocontrast": body.autocontrast}
     if body.width is not None:
         kw["width"] = body.width
@@ -2798,11 +2830,14 @@ def _photo_build(body: PhotoParamsIn, preview: bool) -> Tuple[object, dict]:
     data = _photo_image(body)
     if body.mode == "litofania":
         return p, photo3d.build_lithophane(data, p, preview=preview)
+    if body.mode == "colori":
+        return p, photo3d.build_color_litho(data, p, preview=preview)
     return p, photo3d.build_layered(data, p, preview=preview)
 
 
 def _photo_filename(body: PhotoParamsIn) -> str:
-    return "litofania.3mf" if body.mode == "litofania" else "foto_a_strati.3mf"
+    return {"litofania": "litofania.3mf", "colori": "litofania_a_colori.3mf"}.get(
+        body.mode, "foto_a_strati.3mf")
 
 
 def _photo_3mf(body: PhotoParamsIn, p, r: dict) -> bytes:
@@ -2810,6 +2845,13 @@ def _photo_3mf(body: PhotoParamsIn, p, r: dict) -> bytes:
             for i, (v, f) in enumerate(r["meshes"])]
     if body.mode == "litofania":
         return color_export.write_3mf(objs, {0: _hex_color_norm(body.litho_color)},
+                                      assembly_name="OrcaForge")
+    if body.mode == "colori":
+        # parte 1 bianco (lastra), 2-4 ciano/magenta/giallo dentro la lastra
+        names = ("bianco", "ciano", "magenta", "giallo")
+        objs = [(names[i], i, v.tolist(), f.tolist())
+                for i, (v, f) in enumerate(r["meshes"]) if len(f)]
+        return color_export.write_3mf(objs, {i: c for i, c in enumerate(p.colors)},
                                       assembly_name="OrcaForge")
     colors = {i: c for i, c in enumerate(p.colors)}
     return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
@@ -2837,6 +2879,12 @@ def fdm_photo_preview(body: PhotoParamsIn) -> dict:
     }
     if body.mode == "litofania":
         out["sim_png_b64"] = base64.b64encode(r["light_png"]).decode("ascii")
+    elif body.mode == "colori":
+        out["sim_png_b64"] = base64.b64encode(r["sim_png"]).decode("ascii")
+        # anteprima a colori: una STL per parte (bianco, C, M, Y)
+        out["parts_stl_b64"] = [
+            base64.b64encode(photo3d.mesh_to_binary_stl([m])).decode("ascii")
+            if len(m[1]) else "" for m in r["meshes"]]
     else:
         out["sim_png_b64"] = base64.b64encode(r["sim_png"]).decode("ascii")
         out["changes"] = [{"z": z, "filament": f} for z, f in r["changes"]]
@@ -2872,6 +2920,7 @@ async def create_fdm_photo_job(body: PhotoJobParamsIn) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     process_set = (photo3d.litho_process() if body.mode == "litofania"
+                   else photo3d.color_litho_process(p) if body.mode == "colori"
                    else photo3d.layered_process(p))
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{_photo_filename(body)}"
@@ -2898,7 +2947,7 @@ async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
     da virgola) per segnalare le bobine che non bastano. Sempre 200:
     configured false se Spoolman non e' impostato, error se non risponde."""
     if mode not in PHOTO_MODES:
-        raise HTTPException(status_code=422, detail="mode: litofania o strati")
+        raise HTTPException(status_code=422, detail="mode: litofania, strati o colori")
     if not 2 <= colors <= 4:
         raise HTTPException(status_code=422, detail="colors tra 2 e 4")
     need: List[float] = []
@@ -2916,6 +2965,8 @@ async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
         return {"configured": True, "error": str(exc), "suggestion": []}
     if mode == "litofania":
         sug = photo3d.suggest_litho(spools, need[0] if need else None)
+    elif mode == "colori":
+        sug = photo3d.suggest_cmyw(spools, need if len(need) == 4 else None)
     else:
         sug = photo3d.suggest_layered(spools, colors, need if len(need) == colors else None)
     return {"configured": True, "suggestion": sug, "spools": len(spools)}

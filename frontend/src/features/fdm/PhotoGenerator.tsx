@@ -51,6 +51,9 @@ export default function PhotoGenerator() {
   const [colors, setColors] = useState<string[]>(DEFAULT_COLORS[3]);
   const [manual, setManual] = useState(false);
   const [base, setBase] = useState("0.6");
+  // litofania a colori: bianco, ciano, magenta, giallo + intensita'
+  const [cmyw, setCmyw] = useState<string[]>(["#ffffff", "#00aeef", "#ec008c", "#fff200"]);
+  const [colorLayers, setColorLayers] = useState(5);
   const [height, setHeight] = useState("2.4");
 
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
@@ -117,8 +120,18 @@ export default function PhotoGenerator() {
         litho_color: lithoColor,
       };
     }
+    if (mode === "colori") {
+      return {
+        image_b64: imageB64,
+        mode,
+        width: num(size),
+        colors: cmyw,
+        color_layers: colorLayers,
+        frame: withFrame ? 3 : 0,
+      };
+    }
     return { ...common, colors, base: num(base), height: num(height), manual_change: manual };
-  }, [imageB64, mode, size, negative, shape, standing, withFrame, minT, maxT, arc, lithoColor, colors, base, height, manual]);
+  }, [imageB64, mode, size, negative, shape, standing, withFrame, minT, maxT, arc, lithoColor, colors, base, height, manual, cmyw, colorLayers]);
 
   useEffect(() => {
     if (!params) {
@@ -156,7 +169,7 @@ export default function PhotoGenerator() {
   async function askSpoolman() {
     setSuggestBusy(true);
     try {
-      const r = await api.photoSuggest(mode, mode === "strati" ? nColors : 2, grams);
+      const r = await api.photoSuggest(mode, mode === "strati" ? nColors : mode === "colori" ? 4 : 2, grams);
       if (alive.current) setSuggest(r);
     } catch (e) {
       if (alive.current)
@@ -169,6 +182,7 @@ export default function PhotoGenerator() {
   function useSuggestion() {
     if (!suggest || suggest.suggestion.length === 0) return;
     if (mode === "litofania") setLithoColor(suggest.suggestion[0].color);
+    else if (mode === "colori") setCmyw(suggest.suggestion.map((s) => s.color));
     else setColors(suggest.suggestion.map((s) => s.color));
   }
 
@@ -191,10 +205,12 @@ export default function PhotoGenerator() {
   }
 
   const ready = params !== null && !previewError && preview !== null;
-  const printColors = mode === "litofania" ? [lithoColor] : colors;
+  const printColors = mode === "litofania" ? [lithoColor] : mode === "colori" ? cmyw : colors;
   const labels =
     mode === "litofania"
       ? [t("filamento 1: chiaro (meglio bianco)")]
+      : mode === "colori"
+        ? [t("filamento 1: bianco"), t("filamento 2: ciano"), t("filamento 3: magenta"), t("filamento 4: giallo")]
       : colors.map((_c, i) =>
           i === 0
             ? t("filamento 1: il più scuro (base)")
@@ -205,6 +221,8 @@ export default function PhotoGenerator() {
   const note =
     mode === "litofania"
       ? t("Litofania: un solo filamento chiaro, strati da 0,12 mm e riempimento al 100% (li imposto io). Si guarda con una luce dietro.")
+      : mode === "colori"
+        ? t("Serve una stampante a 4 colori (AMS, ACE, 4 testine): nei primi millimetri il colore cambia a ogni strato. Strati da 0,1 mm e riempimento al 100% (li imposto io). Si guarda con una luce dietro.")
       : manual
         ? t("Cambio a mano: carica il filamento 1; la stampante si ferma a ogni cambio colore e tu metti il filamento successivo.")
         : t("Carica i filamenti negli slot nell'ordine indicato: dal più scuro al più chiaro. Strati da 0,12 mm e riempimento al 100% (li imposto io).");
@@ -230,6 +248,9 @@ export default function PhotoGenerator() {
               <button type="button" className={mode === "litofania" ? "active" : ""} onClick={() => { setMode("litofania"); setSuggest(null); }}>
                 {t("Litofania")}
               </button>
+              <button type="button" className={mode === "colori" ? "active" : ""} onClick={() => { setMode("colori"); setSuggest(null); }}>
+                {t("Litofania a colori")}
+              </button>
               <button type="button" className={mode === "strati" ? "active" : ""} onClick={() => { setMode("strati"); setSuggest(null); }}>
                 {t("Foto a strati (grigi)")}
               </button>
@@ -238,13 +259,15 @@ export default function PhotoGenerator() {
           <div className="muted small">
             {mode === "litofania"
               ? t("Una lastra sottile che, messa davanti a una luce, mostra la foto: dove la foto è scura la plastica è più spessa. Si stampa con un solo filamento, meglio bianco.")
+              : mode === "colori"
+                ? t("Come la litofania, ma a colori: sotto ci sono strati sottili di ciano, magenta e giallo che colorano la luce, sopra la lastra bianca che fa luci e ombre. Servono 4 filamenti e una stampante multicolore.")
               : t("Un quadretto in rilievo che si guarda con la luce normale: il filamento cambia a certe altezze, dal più scuro al più chiaro, e più strato chiaro c'è sopra, più il punto è chiaro.")}
           </div>
           <div className="photo-soon">
             <div className="small"><strong>{t("In arrivo")}</strong></div>
             <ul className="muted small">
               <li>{t("Foto a colori «a mosaico»: la foto ridotta ai colori delle tue bobine, stampata piatta")}</li>
-              <li>{t("Foto a colori a strati (ciano, magenta, giallo e bianco)")}</li>
+              <li>{t("Foto a colori da guardare con la luce normale (strati ciano, magenta, giallo e bianco)")}</li>
               <li>{t("Esportazione per Snapmaker Orca (FullSpectrum) per la Snapmaker U1")}</li>
             </ul>
           </div>
@@ -317,6 +340,37 @@ export default function PhotoGenerator() {
             </div>
           )}
 
+          {mode === "colori" && (
+            <>
+              <label>
+                {t("Intensità dei colori")}
+                <div className="seg">
+                  {[
+                    [3, t("Tenui")],
+                    [5, t("Normali")],
+                    [7, t("Carichi")],
+                  ].map(([n, l]) => (
+                    <button key={n} type="button" className={colorLayers === n ? "active" : ""} onClick={() => setColorLayers(n as number)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </label>
+              <div className="muted small">{t("Filamenti (meglio PLA dello stesso tipo, chiari e un po' trasparenti):")}</div>
+              <div className="guided-row photo-colors">
+                {[t("Bianco"), t("Ciano"), t("Magenta"), t("Giallo")].map((l, i) => (
+                  <label key={i}>
+                    {l}
+                    <input
+                      type="color"
+                      value={cmyw[i]}
+                      onChange={(e) => setCmyw((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
           {mode === "strati" && (
             <>
               <div className="muted small">{t("Colori dal più scuro (sotto) al più chiaro (sopra):")}</div>
@@ -372,7 +426,7 @@ export default function PhotoGenerator() {
             {suggest && suggest.suggestion.length > 0 && (
               <>
                 <ul className="photo-spool-list">
-                  {suggest.suggestion.slice(0, mode === "litofania" ? 1 : nColors).map((s, i) => (
+                  {suggest.suggestion.slice(0, mode === "litofania" ? 1 : mode === "colori" ? 4 : nColors).map((s, i) => (
                     <li key={s.id}>
                       <span className="legend-swatch" style={{ background: s.color }} />{" "}
                       <strong>{mode === "litofania" ? t("Slot 1") : t("Slot {{n}}", { n: i + 1 })}</strong>:{" "}
@@ -419,6 +473,11 @@ export default function PhotoGenerator() {
                   <input type="color" value={lithoColor} onChange={(e) => setLithoColor(e.target.value)} />
                 </label>
               </>
+            ) : mode === "colori" ? (
+              <label className="check">
+                <input type="checkbox" checked={withFrame} onChange={(e) => setWithFrame(e.target.checked)} />{" "}
+                {t("Cornice di 3 mm")}
+              </label>
             ) : (
               <div className="guided-row">
                 <label>
@@ -431,10 +490,12 @@ export default function PhotoGenerator() {
                 </label>
               </div>
             )}
-            <label className="check">
-              <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}
-              {t("Inverti chiari e scuri (negativo)")}
-            </label>
+            {mode !== "colori" && (
+              <label className="check">
+                <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}
+                {t("Inverti chiari e scuri (negativo)")}
+              </label>
+            )}
           </details>
         </Step>
       </div>
@@ -451,7 +512,13 @@ export default function PhotoGenerator() {
                 <div>
                   <StlPreview
                     stlB64={preview.stl_b64}
-                    parts={[{ stlB64: preview.stl_b64, colorHex: mode === "litofania" ? lithoColor : "#9aa3b2" }]}
+                    parts={
+                      mode === "colori" && preview.parts_stl_b64
+                        ? preview.parts_stl_b64
+                            .map((b, i) => ({ stlB64: b, colorHex: cmyw[i] }))
+                            .filter((x) => x.stlB64 !== "")
+                        : [{ stlB64: preview.stl_b64, colorHex: mode === "litofania" ? lithoColor : "#9aa3b2" }]
+                    }
                     height="340px"
                     zUp={mode === "litofania" && (shape !== "piatta" || standing)}
                   />
@@ -459,7 +526,7 @@ export default function PhotoGenerator() {
                 <figure>
                   <img src={"data:image/png;base64," + preview.sim_png_b64} alt="" />
                   <figcaption className="muted small">
-                    {mode === "litofania"
+                    {mode !== "strati"
                       ? t("Come apparirà con una luce dietro (simulazione)")
                       : t("Come apparirà (simulazione approssimata)")}
                   </figcaption>
