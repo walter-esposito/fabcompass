@@ -291,6 +291,22 @@ body {
   font-size: 13px;
 }
 
+/* Etichette con casella o scelta: casella e testo sulla STESSA riga (la
+   colonna sopra le impilava: casella, testo e spunta su tre righe). */
+.panel label:has(> input[type="checkbox"]),
+.panel label:has(> input[type="radio"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.panel label > input[type="checkbox"],
+.panel label > input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
 select,
 input,
 button {
@@ -1640,11 +1656,28 @@ li {
   margin: 10px 0;
 }
 
-.guided-checklist label {
+/* Casella, testo e spunta su UNA riga: ".panel label" (colonna) e'
+   piu' specifica di ".guided-checklist label" e la impilava. */
+.guided-checklist label,
+.panel .guided-checklist label {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 6px 0;
+  flex-direction: row;
+  gap: 10px;
+  align-items: center;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: pointer;
+}
+.panel .guided-checklist label:hover {
+  background: var(--panel-2);
+}
+.guided-checklist input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
 }
 
 .guided-paths {

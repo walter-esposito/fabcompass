@@ -711,6 +711,12 @@ export const api = {
 
   // Font delle scritte di Biglietto e Portachiavi (con anteprima PNG).
   fdmFonts: () => http<{ fonts: FdmFont[] }>("/api/fdm/fonts"),
+  // Come un logo caricato diventa rilievo (PNG, nero = in rilievo).
+  imageInk: (imageB64: string, sizeMm: number) =>
+    http<{ png_b64: string; cells: number; cell_mm: number }>("/api/fdm/image/ink", {
+      method: "POST",
+      body: JSON.stringify({ image_b64: imageB64, size_mm: sizeMm }),
+    }),
 
   // Scheda Foto (2026-11-15): litofania e foto a strati da PNG/JPEG
   // (immagine in base64 nel body). Anteprima leggera + immagine simulata;

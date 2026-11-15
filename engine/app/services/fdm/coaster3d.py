@@ -40,7 +40,7 @@ from typing import List, Optional, Tuple
 
 
 
-from app.services.fdm.card3d import FONT, decode_icon_b64
+from app.services.fdm.card3d import FONT, decode_icon_b64, ink_cells
 from app.services.fdm.card_icons import ICON_NAMES, rasterize_icon
 from app.services.fdm import fonts3d
 from app.services.fdm.qr3d import (box_lines, make_qr, check_inlay, relief_z,
@@ -397,7 +397,7 @@ def _layout(p: CoasterParams) -> _Layout:
         icon_grid = rasterize_icon(p.icona, n=28)
     logo_grid: Optional[List[List[bool]]] = None
     if p.logo_b64 is not None:
-        logo_grid, _ = decode_icon_b64(p.logo_b64)
+        logo_grid, _ = decode_icon_b64(p.logo_b64, ink_cells(p.logo_size))
     for label, v in (("diameter", p.diameter), ("thickness", p.thickness),
                      ("emboss", p.emboss), ("font", p.font),
                      ("qr_cell", p.qr_cell), ("logo_size", p.logo_size)):
@@ -576,15 +576,8 @@ def _append_logo_boxes(L: _Layout, p: CoasterParams,
     if L.logo_grid is None:
         return
     lx0, _, _, ly1 = _logo_box(L, p)
-    cella = p.logo_size / 28.0
-    for row in range(28):
-        grow = L.logo_grid[row]
-        for col in range(28):
-            if not grow[col]:
-                continue
-            bx = lx0 + col * cella
-            by1 = ly1 - row * cella
-            boxes.append((bx, by1 - cella, bx + cella, by1))
+    n = len(L.logo_grid)
+    boxes.extend(fonts3d.grid_rects(L.logo_grid, lx0, ly1, p.logo_size / n))
 
 
 def _icon_box(L: _Layout, p: CoasterParams

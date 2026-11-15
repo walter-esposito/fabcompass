@@ -412,8 +412,14 @@ def test_icon_50_percento_celle():
     stl = build_card_stl(p)
     on = sum(1 for r in _ICON_HALF4 for v in r if v)
     assert on == 8
-    # 12 facet della piastra + 12 facet per ogni cella ON (~50% di 16)
-    assert stl.count("facet normal") == 12 + 12 * on
+    # 12 facet della piastra + 12 per box: le celle accese sono unite in
+    # rettangoli (fonts3d.grid_rects), quindi al massimo un box per cella
+    boxes = (stl.count("facet normal") - 12) // 12
+    assert 1 <= boxes <= on
+    from app.services.fdm import fonts3d
+    rects = fonts3d.grid_rects(_ICON_HALF4, 0.0, 0.0, 1.0)
+    assert sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in rects) == on
+    assert boxes == len(rects)
 
 
 def test_icon_sposta_blocco_testo():

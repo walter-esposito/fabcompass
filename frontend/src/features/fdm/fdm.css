@@ -434,3 +434,15 @@
   letter-spacing: 1px;
   line-height: 22px;
 }
+
+/* Anteprima del rilievo di un logo caricato (InkPreview) */
+.ink-preview {
+  margin: 6px 0;
+}
+.ink-preview img {
+  width: 160px;
+  height: 160px;
+  image-rendering: pixelated;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

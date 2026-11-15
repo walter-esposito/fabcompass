@@ -110,7 +110,16 @@ def text_rects(text: str, x0: float, y_top: float, size: float, face: str,
     pixel accesi, unite fra righe consecutive identiche."""
     if not text:
         return []
-    g = _render(text, float(size), face, float(gap))
+    return grid_rects(_render(text, float(size), face, float(gap)), x0, y_top, CELL)
+
+
+def grid_rects(g, x0: float, y_top: float, cell: float) -> List[Rect]:
+    """Griglia bool (righe dall'alto) -> rettangoli (x0, y0, x1, y1) in mm:
+    corse orizzontali di celle accese, unite fra righe consecutive
+    identiche (molti meno box delle singole celle: loghi ad alta
+    risoluzione restano leggeri). Bordo sinistro x0, bordo alto y_top."""
+    g = np.asarray(g, dtype=bool)
+    CELL = cell
     rects: List[Rect] = []
     open_: Dict[Tuple[int, int], int] = {}   # (c0, c1) -> riga d'inizio
     for r in range(g.shape[0] + 1):

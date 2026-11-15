@@ -9,6 +9,7 @@ import asyncio
 import base64
 import dataclasses
 import inspect
+import io
 import re
 
 import json
@@ -1787,6 +1788,35 @@ def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
     return design_name, stl.encode("utf-8")
 
 
+class InkPreviewIn(BaseModel):
+    image_b64: str
+    size_mm: float = 15.0
+
+
+@app.post("/api/fdm/image/ink")
+def fdm_image_ink(body: InkPreviewIn) -> dict:
+    """Anteprima di come un logo/immagine caricato diventa rilievo:
+    PNG (nero = in rilievo) alla stessa risoluzione usata nel pezzo
+    (quadratini da ~0,25 mm per size_mm). 422 se l'immagine non va."""
+    try:
+        if not 2 <= body.size_mm <= 300:
+            raise ValueError("misura tra 2 e 300 mm")
+        n = card3d.ink_cells(body.size_mm)
+        raw = base64.b64decode(body.image_b64.split(",", 1)[-1].encode("ascii"))
+        if len(raw) > 5 * 1024 * 1024:
+            raise ValueError("immagine troppo grande (max 5 MB)")
+        grid = card3d.image_ink_grid(raw, n)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    import numpy as _np
+    from PIL import Image as _Image
+    img = _Image.fromarray(_np.where(_np.array(grid), 20, 245).astype(_np.uint8), "L")
+    buf = io.BytesIO()
+    img.resize((n * max(1, 240 // n), n * max(1, 240 // n)), _Image.NEAREST).save(buf, "PNG")
+    return {"png_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
+            "cells": n, "cell_mm": round(body.size_mm / n, 3)}
+
+
 @app.get("/api/fdm/fonts")
 def fdm_fonts() -> dict:
     """Font per le scritte di Biglietto e Portachiavi: id, nome e
@@ -2039,7 +2069,7 @@ def _card_icon_grid(icon_b64: Optional[str]) -> Optional[List[List[bool]]]:
     if len(raw) > 5 * 1024 * 1024:
         raise ValueError("icona: immagine troppo grande (max 5 MB)")
     if raw[:4] == bytes([0x89, 0x50, 0x4E, 0x47]) or raw[:3] == b"\xff\xd8\xff":
-        grid, _n = card3d.decode_icon_b64(icon_b64)
+        grid, _n = card3d.decode_icon_b64(icon_b64, card3d.ink_cells(14.0))
         return grid
     try:
         text = raw.decode("utf-8")
@@ -2429,7 +2459,7 @@ def _coaster_height_mm(p: coaster3d.CoasterParams) -> float:
     presente testo o QR, thickness sola altrimenti (solo il disco)."""
     if p.inlay:
         return p.thickness
-    if p.text or p.qr:
+    if p.text or p.qr or p.logo_b64:
         return p.thickness + p.emboss
     return p.thickness
 

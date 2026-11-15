@@ -331,13 +331,9 @@ def _card_layout(p: CardParams) -> \
         if qr_box is not None and _rects_overlap(
                 (ix0, iy0, ix1, iy1), qr_box):
             raise ValueError("icona troppo grande per la card")
-        cell = p.icon_size_mm / icon_n
-        for r in range(icon_n):
-            for c in range(icon_n):
-                if icon_grid[r][c]:
-                    bx = ix0 + c * cell
-                    by1 = iy1 - r * cell
-                    icon_rects.append((bx, by1 - cell, bx + cell, by1))
+        # celle accese unite in rettangoli (loghi ad alta risoluzione)
+        icon_rects.extend(fonts3d.grid_rects(icon_grid, ix0, iy1,
+                                             p.icon_size_mm / icon_n))
 
     def line_x0(text: str, font: float, x0_start: float,
                 icon_side: float, align: str) -> float:
@@ -575,7 +571,17 @@ def image_ink_grid(raw: bytes, n: int = _ICON_GRID_DEFAULT) -> List[List[bool]]:
     return (np.asarray(small) >= 128).tolist()
 
 
-def decode_icon_b64(b64: str) -> Tuple[List[List[bool]], int]:
+LOGO_CELL_MM = 0.25   # lato del quadratino dei loghi caricati (mm)
+
+
+def ink_cells(size_mm: float) -> int:
+    """Quadratini per lato di un logo largo size_mm: ~0,25 mm l'uno
+    (dettaglio vicino all'ugello), fra 28 e 240. Prima erano sempre 28:
+    un logo dettagliato diventava una macchia."""
+    return int(min(240, max(28, round(size_mm / LOGO_CELL_MM))))
+
+
+def decode_icon_b64(b64: str, n: int = _ICON_GRID_DEFAULT) -> Tuple[List[List[bool]], int]:
     """Da stringa base64 di un'immagine PNG o JPEG a griglia bool 28x28
     (image_ink_grid). Ritorna (grid, 28). ValueError (in italiano) se la
     base64 e' malformata o l'immagine non e' supportata."""
@@ -585,7 +591,7 @@ def decode_icon_b64(b64: str) -> Tuple[List[List[bool]], int]:
         raw = base64.b64decode(b64.encode("ascii"), validate=True)
     except Exception as e:
         raise ValueError("icona: base64 non valido") from e
-    return image_ink_grid(raw), _ICON_GRID_DEFAULT
+    return image_ink_grid(raw, n), n
 
 
 def build_card_stl(p: CardParams) -> str:

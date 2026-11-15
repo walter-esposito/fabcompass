@@ -7,6 +7,7 @@ import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
 import FontChoice, { fontHint } from "./FontChoice";
+import InkPreview from "./InkPreview";
 import PlateOptions from "./PlateOptions";
 
 // Generatore biglietto da visita 3D (FDM), flusso per principianti:
@@ -371,6 +372,9 @@ export default function CardGenerator() {
                   {t("Rimuovi")}
                 </button>
               </div>
+            )}
+            {iconB64 !== "" && !iconPreviewUrl.startsWith("data:image/svg") && (
+              <InkPreview imageB64={iconB64} sizeMm={14} />
             )}
             {!inlay && (
               <label className="gen-check">

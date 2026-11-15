@@ -2187,5 +2187,9 @@
   "Alto e stretto": "Tall and narrow",
   "Corsivo": "Script",
   "Militare": "Stencil",
-  "Foto a colori da guardare con la luce normale (strati ciano, magenta, giallo e bianco)": "Colour photos viewed in normal light (cyan, magenta, yellow and white layers)"
+  "Foto a colori da guardare con la luce normale (strati ciano, magenta, giallo e bianco)": "Colour photos viewed in normal light (cyan, magenta, yellow and white layers)",
+  "Così verrà in rilievo (nero = in rilievo, quadratini da {{c}} mm). Se i dettagli si perdono, fai il logo più grande.": "This is what will be raised (black = raised, {{c}} mm squares). If details get lost, make the logo bigger.",
+  "Scrivi un testo o un QR, oppure carica un logo": "Write some text or a QR, or upload a logo",
+  "Scrivi prima un testo o un QR (passo 1), oppure carica un logo.": "First write some text or a QR (step 1), or upload a logo.",
+  "Puoi anche caricare un logo o un'immagine in «Impostazioni avanzate» (passo 2).": "You can also upload a logo or an image in \"Advanced settings\" (step 2)."
 }

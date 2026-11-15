@@ -162,3 +162,41 @@ def test_api_litofania_colori(client):
     cfg = z.read("Metadata/model_settings.config").decode()
     assert cfg.count('key="extruder" value="4"') == 1
     assert "#00AEEF" in z.read("Metadata/project_settings.config").decode()
+
+
+# --- loghi ad alta risoluzione (2026-11-15) --------------------------------
+
+def test_logo_risoluzione_secondo_la_misura():
+    assert card3d.ink_cells(5) == 28          # minimo
+    assert card3d.ink_cells(15) == 60         # ~0,25 mm
+    assert card3d.ink_cells(40) == 160
+    assert card3d.ink_cells(200) == 240       # massimo
+    g, n = card3d.decode_icon_b64(base64.b64encode(_logo("PNG")).decode(), 120)
+    assert n == 120 and len(g) == 120 and len(g[0]) == 120
+
+
+def test_logo_box_uniti_e_area_giusta():
+    b64 = base64.b64encode(_logo("JPEG")).decode()
+    p = coaster3d.CoasterParams(text="", diameter=60, hole=0, logo_b64=b64, logo_size=30)
+    L = coaster3d._layout(p)
+    n = len(L.logo_grid)
+    assert n == card3d.ink_cells(30)
+    boxes = coaster3d._feature_boxes(L, p)
+    cells = sum(sum(r) for r in L.logo_grid)
+    area = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in boxes)
+    assert area == pytest.approx(cells * (30 / n) ** 2, rel=1e-6)
+    assert len(boxes) < cells / 5           # corse unite: molti meno box
+
+
+def test_api_anteprima_rilievo_logo(client):
+    b64 = base64.b64encode(_logo("JPEG")).decode()
+    r = client.post("/api/fdm/image/ink", json={"image_b64": b64, "size_mm": 40})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["cells"] == 160 and d["cell_mm"] == 0.25
+    assert base64.b64decode(d["png_b64"]).startswith(b"\x89PNG")
+    assert client.post("/api/fdm/image/ink", json={"image_b64": "QUJD"}).status_code == 422
+    # portachiavi col solo logo: l'altezza conta il rilievo
+    r = client.post("/api/fdm/coaster/preview", json={
+        "text": "", "diameter": 60, "hole": 0, "logo_b64": b64, "logo_size": 30})
+    assert r.status_code == 200 and r.json()["height_mm"] == pytest.approx(4.0)

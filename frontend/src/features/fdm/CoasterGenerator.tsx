@@ -7,6 +7,7 @@ import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
 import FontChoice, { fontHint } from "./FontChoice";
+import InkPreview from "./InkPreview";
 import PlateOptions from "./PlateOptions";
 
 // Generatore portachiavi/coaster 3D (FDM), flusso per principianti:
@@ -107,7 +108,7 @@ export default function CoasterGenerator() {
 
   const params = useMemo<CoasterParams | null>(() => {
     const textT = text.trim();
-    if (!textT && !qr.trim()) return null;
+    if (!textT && !qr.trim() && logoB64 === "") return null;
     const num = (s: string): number | undefined => {
       const n = Number.parseFloat(s.replace(",", "."));
       return Number.isFinite(n) ? n : undefined;
@@ -206,7 +207,8 @@ export default function CoasterGenerator() {
           </label>
           <FontChoice value={fontFace} onChange={setFontFace} />
           <div className="muted small">
-            {fontHint(fontFace, t)} {t("Più è corto, più è leggibile.")}
+            {fontHint(fontFace, t)} {t("Più è corto, più è leggibile.")}{" "}
+            {t("Puoi anche caricare un logo o un'immagine in «Impostazioni avanzate» (passo 2).")}
           </div>
           <label>
             {t("QR code (facoltativo)")}
@@ -386,12 +388,15 @@ export default function CoasterGenerator() {
                 />
                 <label>
                   {t("Dimensione logo (mm)")}
-                  <input type="number" min={2} max={40} step={0.5} value={logoSize} onChange={(e) => setLogoSize(e.target.value)} />
+                  <input type="number" min={2} max={90} step={0.5} value={logoSize} onChange={(e) => setLogoSize(e.target.value)} />
                 </label>
                 <button className="btn btn-ghost" onClick={() => setLogoB64("")}>
                   {t("Rimuovi")}
                 </button>
               </div>
+            )}
+            {logoB64 !== "" && (
+              <InkPreview imageB64={logoB64} sizeMm={Number.parseFloat(logoSize.replace(",", ".")) || 15} />
             )}
             {!inlay && (
               <label className="gen-check">
@@ -449,7 +454,7 @@ export default function CoasterGenerator() {
             </div>
           ) : !previewError ? (
             <div className="empty">
-              <div className="empty-title">{t("Scrivi un testo o un QR")}</div>
+              <div className="empty-title">{t("Scrivi un testo o un QR, oppure carica un logo")}</div>
               <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
             </div>
           ) : null}
@@ -457,7 +462,7 @@ export default function CoasterGenerator() {
 
         <GeneratorPrint
           ready={ready}
-          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima un testo o un QR (passo 1).")}
+          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima un testo o un QR (passo 1), oppure carica un logo.")}
           colors={twoColors && !flat ? [baseColor, featureColor] : null}
           createJob={(machineId) => api.coasterJob({ ...params!, ...colorFields }, machineId)}
         />
