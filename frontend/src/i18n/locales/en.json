@@ -2191,5 +2191,14 @@
   "Così verrà in rilievo (nero = in rilievo, quadratini da {{c}} mm). Se i dettagli si perdono, fai il logo più grande.": "This is what will be raised (black = raised, {{c}} mm squares). If details get lost, make the logo bigger.",
   "Scrivi un testo o un QR, oppure carica un logo": "Write some text or a QR, or upload a logo",
   "Scrivi prima un testo o un QR (passo 1), oppure carica un logo.": "First write some text or a QR (step 1), or upload a logo.",
-  "Puoi anche caricare un logo o un'immagine in «Impostazioni avanzate» (passo 2).": "You can also upload a logo or an image in \"Advanced settings\" (step 2)."
+  "Puoi anche caricare un logo o un'immagine in «Impostazioni avanzate» (passo 2).": "You can also upload a logo or an image in \"Advanced settings\" (step 2).",
+  "Grandezza di scritta, QR e logo": "Size of text, QR and logo",
+  "Riempi il pezzo": "Fill the piece",
+  "Su misura": "Custom",
+  "Calcolato per riempire il pezzo:": "Sized to fill the piece:",
+  "lettere alte {{h}} mm": "letters {{h}} mm tall",
+  "quadratini del QR da {{c}} mm": "QR squares {{c}} mm",
+  "logo da {{s}} mm": "logo {{s}} mm",
+  "Misure del carattere e del logo in «Impostazioni avanzate».": "Text and logo sizes are in “Advanced settings”.",
+  "Con «Riempi il pezzo» la misura la calcola l'app": "With “Fill the piece” the app works out the size"
 }

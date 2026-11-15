@@ -64,6 +64,8 @@ export default function CoasterGenerator() {
   const [logoB64, setLogoB64] = useState("");
   const [logoSize, setLogoSize] = useState("15.0");
   const [flat, setFlat] = useState(false);
+  // scritta/QR/logo grandi quanto il pezzo (default): misure calcolate
+  const [fill, setFill] = useState(true);
   // Scritte in rilievo (sporgono) o a filo (dentro la base: superficie
   // liscia, i due colori affiancati sugli stessi strati; solo a 2 colori).
   const [lettering, setLettering] = useState<Lettering>("rilievo");
@@ -130,8 +132,9 @@ export default function CoasterGenerator() {
       ...(icona !== "" ? { icona } : {}),
       ...(logoB64 !== "" ? { logo_b64: logoB64, logo_size: num(logoSize) } : {}),
       ...(inlay ? { inlay: true } : {}),
+      fill,
     };
-  }, [text, qr, shape, size, thickness, hole, withHole, holeAuto, emboss, font, fontFace, holeX, holeY, effectiveTextPos, icona, logoB64, logoSize, inlay]);
+  }, [text, qr, shape, size, thickness, hole, withHole, holeAuto, emboss, font, fontFace, holeX, holeY, effectiveTextPos, icona, logoB64, logoSize, inlay, fill]);
 
   const colorFields: FdmPreviewColor = useMemo(
     () => ({
@@ -187,6 +190,8 @@ export default function CoasterGenerator() {
     reader.readAsDataURL(f);
   }
 
+  const sizes = preview?.sizes;
+  const fmtMm = (v: number) => (Math.round(v * 10) / 10).toLocaleString("it-IT");
   const stlUrl = preview ? "data:application/octet-stream;base64," + preview.stl_b64 : "";
   const colorStem = preview ? preview.filename.replace(/\.stl$/i, "") : "";
   const ready = params !== null && !previewError;
@@ -248,6 +253,33 @@ export default function CoasterGenerator() {
               </select>
             </label>
           </div>
+          <label>
+            {t("Grandezza di scritta, QR e logo")}
+            <div className="seg">
+              <button type="button" className={fill ? "active" : ""} onClick={() => setFill(true)}>
+                {t("Riempi il pezzo")}
+              </button>
+              <button type="button" className={!fill ? "active" : ""} onClick={() => setFill(false)}>
+                {t("Su misura")}
+              </button>
+            </div>
+          </label>
+          {fill && sizes && (sizes.font || sizes.qr_cell || sizes.logo_size) ? (
+            <div className="muted small">
+              {t("Calcolato per riempire il pezzo:")}{" "}
+              {[
+                sizes.font ? t("lettere alte {{h}} mm", { h: fmtMm(sizes.font * 1.4) }) : "",
+                sizes.qr_cell ? t("quadratini del QR da {{c}} mm", { c: fmtMm(sizes.qr_cell) }) : "",
+                sizes.logo_size ? t("logo da {{s}} mm", { s: fmtMm(sizes.logo_size) }) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          ) : null}
+          {!fill && (
+            <div className="muted small">{t("Misure del carattere e del logo in «Impostazioni avanzate».")}</div>
+          )}
+          {sizes?.small_details && <div className="hint-warn">{sizes.small_details}</div>}
           <div className="guided-row">
             <label>
               {t("Foro per l'anello")}
@@ -311,7 +343,7 @@ export default function CoasterGenerator() {
               </label>
               <label>
                 {t("Carattere (mm)")}
-                <input type="number" min={2} step={0.5} value={font} onChange={(e) => setFont(e.target.value)} />
+                <input type="number" min={2} step={0.5} value={font} disabled={fill} title={fill ? t("Con «Riempi il pezzo» la misura la calcola l'app") : undefined} onChange={(e) => setFont(e.target.value)} />
               </label>
             </div>
             <div className="guided-row">
@@ -388,7 +420,7 @@ export default function CoasterGenerator() {
                 />
                 <label>
                   {t("Dimensione logo (mm)")}
-                  <input type="number" min={2} max={90} step={0.5} value={logoSize} onChange={(e) => setLogoSize(e.target.value)} />
+                  <input type="number" min={2} max={90} step={0.5} value={fill && sizes?.logo_size ? String(sizes.logo_size) : logoSize} disabled={fill} title={fill ? t("Con «Riempi il pezzo» la misura la calcola l'app") : undefined} onChange={(e) => setLogoSize(e.target.value)} />
                 </label>
                 <button className="btn btn-ghost" onClick={() => setLogoB64("")}>
                   {t("Rimuovi")}
@@ -396,7 +428,7 @@ export default function CoasterGenerator() {
               </div>
             )}
             {logoB64 !== "" && (
-              <InkPreview imageB64={logoB64} sizeMm={Number.parseFloat(logoSize.replace(",", ".")) || 15} />
+              <InkPreview imageB64={logoB64} sizeMm={(fill && sizes?.logo_size) || Number.parseFloat(logoSize.replace(",", ".")) || 15} />
             )}
             {!inlay && (
               <label className="gen-check">

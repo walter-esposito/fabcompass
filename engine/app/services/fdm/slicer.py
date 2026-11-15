@@ -724,4 +724,8 @@ def run_slicer(
         raise FdmSlicerError(
             f"{exc}\nLog (tail): {stdout_tail or stderr_tail}"
         ) from exc
+    # La CLI non disegna le miniature (niente OpenGL): senza, lo schermo
+    # della stampante (Snapmaker U1) mostra un'immagine qualsiasi.
+    from .thumbnails import safe_add_thumbnails
+    safe_add_thumbnails(gcode_path)
     return {"gcode_path": gcode_path, "stdout_tail": stdout_tail, "stderr_tail": stderr_tail}

@@ -17,6 +17,7 @@ Deterministico: stesso input -> stesso testo byte per byte.
 
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass
 from typing import List, Tuple
@@ -47,7 +48,13 @@ def make_qr(text: str) -> "segno.QRCode":
     (iPhone, Android, Google Lens) NON leggono. Qui si forza sempre il QR
     standard; versione minima e correzione d'errore aumentata quando lo
     spazio lo consente (boost_error di segno).
+    Il risultato e' in cache (i generatori provano molte misure di fila).
     """
+    return _make_qr_cached(text)
+
+
+@functools.lru_cache(maxsize=64)
+def _make_qr_cached(text: str) -> "segno.QRCode":
     return segno.make(text, micro=False)
 
 

@@ -46,23 +46,31 @@ from app.services.fdm import fonts3d
 from app.services.fdm.qr3d import (box_lines, make_qr, check_inlay, relief_z,
                                    union_boxes_lines)
 
-_QUIET = 4      # quiet zone del QR, in moduli (come card3d)
+# Quiet zone del QR in moduli. Sul portachiavi attorno al QR c'e' gia' la
+# base vuota: 2 moduli bastano ai telefoni e lasciano il QR molto piu'
+# grande (con 4 un QR da 29 moduli occupava 37 celle).
+_QUIET = 2
 _GAP = 2.0     # gap (mm) tra bordo QR e bordo testo (sopra/sotto)
 _EPS = 1e-6     # tolleranza geometrica (mm)
 _CHARSET = frozenset(FONT)
 _WALL_MIN = 1.5  # parete minima tra foro e bordo del disco (mm)
+# Disco con un LATO (non un vertice) sugli assi: OrcaSlicer gira il pezzo
+# verso il rettangolo d'ingombro minimo; col vertice sull'asse X il minimo
+# cade a 2,5 + 5k gradi e il portachiavi tondo usciva ruotato di 42,5
+# gradi (scritte storte sul piatto e nella miniatura). Mezzo passo = 0.
+_PHASE = 0.5
 
 
-def circle_points(cx: float, cy: float, r: float, n: int = 72
-                  ) -> List[Tuple[float, float]]:
+def circle_points(cx: float, cy: float, r: float, n: int = 72,
+                  phase: float = 0.0) -> List[Tuple[float, float]]:
     """n punti sul cerchio (cx, cy, r), in senso anti-orario (CCW).
 
-    Il punto 0 sta sull'asse +x (angolo 0); i successivi seguono l'angolo
-    crescente (y verso l'alto).
+    Il punto 0 sta sull'asse +x (angolo 0) o, con phase=0.5, mezzo passo
+    dopo; i successivi seguono l'angolo crescente (y verso l'alto).
     """
     pts: List[Tuple[float, float]] = []
     for i in range(n):
-        a = 2.0 * math.pi * i / n
+        a = 2.0 * math.pi * (i + phase) / n
         pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
     return pts
 
@@ -487,12 +495,14 @@ def _layout(p: CoasterParams) -> _Layout:
     elif r_hole > 0.0 and math.hypot(hx, hy) > _EPS:
         # foro spostato: disco e foro come 64-goni con lo stesso passo
         # angolare (stesso indice = stesso angolo attorno al proprio centro)
-        outer = circle_points(0.0, 0.0, r_out, 64)
-        inner = circle_points(hx, hy, r_hole, 64)
+        # (raggio dei vertici allargato: i lati sugli assi danno
+        # esattamente il diametro scelto)
+        outer = circle_points(0.0, 0.0, r_out / math.cos(math.pi / 64), 64, _PHASE)
+        inner = circle_points(hx, hy, r_hole, 64, _PHASE)
     else:
-        # concentrico (o senza foro): 72-goni, output byte-identico
-        outer = circle_points(0.0, 0.0, r_out)
-        inner = circle_points(0.0, 0.0, r_hole) if r_hole > 0 else None
+        # concentrico (o senza foro): 72-goni
+        outer = circle_points(0.0, 0.0, r_out / math.cos(math.pi / 72), 72, _PHASE)
+        inner = circle_points(0.0, 0.0, r_hole, 72, _PHASE) if r_hole > 0 else None
 
     L = _Layout(text=text, matrix=matrix, r_out=r_out, r_hole=r_hole,
                 r_free=r_free, dot=dot, line_h=line_h, text_w=text_w,

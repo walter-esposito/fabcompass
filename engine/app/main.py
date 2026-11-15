@@ -10,6 +10,7 @@ import base64
 import dataclasses
 import inspect
 import io
+import math
 import re
 
 import json
@@ -2361,6 +2362,10 @@ class CoasterParamsIn(BaseModel):
     # true = foro dell'anello posizionato in automatico vicino al bordo
     # (ignora hole_x_mm/hole_y_mm); assente/false = posizione manuale
     hole_auto: Optional[bool] = None
+    # true = scritta, QR e logo ingranditi (o rimpiccioliti) insieme fino a
+    # riempire il pezzo: font/qr_cell/logo_size diventano il punto di
+    # partenza delle proporzioni (vedi _fill_coaster)
+    fill: Optional[bool] = None
     # scritte a filo / ancoraggio: vedi LetteringIn
     inlay: Optional[bool] = None
     anchor: Optional[float] = None
@@ -2416,9 +2421,90 @@ def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
         kwargs["icona"] = body.icona
     kwargs.update(_lettering_kwargs(body))
     p = coaster3d.CoasterParams(**kwargs)
+    if getattr(body, "fill", None):
+        return _fill_coaster(p, bool(body.hole_auto))
     if body.hole_auto:
         p = _auto_hole(p)
     return p
+
+
+# Limiti del riempimento automatico del portachiavi.
+FILL_MAX = {"font": 25.0, "qr_cell": 4.0, "logo_size": 90.0}
+# Sotto queste misure, con l'ugello da 0,4 mm, i quadratini del QR e i
+# tratti delle lettere vengono stampati con 1-2 linee sole: sottili, con
+# buchi o fusi (foto utente 2026-11-15). Ugello 0,2: nessun problema.
+SMALL_QR_CELL = 1.6
+SMALL_FONT = 5.0
+
+
+def _fill_coaster(p: coaster3d.CoasterParams, hole_auto: bool) -> coaster3d.CoasterParams:
+    """Scritta, QR e logo scalati INSIEME (stesse proporzioni) fino alla
+    misura piu' grande che sta nel pezzo, foro compreso. Se il contenuto
+    non ci sta nemmeno cosi' com'e', lo rimpicciolisce. Se nessuna scala
+    va bene restituisce p (l'errore spiega cosa fare)."""
+    fields = [f for f, on in (("font", bool(p.text.strip())), ("qr_cell", bool(p.qr)),
+                              ("logo_size", p.logo_b64 is not None)) if on]
+    if not fields:
+        return _auto_hole(p) if hole_auto else p
+
+    def fits(q: coaster3d.CoasterParams) -> bool:
+        try:
+            coaster3d._layout(q)
+            return True
+        except ValueError:
+            return False
+
+    # 1) la misura piu' grande che sta nel pezzo, foro escluso
+    #    (veloce: niente ricerca del foro a ogni prova)
+    no_hole = dataclasses.replace(p, hole=0.0, hole_x_mm=0.0, hole_y_mm=0.0)
+    lo, hi = 0.1, max(FILL_MAX[f] / getattr(p, f) for f in fields)
+    if not fits(dataclasses.replace(no_hole, **_kw(p, fields, lo))):
+        return _auto_hole(p) if hole_auto else p
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if fits(dataclasses.replace(no_hole, **_kw(p, fields, mid))):
+            lo = mid
+        else:
+            hi = mid
+    # 2) poi si fa posto al foro, rimpicciolendo un poco alla volta
+    k = lo
+    for _ in range(40):
+        q = dataclasses.replace(p, **_kw(p, fields, k))
+        if p.hole <= 0:
+            return q
+        if hole_auto:
+            q = _auto_hole(q)
+        if fits(q):
+            return q
+        k *= 0.96
+    return _auto_hole(p) if hole_auto else p
+
+
+def _kw(p: coaster3d.CoasterParams, fields: List[str], k: float) -> dict:
+    return {f: min(FILL_MAX[f], math.floor(getattr(p, f) * k * 10) / 10) for f in fields}
+
+
+def _coaster_sizes(p: coaster3d.CoasterParams) -> dict:
+    """Misure usate (dopo l'eventuale riempimento) + avviso ugello 0,4."""
+    out: dict = {}
+    if p.text.strip():
+        out["font"] = p.font
+    if p.qr:
+        out["qr_cell"] = p.qr_cell
+    if p.logo_b64 is not None:
+        out["logo_size"] = p.logo_size
+    warn = []
+    it = lambda v: f"{round(v, 1):g}".replace(".", ",")
+    if p.qr and p.qr_cell < SMALL_QR_CELL:
+        warn.append(f"i quadratini del QR sono da {it(p.qr_cell)} mm")
+    if p.text.strip() and p.font < SMALL_FONT:
+        warn.append(f"le lettere sono alte {it(p.font * 7 / 5)} mm")
+    if warn:
+        out["small_details"] = (
+            "Dettagli piccoli: " + " e ".join(warn) + ". Con l'ugello da 0,4 mm "
+            "possono uscire sottili o con dei buchi (con lo 0,2 mm nessun problema). "
+            "Scegli una misura più grande del pezzo, accorcia il testo o il link del QR.")
+    return out
 
 
 def _auto_hole(p: coaster3d.CoasterParams) -> coaster3d.CoasterParams:
@@ -2500,6 +2586,8 @@ def fdm_coaster_preview(body: CoasterPreviewParamsIn) -> dict:
         "height_mm": round(height_mm, 3),
         "filename": _coaster_filename(p.text),
     }
+    if body.fill is not None:
+        resp["sizes"] = _coaster_sizes(p)
     resp.update(extra)
     return resp
 

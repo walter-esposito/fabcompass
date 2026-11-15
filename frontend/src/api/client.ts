@@ -1176,6 +1176,19 @@ export interface CoasterParams {
   icona?: string;
   logo_b64?: string;
   logo_size?: number;
+  // true = scritta, QR e logo ingranditi insieme fino a riempire il pezzo
+  // (font/qr_cell/logo_size = proporzioni di partenza); misure usate in
+  // CoasterPreview.sizes
+  fill?: boolean;
+}
+
+// Misure usate dall'engine (con fill) + avviso dettagli piccoli per
+// l'ugello da 0,4 mm.
+export interface CoasterSizes {
+  font?: number;
+  qr_cell?: number;
+  logo_size?: number;
+  small_details?: string;
 }
 
 // Body di POST /api/fdm/coaster/preview: contratto CoasterParams + campi
@@ -1198,6 +1211,7 @@ export interface CoasterPreview {
   base_stl_b64?: string;
   features_stl_b64?: string;
   png_b64?: string;
+  sizes?: CoasterSizes;
 }
 
 // Generatore G-code nativo FDM (FullControl): forme semplici (cubo/

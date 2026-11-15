@@ -30,6 +30,7 @@ dai bordi della carta, o collide con il QR, si alza ValueError.
 from __future__ import annotations
 
 import base64
+import functools
 import io
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
@@ -587,11 +588,17 @@ def decode_icon_b64(b64: str, n: int = _ICON_GRID_DEFAULT) -> Tuple[List[List[bo
     base64 e' malformata o l'immagine non e' supportata."""
     if not isinstance(b64, str):
         raise ValueError("icona: base64 deve essere str")
+    return [list(r) for r in _decode_cached(b64, n)], n
+
+
+@functools.lru_cache(maxsize=16)
+def _decode_cached(b64: str, n: int) -> Tuple[Tuple[bool, ...], ...]:
+    # il riempimento del portachiavi prova molte misure con lo stesso logo
     try:
         raw = base64.b64decode(b64.encode("ascii"), validate=True)
     except Exception as e:
         raise ValueError("icona: base64 non valido") from e
-    return image_ink_grid(raw, n), n
+    return tuple(tuple(r) for r in image_ink_grid(raw, n))
 
 
 def build_card_stl(p: CardParams) -> str:
