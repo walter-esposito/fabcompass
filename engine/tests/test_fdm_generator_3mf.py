@@ -157,3 +157,110 @@ def test_qr3d_e_biglietto_testo_corto_standard(client):
     from app.services.fdm import card3d
     m = card3d.make_qr("ciao").matrix
     assert len(m) == 21
+
+
+# --- QR dritto (non a specchio), faccia sul piatto, copie (2026-11-15) -----
+
+def _top_matrix(stl_text, n):
+    """Matrice dei moduli vista dall'ALTO (riga 0 = y massima) dalle facce
+    rivolte in su dei rilievi."""
+    tris = [t for t in _tris(stl_text.splitlines())
+            if (t[1][0] - t[0][0]) * (t[2][1] - t[0][1])
+            - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) > 1e-9]
+    xs = [v[0] for t in tris for v in t]
+    ys = [v[1] for t in tris for v in t]
+    x0, y1 = min(xs), max(ys)
+    cw = (max(xs) - x0) / n
+
+    def inside(x, y):
+        for a, b, c in tris:
+            d = lambda p, q, r: (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1])
+            s1, s2, s3 = d((x, y), a, b), d((x, y), b, c), d((x, y), c, a)
+            if not ((s1 < 0 or s2 < 0 or s3 < 0) and (s1 > 0 or s2 > 0 or s3 > 0)):
+                return True
+        return False
+    return [[1 if inside(x0 + (c + .5) * cw, y1 - (r + .5) * cw) else 0
+             for c in range(n)] for r in range(n)]
+
+
+@pytest.mark.parametrize("path,body", [
+    ("/api/fdm/qr/preview", {"text": "HTTPS://A.IT"}),
+    ("/api/fdm/coaster/preview", {"text": "", "qr": "HTTPS://A.IT", "diameter": 80, "hole": 0}),
+    ("/api/fdm/card/preview", {"name": "", "qr": "HTTPS://A.IT"}),
+])
+def test_qr_dritto_non_a_specchio(client, path, body):
+    from app.services.fdm.qr3d import make_qr
+    m = [list(r) for r in make_qr("HTTPS://A.IT").matrix]
+    r = client.post(path, json={**body, "color": True})
+    assert r.status_code == 200, r.text
+    feats = base64.b64decode(r.json()["features_stl_b64"]).decode()
+    assert _top_matrix(feats, len(m)) == m
+
+
+def _model_vertices(data):
+    z = zipfile.ZipFile(io.BytesIO(data))
+    sub = z.read("3D/Objects/object_1.model").decode()
+    import re
+    return [tuple(float(v) for v in t) for t in re.findall(
+        r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', sub)], z
+
+
+def test_faccia_sul_piatto_capovolge_e_mette_a_filo(client):
+    body = {"text": "AB", "qr": "", "diameter": 50, "hole": 0, "color": True}
+    up = client.post("/api/fdm/coaster/preview", json=body).json()
+    down = client.post("/api/fdm/coaster/preview", json={**body, "face_down": True})
+    assert down.status_code == 200, down.text
+    d = down.json()
+    # a filo: altezza = base; il 3MF capovolto parte da z=0
+    assert d["height_mm"] < up["height_mm"]
+    vs, z = _model_vertices(base64.b64decode(d["color_3mf_b64"]))
+    assert min(v[2] for v in vs) == pytest.approx(0.0, abs=1e-3)
+    # le scritte (parte 2) toccano il piatto: z minima 0
+    sub = z.read("3D/Objects/object_1.model").decode()
+    feat = sub.split('<object id="2"')[1]
+    import re
+    fz = [float(v) for v in re.findall(r'z="([^"]+)"', feat)]
+    assert min(fz) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_faccia_sul_piatto_solo_a_colori(client):
+    for path, body in [("/api/fdm/coaster/preview", {"text": "AB", "diameter": 50, "hole": 0}),
+                       ("/api/fdm/card/preview", {"name": "AB"}),
+                       ("/api/fdm/qr/preview", {"text": "AB"})]:
+        r = client.post(path, json={**body, "face_down": True})
+        assert r.status_code == 422, (path, r.text)
+        assert "2 colori" in r.json()["detail"]
+
+
+def test_qr3d_faccia_sul_piatto(client):
+    r = client.post("/api/fdm/qr/preview", json={"text": "ciao", "color": True,
+                                                  "face_down": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["height_mm"] == 2.0  # moduli dentro la piastra
+
+
+def test_copie_nel_3mf(client):
+    r = client.post("/api/fdm/coaster/preview", json={
+        "text": "AB", "diameter": 50, "hole": 0, "color": True, "copies": 4})
+    assert r.status_code == 200, r.text
+    z = zipfile.ZipFile(io.BytesIO(base64.b64decode(r.json()["color_3mf_b64"])))
+    model = z.read("3D/3dmodel.model").decode()
+    assert model.count("<item ") == 4
+    cfg = z.read("Metadata/model_settings.config").decode()
+    assert cfg.count("<model_instance>") == 4 and cfg.count("<part ") == 8
+    assert client.post("/api/fdm/coaster/preview", json={
+        "text": "AB", "diameter": 50, "hole": 0, "copies": 0}).status_code == 422
+    assert client.post("/api/fdm/coaster/preview", json={
+        "text": "AB", "diameter": 50, "hole": 0, "copies": 51}).status_code == 422
+
+
+def test_copie_a_un_colore_diventano_3mf():
+    body = main_mod.CoasterJobParamsIn(machine_id="x", text="AB", diameter=50,
+                                       hole=0, copies=3)
+    p = coaster3d.CoasterParams(text="AB", diameter=50, hole=0)
+    name, data = main_mod._generator_design(
+        body, p, coaster3d.build_coaster_stl(p), coaster3d.build_coaster_split,
+        "fdm_x_portachiavi.stl")
+    assert name.endswith(".3mf") and slicer.is_orcaforge_3mf  # 3MF OrcaForge
+    z = zipfile.ZipFile(io.BytesIO(data))
+    assert z.read("3D/3dmodel.model").decode().count("<item ") == 3

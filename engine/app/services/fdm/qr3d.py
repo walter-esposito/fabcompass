@@ -33,6 +33,10 @@ class QrParams:
     cell: float = 2.0      # lato del modulo QR
     quiet: int = 4         # quiet zone in moduli
     base: float = 2.0      # spessore della piastra base
+    # moduli "a filo": dentro la piastra (ultimi min(height-base,
+    # base-0.6) mm), faccia sopra liscia; solo a 2 colori. Serve alla
+    # stampa con la faccia del QR sul piatto.
+    inlay: bool = False
 
 
 def make_qr(text: str) -> "segno.QRCode":
@@ -226,6 +230,11 @@ def build_qr_stl(p: QrParams) -> str:
 
     # piastra base solida: da quota 0 a p.base, impronta (n + 2*quiet) celle
     out.extend(_box_lines(0.0, 0.0, 0.0, w, w, p.base))
+    if p.inlay:
+        # moduli a filo: dentro la piastra, il pezzo unico e' la piastra
+        check_inlay(p.base, True)
+        out.append("endsolid orcaforge_qr")
+        return "\n".join(out) + "\n"
 
     # moduli scuri estrusi sopra la piastra, ordine riga per riga
     # (deterministico: nessun dizionario, nessuna randomita')
@@ -235,7 +244,9 @@ def build_qr_stl(p: QrParams) -> str:
             if not r[col]:
                 continue
             x0 = (p.quiet + col) * p.cell
-            y0 = (p.quiet + row) * p.cell
+            # riga 0 in ALTO (y massima): visto da sopra il QR e' dritto,
+            # non a specchio (i telefoni non leggono i QR a specchio)
+            y0 = (p.quiet + n - 1 - row) * p.cell
             x1 = x0 + p.cell
             y1 = y0 + p.cell
             out.extend(_box_lines(x0, y0, p.base, x1, y1, top))
@@ -280,13 +291,28 @@ def build_qr_split(p: QrParams) -> Tuple[str, str]:
     base.append("endsolid orcaforge_qr_base")
 
     feats: List[str] = ["solid orcaforge_qr_features"]
+    if p.inlay:
+        check_inlay(p.base, True)
+        z0, z1 = relief_z(p.base, p.height - p.base, inlay=True)
+        boxes = []
+        for row in range(n):
+            for col in range(n):
+                if matrix[row][col]:
+                    x0 = (p.quiet + col) * p.cell
+                    y0 = (p.quiet + n - 1 - row) * p.cell
+                    boxes.append((x0, y0, x0 + p.cell, y0 + p.cell))
+        feats.extend(union_boxes_lines(boxes, z0, z1))
+        feats.append("endsolid orcaforge_qr_features")
+        return "\n".join(base) + "\n", "\n".join(feats) + "\n"
     for row in range(n):
         r = matrix[row]
         for col in range(n):
             if not r[col]:
                 continue
             x0 = (p.quiet + col) * p.cell
-            y0 = (p.quiet + row) * p.cell
+            # riga 0 in ALTO (y massima): visto da sopra il QR e' dritto,
+            # non a specchio (i telefoni non leggono i QR a specchio)
+            y0 = (p.quiet + n - 1 - row) * p.cell
             feats.extend(_box_lines(x0, y0, p.base,
                                     x0 + p.cell, y0 + p.cell, top))
     feats.append("endsolid orcaforge_qr_features")

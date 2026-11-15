@@ -98,7 +98,7 @@ def weld_mesh(verts, tris, ndigits: int = 4) -> tuple[list, list]:
 
 def write_3mf(objects: list[tuple[str, int, list, list]],
               colors: dict[int, str],
-              assembly_name: str | None = None) -> bytes:
+              assembly_name: str | None = None, copies: int = 1) -> bytes:
     """Costruisce i byte di un file 3MF multi-colore (zip) deterministico.
 
     objects: lista di (name, mat_index, vertices, triangles), gia' in mm;
@@ -113,6 +113,9 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
     piatto e li dispone a parte, cosi' i rilievi finivano a z=0 accanto
     alla base (verificato con slice reale v2.4.2); come parti di un
     oggetto restano dove sono (rilievi sopra la base).
+    copies (solo con assembly_name): numero di copie identiche del pezzo
+    sullo stesso piatto, 1..50; ogni copia e' un oggetto a se' (affiancate
+    in fila, poi OrcaSlicer le ridispone con --arrange).
     Alza ValueError su: objects vuota, colors non valido (non dict / vuoto /
     chiave non int / colore non #rrggbb), mat_index mancante o negativo,
     indici di triangolo negativi o fuori range.
@@ -169,10 +172,14 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
                     raise ValueError("object: indice di triangolo fuori range")
         objs.append((name, mat_index, verts, tris))
 
+    if not _is_int(copies) or not 1 <= copies <= 50:
+        raise ValueError("copies deve essere un intero tra 1 e 50")
+    if copies > 1 and assembly_name is None:
+        raise ValueError("copies > 1 richiede assembly_name")
     if assembly_name is not None:
         return _write_3mf_assembly(
             [(nm, mi, *weld_mesh(v, t)) for nm, mi, v, t in objs],
-            colors, assembly_name)
+            colors, assembly_name, copies)
 
     # --- [Content_Types].xml ---
     content_types = (
@@ -323,8 +330,14 @@ def _mesh_xml(p: list[str], mat_index: int, verts: list, tris: list,
     p.append(f'{indent}</mesh>')
 
 
+def _copy_name(name: str, k: int, copies: int) -> str:
+    """Nome dell'oggetto della copia k (invariato con una sola copia)."""
+    return name if copies == 1 else f"{name} {k + 1}"
+
+
 def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
-                        colors: dict[int, str], assembly_name: str) -> bytes:
+                        colors: dict[int, str], assembly_name: str,
+                        copies: int = 1) -> bytes:
     """3MF con UN oggetto composto da piu' parti (layout Bambu/OrcaSlicer).
 
     - 3D/Objects/object_1.model: una mesh per parte (id 1..N);
@@ -334,9 +347,14 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
       parte (id = id della mesh, estruttore 1-based = mat_index + 1).
     Verificato con OrcaSlicer v2.4.2 CLI: parti alla quota originale,
     T0 sulla base e T1 sui rilievi.
+    Con copies > 1: le mesh sono ripetute per ogni copia (id distinti,
+    copia k parte j -> k*n + j + 1) e ci sono copies oggetti composti,
+    ognuno con il suo <item> spostato in X di (larghezza + 5 mm).
     """
     n = len(objs)
-    top_id = n + 1
+    top0 = n * copies + 1
+    xs = [v[0] for _nm, _mi, vs, _t in objs for v in vs]
+    step = (max(xs) - min(xs)) + 5.0 if xs else 0.0
     content_types = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
@@ -365,10 +383,11 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
     for idx in sorted(colors):
         s.append(f'    <basematerial id="{idx}" name="Color_{idx}" '
                  f'color="{_esc(colors[idx])}"/>')
-    for oid, (name, mat_index, verts, tris) in enumerate(objs, start=1):
-        s.append(f'    <object id="{oid}" type="model" name="{_esc(name)}">')
-        _mesh_xml(s, mat_index, verts, tris, "      ")
-        s.append('    </object>')
+    for k in range(copies):
+        for j, (name, mat_index, verts, tris) in enumerate(objs):
+            s.append(f'    <object id="{k * n + j + 1}" type="model" name="{_esc(name)}">')
+            _mesh_xml(s, mat_index, verts, tris, "      ")
+            s.append('    </object>')
     s += ['  </resources>', '  <build/>', '</model>']
     sub_xml = "\n".join(s) + "\n"
 
@@ -377,34 +396,41 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
                     f'xmlns:p="{_P_NS}" requiredextensions="p">',
                     '  <metadata name="Application">OrcaForge</metadata>',
                     '  <metadata name="BambuStudio:3mfVersion">1</metadata>',
-                    '  <resources>',
-                    f'    <object id="{top_id}" type="model" name="{_esc(assembly_name)}">',
-                    '      <components>']
-    for oid in range(1, n + 1):
-        t.append(f'        <component p:path="/{_SUB_MODEL}" objectid="{oid}" '
-                 f'transform="{_IDENT}"/>')
-    t += ['      </components>', '    </object>', '  </resources>',
-          '  <build>',
-          f'    <item objectid="{top_id}" transform="{_IDENT}" printable="1"/>',
-          '  </build>', '</model>']
+                    '  <resources>']
+    for k in range(copies):
+        t += [f'    <object id="{top0 + k}" type="model" name="{_esc(_copy_name(assembly_name, k, copies))}">',
+              '      <components>']
+        for j in range(n):
+            t.append(f'        <component p:path="/{_SUB_MODEL}" objectid="{k * n + j + 1}" '
+                     f'transform="{_IDENT}"/>')
+        t += ['      </components>', '    </object>']
+    t += ['  </resources>', '  <build>']
+    for k in range(copies):
+        tr = _IDENT if k == 0 else f"1 0 0 0 1 0 0 0 1 {k * step:.3f} 0 0"
+        t.append(f'    <item objectid="{top0 + k}" transform="{tr}" printable="1"/>')
+    t += ['  </build>', '</model>']
     model_xml = "\n".join(t) + "\n"
 
-    r: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>', '<config>',
-                    f'  <object id="{top_id}">',
-                    f'    <metadata key="name" value="{_esc(assembly_name)}"/>',
-                    f'    <metadata key="extruder" value="{objs[0][1] + 1}"/>']
-    for oid, (name, mat_index, _v, _t) in enumerate(objs, start=1):
-        r += [f'    <part id="{oid}" subtype="normal_part">',
-              f'      <metadata key="name" value="{_esc(name)}"/>',
-              '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>',
-              f'      <metadata key="extruder" value="{mat_index + 1}"/>',
-              '    </part>']
-    r += ['  </object>', '  <plate>', '    <metadata key="plater_id" value="1"/>',
-          '    <model_instance>',
-          f'      <metadata key="object_id" value="{top_id}"/>',
-          '      <metadata key="instance_id" value="0"/>',
-          '      <metadata key="identify_id" value="1"/>',
-          '    </model_instance>', '  </plate>', '</config>']
+    r: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>', '<config>']
+    for k in range(copies):
+        r += [f'  <object id="{top0 + k}">',
+              f'    <metadata key="name" value="{_esc(_copy_name(assembly_name, k, copies))}"/>',
+              f'    <metadata key="extruder" value="{objs[0][1] + 1}"/>']
+        for j, (name, mat_index, _v, _t) in enumerate(objs):
+            r += [f'    <part id="{k * n + j + 1}" subtype="normal_part">',
+                  f'      <metadata key="name" value="{_esc(name)}"/>',
+                  '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>',
+                  f'      <metadata key="extruder" value="{mat_index + 1}"/>',
+                  '    </part>']
+        r.append('  </object>')
+    r += ['  <plate>', '    <metadata key="plater_id" value="1"/>']
+    for k in range(copies):
+        r += ['    <model_instance>',
+              f'      <metadata key="object_id" value="{top0 + k}"/>',
+              '      <metadata key="instance_id" value="0"/>',
+              f'      <metadata key="identify_id" value="{k + 1}"/>',
+              '    </model_instance>']
+    r += ['  </plate>', '</config>']
     settings_xml = "\n".join(r) + "\n"
 
     buf = io.BytesIO()

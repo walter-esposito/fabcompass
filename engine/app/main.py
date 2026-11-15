@@ -1530,6 +1530,52 @@ class PreviewColorIn(BaseModel):
     base_color: str = "#e0e0e0"
     feature_color: str = "#111111"
     px_per_mm: int = 4
+    # Stampa con la faccia di scritte/QR SUL PIATTO (pezzo capovolto):
+    # superficie da scansionare liscia come il piatto. Solo a 2 colori,
+    # scritte/QR a filo (forzate). Vale per il 3MF (download e job).
+    face_down: bool = False
+    # Copie identiche dello stesso pezzo sul piatto (1..50).
+    copies: int = 1
+
+
+MAX_COPIES = 50
+
+
+def _check_face_down(body) -> bool:
+    """True se il body chiede la faccia sul piatto (ValueError col motivo
+    se non e' a 2 colori in rilievo: a un colore la faccia sul piatto e'
+    liscia e scritte/QR non si vedrebbero)."""
+    if not getattr(body, "face_down", False):
+        return False
+    if not getattr(body, "color", False) or getattr(body, "mode", "rilievo") != "rilievo":
+        raise ValueError("Con la faccia sul piatto scritte e QR si vedono solo "
+                         "a 2 colori: scegli \"2 colori\" oppure stampa con la "
+                         "faccia in alto.")
+    return True
+
+
+def _check_copies(body) -> int:
+    c = getattr(body, "copies", 1)
+    if isinstance(c, bool) or not isinstance(c, int) or not 1 <= c <= MAX_COPIES:
+        raise ValueError(f"Copie: scegli un numero da 1 a {MAX_COPIES}.")
+    return c
+
+
+def _flip_face_down(objs: list) -> list:
+    """Capovolge il pezzo (rotazione di 180 gradi attorno a X: y -> -y,
+    z -> H - z): la faccia di sopra (scritte/QR) va sul piatto e, vista
+    da sotto, resta DRITTA (rotazione, non specchio)."""
+    h = max(v[2] for _n, _m, vs, _t in objs for v in vs)
+    return [(nm, mi, [(x, -y, h - z) for x, y, z in vs], ts)
+            for nm, mi, vs, ts in objs]
+
+
+def _generator_3mf(body, objs: list, colors: dict) -> bytes:
+    """3MF dei generatori con faccia sul piatto e copie dal body."""
+    if _check_face_down(body):
+        objs = _flip_face_down(objs)
+    return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
+                                  copies=_check_copies(body))
 
 
 _HEX_COLOR_RE = re.compile(r"^#?[0-9a-fA-F]{6}$")
@@ -1562,6 +1608,8 @@ def _preview_color_kwargs(body: PreviewColorIn) -> Tuple[Tuple[int, int, int],
         raise ValueError("px_per_mm deve essere int")
     if not 2 <= body.px_per_mm <= 16:
         raise ValueError("px_per_mm deve essere tra 2 e 16")
+    _check_copies(body)
+    _check_face_down(body)
     return base_rgb, feat_rgb
 
 
@@ -1583,14 +1631,14 @@ def _preview_color_payload(body: PreviewColorIn, p,
         base_stl, feat_stl = build_split(p)
         base_v, base_t = bumpmesh.load_mesh(base_stl.encode("utf-8"))
         feat_v, feat_t = bumpmesh.load_mesh(feat_stl.encode("utf-8"))
-        data = color_export.write_3mf(
+        # un oggetto con 2 parti: i rilievi restano SOPRA la base (con 2
+        # oggetti separati lo slicer li appoggia sul piatto); faccia sul
+        # piatto e copie come nel job
+        data = _generator_3mf(
+            body,
             [("base", 0, base_v, base_t), ("features", 1, feat_v, feat_t)],
             {0: _hex_color_norm(body.base_color),
-             1: _hex_color_norm(body.feature_color)},
-            # un oggetto con 2 parti: i rilievi restano SOPRA la base
-            # (con 2 oggetti separati lo slicer li appoggia sul piatto)
-            assembly_name="OrcaForge",
-        )
+             1: _hex_color_norm(body.feature_color)})
         return {
             "color_3mf_b64": base64.b64encode(data).decode("ascii"),
             "base_stl_b64": base64.b64encode(
@@ -1681,7 +1729,10 @@ def _lettering_kwargs(body) -> dict:
     0.6 mm a colori, 0 a un colore."""
     out: dict = {}
     color = bool(getattr(body, "color", False))
-    if getattr(body, "inlay", None):
+    if _check_face_down(body):
+        # faccia sul piatto: le scritte devono essere a filo
+        out["inlay"] = True
+    elif getattr(body, "inlay", None):
         if not color or getattr(body, "mode", "rilievo") != "rilievo":
             raise ValueError("Le scritte a filo si vedono solo a 2 colori: "
                              "scegli \"2 colori\" oppure le scritte in rilievo.")
@@ -1704,8 +1755,15 @@ def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
     - altrimenti l'STL completa (un colore), come prima."""
     if body.mode not in ("rilievo", "piano"):
         raise ValueError("mode deve essere 'rilievo' o 'piano'")
+    copies = _check_copies(body)
+    to3mf = re.sub(r"\.stl$", ".3mf", design_name)
     if body.mode == "piano":
         base_stl, _f = build_split(p)
+        if copies > 1:
+            v, t = bumpmesh.load_mesh(base_stl.encode("utf-8"))
+            return to3mf, _generator_3mf(
+                body, [("pezzo", 0, v, t)],
+                {0: _hex_color_norm(body.base_color)})
         return design_name, base_stl.encode("utf-8")
     if body.color:
         _preview_hex_to_rgb(body.base_color)
@@ -1718,8 +1776,12 @@ def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
             feat_v, feat_t = bumpmesh.load_mesh(feat_stl.encode("utf-8"))
             objs.append(("features", 1, feat_v, feat_t))
             colors[1] = _hex_color_norm(body.feature_color)
-        data = color_export.write_3mf(objs, colors, assembly_name="OrcaForge")
-        return re.sub(r"\.stl$", ".3mf", design_name), data
+        return to3mf, _generator_3mf(body, objs, colors)
+    _check_face_down(body)
+    if copies > 1:
+        v, t = bumpmesh.load_mesh(stl.encode("utf-8"))
+        return to3mf, _generator_3mf(body, [("pezzo", 0, v, t)],
+                                     {0: _hex_color_norm(body.base_color)})
     return design_name, stl.encode("utf-8")
 
 
@@ -1731,6 +1793,7 @@ class QrParamsIn(BaseModel):
     cell: Optional[float] = None
     quiet: Optional[int] = None
     base: Optional[float] = None
+    inlay: Optional[bool] = None
 
 
 class QrPreviewParamsIn(QrParamsIn, PreviewColorIn):
@@ -1754,6 +1817,13 @@ def _qr_params(body: QrParamsIn) -> qr3d.QrParams:
         kwargs["quiet"] = body.quiet
     if body.base is not None:
         kwargs["base"] = body.base
+    if _check_face_down(body):
+        kwargs["inlay"] = True
+    elif body.inlay:
+        if not getattr(body, "color", False) or getattr(body, "mode", "rilievo") != "rilievo":
+            raise ValueError("I quadratini a filo si vedono solo a 2 colori: "
+                             "scegli \"2 colori\".")
+        kwargs["inlay"] = True
     return qr3d.QrParams(**kwargs)
 
 
@@ -1792,7 +1862,7 @@ def fdm_qr_preview(body: QrPreviewParamsIn) -> dict:
             height_mm = p.base
         else:
             stl = qr3d.build_qr_stl(p)
-            height_mm = p.height
+            height_mm = p.base if p.inlay else p.height
         span_mm = _qr_span_mm(p)
         extra = _preview_color_payload(body, p, base_rgb, feat_rgb,
                                        qr3d.build_qr_split, qr3d.raster_qr)

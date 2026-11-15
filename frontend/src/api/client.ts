@@ -939,6 +939,11 @@ export interface FdmPreviewColor {
   base_color?: string;
   feature_color?: string;
   px_per_mm?: number;
+  // faccia con scritte/QR sul piatto (pezzo capovolto; solo a 2 colori,
+  // scritte/QR a filo) e copie dello stesso pezzo sul piatto (1..50):
+  // valgono per il 3MF scaricato e per il job
+  face_down?: boolean;
+  copies?: number;
 }
 
 // Generatore QR 3D (FDM): testo/URL -> STL in codice (engine qr3d + segno).

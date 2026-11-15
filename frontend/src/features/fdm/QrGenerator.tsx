@@ -5,6 +5,7 @@ import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import QrHint from "./QrHint";
+import PlateOptions from "./PlateOptions";
 
 // Generatore QR 3D (FDM), flusso per principianti: 1) cosa codificare,
 // 2) aspetto (rilievo basso a 2 colori = piu' leggibile, oppure alto),
@@ -27,6 +28,18 @@ export default function QrGenerator() {
   const [quiet, setQuiet] = useState("4");
   const [base, setBase] = useState("2");
   const [customHeight, setCustomHeight] = useState("");
+  // Faccia del QR sul piatto (pezzo capovolto, quadratini a filo; solo a
+  // 2 colori) e copie sul piatto.
+  const [faceDown, setFaceDown] = useState(false);
+  const [copies, setCopies] = useState(1);
+  function chooseColors(two: boolean) {
+    setTwoColors(two);
+    if (!two) setFaceDown(false);
+  }
+  function chooseFaceDown(v: boolean) {
+    setFaceDown(v);
+    if (v) setTwoColors(true);
+  }
 
   const [preview, setPreview] = useState<QrPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -63,8 +76,10 @@ export default function QrGenerator() {
     () => ({
       mode: "rilievo",
       ...(twoColors ? { color: true, base_color: baseColor, feature_color: featureColor } : { color: false }),
+      ...(faceDown && twoColors ? { face_down: true } : {}),
+      ...(copies > 1 ? { copies } : {}),
     }),
-    [twoColors, baseColor, featureColor],
+    [twoColors, baseColor, featureColor, faceDown, copies],
   );
 
   useEffect(() => {
@@ -132,10 +147,10 @@ export default function QrGenerator() {
             <label>
               {t("Colori")}
               <div className="seg">
-                <button type="button" className={!twoColors ? "active" : ""} onClick={() => setTwoColors(false)}>
+                <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
                   {t("1 colore")}
                 </button>
-                <button type="button" className={twoColors ? "active" : ""} onClick={() => setTwoColors(true)}>
+                <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
                   {t("2 colori")}
                 </button>
               </div>
@@ -159,6 +174,7 @@ export default function QrGenerator() {
             </div>
           )}
           <QrHint hasQr={twoColors} twoColors baseColor={baseColor} featureColor={featureColor} />
+          <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
 
           <details className="gen-advanced">
             <summary>{t("Impostazioni avanzate")}</summary>

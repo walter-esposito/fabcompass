@@ -372,9 +372,21 @@ def _select_gcode(out_dir: Path) -> str:
     if len(cands) == 1:
         return str(cands[0])
     names = ", ".join(p.name for p in cands)
+    # quanti pezzi stanno sul primo piatto (copie dei generatori): nomi
+    # degli oggetti nel G-code del piatto 1
+    try:
+        head = cands[0].read_text(encoding="utf-8", errors="replace")
+        fit = len(set(re.findall(
+            r"^(?:EXCLUDE_OBJECT_DEFINE NAME=(\S+)|; (?:start )?printing object (.+))",
+            head, re.M)))
+    except OSError:
+        fit = 0
+    hint = (f" Sul piatto ne stanno {fit}: riduci le copie a {fit} o meno."
+            if fit > 0 else " Riduci le copie o i pezzi.")
     raise FdmSlicerError(
-        f"OrcaSlicer ha prodotto {len(cands)} plates ({names}); il job "
-        "gestisce un'unica plate: seleziona la plate desiderata in OrcaSlicer."
+        "I pezzi non stanno tutti sul piatto: OrcaSlicer li ha divisi su "
+        f"{len(cands)} piatti.{hint} (Dettaglio: {len(cands)} plates "
+        f"({names}); il job gestisce un'unica plate.)"
     )
 
 

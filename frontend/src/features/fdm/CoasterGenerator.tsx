@@ -6,6 +6,7 @@ import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
+import PlateOptions from "./PlateOptions";
 
 // Generatore portachiavi/coaster 3D (FDM), flusso per principianti:
 // 1) cosa scrivere (testo + QR facoltativo), 2) aspetto (forma, misura,
@@ -65,16 +66,25 @@ export default function CoasterGenerator() {
   const [lettering, setLettering] = useState<Lettering>("rilievo");
   const inlay = lettering === "filo";
 
+  // Faccia sul piatto (pezzo capovolto) e copie sul piatto.
+  const [faceDown, setFaceDown] = useState(false);
+  const [copies, setCopies] = useState(1);
+
   function chooseLettering(v: Lettering) {
     setLettering(v);
     if (v === "filo") {
       setTwoColors(true);
       setFlat(false);
-    }
+    } else setFaceDown(false);
   }
   function chooseColors(two: boolean) {
     setTwoColors(two);
     if (!two && inlay) setLettering("rilievo");
+    if (!two) setFaceDown(false);
+  }
+  function chooseFaceDown(v: boolean) {
+    setFaceDown(v);
+    if (v) chooseLettering("filo");
   }
 
   const [preview, setPreview] = useState<CoasterPreview | null>(null);
@@ -125,8 +135,10 @@ export default function CoasterGenerator() {
       ...(twoColors && !flat
         ? { color: true, base_color: baseColor, feature_color: featureColor }
         : { color: false }),
+      ...(faceDown && twoColors && !flat ? { face_down: true } : {}),
+      ...(copies > 1 ? { copies } : {}),
     }),
-    [flat, twoColors, baseColor, featureColor],
+    [flat, twoColors, baseColor, featureColor, faceDown, copies],
   );
 
   // Anteprima automatica (debounce): niente pulsante da ricordarsi.
@@ -282,6 +294,7 @@ export default function CoasterGenerator() {
             </div>
           )}
           <QrHint hasQr={qr.trim() !== ""} twoColors={twoColors && !flat} baseColor={baseColor} featureColor={featureColor} />
+          <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
 
           <details className="gen-advanced">
             <summary>{t("Impostazioni avanzate")}</summary>
