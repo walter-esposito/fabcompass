@@ -48,6 +48,10 @@ DEFAULT_PORT = 7125
 TIMEOUT_S = 2.0
 DEFAULT_SNAPSHOT_PATH = "/webcam/?action=snapshot"  # crowsnest/ustreamer
 START_TIMEOUT_S = 30.0  # SDCARD_PRINT_FILE_WITH_PARAMETERS fa i controlli pre-stampa
+# Caricamento del G-code: con TIMEOUT_S (2 s) un file di qualche MB via
+# Wi-Fi non arrivava in tempo ("errore di rete" sul biglietto da 2,6 MB).
+# Il collegamento resta veloce: se la stampante e' spenta lo si sa in 2 s.
+UPLOAD_TIMEOUT = httpx.Timeout(300.0, connect=TIMEOUT_S)
 U1_EXTRUDERS = 4
 INTERNAL_CAMERA = "internal"
 INTERNAL_SNAPSHOT_NAME = "orcaforge_live.jpg"
@@ -353,7 +357,13 @@ class MoonrakerClient(PrinterConnection):
                 "/server/files/upload",
                 data={"filepath": "/"},
                 files={"file": (name, payload, "application/octet-stream")},
+                timeout=UPLOAD_TIMEOUT,
             )
+        except httpx.TimeoutException as exc:
+            raise PrinterOfflineError(
+                "upload_file: la stampante non ha finito di ricevere il file in tempo "
+                "(rete Wi-Fi lenta o stampante occupata): riprova"
+            ) from exc
         except httpx.HTTPError as exc:
             raise PrinterOfflineError(f"upload_file: errore di rete: {exc}") from exc
         self._check_ok(resp, "upload_file")

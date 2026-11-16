@@ -214,6 +214,39 @@ def test_moonraker_controls_e_upload(tmp_path):
     assert uploads[0][1] == "/server/files/upload"
 
 
+def test_moonraker_upload_tempo_lungo_e_messaggio_chiaro(tmp_path):
+    """BUG reale (biglietto da 2,6 MB sulla U1): l'upload usava il timeout
+    di 2 s delle richieste brevi e via Wi-Fi finiva in "errore di rete".
+    Ora: caricamento fino a 300 s, collegamento sempre 2 s; se scade, un
+    messaggio che dice cosa e' successo."""
+    gcode = tmp_path / "biglietto.gcode"
+    gcode.write_bytes(b"G1 X10\n" * 1000)
+    seen = {}
+
+    def handler(request):
+        if request.url.path == "/server/files/upload":
+            seen["timeout"] = request.extensions["timeout"]
+            if seen.get("fail"):
+                raise httpx.WriteTimeout("scaduto", request=request)
+            return httpx.Response(200, json={"result": "success"})
+        return _make_moon_handler()(request)
+
+    async def main():
+        async with _moon_http(handler) as http:
+            client = MoonrakerClient(MOON_HOST, client=http)
+            await client.upload_file(str(gcode))
+            t_ok = dict(seen["timeout"])
+            seen["fail"] = True
+            with pytest.raises(PrinterOfflineError) as err:
+                await client.upload_file(str(gcode))
+            return t_ok, str(err.value)
+
+    t, msg = asyncio.run(main())
+    assert t["write"] >= 300 and t["read"] >= 300
+    assert t["connect"] == pytest.approx(2.0)
+    assert "in tempo" in msg
+
+
 def test_moonraker_controlli_offline_sollevano():
     async def main():
         http = _moon_http(_make_moon_handler(ready=False))
