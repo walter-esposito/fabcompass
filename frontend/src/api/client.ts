@@ -308,6 +308,19 @@ export const api = {
       body: JSON.stringify({ ...p, dividers_horiz: p.dividers_horiz ?? 0 }),
     }),
 
+  // Laser: idee, foto, griglia di prova, copie/incastro, prova del riquadro (2026-11-21)
+  laserIdeaKinds: () => http<{ kinds: RetroKind[] }>("/api/laser/ideas/kinds"),
+  laserPresets: (machineId: string) =>
+    http<{ materials: LaserPreset[]; s_max?: number | null }>(`/api/laser/presets?machine_id=${encodeURIComponent(machineId)}`),
+  laserIdeaPreview: (r: LaserIdeaRequest) =>
+    http<LaserIdeaPreview>("/api/laser/ideas/preview", { method: "POST", body: JSON.stringify(r) }),
+  laserIdeaJob: (r: LaserIdeaRequest) =>
+    http<Job>("/api/laser/ideas/job", { method: "POST", body: JSON.stringify(r) }),
+  laserFrame: (jobId: string, machineId: string, mode: "spento" | "luce", dryRun: boolean) =>
+    http<{ gcode: string; dry_run?: boolean }>(
+      `/api/laser/jobs/${jobId}/frame?machine_id=${encodeURIComponent(machineId)}&mode=${mode}&dry_run=${dryRun}`,
+      { method: "POST" },
+    ),
   laserBoxJob: (p: BoxParams, machineId: string) =>
     http<{ job_id: string }>("/api/laser/box/job", {
       method: "POST",
@@ -1351,7 +1364,7 @@ export type FilamentColorsResponse = {
 export interface RetroField {
   key: string;
   label: string;
-  type: "text" | "number" | "choice" | "image";
+  type: "text" | "number" | "choice" | "image" | "file";
   default: string | number;
   max?: number;
   min?: number;
@@ -1391,4 +1404,40 @@ export interface RetroPreview {
   // colori scelti dall'engine (es. presi dalla foto); null = quelli inviati
   colors: string[] | null;
   filename: string;
+}
+
+// Laser (engine services/laser/ideas.py): preset per materiale e richieste
+export interface LaserPreset {
+  id: string;
+  name: string;
+  engrave: { power: number; speed: number };
+  cut: { power: number; speed: number; passes: number } | null;
+  invert: boolean;
+}
+
+export interface LaserIdeaRequest {
+  kind: string;
+  params: Record<string, string | number>;
+  machine_id: string;
+  material: string;
+  quality: "fine" | "normale" | "veloce";
+  overrides: Record<string, number | string>;
+  copies: number;
+  sheet_w?: number;
+  sheet_h?: number;
+  spacing: number;
+  nesting: boolean;
+  rotate90: boolean;
+  cut: boolean;
+}
+
+export interface LaserIdeaPreview {
+  png_b64: string;
+  width_mm: number;
+  height_mm: number;
+  placed: number;
+  copies: number;
+  sheet: [number, number];
+  est_time_min: number;
+  notes: string[];
 }

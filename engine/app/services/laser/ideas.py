@@ -1,0 +1,668 @@
+"""Laser: preset dei materiali e generatori (2026-11-21). Codice originale.
+
+Generatori: foto incisa, scritta piena, portachiavi, targhetta,
+sottobicchiere, segnalibro, griglia di prova potenza/velocita', il tuo
+disegno (SVG/DXF: riempi, incidi il contorno, taglia). Tutti diventano un
+raster.Program (righe + percorsi), poi copie/incastro sul foglio.
+I disegni si fanno con la tela di fdm/signs3d (stessi font e forme del 3D).
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import tempfile
+from pathlib import Path as FsPath
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from ..fdm import cutout
+from ..fdm import signs3d as S
+from ..fdm.signs3d import Canvas, _choice, _f, FONT_FIELD, bbox, check_text, dilate, erode, star_pts
+from . import raster as R
+
+# ================================================================ preset
+
+# Valori di partenza per un laser a diodo da 10 W ottici (scalati sulla
+# potenza della macchina): incisione = potenza %, velocita' mm/min;
+# taglio = potenza %, velocita', passate. Sempre da verificare con la
+# griglia di prova sullo stesso materiale.
+MATERIALS: Dict[str, dict] = {
+    "compensato_3": {"name": "Compensato 3 mm (pioppo/betulla)", "engrave": (35, 3000), "cut": (100, 300, 2)},
+    "mdf_3": {"name": "MDF 3 mm", "engrave": (35, 3000), "cut": (100, 250, 2)},
+    "legno": {"name": "Legno massello (solo incisione)", "engrave": (40, 2500), "cut": None},
+    "cartone": {"name": "Cartone 3 mm", "engrave": (15, 4000), "cut": (60, 800, 1)},
+    "cartoncino": {"name": "Carta e cartoncino", "engrave": (8, 6000), "cut": (35, 1500, 1)},
+    "pelle": {"name": "Pelle naturale (no similpelle)", "engrave": (25, 4000), "cut": (90, 400, 2)},
+    "sughero": {"name": "Sughero", "engrave": (20, 4000), "cut": (80, 600, 1)},
+    "acrilico_nero": {"name": "Plexiglass NERO 3 mm", "engrave": (30, 3000), "cut": (100, 150, 3)},
+    "ardesia": {"name": "Ardesia (solo incisione)", "engrave": (60, 2000), "cut": None, "invert": True},
+    "alluminio_anod": {"name": "Alluminio anodizzato (solo incisione)", "engrave": (90, 1500), "cut": None,
+                       "invert": True},
+}
+
+
+def presets(machine: dict) -> List[dict]:
+    """Preset scalati sulla potenza della macchina (riferimento 10 W)."""
+    laser = machine.get("laser") or {}
+    watt = float(laser.get("max_power_w") or 10)
+    vmax = float(laser.get("max_speed") or (machine.get("limits") or {}).get("max_feed") or 6000)
+    k = watt / 10.0
+    out = []
+    for mid, m in MATERIALS.items():
+        ep, es = m["engrave"]
+        e_speed = int(min(vmax, 12000, es * k) // 100 * 100)
+        cut = None
+        if m["cut"]:
+            cp, cs, passes = m["cut"]
+            if k >= 1:
+                cut = {"power": cp, "speed": int(min(vmax, cs * min(k, 2))), "passes": max(1, math.ceil(passes / k))}
+            else:
+                cut = {"power": cp, "speed": int(cs * max(k, 0.3)), "passes": math.ceil(passes / k)}
+        out.append({"id": mid, "name": m["name"], "engrave": {"power": ep, "speed": e_speed},
+                    "cut": cut, "invert": bool(m.get("invert"))})
+    return out
+
+
+def preset_for(machine: dict, material: str) -> dict:
+    for p in presets(machine):
+        if p["id"] == material:
+            return p
+    raise ValueError("materiale non valido")
+
+
+# ============================================================== aiuti
+
+def _img_bytes(p: dict, key: str = "image") -> bytes:
+    b = p.get(key) or ""
+    if not b:
+        raise ValueError("Carica un'immagine (passo 2).")
+    return base64.b64decode(b)
+
+
+class Ctx:
+    def __init__(self, machine: dict, pre: dict, interval: float, kerf: float, do_cut: bool = True):
+        self.machine = machine
+        self.pre = pre
+        self.cell = interval
+        self.kerf = kerf
+        self.do_cut = do_cut
+        self.notes: List[str] = []
+
+    @property
+    def ep(self):
+        return self.pre["engrave"]["power"]
+
+    @property
+    def es(self):
+        return self.pre["engrave"]["speed"]
+
+    def cut(self) -> Optional[Tuple[float, float, int]]:
+        """Potenza, velocita', passate del taglio; None = niente taglio
+        (scelto dall'utente o materiale che il laser a diodo non taglia)."""
+        if not self.do_cut:
+            return None
+        c = self.pre.get("cut")
+        if not c:
+            note = ("Questo materiale non si taglia con un laser a diodo: incido soltanto "
+                    "(ritaglia il pezzo a mano o compralo già della misura giusta).")
+            if note not in self.notes:
+                self.notes.append(note)
+            return None
+        return c["power"], c["speed"], c["passes"]
+
+
+def _program(cv: Canvas, ctx: Ctx, engrave: Optional[np.ndarray] = None,
+             cut: Optional[np.ndarray] = None, levels: Optional[np.ndarray] = None,
+             angle: float = 0.0) -> R.Program:
+    x_left, y_top = -cv.w / 2, cv.h / 2
+    ops: List[object] = []
+    rows: List = []
+    if levels is not None and levels.any():
+        lo = max(5.0, ctx.ep * 0.25)
+        rows += R.levels_to_rows(levels, cv.cell, x_left, y_top, lo, ctx.ep, ctx.es)
+    if engrave is not None and engrave.any():
+        rows += R.mask_to_rows(engrave, cv.cell, x_left, y_top, ctx.ep, ctx.es, angle)
+    if rows:
+        rows.sort(key=lambda r: -r[0][1])
+        ops.append(R.RasterOp(R.merge_rows(rows), "incisione"))
+    cp_ = ctx.cut() if cut is not None and cut.any() else None
+    if cp_:
+        cp, cs, passes = cp_
+        grown = dilate(cut, ctx.kerf / 2, cv.cell) if ctx.kerf > 0 else cut
+        loops = R.mask_contours(grown, cv.cell, x_left, y_top)
+        ops.append(R.VectorOp(R.order_cuts(loops), cp, cs, passes, "taglio", "cut"))
+    prog = R.Program(ops, ctx.notes)
+    if not ops:
+        raise ValueError("Non c'è niente da incidere o tagliare.")
+    return prog.moved_to_origin()
+
+
+def _hole(cv: Canvas, x: float, y: float, r: float = 2.5) -> np.ndarray:
+    return cv.circles([(x, y, r)])
+
+
+def _text_block(cv: Canvas, lines: List[Tuple[str, float]], face: str, cy: float, max_w: float,
+                gap_k: float = 0.35) -> np.ndarray:
+    lines = [(t, S.fit_height(t, face, h, max_w)) for t, h in lines if t]
+    if not lines:
+        return cv.blank()
+    tot = sum(h for _t, h in lines) + gap_k * lines[0][1] * (len(lines) - 1)
+    y = cy + tot / 2
+    m = cv.blank()
+    for t, h in lines:
+        m |= cv.text(t, face, h, 0, y - h / 2)
+        y -= h + gap_k * lines[0][1]
+    return m
+
+
+def _shape(cv: Canvas, shape: str, W: float, H: float) -> np.ndarray:
+    if shape in ("tondo", "cerchio"):
+        return cv.ellipse(0, 0, W / 2, H / 2)
+    if shape == "ovale":
+        return cv.ellipse(0, 0, W / 2, H / 2)
+    if shape == "pillola":
+        return cv.rect(-W / 2, -H / 2, W / 2, H / 2, H / 2)
+    if shape == "esagono":
+        r = W / 2
+        return cv.polygon([(r * math.cos(a), r * math.sin(a)) for a in np.radians(np.arange(0, 360, 60))])
+    if shape == "cuore":
+        t = np.linspace(0, 2 * math.pi, 200)
+        k = W / 34.0
+        return cv.polygon(list(zip(16 * np.sin(t) ** 3 * k,
+                                   (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t)
+                                    - np.cos(4 * t) + 2.5) * k)))
+    if shape == "osso":
+        r = H * 0.33
+        return cv.rect(-W / 2 + r, -H * 0.27, W / 2 - r, H * 0.27) | cv.circles(
+            [(-W / 2 + r, H / 2 - r, r), (-W / 2 + r, -H / 2 + r, r),
+             (W / 2 - r, H / 2 - r, r), (W / 2 - r, -H / 2 + r, r)])
+    if shape == "scudo":
+        r = W / 2
+        m = cv.polygon([(-r, H / 2), (r, H / 2), (r, 0), (0, -H / 2), (-r, 0)])
+        return dilate(erode(m, 2, cv.cell), 2, cv.cell)
+    return cv.rect(-W / 2, -H / 2, W / 2, H / 2, min(4.0, 0.1 * min(W, H)))
+
+
+# =========================================================== generatori
+
+def build_foto(p: dict, ctx: Ctx) -> R.Program:
+    data = _img_bytes(p)
+    im = cutout.load_image(data)
+    mask = None
+    W = p["width"]
+    H = W * im.height / im.width
+    if p["background"] == "ritaglia" or p["frame"] == "contorno":
+        m, rgb, how = cutout.subject_mask(data, "persona" if p["subject"] == "persona" else "auto")
+        m, rgb = cutout.crop_to(m, rgb)
+        im, mask = rgb, m
+        H = W * im.height / im.width
+        if how == "sfondo":
+            ctx.notes.append("Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi.")
+    cell = ctx.cell
+    pad = 6.0
+    cv = Canvas(W + 2 * pad, H + 2 * pad, cell)
+    nx, ny = int(round(W / cell)), int(round(H / cell))
+    burn = R.prepare_gray(im, nx, ny, p["brightness"], p["contrast"],
+                          invert=(p["negative"] == "si") != bool(ctx.pre.get("invert")),
+                          mask=mask if p["background"] == "ritaglia" else None)
+    lv = R.dither(burn, p["dither"])
+    levels = np.zeros((cv.ny, cv.nx), np.float32)
+    c0, r0 = cv.px(-W / 2, H / 2)
+    c0, r0 = int(round(c0)), int(round(r0))
+    levels[r0:r0 + ny, c0:c0 + nx] = lv[:cv.ny - r0, :cv.nx - c0]
+    cut = None
+    if p["frame"] == "rettangolo":
+        cut = cv.rect(-W / 2 - 2, -H / 2 - 2, W / 2 + 2, H / 2 + 2, 2)
+    elif p["frame"] == "cerchio":
+        r = min(W, H) / 2
+        cut = cv.ellipse(0, 0, r + 1)
+        levels *= cv.ellipse(0, 0, r)
+    elif p["frame"] == "contorno" and mask is not None:
+        big = np.zeros((cv.ny, cv.nx), bool)
+        mm = Image.fromarray(mask.astype(np.uint8) * 255).resize((nx, ny), Image.BILINEAR)
+        big[r0:r0 + ny, c0:c0 + nx] = (np.asarray(mm) > 127)[:cv.ny - r0, :cv.nx - c0]
+        cut = S.fill_holes(dilate(big, 2.0, cell))
+    if p["dither"] == "sfumature":
+        ctx.notes.append("Sfumature: la potenza cambia lungo la riga. Su legno chiaro dà toni "
+                         "morbidi; se escono macchie usa «puntini».")
+    return _program(cv, ctx, levels=levels, cut=cut)
+
+
+def build_scritta(p: dict, ctx: Ctx) -> R.Program:
+    face = p["face"]
+    t1 = check_text(p["text"], face, "Scritta")
+    t2 = check_text(p["text2"], face, "Seconda riga")
+    if not t1:
+        raise ValueError("Scrivi la scritta.")
+    h = p["height"]
+    w = max(S.text_width(t1, face, h), S.text_width(t2, face, h * 0.55) if t2 else 0)
+    H = h * (1.9 if t2 else 1.0)
+    cv = Canvas(w + 30, H + 30, ctx.cell)
+    ink = _text_block(cv, [(t1, h), (t2, h * 0.55)], face, 0, 1e6)
+    cut = None
+    m = p["margin"]
+    if p["cut"] == "rettangolo":
+        x0, y0, x1, y1 = bbox(ink, cv)
+        cut = cv.rect(x0 - m, y0 - m, x1 + m, y1 + m, min(6.0, m))
+    elif p["cut"] == "lettere":
+        cut = S.fill_holes(dilate(ink, m, cv.cell))
+    return _program(cv, ctx, engrave=ink, cut=cut, angle=float(p["angle"]))
+
+
+def build_portachiavi(p: dict, ctx: Ctx) -> R.Program:
+    face = p["face"]
+    txt = check_text(p["text"], face, "Scritta")
+    W = p["size"]
+    shape = p["shape"]
+    cv = Canvas(W * 2 + 20, W * 1.2 + 20, ctx.cell)
+    if shape == "lettere":
+        if not txt:
+            raise ValueError("Scrivi la scritta del portachiavi.")
+        h = S.fit_height(txt, face, W * 0.3, W * 1.6)
+        ink = cv.text(txt, face, h, 0, 0)
+        body = S.fill_holes(dilate(ink, 3.0, cv.cell))
+        x0, y0, x1, y1 = bbox(body, cv)
+        hx, hy = x0 - 2.0, (y0 + y1) / 2
+        body |= cv.circles([(hx, hy, 6.0)]) | cv.rect(hx, hy - 4, x0 + 6, hy + 4, 2)
+        hole = _hole(cv, hx, hy)
+        ink &= ~dilate(hole, 1.5, cv.cell)
+        return _program(cv, ctx, engrave=ink & ~cv.blank(), cut=body & ~hole)
+    H = W * (0.55 if shape == "osso" else 1.0 if shape in ("tondo", "cuore", "scudo") else 0.6)
+    Wd = W * 1.55 if shape == "osso" else W
+    body = _shape(cv, shape, Wd, H)
+    if shape == "osso":
+        hx, hy = -Wd / 2 + H * 0.3, 0.0
+        tw, cy = Wd - 2 * H * 0.7, 0.0
+    elif shape == "cuore":
+        hx, hy = 0.0, H * 0.28
+        tw, cy = W * 0.5, H * 0.02
+    else:
+        hx, hy = (0.0, H / 2 - 5.0) if shape in ("tondo", "scudo") else (-Wd / 2 + 5.5, 0.0)
+        tw, cy = (W * 0.75, -H * 0.05) if shape in ("tondo", "scudo") else (Wd - 16, 0.0)
+    hole = _hole(cv, hx, hy)
+    ink = _text_block(cv, [(txt, H * 0.3)], face, cy, tw) if txt else cv.blank()
+    if p["border"] == "si":
+        ring = erode(body, 1.5, cv.cell)
+        ink |= ring & ~erode(ring, 0.8, cv.cell)
+    ink &= erode(body, 1.0, cv.cell) & ~dilate(hole, 1.5, cv.cell)
+    return _program(cv, ctx, engrave=ink, cut=body & ~hole)
+
+
+def build_targhetta(p: dict, ctx: Ctx) -> R.Program:
+    face = p["face"]
+    W, H = p["width"], p["height"]
+    cv = Canvas(W + 20, H + 20, ctx.cell)
+    body = _shape(cv, p["shape"], W, H)
+    holes = cv.blank()
+    if p["holes"] == "si":
+        hx = W / 2 - max(6.0, 0.08 * W) if p["shape"] != "ovale" else W / 2 - 0.12 * W
+        holes = cv.circles([(-hx, 0, 2.0), (hx, 0, 2.0)])
+    tw = W - 2 * (max(6.0, 0.08 * W) + 6 if p["holes"] == "si" else 8)
+    ink = _text_block(cv, [(check_text(p["text"], face, "Scritta"), H * 0.38),
+                           (check_text(p["text2"], face, "Seconda riga"), H * 0.18)], face, 0, tw)
+    if p["border"] == "si":
+        ring = erode(body, 2.5, cv.cell)
+        ink |= ring & ~erode(ring, 0.8, cv.cell)
+    ink &= ~dilate(holes, 1.5, cv.cell)
+    return _program(cv, ctx, engrave=ink, cut=body & ~holes)
+
+
+def build_sottobicchiere(p: dict, ctx: Ctx) -> R.Program:
+    face = p["face"]
+    D = p["size"]
+    cv = Canvas(D + 20, D + 20, ctx.cell)
+    shape = {"tondo": "tondo", "quadrato": "rettangolo", "esagono": "esagono"}[p["shape"]]
+    body = _shape(cv, shape, D, D)
+    inner = erode(body, 4.0, cv.cell)
+    ink = cv.blank()
+    levels = None
+    deco = p["deco"]
+    txt = check_text(p["text"], face, "Scritta")
+    if deco == "foto":
+        data = _img_bytes(p)
+        im = cutout.load_image(data)
+        n = int(round(D / cv.cell))
+        side = min(im.width, im.height)
+        # foto alte: si tiene la parte alta (di solito c'e' il viso)
+        top = int((im.height - side) * 0.15)
+        im = im.crop(((im.width - side) // 2, top, (im.width - side) // 2 + side, top + side))
+        burn = R.prepare_gray(im, n, n, invert=bool(ctx.pre.get("invert")))
+        lv = R.dither(burn, "puntini")
+        levels = np.zeros((cv.ny, cv.nx), np.float32)
+        c0, r0 = cv.px(-D / 2, D / 2)
+        c0, r0 = int(round(c0)), int(round(r0))
+        levels[r0:r0 + n, c0:c0 + n] = lv[:cv.ny - r0, :cv.nx - c0]
+        levels *= inner
+        if txt:
+            ctx.notes.append("Con la foto la scritta non c'è: il sottobicchiere è tutto foto.")
+    else:
+        if txt:
+            ink |= _text_block(cv, [(txt, D * 0.14)], face, 0, D * 0.7)
+        if deco == "raggi":
+            polys = []
+            for i in range(24):
+                a0, a1 = math.radians(i * 15), math.radians(i * 15 + 6)
+                polys.append([(0, 0), (D * math.cos(a0), D * math.sin(a0)), (D * math.cos(a1), D * math.sin(a1))])
+            ink |= cv.polygons(polys) & ~cv.ellipse(0, 0, D * 0.3) & inner & ~dilate(ink, 2, cv.cell)
+        elif deco == "stelle":
+            for i in range(10):
+                a = math.radians(i * 36 + 18)
+                ink |= cv.polygon(star_pts(D * 0.36 * math.cos(a), D * 0.36 * math.sin(a), D * 0.04))
+        elif deco == "cornice":
+            ring = erode(body, 3.0, cv.cell)
+            ink |= ring & ~erode(ring, 1.2, cv.cell)
+            ring2 = erode(body, 5.5, cv.cell)
+            ink |= ring2 & ~erode(ring2, 0.6, cv.cell)
+    return _program(cv, ctx, engrave=ink & erode(body, 1.0, cv.cell), cut=body, levels=levels)
+
+
+def build_segnalibro(p: dict, ctx: Ctx) -> R.Program:
+    face = p["face"]
+    W, H = p["width"], p["height"]
+    cv = Canvas(W + 20, H + 20, ctx.cell)
+    body = cv.rect(-W / 2, -H / 2, W / 2, H / 2, min(6.0, W / 6))
+    hole = _hole(cv, 0, H / 2 - 7, 2.5)
+    txt = check_text(p["text"], face, "Scritta")
+    ink = cv.blank()
+    if txt:
+        # scritta in verticale: si disegna orizzontale su una tela ruotata
+        cv2 = Canvas(H + 20, W + 20, ctx.cell)
+        h = S.fit_height(txt, face, W * 0.45, H - 30)
+        t = cv2.text(txt, face, h, -5, 0)
+        t = np.rot90(t, 1)
+        r0 = (cv.ny - t.shape[0]) // 2
+        c0 = (cv.nx - t.shape[1]) // 2
+        ink[max(0, r0):max(0, r0) + t.shape[0], max(0, c0):max(0, c0) + t.shape[1]] = \
+            t[:cv.ny - max(0, r0), :cv.nx - max(0, c0)]
+    pat = p["pattern"]
+    if pat != "nessuno":
+        free = erode(body, 3, cv.cell) & ~dilate(ink, 2.5, cv.cell) & ~dilate(hole, 4, cv.cell)
+        dec = cv.blank()
+        step = W * 0.42
+        for row in range(int(H / step) + 2):
+            for col in (-1, 1):
+                x = col * W * 0.3
+                y = -H / 2 + step * (row + 0.5)
+                if pat == "stelle":
+                    dec |= cv.polygon(star_pts(x, y, W * 0.09))
+                elif pat == "cuori":
+                    k = W * 0.18 / 34
+                    tt = np.linspace(0, 2 * math.pi, 80)
+                    dec |= cv.polygon(list(zip(16 * np.sin(tt) ** 3 * k + x,
+                                               (13 * np.cos(tt) - 5 * np.cos(2 * tt) - 2 * np.cos(3 * tt)
+                                                - np.cos(4 * tt)) * k + y)))
+        if pat == "onde":
+            for i in range(-2, 3):
+                xs = np.linspace(-H / 2, H / 2, 200)
+                pts = [(i * W * 0.17 + 1.5 * math.sin(y / 6), y) for y in xs]
+                dec |= cv.stroke(pts, 0.8)
+        ink |= dec & free
+    return _program(cv, ctx, engrave=ink & erode(body, 1, cv.cell), cut=body & ~hole)
+
+
+def build_prova(p: dict, ctx: Ctx) -> R.Program:
+    """Griglia potenza (righe) x velocita' (colonne): ogni casella col suo
+    valore, etichette incise a parte con il preset."""
+    nr, nc = int(p["rows"]), int(p["cols"])
+    p0, p1 = p["power_min"], p["power_max"]
+    v0, v1 = p["speed_min"], p["speed_max"]
+    if p0 >= p1 or v0 >= v1:
+        raise ValueError("Il minimo deve essere più piccolo del massimo.")
+    cell_mm, gap = 8.0, 3.0
+    powers = [round(p0 + (p1 - p0) * i / max(1, nr - 1)) for i in range(nr)]
+    speeds = [int(round((v0 + (v1 - v0) * j / max(1, nc - 1)) / 50) * 50) for j in range(nc)]
+    lab_w = 14.0
+    cv = Canvas(lab_w + nc * (cell_mm + gap) + 10, 12 + nr * (cell_mm + gap) + 10, ctx.cell)
+    x0 = -cv.w / 2 + 8 + lab_w
+    y_top = cv.h / 2 - 8 - 10
+    rows: List = []
+    vec_paths: List[Tuple[float, float, List[R.Path]]] = []
+    face = "pieno"
+    labels = cv.blank()
+    for i, pw in enumerate(powers):
+        cy = y_top - i * (cell_mm + gap) - cell_mm / 2
+        labels |= cv.text(f"{pw}%", face, 3.0, x0 - lab_w / 2 - 1, cy)
+        for j, sp in enumerate(speeds):
+            cx0 = x0 + j * (cell_mm + gap)
+            if p["mode"] == "taglio":
+                sq = [(cx0, cy - 3), (cx0 + 6, cy - 3), (cx0 + 6, cy + 3), (cx0, cy + 3), (cx0, cy - 3)]
+                vec_paths.append((pw, sp, [sq]))
+            else:
+                y = cy + cell_mm / 2 - ctx.cell / 2
+                while y > cy - cell_mm / 2:
+                    rows.append([(cx0, y, cx0 + cell_mm, y, float(pw), float(sp))])
+                    y -= ctx.cell
+    for j, sp in enumerate(speeds):
+        labels |= cv.text(str(sp), face, 2.4, x0 + j * (cell_mm + gap) + cell_mm / 2, y_top + 5.5)
+    lab_rows = R.mask_to_rows(labels, cv.cell, -cv.w / 2, cv.h / 2, ctx.ep, ctx.es)
+    ops: List[object] = [R.RasterOp(R.merge_rows(lab_rows + rows), "griglia di prova")]
+    for pw, sp, paths in vec_paths:
+        ops.append(R.VectorOp(paths, pw, sp, 1, f"prova taglio {pw}% {sp}", "cut"))
+    ctx.notes.append("Righe = potenza, colonne = velocità (mm/min). Scegli la casella più bella "
+                     "e scrivi quei valori in «Impostazioni avanzate».")
+    if p["mode"] == "taglio":
+        ctx.notes.append("Taglio: la casella giusta è quella più veloce che cade da sola.")
+    return R.Program(ops, ctx.notes).moved_to_origin()
+
+
+def build_disegno(p: dict, ctx: Ctx) -> R.Program:
+    from ..cnc.pipeline import load_shapes, offset_contour
+    raw = _img_bytes(p, "file")
+    head = raw[:400].lower()
+    ext = ".svg" if (b"<svg" in head or b"<?xml" in head) else ".dxf"
+    with tempfile.TemporaryDirectory() as d:
+        fp = FsPath(d) / f"disegno{ext}"
+        fp.write_bytes(raw)
+        shapes = load_shapes(fp)
+    if not shapes:
+        raise ValueError("Nel file non ci sono forme: usa un SVG o DXF con linee e contorni.")
+    k = p["scale"] / 100.0
+    shapes = [([(x * k, y * k) for x, y in pts], closed) for pts, closed in shapes]
+    xs = [x for pts, _c in shapes for x, _y in pts]
+    ys = [y for pts, _c in shapes for _x, y in pts]
+    bx0, by0, bx1, by1 = min(xs), min(ys), max(xs), max(ys)
+    ops: List[object] = []
+    if p["inside"] == "riempi":
+        W, H = bx1 - bx0, by1 - by0
+        cell = ctx.cell
+        img = Image.new("1", (int(W / cell) + 3, int(H / cell) + 3), 0)
+        acc = np.zeros((img.height, img.width), bool)
+        for pts, closed in shapes:
+            if not closed or len(pts) < 3:
+                continue
+            one = Image.new("1", img.size, 0)
+            ImageDraw.Draw(one).polygon([((x - bx0) / cell + 1, (by1 - y) / cell + 1) for x, y in pts], fill=1)
+            acc ^= np.asarray(one, bool)            # pari-dispari: i fori restano vuoti
+        rows = R.mask_to_rows(acc, cell, bx0 - cell, by1 + cell, ctx.ep, ctx.es, float(p["angle"]))
+        if rows:
+            ops.append(R.RasterOp(R.merge_rows(rows), "riempimento"))
+    paths = [list(pts) + ([pts[0]] if closed else []) for pts, closed in shapes if len(pts) >= 2]
+    if p["outline"] == "incidi":
+        ops.append(R.VectorOp(paths, ctx.ep, ctx.es, 1, "contorni", "line"))
+    elif p["outline"] == "taglia" and ctx.cut():
+        cp, cs, passes = ctx.cut()
+        cuts = []
+        for pts, closed in shapes:
+            if closed and len(pts) >= 3:
+                d = 1.0 if R.signed_area(list(pts) + [pts[0]]) >= 0 else -1.0
+                off = offset_contour(list(pts), ctx.kerf / 2, direction=d) if ctx.kerf else list(pts)
+                cuts.append(list(off) + [off[0]])
+            elif len(pts) >= 2:
+                cuts.append(list(pts))
+        ops.append(R.VectorOp(R.order_cuts(cuts), cp, cs, passes, "taglio", "cut"))
+    if not ops:
+        raise ValueError("Scegli cosa fare: riempire l'interno, incidere o tagliare il contorno.")
+    return R.Program(ops, ctx.notes).moved_to_origin()
+
+
+# ================================================================ schema
+
+FACE = _f("face", "Carattere", FONT_FIELD, "pieno")
+MATERIAL_FIELD = "material"
+
+KINDS: Dict[str, dict] = {
+    "foto": {"label": "Foto incisa", "group": "Foto",
+             "desc": "Incidi una foto su legno, cartone, pelle o ardesia, come i software dei laser: a "
+                     "puntini o a sfumature. Puoi togliere lo sfondo e ritagliare la forma.",
+             "fields": [
+                 _f("image", "Foto (PNG o JPEG)", "image", "", required=True),
+                 _f("width", "Larghezza (mm)", "number", 100, min=20, max=400, step=5),
+                 _choice("dither", "Come rendere i grigi", "puntini",
+                         [("puntini", "Puntini (consigliato)"), ("retino", "Retino ordinato"),
+                          ("sfumature", "Sfumature (potenza variabile)"), ("soglia", "Bianco e nero")]),
+                 _choice("background", "Sfondo", "tieni", [("tieni", "Tienilo"), ("ritaglia", "Toglilo (IA sul PC)")]),
+                 _choice("frame", "Ritaglia il pezzo", "nessuno",
+                         [("nessuno", "No, solo incisione"), ("rettangolo", "Rettangolo"),
+                          ("cerchio", "Cerchio"), ("contorno", "Seguendo il soggetto")]),
+                 _choice("subject", "Nella foto c'è", "persona",
+                         [("persona", "Una persona"), ("altro", "Altro")],
+                         show_if={"background": ["ritaglia"]}),
+                 _f("brightness", "Luminosità", "number", 0, min=-50, max=50, step=5, advanced=True),
+                 _f("contrast", "Contrasto", "number", 10, min=-50, max=50, step=5, advanced=True),
+                 _choice("negative", "Negativo", "no", [("no", "No"), ("si", "Sì")], advanced=True),
+             ]},
+    "scritta": {"label": "Scritta piena", "group": "Scritte e forme",
+                "desc": "Una scritta incisa piena (non solo il contorno), da sola o ritagliata come targhetta.",
+                "fields": [
+                    _f("text", "Scritta", "text", "Walter", max=30),
+                    _f("text2", "Seconda riga (facoltativa)", "text", "", max=40),
+                    FACE,
+                    _f("height", "Altezza delle lettere (mm)", "number", 20, min=3, max=150, step=1),
+                    _choice("cut", "Ritaglia", "no",
+                            [("no", "No"), ("rettangolo", "Rettangolo attorno"), ("lettere", "Seguendo le lettere")]),
+                    _f("margin", "Margine del ritaglio (mm)", "number", 4, min=1, max=20, step=0.5, advanced=True),
+                    _choice("angle", "Direzione delle righe", "0",
+                            [("0", "Orizzontali"), ("45", "Diagonali"), ("90", "Verticali")], advanced=True),
+                ]},
+    "portachiavi": {"label": "Portachiavi in legno", "group": "Idee",
+                    "desc": "Portachiavi ritagliato con il nome inciso e il foro per l'anello.",
+                    "fields": [
+                        _f("text", "Scritta", "text", "Walter", max=14),
+                        _choice("shape", "Forma", "tondo",
+                                [("tondo", "Tondo"), ("rettangolo", "Rettangolo"), ("osso", "Osso"),
+                                 ("cuore", "Cuore"), ("scudo", "Scudo"), ("lettere", "Segue la scritta")]),
+                        _f("size", "Grandezza (mm)", "number", 45, min=25, max=90, step=1),
+                        FACE,
+                        _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")], advanced=True),
+                    ]},
+    "targhetta": {"label": "Targhetta / insegna", "group": "Idee",
+                  "desc": "Targhetta per porta, scrivania o regalo, con 1–2 righe, bordino e fori.",
+                  "fields": [
+                      _f("text", "Scritta", "text", "Studio di Walter", max=30),
+                      _f("text2", "Seconda riga (facoltativa)", "text", "Maker", max=40),
+                      _choice("shape", "Forma", "rettangolo",
+                              [("rettangolo", "Rettangolo"), ("ovale", "Ovale"), ("pillola", "Pillola")]),
+                      _f("width", "Larghezza (mm)", "number", 150, min=40, max=400, step=5),
+                      _f("height", "Altezza (mm)", "number", 50, min=20, max=200, step=5),
+                      FACE,
+                      _choice("holes", "Fori per le viti", "si", [("si", "Sì"), ("no", "No")]),
+                      _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")], advanced=True),
+                  ]},
+    "sottobicchiere": {"label": "Sottobicchiere", "group": "Idee",
+                       "desc": "Sottobicchiere con scritta e decorazione, o con una tua foto.",
+                       "fields": [
+                           _choice("shape", "Forma", "tondo",
+                                   [("tondo", "Tondo"), ("quadrato", "Quadrato"), ("esagono", "Esagono")]),
+                           _f("size", "Misura (mm)", "number", 95, min=60, max=150, step=5),
+                           _f("text", "Scritta", "text", "Casa Rossi", max=20),
+                           _choice("deco", "Decorazione", "cornice",
+                                   [("nessuna", "Nessuna"), ("cornice", "Cornice"), ("raggi", "Raggi"),
+                                    ("stelle", "Stelle"), ("foto", "Una foto")]),
+                           _f("image", "Foto", "image", "", required=True, show_if={"deco": ["foto"]}),
+                           FACE,
+                       ]},
+    "segnalibro": {"label": "Segnalibro", "group": "Idee",
+                   "desc": "Segnalibro con il nome in verticale, un motivo e il foro per il nastrino.",
+                   "fields": [
+                       _f("text", "Scritta", "text", "Buona lettura", max=24),
+                       _choice("pattern", "Motivo", "stelle",
+                               [("nessuno", "Nessuno"), ("stelle", "Stelle"), ("cuori", "Cuori"), ("onde", "Onde")]),
+                       _f("width", "Larghezza (mm)", "number", 45, min=30, max=70, step=1),
+                       _f("height", "Lunghezza (mm)", "number", 150, min=100, max=220, step=5),
+                       _f("face", "Carattere", FONT_FIELD, "corsivo"),
+                   ]},
+    "prova": {"label": "Griglia di prova", "group": "Prove",
+              "desc": "Prova potenza e velocità su un ritaglio del tuo materiale: poi usi i valori della "
+                      "casella venuta meglio.",
+              "fields": [
+                  _choice("mode", "Cosa provare", "incisione", [("incisione", "Incisione"), ("taglio", "Taglio")]),
+                  _f("power_min", "Potenza minima (%)", "number", 20, min=1, max=100, step=5),
+                  _f("power_max", "Potenza massima (%)", "number", 100, min=5, max=100, step=5),
+                  _f("speed_min", "Velocità minima (mm/min)", "number", 500, min=50, max=20000, step=50),
+                  _f("speed_max", "Velocità massima (mm/min)", "number", 4000, min=100, max=30000, step=50),
+                  _f("rows", "Righe (potenze)", "number", 5, min=2, max=10, step=1),
+                  _f("cols", "Colonne (velocità)", "number", 5, min=2, max=10, step=1),
+              ]},
+    "disegno": {"label": "Il tuo disegno (SVG/DXF)", "group": "Scritte e forme",
+                "desc": "Carica un disegno: puoi riempire l'interno delle forme (incisione piena), "
+                        "incidere il contorno o tagliarlo, e farne tante copie.",
+                "fields": [
+                    _f("file", "Disegno (SVG o DXF)", "file", "", required=True),
+                    _choice("inside", "Interno delle forme chiuse", "riempi",
+                            [("riempi", "Riempi (incisione piena)"), ("niente", "Lascia vuoto")]),
+                    _choice("outline", "Contorno", "niente",
+                            [("niente", "Niente"), ("incidi", "Incidi la linea"), ("taglia", "Taglia")]),
+                    _f("scale", "Scala (%)", "number", 100, min=5, max=1000, step=5),
+                    _choice("angle", "Direzione delle righe", "0",
+                            [("0", "Orizzontali"), ("45", "Diagonali"), ("90", "Verticali")], advanced=True),
+                ]},
+}
+
+BUILDERS = {"foto": build_foto, "scritta": build_scritta, "portachiavi": build_portachiavi,
+            "targhetta": build_targhetta, "sottobicchiere": build_sottobicchiere,
+            "segnalibro": build_segnalibro, "prova": build_prova, "disegno": build_disegno}
+
+INTERVALS = {"fine": 0.08, "normale": 0.1, "veloce": 0.15}
+
+
+def kinds() -> List[dict]:
+    faces = [[f["id"], f["label"]] for f in S.fonts3d.faces()]
+    out = []
+    for k, d in KINDS.items():
+        fields = []
+        for f in d["fields"]:
+            f = dict(f)
+            if f["type"] == FONT_FIELD:
+                f["type"] = "choice"
+                f["options"] = faces
+            fields.append(f)
+        out.append({"id": k, "label": d["label"], "group": d["group"], "desc": d["desc"], "fields": fields})
+    return out
+
+
+def parse(kind: str, raw: Optional[dict]) -> dict:
+    if kind not in KINDS:
+        raise ValueError("tipo non valido: " + ", ".join(KINDS))
+    return S.parse_fields(KINDS[kind]["fields"], raw)
+
+
+def build(kind: str, params: Optional[dict], machine: dict, material: str = "compensato_3",
+          overrides: Optional[dict] = None, quality: str = "normale",
+          do_cut: bool = True) -> R.Program:
+    p = parse(kind, params)
+    pre = preset_for(machine, material)
+    ov = overrides or {}
+    pre = {"engrave": dict(pre["engrave"]), "cut": dict(pre["cut"]) if pre["cut"] else None,
+           "invert": pre["invert"]}
+    for key, sub, name in (("engrave_power", "engrave", "power"), ("engrave_speed", "engrave", "speed"),
+                           ("cut_power", "cut", "power"), ("cut_speed", "cut", "speed"),
+                           ("cut_passes", "cut", "passes")):
+        if ov.get(key) not in (None, "") and pre.get(sub) is not None:
+            v = float(ov[key])
+            if name == "power" and not 1 <= v <= 100:
+                raise ValueError("Potenza fra 1 e 100%.")
+            if name == "speed" and not 10 <= v <= 30000:
+                raise ValueError("Velocità fra 10 e 30000 mm/min.")
+            if name == "passes" and not 1 <= v <= 20:
+                raise ValueError("Passate fra 1 e 20.")
+            pre[sub][name] = int(v) if name == "passes" else v
+    if quality not in INTERVALS:
+        raise ValueError("qualità: fine, normale o veloce")
+    kerf = float(((machine.get("laser") or {}).get("kerf")) or 0.1)
+    ctx = Ctx(machine, pre, INTERVALS[quality], kerf, do_cut)
+    prog = BUILDERS[kind](p, ctx)
+    return prog

@@ -1,0 +1,681 @@
+"""Motore laser per incisione a righe (foto, riempimenti) e percorsi (2026-11-21).
+
+Codice originale di OrcaForge. Un lavoro e' un `Program`: operazioni in
+ordine (prima le incisioni, poi i tagli dei fori, poi i contorni esterni,
+cosi' i pezzi non si muovono prima di essere incisi):
+- RasterOp: righe di segmenti (x0, y0, x1, y1, potenza %, velocita') come
+  fanno LightBurn/xTool per foto e scritte piene: la testa scorre lungo la
+  riga e il laser si accende solo sui segmenti; avanti e indietro, con un
+  piccolo "sforamento" (overscan) per non bruciare di piu' alle estremita'.
+- VectorOp: percorsi (incisione di linee o taglio, con passate).
+
+Da qui: G-code Grbl (laser mode, M4 = potenza dinamica che segue la
+velocita', S = % * s_max / 100 con s_max = $30 del firmware, di solito 1000)
+o Makera (M321..M322, G0 = raggio spento, G1 = acceso, S = % 0-100: solo
+incisione a punti, niente sfumature), anteprima per il visualizzatore,
+immagine dall'alto, prova del riquadro, copie e incastro sul foglio.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps
+
+Seg = Tuple[float, float, float, float, float, float]      # x0 y0 x1 y1 potenza% feed
+Path = List[Tuple[float, float]]
+
+
+@dataclass
+class RasterOp:
+    rows: List[List[Seg]]
+    label: str = "incisione"
+    overscan: float = 2.0
+    kind: str = "raster"
+
+
+@dataclass
+class VectorOp:
+    paths: List[Path]
+    power: float
+    feed: float
+    passes: int = 1
+    label: str = "taglio"
+    kind: str = "cut"            # "cut" | "line" (incisione di linee)
+
+
+@dataclass
+class Program:
+    ops: List[object] = field(default_factory=list)
+    notes: List[str] = field(default_factory=list)
+
+    def bounds(self) -> Tuple[float, float, float, float]:
+        xs: List[float] = []
+        ys: List[float] = []
+        for op in self.ops:
+            if isinstance(op, RasterOp):
+                for row in op.rows:
+                    for s in row:
+                        xs += [s[0], s[2]]
+                        ys += [s[1], s[3]]
+            else:
+                for p in op.paths:
+                    xs += [q[0] for q in p]
+                    ys += [q[1] for q in p]
+        if not xs:
+            return (0.0, 0.0, 0.0, 0.0)
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def transformed(self, rot: int = 0, dx: float = 0.0, dy: float = 0.0) -> "Program":
+        """Copia ruotata di rot*90 gradi attorno all'origine e spostata."""
+        c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][rot % 4]
+
+        def tp(x, y):
+            return (c * x - s * y + dx, s * x + c * y + dy)
+        ops: List[object] = []
+        for op in self.ops:
+            if isinstance(op, RasterOp):
+                rows = []
+                for row in op.rows:
+                    r = []
+                    for x0, y0, x1, y1, p, f in row:
+                        a, b = tp(x0, y0), tp(x1, y1)
+                        r.append((a[0], a[1], b[0], b[1], p, f))
+                    rows.append(r)
+                ops.append(RasterOp(rows, op.label, op.overscan))
+            else:
+                ops.append(VectorOp([[tp(x, y) for x, y in pth] for pth in op.paths],
+                                    op.power, op.feed, op.passes, op.label, op.kind))
+        return Program(ops, list(self.notes))
+
+    def moved_to_origin(self, margin: float = 0.0) -> "Program":
+        x0, y0, _x1, _y1 = self.bounds()
+        return self.transformed(0, margin - x0, margin - y0)
+
+
+# ============================================================= immagini
+
+DITHERS = ("puntini", "retino", "soglia", "sfumature")
+
+
+def prepare_gray(img: Image.Image, w_px: int, h_px: int, brightness: float = 0.0,
+                 contrast: float = 0.0, invert: bool = False,
+                 mask: Optional[np.ndarray] = None) -> np.ndarray:
+    """Quanto bruciare per pixel (0 = niente, 1 = pieno), gia' alla
+    risoluzione delle righe. brightness/contrast in -50..+50."""
+    g = ImageOps.exif_transpose(img).convert("L")
+    g = ImageOps.autocontrast(g, cutoff=1)
+    if brightness:
+        g = ImageEnhance.Brightness(g).enhance(1 + brightness / 100)
+    if contrast:
+        g = ImageEnhance.Contrast(g).enhance(1 + contrast / 50)
+    g = g.resize((max(1, w_px), max(1, h_px)), Image.LANCZOS)
+    a = np.asarray(g, np.float32) / 255.0
+    burn = a if invert else 1.0 - a
+    if mask is not None:
+        m = Image.fromarray(mask.astype(np.uint8) * 255).resize((w_px, h_px), Image.BILINEAR)
+        burn = burn * (np.asarray(m, np.float32) / 255.0 > 0.5)
+    return burn
+
+
+_BAYER = np.array([[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26],
+                   [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
+                   [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25],
+                   [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]]) / 64.0
+
+
+def dither(burn: np.ndarray, mode: str) -> np.ndarray:
+    """Da 0..1 a acceso/spento (o livelli per "sfumature")."""
+    if mode == "sfumature":
+        return np.round(burn * 16) / 16          # 16 livelli di potenza
+    if mode == "soglia":
+        return (burn > 0.5).astype(np.float32)
+    if mode == "retino":
+        h, w = burn.shape
+        t = np.tile(_BAYER, (h // 8 + 1, w // 8 + 1))[:h, :w]
+        return (burn > t + 1 / 128).astype(np.float32)
+    # Floyd-Steinberg (C, dentro Pillow): l'immagine "1" e' acceso dove scuro
+    im = Image.fromarray(((1.0 - burn) * 255).astype(np.uint8), "L")
+    one = im.convert("1", dither=Image.Dither.FLOYDSTEINBERG)
+    return (np.asarray(one) == 0).astype(np.float32)
+
+
+# ============================================================ righe
+
+def levels_to_rows(levels: np.ndarray, cell: float, x_left: float, y_top: float,
+                   pmin: float, pmax: float, feed: float) -> List[List[Seg]]:
+    """Righe di segmenti da una griglia di livelli (righe dall'alto; 0 =
+    spento). Livello 1 = pmax, livelli intermedi fra pmin e pmax."""
+    rows: List[List[Seg]] = []
+    for r in range(levels.shape[0]):
+        row = levels[r]
+        if not row.any():
+            continue
+        y = y_top - (r + 0.5) * cell
+        q = np.round(row * 16).astype(np.int16)
+        d = np.flatnonzero(np.diff(np.concatenate([[0], q, [0]])))
+        segs: List[Seg] = []
+        for a, b in zip(d[:-1], d[1:]):
+            lv = q[a]
+            if lv <= 0:
+                continue
+            p = pmax if lv >= 16 else pmin + (pmax - pmin) * lv / 16
+            segs.append((x_left + a * cell, y, x_left + b * cell, y, round(p, 1), feed))
+        if segs:
+            rows.append(segs)
+    return rows
+
+
+def mask_to_rows(mask: np.ndarray, cell: float, x_left: float, y_top: float,
+                 power: float, feed: float, angle: float = 0.0) -> List[List[Seg]]:
+    """Riempimento di una maschera a righe; angle in gradi (0 = orizzontale)."""
+    if not angle:
+        return levels_to_rows(mask.astype(np.float32), cell, x_left, y_top, power, power, feed)
+    h, w = mask.shape
+    im = Image.fromarray(mask.astype(np.uint8) * 255).rotate(angle, expand=True,
+                                                           resample=Image.NEAREST)
+    rm = np.asarray(im) > 127
+    H, W = rm.shape
+    rows = levels_to_rows(rm.astype(np.float32), cell, -W * cell / 2, H * cell / 2,
+                          power, power, feed)
+    # dal piano ruotato a quello del pezzo: rotazione inversa attorno al centro
+    cx, cy = x_left + w * cell / 2, y_top - h * cell / 2
+    t = math.radians(angle)
+    c, s = math.cos(t), math.sin(t)
+    out = []
+    for row in rows:
+        r2 = []
+        for x0, y0, x1, y1, p, f in row:
+            a = (c * x0 - s * y0 + cx, s * x0 + c * y0 + cy)
+            b = (c * x1 - s * y1 + cx, s * x1 + c * y1 + cy)
+            r2.append((a[0], a[1], b[0], b[1], p, f))
+        out.append(r2)
+    return out
+
+
+# ========================================================== contorni
+
+def _no_diag(m: np.ndarray) -> np.ndarray:
+    from ..fdm.signs3d import no_diagonals
+    return no_diagonals(m)
+
+
+def _rdp(pts: np.ndarray, tol: float) -> np.ndarray:
+    keep = np.zeros(len(pts), bool)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b <= a + 1:
+            continue
+        p, q = pts[a], pts[b]
+        seg = q - p
+        L = math.hypot(*seg)
+        rel = pts[a + 1:b] - p
+        if L < 1e-12:
+            d = np.hypot(rel[:, 0], rel[:, 1])
+        else:
+            d = np.abs(rel[:, 0] * seg[1] - rel[:, 1] * seg[0]) / L
+        i = int(np.argmax(d))
+        if d[i] > tol:
+            k = a + 1 + i
+            keep[k] = True
+            stack += [(a, k), (k, b)]
+    return pts[keep]
+
+
+def mask_contours(mask: np.ndarray, cell: float, x_left: float, y_top: float,
+                  tol: float = 0.04) -> List[Path]:
+    """Contorni chiusi (mm) di una maschera: esterni in senso antiorario,
+    fori in senso orario. Passano per i punti medi dei lati dei pixel (le
+    scalette in diagonale diventano rette) e vengono semplificati."""
+    m = _no_diag(np.pad(mask, 1))
+    up = np.zeros_like(m)
+    up[1:] = m[:-1]
+    dn = np.zeros_like(m)
+    dn[:-1] = m[1:]
+    lf = np.zeros_like(m)
+    lf[:, 1:] = m[:, :-1]
+    rt = np.zeros_like(m)
+    rt[:, :-1] = m[:, 1:]
+    nxt: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    R, C = np.nonzero(m & ~up)                     # lato in alto: sinistra -> destra
+    for r, c in zip(R.tolist(), C.tolist()):
+        nxt[(c, r)] = (c + 1, r)
+    R, C = np.nonzero(m & ~rt)                     # destra: alto -> basso
+    for r, c in zip(R.tolist(), C.tolist()):
+        nxt[(c + 1, r)] = (c + 1, r + 1)
+    R, C = np.nonzero(m & ~dn)                     # basso: destra -> sinistra
+    for r, c in zip(R.tolist(), C.tolist()):
+        nxt[(c + 1, r + 1)] = (c, r + 1)
+    R, C = np.nonzero(m & ~lf)                     # sinistra: basso -> alto
+    for r, c in zip(R.tolist(), C.tolist()):
+        nxt[(c, r + 1)] = (c, r)
+    loops: List[Path] = []
+    seen = set()
+    for start in list(nxt):
+        if start in seen:
+            continue
+        loop = []
+        v = start
+        while v not in seen:
+            seen.add(v)
+            loop.append(v)
+            v = nxt[v]
+        if len(loop) < 4:
+            continue
+        a = np.array(loop, np.float64)
+        mid = (a + np.roll(a, -1, axis=0)) / 2       # punti medi dei lati
+        # pixel -> mm (padding di 1), y verso l'alto
+        mm = np.empty_like(mid)
+        mm[:, 0] = x_left + (mid[:, 0] - 1) * cell
+        mm[:, 1] = y_top - (mid[:, 1] - 1) * cell
+        # i lati sono presi in senso orario sullo schermo (y in giu'): con
+        # la y in su diventa orario anche nel pezzo -> si gira, cosi' gli
+        # esterni sono antiorari (area > 0) e i fori orari (area < 0)
+        mm = mm[::-1]
+        closed = np.vstack([mm, mm[:1]])
+        simp = _rdp(closed, tol)
+        if len(simp) >= 4:
+            loops.append([(float(x), float(y)) for x, y in simp])
+    return loops
+
+
+def signed_area(p: Path) -> float:
+    a = 0.0
+    for (x0, y0), (x1, y1) in zip(p, p[1:]):
+        a += x0 * y1 - x1 * y0
+    return a / 2
+
+
+def order_cuts(loops: List[Path]) -> List[Path]:
+    """Prima i fori (orari), poi gli esterni; ognuno vicino al precedente."""
+    holes = [p for p in loops if signed_area(p) < 0]
+    outer = [p for p in loops if signed_area(p) >= 0]
+    out: List[Path] = []
+    pos = (0.0, 0.0)
+    for group in (holes, outer):
+        rest = list(group)
+        while rest:
+            i = min(range(len(rest)), key=lambda k: (rest[k][0][0] - pos[0]) ** 2 + (rest[k][0][1] - pos[1]) ** 2)
+            p = rest.pop(i)
+            out.append(p)
+            pos = p[-1]
+    return out
+
+
+# ============================================================ G-code
+
+def _fmt(v: float) -> str:
+    s = f"{v:.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def program_gcode(prog: Program, machine: dict) -> Tuple[str, float]:
+    """(G-code, minuti stimati)."""
+    laser = machine.get("laser") or {}
+    makera = "makera_laser" in str(machine.get("postprocessor") or machine.get("gcode_dialect") or "").lower()
+    s_max = 100.0 if makera else float(laser.get("s_max", 1000))
+    L: List[str] = ["G21", "G90", "G17"]
+    t_min = 0.0
+    pos = (0.0, 0.0)
+
+    def S(p: float) -> str:
+        return _fmt(round(max(0.0, min(100.0, p)) * s_max / 100.0, 1))
+
+    def dist(a, b):
+        return math.hypot(b[0] - a[0], b[1] - a[1])
+
+    rapid = float((machine.get("limits") or {}).get("max_rapid") or 3000) or 3000
+    if makera:
+        L += ["; OrcaForge - Makera laser: G0 raggio spento, G1 acceso, S = % 0-100", "M321"]
+    else:
+        L += [f"; OrcaForge - Grbl laser (laser mode $32=1): S = % x {int(s_max)}/100 ($30={int(s_max)})",
+              "M4 S0"]
+    for op in prog.ops:
+        L.append(f"; {op.label}")
+        if isinstance(op, RasterOp):
+            # Makera: la potenza cambia solo con M3 fra un segmento e l'altro;
+            # pochi valori (griglia di prova) vanno, le sfumature (16 livelli
+            # lungo ogni riga) non sono verificate sul firmware
+            if makera and len({s[4] for row in op.rows for s in row}) > 12:
+                raise ValueError("Le sfumature (potenza che cambia) funzionano solo con i laser "
+                                 "Grbl: sulla Makera scegli «puntini».")
+            fwd = True
+            cur_power = None
+            for row in op.rows:
+                segs = row if fwd else [(s[2], s[3], s[0], s[1], s[4], s[5]) for s in reversed(row)]
+                x0, y0, x1, y1 = segs[0][:4]
+                L_ = math.hypot(x1 - x0, y1 - y0) or 1.0
+                ux, uy = (x1 - x0) / L_, (y1 - y0) / L_
+                ov = op.overscan
+                start = (x0 - ux * ov, y0 - uy * ov)
+                L.append(f"G0 X{_fmt(start[0])} Y{_fmt(start[1])}" + ("" if makera else " S0"))
+                t_min += dist(pos, start) / rapid
+                pos = start
+                for (a0, b0, a1, b1, p, f) in segs:
+                    if makera:
+                        if cur_power != p:
+                            L.append(f"M3 S{_fmt(p)}")
+                            cur_power = p
+                        if dist(pos, (a0, b0)) > 1e-6:
+                            L.append(f"G0 X{_fmt(a0)} Y{_fmt(b0)}")
+                        L.append(f"G1 X{_fmt(a1)} Y{_fmt(b1)} F{_fmt(f)}")
+                    else:
+                        if dist(pos, (a0, b0)) > 1e-6:
+                            L.append(f"G1 X{_fmt(a0)} Y{_fmt(b0)} S0 F{_fmt(f)}")
+                        L.append(f"G1 X{_fmt(a1)} Y{_fmt(b1)} S{S(p)} F{_fmt(f)}")
+                    t_min += (dist(pos, (a0, b0)) + dist((a0, b0), (a1, b1))) / f
+                    pos = (a1, b1)
+                lx, ly = segs[-1][2], segs[-1][3]
+                end = (lx + ux * ov, ly + uy * ov)
+                L.append(f"G1 X{_fmt(end[0])} Y{_fmt(end[1])} S0" if not makera
+                         else f"G0 X{_fmt(end[0])} Y{_fmt(end[1])}")
+                t_min += ov * 2 / segs[0][5]
+                pos = end
+                fwd = not fwd
+        else:
+            for pth in op.paths:
+                for _k in range(max(1, op.passes)):
+                    L.append(f"G0 X{_fmt(pth[0][0])} Y{_fmt(pth[0][1])}" + ("" if makera else " S0"))
+                    t_min += dist(pos, pth[0]) / rapid
+                    pos = pth[0]
+                    if makera:
+                        L.append(f"M3 S{_fmt(op.power)}")
+                    first = True
+                    for x, y in pth[1:]:
+                        if makera:
+                            L.append(f"G1 X{_fmt(x)} Y{_fmt(y)}" + (f" F{_fmt(op.feed)}" if first else ""))
+                        else:
+                            L.append(f"G1 X{_fmt(x)} Y{_fmt(y)} S{S(op.power)}"
+                                     + (f" F{_fmt(op.feed)}" if first else ""))
+                        first = False
+                        t_min += dist(pos, (x, y)) / op.feed
+                        pos = (x, y)
+                    if makera:
+                        L.append("M5")
+    L.append("M5")
+    if makera:
+        L += ["M322", "M30"]
+    else:
+        L += ["G0 X0 Y0", "M2"]
+    return "\n".join(L) + "\n", t_min
+
+
+def program_preview(prog: Program, machine_id: str, max_segs: int = 40000) -> dict:
+    """Anteprima per il visualizzatore (righe diradate se sono troppe)."""
+    paths = []
+    rapid = []
+    nseg = sum(len(r) for op in prog.ops if isinstance(op, RasterOp) for r in op.rows)
+    step = max(1, int(math.ceil(nseg / max_segs)))
+    for op in prog.ops:
+        if isinstance(op, RasterOp):
+            for i, row in enumerate(op.rows):
+                if i % step:
+                    continue
+                for s in row:
+                    paths.append({"type": "engrave_fill", "tool": "laser", "laser_on": True,
+                                  "points": [[s[0], s[1], 0.0], [s[2], s[3], 0.0]]})
+        else:
+            for p in op.paths:
+                paths.append({"type": "profile" if op.kind == "cut" else "engrave_2d",
+                              "tool": "laser", "laser_on": True,
+                              "points": [[x, y, 0.0] for x, y in p]})
+    x0, y0, x1, y1 = prog.bounds()
+    return {"unit": "mm", "machine_id": machine_id, "paths": paths + rapid,
+            "bounds": {"min_x": round(x0, 3), "min_y": round(y0, 3), "max_x": round(x1, 3),
+                       "max_y": round(y1, 3), "width": round(x1 - x0, 3), "height": round(y1 - y0, 3)},
+            "warnings": list(prog.notes),
+            "simplified": step > 1}
+
+
+def program_png(prog: Program, sheet: Optional[Tuple[float, float]] = None, max_px: int = 900) -> bytes:
+    """Vista dall'alto: incisioni color legno bruciato (disegnate fini e poi
+    ridotte, cosi' puntini e righe diventano toni come sul pezzo), linee
+    incise blu, tagli rossi; il foglio con il bordo grigio."""
+    x0, y0, x1, y1 = prog.bounds()
+    if sheet:
+        x0, y0, x1, y1 = min(x0, 0), min(y0, 0), max(x1, sheet[0]), max(y1, sheet[1])
+    W, H = max(1e-3, x1 - x0), max(1e-3, y1 - y0)
+    k_out = max_px / max(W, H)
+    k = min(10.0, 2600 / max(W, H))           # ~0,1 mm per pixel quando si puo'
+    big = Image.new("RGB", (max(1, int(W * k) + 4), max(1, int(H * k) + 4)), (245, 238, 225))
+    d = ImageDraw.Draw(big)
+
+    def P(x, y, kk=k):
+        return (2 + (x - x0) * kk, 2 + (y1 - y) * kk)
+    for op in prog.ops:
+        if isinstance(op, RasterOp):
+            for row in op.rows:
+                for s in row:
+                    g = int(200 - 170 * min(1.0, s[4] / 100.0))
+                    d.line([P(s[0], s[1]), P(s[2], s[3])], fill=(int(g * 0.75), int(g * 0.55), int(g * 0.35)))
+    img = big.resize((max(1, int(W * k_out) + 4), max(1, int(H * k_out) + 4)), Image.LANCZOS)
+    d = ImageDraw.Draw(img)
+    if sheet:
+        d.rectangle([2, 2, img.width - 3, img.height - 3], outline=(180, 170, 150))
+    for op in prog.ops:
+        if isinstance(op, VectorOp):
+            col = (220, 40, 40) if op.kind == "cut" else (40, 80, 220)
+            for p in op.paths:
+                d.line([P(x, y, k_out) for x, y in p], fill=col, width=1)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+# ======================================================= prova del riquadro
+
+def frame_gcode(bounds: Tuple[float, float, float, float], machine: dict, mode: str = "spento",
+                feed: float = 3000.0) -> str:
+    """La testa percorre il rettangolo che contiene il lavoro: "spento" (solo
+    movimento) o "luce" (raggio all'1%, si vede il puntino senza bruciare)."""
+    x0, y0, x1, y1 = bounds
+    laser = machine.get("laser") or {}
+    makera = "makera_laser" in str(machine.get("postprocessor") or machine.get("gcode_dialect") or "").lower()
+    s_max = float(laser.get("s_max", 1000))
+    pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+    L = ["G21", "G90", f"; OrcaForge - prova del riquadro ({'raggio all 1%' if mode == 'luce' else 'laser spento'})"]
+    if makera:
+        L.append("M321")
+        L.append(f"G0 X{_fmt(x0)} Y{_fmt(y0)}")
+        if mode == "luce":
+            L.append("M323")                       # modo test: potenza minima di messa a fuoco
+            L += [f"G1 X{_fmt(x)} Y{_fmt(y)} F{_fmt(feed)}" for x, y in pts[1:]]
+            L.append("M324")
+        else:
+            L += [f"G0 X{_fmt(x)} Y{_fmt(y)}" for x, y in pts[1:]]
+        L += ["M5", "M322", "M30"]
+    else:
+        L.append(f"G0 X{_fmt(x0)} Y{_fmt(y0)}")
+        if mode == "luce":
+            L.append(f"M3 S{_fmt(max(1.0, s_max * 0.01))}")
+            L += [f"G1 X{_fmt(x)} Y{_fmt(y)} F{_fmt(feed)}" for x, y in pts[1:]]
+            L.append("M5")
+        else:
+            L.append("M5")
+            L += [f"G1 X{_fmt(x)} Y{_fmt(y)} S0 F{_fmt(feed)}" for x, y in pts[1:]]
+        L += ["G0 X0 Y0", "M2"]
+    return "\n".join(L) + "\n"
+
+
+# ===================================================== copie e incastro
+
+@dataclass
+class Item:
+    program: Program
+    footprint: np.ndarray       # bool, righe dall'alto, a NEST_CELL mm, programma all'origine
+    w: float
+    h: float
+
+
+NEST_CELL = 1.0
+
+
+def footprint_of(prog: Program, fill: Optional[np.ndarray] = None) -> np.ndarray:
+    """Impronta del pezzo (programma gia' all'origine): area dei tagli
+    chiusi + righe incise, a NEST_CELL mm."""
+    x0, y0, x1, y1 = prog.bounds()
+    w = max(1, int(math.ceil((x1 - x0) / NEST_CELL)) + 1)
+    h = max(1, int(math.ceil((y1 - y0) / NEST_CELL)) + 1)
+    img = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(img)
+
+    def P(x, y):
+        return ((x - x0) / NEST_CELL, (y1 - y) / NEST_CELL)
+    if not any(isinstance(op, VectorOp) and op.kind == "cut" for op in prog.ops):
+        # niente da ritagliare (es. solo scritta): ogni copia occupa il suo
+        # rettangolo, altrimenti le lettere di copie diverse si mescolano
+        return np.ones((h, w), bool)
+    for op in prog.ops:
+        if isinstance(op, RasterOp):
+            for row in op.rows:
+                for s in row:
+                    d.line([P(s[0], s[1]), P(s[2], s[3])], fill=255, width=2)
+        else:
+            for p in op.paths:
+                if op.kind == "cut" and signed_area(p) > 0:
+                    d.polygon([P(x, y) for x, y in p], fill=255)
+                d.line([P(x, y) for x, y in p], fill=255, width=2)
+    return np.asarray(img) > 0
+
+
+def merge_rows(rows: List[List[Seg]]) -> List[List[Seg]]:
+    """Righe alla stessa quota (copie affiancate) unite in una sola passata."""
+    groups: Dict[Tuple[str, float], List[Seg]] = {}
+    for row in rows:
+        for s in row:
+            if abs(s[1] - s[3]) < 1e-6:            # orizzontale
+                a, b = sorted([(s[0], s[1]), (s[2], s[3])])
+                groups.setdefault(("h", round(s[1], 3)), []).append((a[0], a[1], b[0], b[1], s[4], s[5]))
+            elif abs(s[0] - s[2]) < 1e-6:          # verticale (copia ruotata)
+                a, b = sorted([(s[1], s[0]), (s[3], s[2])])
+                groups.setdefault(("v", round(s[0], 3)), []).append((s[0], a[0], s[2], b[0], s[4], s[5]))
+            else:
+                groups.setdefault(("d", id(row)), []).append(s)
+    out: List[List[Seg]] = []
+    for (kind, q), segs in sorted(groups.items(), key=lambda kv: (kv[0][0], -kv[0][1] if kv[0][0] != "d" else 0)):
+        if kind == "h":
+            segs.sort(key=lambda s: s[0])
+        elif kind == "v":
+            segs.sort(key=lambda s: s[1])
+        out.append(segs)
+    return out
+
+
+def _rot_fp(fp: np.ndarray, rot: int) -> np.ndarray:
+    return np.rot90(fp, rot)
+
+
+def nest(item_prog: Program, copies: int, sheet_w: float, sheet_h: float, spacing: float = 3.0,
+         margin: float = 2.0, smart: bool = True, rotate90: bool = False) -> Tuple[Program, int, List[str]]:
+    """Mette `copies` copie del pezzo sul foglio. smart = prova anche
+    l'incastro delle forme (impronta reale, pezzi anche capovolti) e tiene
+    la disposizione con piu' pezzi; altrimenti griglia ordinata.
+    (programma, copie messe, note)."""
+    if smart and copies > 1:
+        a = _nest(item_prog, copies, sheet_w, sheet_h, spacing, margin, False, rotate90)
+        b = _nest(item_prog, copies, sheet_w, sheet_h, spacing, margin, True, rotate90)
+        return b if b[1] > a[1] else a
+    return _nest(item_prog, copies, sheet_w, sheet_h, spacing, margin, False, rotate90)
+
+
+def _nest(item_prog: Program, copies: int, sheet_w: float, sheet_h: float, spacing: float,
+          margin: float, smart: bool, rotate90: bool) -> Tuple[Program, int, List[str]]:
+    base = item_prog.moved_to_origin()
+    notes: List[str] = []
+    fp0 = footprint_of(base)
+    from scipy.ndimage import binary_dilation
+    gap = max(1, int(round(spacing / NEST_CELL)))
+    SW = int(sheet_w / NEST_CELL)
+    SH = int(sheet_h / NEST_CELL)
+    mg = int(math.ceil(margin / NEST_CELL))
+    out = Program([], list(base.notes))
+    placed = 0
+    x0, y0, x1, y1 = base.bounds()
+    iw, ih = x1 - x0, y1 - y0
+    if not smart or copies == 1:
+        # griglia: si sceglie il verso con piu' posti
+        best = None
+        for rot in ((0, 1) if rotate90 else (0,)):
+            w, h = (iw, ih) if rot == 0 else (ih, iw)
+            nx = int((sheet_w - 2 * margin + spacing) // (w + spacing))
+            ny = int((sheet_h - 2 * margin + spacing) // (h + spacing))
+            if best is None or nx * ny > best[0] or (nx * ny >= copies and best[0] < copies):
+                best = (nx * ny, rot, nx, ny, w, h)
+            if nx * ny >= copies:
+                best = (nx * ny, rot, nx, ny, w, h)
+                break
+        cap, rot, nx, ny, w, h = best
+        n = min(copies, cap)
+        for i in range(n):
+            cx, cy = i % max(1, nx), i // max(1, nx)
+            p = base.transformed(rot)
+            bx0, by0, _bx1, _by1 = p.bounds()
+            p = p.transformed(0, margin + cx * (w + spacing) - bx0, margin + cy * (h + spacing) - by0)
+            out.ops += p.ops
+        placed = n
+    else:
+        occ = np.zeros((SH, SW), bool)
+        border = np.ones((SH, SW), bool)
+        if mg:
+            border[mg:SH - mg, mg:SW - mg] = False
+        else:
+            border[:] = False
+        fps = {rot: _rot_fp(fp0, rot) for rot in ((0, 1, 2, 3) if rotate90 else (0, 2))}
+        for _n in range(copies):
+            best = None
+            grown = binary_dilation(occ, iterations=gap) | border if occ.any() else border.copy()
+            G = None
+            for rot, fp in fps.items():
+                fh, fw = fp.shape
+                if fh > SH or fw > SW:
+                    continue
+                s = (SH + fh, SW + fw)
+                F = np.fft.rfft2(grown.astype(np.float32), s) * np.fft.rfft2(fp[::-1, ::-1].astype(np.float32), s)
+                hit = np.fft.irfft2(F, s)[fh - 1:SH, fw - 1:SW] > 0.5   # angolo in alto a sinistra
+                free = np.argwhere(~hit)
+                if not len(free):
+                    continue
+                # gravita' in basso a sinistra: bordo basso piu' giu', poi piu' a sinistra
+                bottom = free[:, 0] + fh
+                k = np.lexsort((free[:, 1], -bottom))[0]
+                r, c = int(free[k, 0]), int(free[k, 1])
+                score = (-(r + fh), c, fh)
+                if best is None or score < best[0]:
+                    best = (score, rot, r, c)
+            if best is None:
+                break
+            _s, rot, r, c = best
+            fp = fps[rot]
+            fh, fw = fp.shape
+            occ[r:r + fh, c:c + fw] |= fp
+            p = base.transformed(rot)
+            bx0, _by0, _bx1, by1 = p.bounds()
+            # (r, c) = angolo in alto a sinistra in celle, y del foglio verso l'alto
+            p = p.transformed(0, c * NEST_CELL - bx0, (SH - r) * NEST_CELL - by1)
+            out.ops += p.ops
+            placed += 1
+    if placed < copies:
+        notes.append(f"Sul foglio ne stanno {placed} su {copies}: le altre falle in un secondo foglio.")
+    # tutte le incisioni prima, poi i tagli (prima i fori): i pezzi non si muovono
+    rasters = [op for op in out.ops if isinstance(op, RasterOp)]
+    lines = [op for op in out.ops if isinstance(op, VectorOp) and op.kind != "cut"]
+    cuts = [op for op in out.ops if isinstance(op, VectorOp) and op.kind == "cut"]
+    merged: List[object] = []
+    if rasters:
+        merged.append(RasterOp(merge_rows([r for op in rasters for r in op.rows]),
+                               rasters[0].label, rasters[0].overscan))
+    merged += lines
+    if cuts:
+        by_param: Dict[Tuple[float, float, int], List[Path]] = {}
+        for op in cuts:
+            by_param.setdefault((op.power, op.feed, op.passes), []).extend(op.paths)
+        for (pw, fd, ps), paths in by_param.items():
+            merged.append(VectorOp(order_cuts(paths), pw, fd, ps, "taglio", "cut"))
+    out.ops = merged
+    return out, placed, notes

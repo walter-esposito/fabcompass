@@ -22,6 +22,8 @@ import {
 // ToolpathViewer vive ancora in features/cnc: in fase 1 si sposterà in ui/ condivisa.
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import BoxGenerator from "./BoxGenerator";
+import FrameButton from "./FrameButton";
+import LaserIdeas from "./LaserIdeas";
 import "./laser.css";
 
 // Laser guidato (2026-11-01): stessi passi della CNC, linguaggio per chi
@@ -64,7 +66,7 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [tab, setTab] = useState<"disegno" | "casse">("disegno");
+  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "prova">("disegno");
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
@@ -185,7 +187,13 @@ export default function LaserPage() {
           <p className="overline">{t("PRODUZIONE")}</p>
           <h1>{t("Incisione laser")}</h1>
           <p className="sub">
-            {tab === "casse"
+            {tab === "foto"
+              ? t("Incidi una foto su legno, cartone, pelle o ardesia: a puntini o a sfumature, con lo sfondo tolto se vuoi.")
+              : tab === "idee"
+              ? t("Portachiavi, targhette, sottobicchieri, segnalibri, scritte piene e i tuoi disegni: con copie e incastro sul foglio.")
+              : tab === "prova"
+              ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
+              : tab === "casse"
               ? t("Crea una scatola a incastro dalle misure in millimetri: il disegno dei pezzi si aggiorna da solo e da lì prepari il taglio laser.")
               : t("Incidi o taglia legno, compensato, cartone, plexiglass… da un disegno 2D: 1 file → 2 operazioni → 3 anteprima → 4 invio. I valori consigliati sono già compilati.")}
           </p>
@@ -198,11 +206,30 @@ export default function LaserPage() {
             <button type="button" className={tab === "casse" ? "tab tab-active" : "tab"} onClick={() => setTab("casse")}>
               {t("Casse")}
             </button>
+            <button type="button" className={tab === "foto" ? "tab tab-active" : "tab"} onClick={() => setTab("foto")}>
+              {t("Foto")}
+            </button>
+            <button type="button" className={tab === "idee" ? "tab tab-active" : "tab"} onClick={() => setTab("idee")}>
+              {t("Idee e scritte")}
+            </button>
+            <button type="button" className={tab === "prova" ? "tab tab-active" : "tab"} onClick={() => setTab("prova")}>
+              {t("Prova materiale")}
+            </button>
           </div>
         </div>
       </div>
 
-      {tab === "casse" ? <BoxGenerator /> : (
+      {tab === "foto" ? (
+        <LaserIdeas key="foto" only={["foto"]} intro={t("Carica una foto: l'anteprima mostra come verrà incisa. Le foto con un soggetto ben illuminato e lo sfondo semplice vengono meglio.")} />
+      ) : tab === "idee" ? (
+        <LaserIdeas
+          key="idee"
+          only={["portachiavi", "targhetta", "sottobicchiere", "segnalibro", "scritta", "disegno"]}
+          intro={t("Scegli un'idea, scrivi il testo, scegli il materiale: potenza e velocità sono già pronte.")}
+        />
+      ) : tab === "prova" ? (
+        <LaserIdeas key="prova" only={["prova"]} intro={t("Ogni casella è incisa con una potenza (righe) e una velocità (colonne) diverse: guarda quale viene meglio e usa quei valori.")} />
+      ) : tab === "casse" ? <BoxGenerator /> : (
         <>
         <details className="panel guided-intro">
           <summary>{t("Non ho mai usato un laser: cosa devo sapere?")}</summary>
@@ -431,6 +458,7 @@ export default function LaserPage() {
                   </span>
                 </div>
               </div>
+              <FrameButton jobId={job.id} machineId={machineId} />
               <RunPanel
                 process="laser"
                 machineId={machineId}

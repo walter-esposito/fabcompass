@@ -2,7 +2,7 @@
 (firmware Smoothieware, code M321..M325).
 
 GrblLaserPost (dialetto LightBurn-compatible):
-- S = POTENZA laser in % (power_unit dal profilo, default "percent"), NON rpm mandrino.
+- S = POTENZA laser: % x s_max/100 (s_max = $30 del firmware, default 1000), NON rpm mandrino.
 - Nessun G94 (il feed e' sempre in mm/min) e nessun code refrigerante: nel laser
   on/off usano i code configurabili dal profilo (extra "laser"), default M3/M5.
 - Dwell: G4 P<secondi> (Grbl 1.1 come LinuxCNC: P in secondi; P500 = 500 s!).
@@ -42,19 +42,30 @@ class GrblLaserPost:
         self.laser_on = str(laser.get("laser_on", "M3"))
         self.laser_off = str(laser.get("laser_off", "M5"))
         self.power_unit = str(laser.get("power_unit", "percent"))
+        # Valore di S per il 100% = $30 del firmware Grbl (default Grbl 1.1 e
+        # LaserGRBL: 1000). BUG fino al 2026-11-21: S era la % pura (S60),
+        # che con $30=1000 vuol dire 6% di potenza.
+        self.s_max = float(laser.get("s_max", 1000))
+
+    def _s(self, pct) -> str:
+        try:
+            p = max(0.0, min(100.0, float(pct)))
+        except (TypeError, ValueError):
+            p = 0.0
+        return _fmt(round(p * self.s_max / 100.0, 1))
 
     def to_gcode(self, moves: List[Move]) -> str:
         lines: List[str] = []
         lines.append("G21")            # mm
         lines.append("G90")            # coordinate assolute
         lines.append("G17")            # piano XY
-        lines.append("; OrcaForge (scaffold) - dialetto Grbl laser (LightBurn-compatible): S = potenza % (non rpm) - verificare limiti macchina prima dell'uso")
+        lines.append(f"; OrcaForge - Grbl laser: S = potenza % x {int(self.s_max)}/100 ($30={int(self.s_max)}): controlla $30 con $$")
         for mv in moves:
             if mv.comment:
                 lines.append(f"; {mv.comment}")
             if mv.m:
                 # S accompagna solo il code laser on (potenza %), mai rpm.
-                extra = f" S{_fmt(mv.s)}" if (mv.s and mv.m in (self.laser_on, "M3", "M4")) else ""
+                extra = f" S{self._s(mv.s)}" if (mv.s and mv.m in (self.laser_on, "M3", "M4")) else ""
                 lines.append(f"{mv.m}{extra}")
                 continue
             if mv.dwell_ms is not None:

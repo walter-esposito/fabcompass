@@ -783,9 +783,17 @@ def kinds() -> List[dict]:
 def parse_params(kind: str, raw: Optional[dict]) -> dict:
     if kind not in KINDS:
         raise ValueError("tipo non valido: " + ", ".join(KINDS))
+    return parse_fields(KINDS[kind]["fields"], raw)
+
+
+def parse_fields(fields: List[dict], raw: Optional[dict]) -> dict:
+    """Valori dei campi (default, controlli e messaggi in italiano); i campi
+    "file" valgono come "image" (base64)."""
     raw = raw or {}
     out = {}
-    for f in KINDS[kind]["fields"]:
+    for f in fields:
+        if f["type"] == "file":
+            f = dict(f, type="image")
         k, lab = f["key"], f["label"]
         v = raw.get(k, f["default"])
         if f["type"] == "number":

@@ -133,7 +133,7 @@ def test_box_job_201_ready(client):
     assert design.name.startswith(f"box_{job_id}_")
     # G-code salvato, dialetto Grbl laser (S = potenza %, fine M2).
     gc = client.get(f"/api/laser/jobs/{job_id}/gcode").text
-    assert "M3 S60" in gc and "M5" in gc and "G94" not in gc
+    assert "M3 S600" in gc and "M5" in gc and "G94" not in gc
     assert "M30" not in gc and "M2" in gc
     # La preview ha i paths di taglio (laser_on True, z=0) nel payload.
     assert job["preview"]["paths"]
@@ -221,7 +221,7 @@ def test_box_job_201_dividers(client):
     design = Path(job["design_file"])
     assert design.read_text(encoding="utf-8").count("<path") == 7
     gc = client.get(f"/api/laser/jobs/{job_id}/gcode").text
-    assert "M3 S60" in gc and "M2" in gc
+    assert "M3 S600" in gc and "M2" in gc
     assert "G94" not in gc and "M30" not in gc
 
 
@@ -311,5 +311,5 @@ def test_box_job_201_dividers_horiz(client):
     design = Path(job["design_file"])
     assert design.read_text(encoding="utf-8").count("<path") == 9
     gc = client.get(f"/api/laser/jobs/{job_id}/gcode").text
-    assert "M3 S60" in gc and "M2" in gc
+    assert "M3 S600" in gc and "M2" in gc
     assert "G94" not in gc and "M30" not in gc

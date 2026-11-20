@@ -68,3 +68,12 @@
 .laser-empty-cta {
   margin-top: 12px;
 }
+
+/* Schede Foto / Idee / Prova (2026-11-21) */
+.laser-idea-view {
+  display: block;
+  max-width: 100%;
+  max-height: 460px;
+  margin: 0 auto 8px;
+  border-radius: var(--radius);
+}

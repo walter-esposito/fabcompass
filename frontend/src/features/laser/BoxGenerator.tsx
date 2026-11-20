@@ -5,6 +5,7 @@ import type { Job, MachineProfile } from "../../types";
 import { RunPanel, WarningList, baseName } from "../../components/Guided";
 // ToolpathViewer e' condiviso col percorso CNC: qui si riusa in modalita' laser.
 import ToolpathViewer from "../cnc/ToolpathViewer";
+import FrameButton from "./FrameButton";
 
 // Generatore di casse (laser): da larghezza/profondita'/altezza + spessore
 // (e kerf + misura dita) l'engine genera la piattina 2D a diti incrociati.
@@ -386,6 +387,7 @@ export default function BoxGenerator() {
                 </span>
               </div>
             </div>
+            <FrameButton jobId={job.id} machineId={machineId} />
             <RunPanel
               process="laser"
               machineId={machineId}

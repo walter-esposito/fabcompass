@@ -54,18 +54,18 @@ def test_grbl_laser_post_dialect():
     assert "G90" in gc
     assert "G17" in gc
     assert "G94" not in gc            # niente code feed (il laser non ha mandrino)
-    assert "M3 S60" in gc             # laser on a 60% di potenza
+    assert "M3 S600" in gc             # laser on a 60% di potenza
     assert "G4 P0.5" in gc            # Grbl 1.1: dwell in SECONDI (500 ms -> 0.5 s)
     assert "M5" in gc                 # laser off
     assert "M2" in gc                 # fine programma (Grbl)
-    # S e' usato solo come potenza %: nessun valore > 100 (rpm mandrino).
+    # S = potenza % x s_max/100 ($30 di Grbl, default 1000): mai oltre s_max.
     for line in gc.splitlines():
         line = line.strip()
         if line.startswith(";"):
             continue
         for tok in line.split():
             if tok.startswith("S"):
-                assert float(tok[1:]) <= 100.0, f"S non valida (rpm?): {line}"
+                assert float(tok[1:]) <= 1000.0, f"S oltre $30: {line}"
     # Nessun duplicato nel tail: l'ultima op e' gia' chiusa con M5.
     assert "M5\nM2" in gc
 
@@ -80,7 +80,7 @@ def test_laser_generate_engrave_no_offset(tmp_path):
     op = Operation(type=OperationType.ENGRAVE_2D, tool_id="laser_mecpow", power=60)
     res = laser_pipeline.generate(dxf_path, machine, [op], {tool.id: tool})
 
-    assert "M3 S60" in res["gcode"]          # laser on alla potenza di op
+    assert "M3 S600" in res["gcode"]          # laser on alla potenza di op
     assert "G94" not in res["gcode"]
     pts = res["preview"]["paths"][0]["points"]
     # Path COINCIDENTE col contorno: esiste un punto con x~20...
@@ -101,7 +101,7 @@ def test_laser_generate_profile_kerf_offset(tmp_path):
     op = Operation(type=OperationType.PROFILE, tool_id="laser_test")  # power None -> default profilo (60)
     res = laser_pipeline.generate(dxf_path, machine, [op], {tool.id: tool})
 
-    assert "M3 S60" in res["gcode"]          # default_power dal profilo
+    assert "M3 S600" in res["gcode"]          # default_power dal profilo
     pts = res["preview"]["paths"][0]["points"]
     assert all(z == 0.0 for (x, y, z) in pts)
     # I punti sono OFFSETTATI verso l'esterno (piu' lontani dal centro) e

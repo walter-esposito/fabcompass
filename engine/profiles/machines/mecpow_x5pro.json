@@ -14,6 +14,7 @@
     "wavelength_nm": 445,
     "max_speed": 28000,
     "power_unit": "percent",
+    "s_max": 1000,
     "default_power": 60,
     "laser_on": "M3",
     "laser_off": "M5"

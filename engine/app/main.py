@@ -47,6 +47,8 @@ from .services.cnc import pipeline as cnc_pipeline
 from .services.laser import boxgen
 from .services.laser import machine as laser_machine
 from .services.laser import pipeline as laser_pipeline
+from .services.laser import ideas as laser_ideas
+from .services.laser import raster as laser_raster
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import overhangs as fdm_overhangs
@@ -1093,6 +1095,150 @@ def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) 
         return out
     job.status = JobStatus.SENT
     return out
+
+# ---------------------------------------------------------------------------
+# Laser: idee, foto incise, griglia di prova, copie/incastro, prova del
+# riquadro (2026-11-21, services/laser/ideas.py + raster.py).
+#   GET  /api/laser/ideas/kinds          tipi e campi
+#   GET  /api/laser/presets?machine_id=  materiali con potenza/velocita'
+#   POST /api/laser/ideas/preview        vista dall'alto + misure + avvisi
+#   POST /api/laser/ideas/job            201 job laser READY
+#   POST /api/laser/jobs/{id}/frame      prova del riquadro (anche per i
+#                                        job del flusso "Disegno")
+# ---------------------------------------------------------------------------
+
+class LaserIdeaIn(BaseModel):
+    kind: str
+    params: Dict[str, Any] = {}
+    machine_id: str = "mecpow_x5pro"
+    material: str = "compensato_3"
+    quality: str = "normale"
+    overrides: Dict[str, Any] = {}
+    copies: int = 1
+    sheet_w: Optional[float] = None
+    sheet_h: Optional[float] = None
+    spacing: float = 3.0
+    nesting: bool = True
+    rotate90: bool = False
+    cut: bool = True
+
+
+def _laser_machine(machine_id: str) -> MachineProfile:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    m = MACHINES[machine_id]
+    if m.process != Process.LASER:
+        raise HTTPException(status_code=404, detail=f"{m.name} non e' un laser")
+    return m
+
+
+def _laser_idea_program(body: LaserIdeaIn, machine: MachineProfile):
+    md = machine.model_dump()
+    if not 1 <= body.copies <= 200:
+        raise ValueError("Copie: da 1 a 200.")
+    if not 0 <= body.spacing <= 50:
+        raise ValueError("Distanza fra i pezzi: da 0 a 50 mm.")
+    bed = md.get("bed") or {}
+    sw = float(body.sheet_w or bed.get("x") or 300)
+    sh = float(body.sheet_h or bed.get("y") or 300)
+    if sw <= 0 or sh <= 0:
+        raise ValueError("Misure del foglio non valide.")
+    prog = laser_ideas.build(body.kind, body.params, md, body.material, body.overrides, body.quality,
+                             body.cut)
+    notes = list(prog.notes)
+    x0, y0, x1, y1 = prog.bounds()
+    if body.copies > 1:
+        prog, placed, more = laser_raster.nest(prog, body.copies, sw, sh, body.spacing, 2.0,
+                                               body.nesting, body.rotate90)
+        notes += more
+    else:
+        prog = prog.moved_to_origin(2.0)
+        placed = 1
+        if x1 - x0 + 4 > sw or y1 - y0 + 4 > sh:
+            notes.append(f"Il pezzo ({x1 - x0:.0f} x {y1 - y0:.0f} mm) è più grande del foglio "
+                         f"({sw:.0f} x {sh:.0f} mm).")
+    prog.notes = notes
+    return prog, placed, (sw, sh)
+
+
+@app.get("/api/laser/ideas/kinds")
+def laser_ideas_kinds() -> dict:
+    return {"kinds": laser_ideas.kinds()}
+
+
+@app.get("/api/laser/presets")
+def laser_presets(machine_id: str = "mecpow_x5pro") -> dict:
+    m = _laser_machine(machine_id)
+    md = m.model_dump()
+    return {"materials": laser_ideas.presets(md),
+            "s_max": (md.get("laser") or {}).get("s_max")}
+
+
+@app.post("/api/laser/ideas/preview")
+def laser_ideas_preview(body: LaserIdeaIn) -> dict:
+    machine = _laser_machine(body.machine_id)
+    try:
+        prog, placed, sheet = _laser_idea_program(body, machine)
+        _g, minutes = laser_raster.program_gcode(prog, machine.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    x0, y0, x1, y1 = prog.bounds()
+    return {"png_b64": base64.b64encode(laser_raster.program_png(
+                prog, sheet if body.copies > 1 else None)).decode("ascii"),
+            "width_mm": round(x1 - x0, 1), "height_mm": round(y1 - y0, 1),
+            "placed": placed, "copies": body.copies, "sheet": list(sheet),
+            "est_time_min": round(minutes, 1), "notes": prog.notes}
+
+
+@app.post("/api/laser/ideas/job", status_code=201)
+async def create_laser_idea_job(body: LaserIdeaIn) -> dict:
+    machine = _laser_machine(body.machine_id)
+    try:
+        prog, placed, sheet = await asyncio.to_thread(_laser_idea_program, body, machine)
+        gcode, minutes = await asyncio.to_thread(laser_raster.program_gcode, prog, machine.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    job_id = uuid.uuid4().hex[:8]
+    name = f"{body.kind}_{job_id}"
+    png = DESIGNS_DIR / f"laser_{name}.png"
+    await asyncio.to_thread(png.write_bytes,
+                            laser_raster.program_png(prog, sheet if body.copies > 1 else None))
+    gfile = GCODE_DIR / f"{job_id}.nc"
+    await asyncio.to_thread(gfile.write_text, gcode, "utf-8")
+    preview = laser_raster.program_preview(prog, machine.id)
+    preview["est_time_min"] = round(minutes, 1)
+    job = Job(id=job_id, name=name, process=Process.LASER, design_file=str(png),
+              machine_id=machine.id, status=JobStatus.READY, created=_now(),
+              gcode_path=str(gfile), preview=preview)
+    _JOBS[job_id] = job
+    _prune_jobs()
+    return _job_payload(job, include_preview=True)
+
+
+@app.post("/api/laser/jobs/{job_id}/frame")
+def laser_frame(job_id: str, machine_id: str = "", mode: str = "spento",
+                dry_run: bool = True) -> dict:
+    """Prova del riquadro: la testa gira attorno al lavoro ("spento") o
+    con il raggio all'1% ("luce") per vedere dove incidera', prima di
+    iniziare. Default dry_run (niente macchina)."""
+    job = _get_laser_job(job_id)
+    machine = _laser_machine(machine_id or job.machine_id)
+    if mode not in ("spento", "luce"):
+        raise HTTPException(status_code=422, detail="mode: spento o luce")
+    b = (job.preview or {}).get("bounds") or {}
+    if not b or b.get("max_x") is None:
+        raise HTTPException(status_code=422, detail="il lavoro non ha un ingombro")
+    gcode = laser_raster.frame_gcode((b["min_x"], b["min_y"], b["max_x"], b["max_y"]),
+                                     machine.model_dump(), mode)
+    try:
+        out = laser_machine.send_gcode(machine, gcode, dry_run=dry_run)
+    except Exception as exc:  # pragma: no cover
+        raise HTTPException(status_code=502, detail=f"invio non riuscito: {exc}") from exc
+    out = dict(out) if isinstance(out, dict) else {"result": out}
+    out["gcode"] = gcode
+    out["bounds"] = b
+    return out
+
 
 # ---------------------------------------------------------------------------
 # Generatore di casse (laser, 2026-11-05): piattina 2D dalle misure
