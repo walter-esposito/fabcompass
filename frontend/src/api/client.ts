@@ -1351,13 +1351,14 @@ export type FilamentColorsResponse = {
 export interface RetroField {
   key: string;
   label: string;
-  type: "text" | "number" | "choice";
+  type: "text" | "number" | "choice" | "image";
   default: string | number;
   max?: number;
   min?: number;
   step?: number;
   options?: [string, string][];
   advanced?: boolean;
+  required?: boolean;
   show_if?: Record<string, string[]>;
 }
 
@@ -1387,5 +1388,7 @@ export interface RetroPreview {
   notes: string[];
   sizes: { letter_height?: number };
   filaments: { filament: number; label: string; color: string }[];
+  // colori scelti dall'engine (es. presi dalla foto); null = quelli inviati
+  colors: string[] | null;
   filename: string;
 }

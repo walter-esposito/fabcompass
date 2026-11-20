@@ -51,6 +51,14 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 - **Backend (Python):** FastAPI, Starlette, Uvicorn, Pydantic, httpx,
   paho-mqtt, ezdxf — licenze MIT/BSD/Apache-2.0; Pillow (lettura foto
   PNG/JPEG per litofanie e foto a strati) — licenza HPND (MIT-CMU).
+- **Ritaglio del soggetto dalle foto (sagome, formine):** onnxruntime —
+  licenza MIT; modelli U²-Net (`u2net_human_seg`, `u2netp`, pesi del
+  progetto [U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache-2.0)
+  scaricati una volta dalle release di [rembg](https://github.com/danielgatis/rembg)
+  (MIT) in `~/.orcaforge/models`: girano sul PC, la foto non viene inviata.
+- **Idee della scheda "Idee da stampare":** generi comuni (insegne neon,
+  targhe, formine, timbri...), ispirati a cataloghi di generatori online
+  come printaro-tools.com: codice e disegni originali, niente copiato.
 - **Font delle scritte (Biglietto/Portachiavi):** Lilita One, Archivo Black,
   Bebas Neue, Pacifico, Black Ops One (Google Fonts) — SIL Open Font
   License 1.1; file e licenze in `engine/app/services/fdm/fonts/`.

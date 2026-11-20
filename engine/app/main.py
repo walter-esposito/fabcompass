@@ -3119,6 +3119,8 @@ def fdm_retro_preview(body: RetroIn) -> dict:
         "sizes": m.sizes,
         "filaments": [{"filament": i + 1, "label": m.labels[i], "color": m.colors[i]}
                       for i in signs3d.used_colors(m)],
+        # colori scelti dal generatore (es. presi dalla foto): l'interfaccia li mostra
+        "colors": m.colors if m.auto_colors else None,
         "filename": signs3d.filename(body.kind, body.params),
     }
 
@@ -3155,7 +3157,8 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
               status=JobStatus.DRAFT, created=_now())
     _JOBS[job_id] = job
     _prune_jobs()
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine,
+                                     {"process_set": m.process_set} if m.process_set else None))
     payload = _job_payload(job)
     payload.pop("error", None)
     return payload

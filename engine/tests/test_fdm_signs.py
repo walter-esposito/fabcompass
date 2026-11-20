@@ -1,6 +1,7 @@
 """Insegne e retrò (fdm/signs3d, 2026-11-20): motore a strati + 7 generatori."""
 
 import base64
+import math
 import io
 import os
 import re
@@ -62,7 +63,10 @@ def test_dettagli_sottili_segnalati():
     assert not S.is_thin(thick, cv.cell)
 
 
-@pytest.mark.parametrize("kind", list(S.KINDS))
+RETRO = ["neon", "videogioco", "targa", "ricercato", "synthwave", "spiaggia", "controller"]
+
+
+@pytest.mark.parametrize("kind", RETRO)
 def test_ogni_generatore_parti_chiuse(kind):
     m = S.build(kind, None, preview=True)
     assert len(m.parts) >= 2
@@ -146,7 +150,7 @@ def client():
 
 def test_api_tipi_e_anteprima(client):
     kinds = client.get("/api/fdm/retro/kinds").json()["kinds"]
-    assert [k["id"] for k in kinds] == list(S.KINDS)
+    assert [k["id"] for k in kinds] == list(S.KINDS) and len(kinds) == 15
     neon = kinds[0]
     face = next(f for f in neon["fields"] if f["key"] == "face")
     assert face["type"] == "choice" and ["corsivo", "Corsivo"] in face["options"]
@@ -214,3 +218,163 @@ def test_e2e_u1_neon_tre_colori_dritto(tmp_path):
     # dritto: largo come il disegno, non girato
     assert b["width"] == pytest.approx(m.width, abs=1.5)
     assert b["height"] == pytest.approx(m.depth, abs=1.5)
+
+
+# --- Idee da stampare (fdm/ideas3d + cutout, 2026-11-20) ---------------------
+
+from PIL import Image, ImageDraw  # noqa: E402
+
+from app.services.fdm import cutout  # noqa: E402
+from app.services.fdm import ideas3d  # noqa: E402,F401
+
+
+def _png(img):
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def _figura_trasparente():
+    """Omino a 3 colori su sfondo trasparente (niente modello da scaricare)."""
+    im = Image.new("RGBA", (200, 400), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([70, 10, 130, 70], fill=(230, 180, 150, 255))       # testa
+    d.rectangle([60, 70, 140, 250], fill=(30, 60, 140, 255))      # corpo
+    d.rectangle([60, 250, 95, 390], fill=(40, 40, 40, 255))       # gambe
+    d.rectangle([105, 250, 140, 390], fill=(40, 40, 40, 255))
+    return _png(im)
+
+
+def _disegno():
+    im = Image.new("RGB", (300, 300), (255, 255, 255))
+    ImageDraw.Draw(im).polygon([(150, 20), (280, 280), (20, 280)], fill=(0, 0, 0))
+    return _png(im)
+
+
+NEW_KINDS = ["formina", "timbro", "portafoto", "vaso", "scatola", "medaglietta"]
+
+
+@pytest.mark.parametrize("kind", NEW_KINDS)
+def test_idee_parti_chiuse(kind):
+    m = S.build(kind, None, preview=True)
+    for pt in m.parts:
+        ok, _ = _closed(pt.mesh)
+        assert ok, pt.name
+    assert S.view_png(m)[:4] == b"\x89PNG"
+
+
+def test_sagoma_da_png_trasparente():
+    m = S.build("sagoma", {"image": _figura_trasparente(), "height": 80, "name": "LUCA"},
+                preview=True)
+    assert m.auto_colors and len(m.colors) == 4 and m.colors[0] == "#ffffff"
+    assert {p.color for p in m.parts} == {0, 1, 2, 3}
+    for pt in m.parts:
+        assert _closed(pt.mesh)[0], pt.name
+    fig = [p for p in m.parts if p.name == "Retro e bordo"][0].mesh[0]
+    assert fig[:, 1].max() - fig[:, 1].min() == pytest.approx(80 + 7 + 3.2, abs=2)
+    base = [p for p in m.parts if p.name == "Base"][0].mesh[0]
+    assert base[:, 2].max() == pytest.approx(10.0)
+    # colori scelti da me: si usano quelli passati
+    mine = S.build("sagoma", {"image": _figura_trasparente(), "palette": "miei"},
+                   colors=["#ffffff", "#ff0000", "#00ff00", "#0000ff"], preview=True)
+    assert mine.colors == ["#ffffff", "#ff0000", "#00ff00", "#0000ff"]
+
+
+def test_sagoma_senza_foto():
+    with pytest.raises(ValueError, match="Carica"):
+        S.build("sagoma", None, preview=True)
+
+
+def test_ritaglio_ripiego_senza_modello(monkeypatch):
+    """Senza modello (offline) si stima lo sfondo dai bordi."""
+    monkeypatch.setattr(cutout, "_u2net", lambda *a: (_ for _ in ()).throw(OSError("offline")))
+    im = Image.new("RGB", (200, 200), (200, 220, 240))
+    ImageDraw.Draw(im).ellipse([50, 50, 150, 150], fill=(200, 30, 30))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG")
+    mask, _rgb, how = cutout.subject_mask(buf.getvalue(), "persona")
+    assert how == "sfondo"
+    assert abs(mask.sum() - math.pi * 50 ** 2) < 0.1 * math.pi * 50 ** 2
+
+
+def test_formina_da_disegno_e_forme():
+    m = S.build("formina", {"source": "immagine", "image": _disegno(), "size": 60}, preview=True)
+    v = m.parts[0].mesh[0]
+    assert v[:, 2].max() == pytest.approx(15.0)
+    assert 55 < m.width < 72                                      # 60 + bordo largo
+    for shape in ("cuore", "stella", "fiore", "albero", "orsetto", "luna"):
+        assert _closed(S.build("formina", {"shape": shape}, preview=True).parts[0].mesh)[0]
+
+
+def test_vaso_modalita_vaso_e_portapenne():
+    v = S.build("vaso", {"kind": "vaso"}, preview=True)
+    assert v.process_set["spiral_mode"] == "1"
+    pp = S.build("vaso", {"kind": "portapenne", "pattern": "sfaccettato", "waves": 6}, preview=True)
+    assert pp.process_set == {}
+    ok, tm = _closed(pp.parts[0].mesh)
+    assert ok
+    full = _closed(v.parts[0].mesh)[1]
+    assert tm.volume < 0.4 * full.volume                          # e' cavo
+
+
+def test_scatola_coperchio_e_scritta_a_specchio():
+    m = S.build("scatola", {"text": "VITI"}, preview=True)
+    names = [p.name for p in m.parts]
+    assert names == ["Scatola", "Coperchio", "Scritta"]
+    lid = m.parts[1].mesh[0]
+    txt = m.parts[2].mesh[0]
+    # la scritta sta sul coperchio, nei primi strati (lato del piatto)
+    assert lid[:, 0].min() < txt[:, 0].min() and txt[:, 0].max() < lid[:, 0].max()
+    assert txt[:, 2].max() == pytest.approx(0.6)
+    without = S.build("scatola", {"lid": "no"}, preview=True)
+    assert [p.name for p in without.parts] == ["Scatola"]
+
+
+def test_medaglietta_due_lati_a_filo():
+    m = S.build("medaglietta", {"name": "Rex", "phone": "333 111"}, preview=True)
+    back = [p for p in m.parts if p.name.startswith("Telefono")][0].mesh[0]
+    front = [p for p in m.parts if p.name == "Nome"][0].mesh[0]
+    assert back[:, 2].max() == pytest.approx(0.6)                # dietro, sul piatto
+    assert front[:, 2].min() == pytest.approx(2.6) and front[:, 2].max() == pytest.approx(3.2)
+    assert max(p.mesh[0][:, 2].max() for p in m.parts) == pytest.approx(3.2)   # tutto a filo
+
+
+def test_timbro_a_specchio():
+    m = S.build("timbro", {"text": "L", "text2": "", "border": "no"}, preview=True)
+    ink = m.parts[1].mesh[0]
+    # "L" a specchio: il tratto verticale finisce a DESTRA
+    top = ink[ink[:, 1] > ink[:, 1].max() - 2]
+    assert top[:, 0].mean() > ink[:, 0].mean()
+    assert ink[:, 2].min() == pytest.approx(4.0)
+
+
+def test_lampada_base_e_litofania():
+    im = Image.linear_gradient("L").resize((300, 200)).convert("RGB")
+    m = S.build("lampada", {"image": _png(im), "diameter": 70, "height": 80}, preview=True)
+    assert m.process_set["layer_height"] == "0.12"
+    lit, base = m.parts[0].mesh[0], m.parts[1].mesh[0]
+    assert lit[:, 2].max() == pytest.approx(80, abs=1.5)
+    assert base[:, 2].max() == pytest.approx(20.0)
+    assert m.image_png[:4] == b"\x89PNG"
+
+
+def test_api_sagoma_colori_dalla_foto(client):
+    r = client.post("/api/fdm/retro/preview",
+                    json={"kind": "sagoma", "params": {"image": _figura_trasparente()}})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["colors"] and d["colors"][0] == "#ffffff"
+    r = client.post("/api/fdm/retro/preview", json={"kind": "targa"})
+    assert r.json()["colors"] is None
+
+
+@pytest.mark.skipif(not (ORCA and os.path.exists(ORCA)),
+                    reason="OrcaSlicer assente (impostare ORCASLICER_PATH)")
+def test_e2e_u1_vaso_in_modalita_vaso(tmp_path):
+    body = main_mod.RetroIn(kind="vaso", params={"height": 40, "diameter": 50})
+    m = main_mod._retro_build(body, False)
+    f = tmp_path / "vaso.3mf"
+    f.write_bytes(main_mod._retro_3mf(body, m))
+    res = pipeline.generate(f, main_mod.MACHINES["snapmaker_u1"], {"process_set": m.process_set})
+    g = open(res["gcode_path"], encoding="utf-8", errors="replace").read()
+    assert re.search(r"^; spiral_mode = 1", g, re.M)

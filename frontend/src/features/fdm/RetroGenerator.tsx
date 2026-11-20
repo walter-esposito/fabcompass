@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type RetroField, type RetroKind, type RetroPreview, type RetroRequest } from "../../api/client";
 import { Step } from "../../components/Guided";
@@ -12,6 +12,7 @@ import GeneratorPrint from "./GeneratorPrint";
 // Passi: 1 cosa fare, 2 cosa scrivere e aspetto, colori, 3 Stampalo.
 
 const AUTO_PREVIEW_MS = 700;
+const MAX_MB = 15;
 type Values = Record<string, string | number>;
 
 function defaults(k: RetroKind): Values {
@@ -38,6 +39,9 @@ export default function RetroGenerator() {
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [downloadBusy, setDownloadBusy] = useState(false);
+  // anteprime delle immagini caricate (per campo), solo per l'interfaccia
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
+  const [fileError, setFileError] = useState("");
 
   const alive = useRef(true);
   useEffect(() => {
@@ -67,6 +71,8 @@ export default function RetroGenerator() {
     setKindId(k.id);
     setValues(defaults(k));
     setColors(k.colors.map((c) => c.default));
+    setImageUrls({});
+    setFileError("");
     setPreview(null);
     setPreviewError("");
   }
@@ -75,10 +81,15 @@ export default function RetroGenerator() {
     setValues((cur) => ({ ...cur, [key]: v }));
   }
 
+  // manca un'immagine obbligatoria (fra i campi visibili): niente anteprima
+  const missingImage = kind
+    ? kind.fields.some((f) => f.type === "image" && f.required && visible(f, values) && !values[f.key])
+    : false;
+
   const request = useMemo<RetroRequest | null>(() => {
-    if (!kind) return null;
+    if (!kind || missingImage) return null;
     return { kind: kind.id, params: values, colors, multicolor, copies };
-  }, [kind, values, colors, multicolor, copies]);
+  }, [kind, values, colors, multicolor, copies, missingImage]);
 
   useEffect(() => {
     if (!request) return;
@@ -90,6 +101,8 @@ export default function RetroGenerator() {
         if (cancelled || !alive.current) return;
         setPreview(r);
         setPreviewError("");
+        // colori presi dalla foto: li mostro (solo se cambiano, niente giri)
+        if (r.colors && r.colors.join() !== colors.join()) setColors(r.colors);
       } catch (e) {
         if (cancelled || !alive.current) return;
         setPreviewError(e instanceof Error ? e.message : String(e));
@@ -101,7 +114,31 @@ export default function RetroGenerator() {
       cancelled = true;
       window.clearTimeout(h);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
+
+  function onFile(key: string, e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setFileError("");
+    if (!/\.(png|jpe?g)$/i.test(f.name) && !/^image\/(png|jpeg)$/.test(f.type)) {
+      setFileError(t("Carica un'immagine PNG o JPEG."));
+      return;
+    }
+    if (f.size > MAX_MB * 1024 * 1024) {
+      setFileError(t("L'immagine è troppo grande (massimo {{mb}} MB).", { mb: MAX_MB }));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result || "");
+      const comma = url.indexOf(",");
+      setImageUrls((cur) => ({ ...cur, [key]: url }));
+      set(key, comma >= 0 ? url.slice(comma + 1) : "");
+    };
+    reader.readAsDataURL(f);
+  }
 
   async function download() {
     if (!request) return;
@@ -123,6 +160,22 @@ export default function RetroGenerator() {
 
   function renderField(f: RetroField) {
     const v = values[f.key] ?? f.default;
+    if (f.type === "image") {
+      return (
+        <div key={f.key}>
+          <label>
+            {t(f.label)}
+            <input type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" onChange={(e) => onFile(f.key, e)} />
+          </label>
+          {fileError && <div className="status-err small">{fileError}</div>}
+          {imageUrls[f.key] && (
+            <div className="photo-thumb">
+              <img src={imageUrls[f.key]} alt="" />
+            </div>
+          )}
+        </div>
+      );
+    }
     if (f.type === "text") {
       return (
         <label key={f.key}>
@@ -200,7 +253,7 @@ export default function RetroGenerator() {
       ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: kind.colors.length })
       : t("Un solo filamento: le scritte e i disegni restano in rilievo, si vedono per l'ombra.")
     : undefined;
-  const tall = kind?.id === "controller";
+  const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada";
 
   return (
     <div className="gen-layout">
@@ -293,7 +346,13 @@ export default function RetroGenerator() {
                 <figure>
                   <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
                   <figcaption className="muted small">
-                    {tall ? t("La scritta sul davanti") : t("Come apparirà visto dall'alto")}
+                    {kind?.id === "controller"
+                      ? t("La scritta sul davanti")
+                      : kind?.id === "lampada"
+                        ? t("Come apparirà accesa (simulazione)")
+                        : kind?.id === "vaso"
+                          ? t("La bocca vista dall'alto")
+                          : t("Come apparirà visto dall'alto")}
                   </figcaption>
                 </figure>
               </div>
@@ -316,16 +375,31 @@ export default function RetroGenerator() {
               </details>
             </div>
           ) : !previewError ? (
-            <div className="empty">
-              <div className="empty-title">{t("Preparo l'anteprima…")}</div>
-              <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
-            </div>
+            missingImage ? (
+              <div className="empty">
+                <div className="empty-title">{t("Carica un'immagine")}</div>
+                <div className="empty-sub">
+                  {t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")}
+                </div>
+              </div>
+            ) : (
+              <div className="empty">
+                <div className="empty-title">{t("Preparo l'anteprima…")}</div>
+                <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
+              </div>
+            )
           ) : null}
         </div>
 
         <GeneratorPrint
           ready={ready}
-          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Aspetta l'anteprima (passo 2).")}
+          notReadyHint={
+            previewError
+              ? t("Prima correggi l'errore dell'anteprima.")
+              : missingImage
+                ? t("Carica prima l'immagine (passo 2).")
+                : t("Aspetta l'anteprima (passo 2).")
+          }
           colors={printColors}
           colorLabels={labels}
           colorNote={note}

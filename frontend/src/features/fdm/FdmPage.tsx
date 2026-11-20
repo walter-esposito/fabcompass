@@ -172,7 +172,7 @@ export default function FdmPage() {
           <h1>{t("Stampa 3D")}</h1>
           <p className="sub">
             {tab === "retro"
-              ? t("Insegne neon, targhe, quadretti anni '80, portachiavi in stile videogioco e altro: scrivi, scegli i colori e stampa.")
+              ? t("Insegne, sagome dalle foto, formine per biscotti, timbri, portafoto, vasi, scatole, medagliette e lampade: scegli, personalizza e stampa.")
               : tab === "foto"
               ? t("Trasforma una foto in una litofania da guardare in controluce o in un quadretto a strati di colore.")
               : tab === "texture"
@@ -205,7 +205,7 @@ export default function FdmPage() {
               {t("Portachiavi")}
             </button>
             <button type="button" className={tab === "retro" ? "tab tab-active" : "tab"} onClick={() => setTab("retro")}>
-              {t("Insegne e retrò")}
+              {t("Idee da stampare")}
             </button>
             <button type="button" className={tab === "foto" ? "tab tab-active" : "tab"} onClick={() => setTab("foto")}>
               {t("Foto")}

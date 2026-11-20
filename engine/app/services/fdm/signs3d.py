@@ -514,11 +514,19 @@ class Model:
     sizes: Dict[str, float] = field(default_factory=dict)
     # vista dall'alto a colori (indice di filamento per pixel, -1 = vuoto)
     view: Optional[np.ndarray] = None
+    # impostazioni dello slicer imposte dal pezzo (es. modalita' vaso)
+    process_set: Dict[str, str] = field(default_factory=dict)
+    # colori scelti dal generatore (es. presi dalla foto): non quelli passati
+    auto_colors: bool = False
+    # anteprima gia' pronta (es. litofania in controluce) al posto della vista
+    image_png: Optional[bytes] = None
 
 
 def view_png(model: "Model", max_px: int = 900) -> bytes:
     """PNG (trasparente fuori dal pezzo) di come verra' visto dall'alto."""
     import io
+    if model.image_png:
+        return model.image_png
     v = model.view
     if v is None:
         return b""
@@ -793,6 +801,12 @@ def parse_params(kind: str, raw: Optional[dict]) -> dict:
                 raise ValueError(f"{lab}: al massimo {f['max']} caratteri")
         elif f["type"] == FONT_FIELD:
             v = fonts3d.check_face(str(v))
+        elif f["type"] == "image":
+            v = str(v or "")
+            if "," in v[:100]:
+                v = v.split(",", 1)[1]           # data:image/png;base64,...
+            if len(v) > 21 * 1024 * 1024:
+                raise ValueError(f"{lab}: immagine troppo grande (massimo 15 MB)")
         else:
             opts = [o[0] for o in f["options"]]
             if str(v) not in opts:
@@ -1286,7 +1300,8 @@ def build(kind: str, params: Optional[dict], colors: Optional[List[str]] = None,
                 and all(ch in "0123456789abcdefABCDEF" for ch in c[1:])):
             raise ValueError(f"colore non valido (aspettato #rrggbb): {c!r}")
     model = BUILDERS[kind](p, cols, preview)
-    model.colors = cols
+    if not model.auto_colors:
+        model.colors = cols
     if not multicolor:
         model.parts = [Part(pt.name, 0, pt.mesh) for pt in model.parts]
         if model.view is not None:
@@ -1303,3 +1318,8 @@ def filename(kind: str, params: Optional[dict]) -> str:
     txt = str(p.get("text") or p.get("name") or p.get("tag") or kind)
     safe = "".join(ch for ch in txt if ch.isalnum())[:12] or kind
     return f"{kind}_{safe}.3mf"
+
+
+# Altri generatori (sagoma, formine, timbri, portafoto, vasi, scatole,
+# medagliette, lampada): si registrano in KINDS/BUILDERS.
+from . import ideas3d  # noqa: E402,F401
