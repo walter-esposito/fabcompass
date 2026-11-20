@@ -688,6 +688,13 @@ def run_slicer(
             and str(input_path) in args:
         i = args.index(str(input_path))
         args[i:i] = ["--arrange", "1"]
+    # Niente rotazioni automatiche: di default OrcaSlicer gira i pezzi
+    # sul piatto (insegne e targhe uscivano a 90 gradi o storte di 6,
+    # scritte di traverso nell'anteprima e sullo schermo della stampante).
+    # Solo nella forma "=0": "--allow-rotations 0" legge 0 come un file.
+    if str(input_path) in args and not any(a.startswith("--allow-rotations") for a in args):
+        i = args.index("--arrange") if "--arrange" in args else args.index(str(input_path))
+        args[i:i] = ["--allow-rotations=0"]
     cmd = [exe] + args
 
     try:

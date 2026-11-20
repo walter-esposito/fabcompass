@@ -31,7 +31,7 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
 const FOV = 45;
 const VIEW_DIR = new THREE.Vector3(1, 1, 1).normalize();
-const BG = "#0b0e13";
+const BG = "#1c222c";   // non troppo scuro: i filamenti neri devono vedersi
 const MESH_COLOR = 0xcdd3da;
 
 // Un pezzo della anteprima multi-pezzo: STL in base64 + colore mesh (hex).
@@ -196,7 +196,7 @@ export default function StlPreview({
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    // Damping ON: serve il loop per-frame (controls.update()) per far
+    // Damping ON: dopo il rilascio si ridisegna finche controls.update() per far
     // convergere l'inerzia.
     controls.enableDamping = true;
     controls.dampingFactor = 0.1;
@@ -206,6 +206,22 @@ export default function StlPreview({
     // Resize del contenitore: riproiezione camera + resize renderer.
     // L'altezza fissa in px (come .viewer-wrap) impedisce il loop di
     // feedback di crescita.
+    // Disegno solo quando serve (2026-11-20): prima un loop a 60 fps anche
+    // da fermo, che teneva occupato il PC (e rallentava lo slicer sui PC
+    // senza scheda grafica). Si ridisegna quando la vista cambia; con
+    // l'inerzia si continua finche' controls.update() dice che si muove.
+    let raf = 0;
+    const frame = () => {
+      raf = 0;
+      const moving = controls.update();
+      renderer.render(scene, camera);
+      if (moving) request();
+    };
+    const request = () => {
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    controls.addEventListener("change", request);
+
     const onResize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -213,22 +229,17 @@ export default function StlPreview({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      request();
     };
     const ro = new ResizeObserver(onResize);
     ro.observe(container);
-
-    let raf = 0;
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    loop();
+    request();
 
     // Cleanup (unmount, cambio di stlB64/parts, doppio passo StrictMode):
     // si libera tutto cio' che e' stato creato qui.
     return () => {
       cancelAnimationFrame(raf);
+      controls.removeEventListener("change", request);
       ro.disconnect();
       controls.dispose();
       for (const g of geometries) g.dispose();

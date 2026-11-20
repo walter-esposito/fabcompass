@@ -723,6 +723,23 @@ export const api = {
   // il 3MF completo si scarica da /model; job 202 come gli altri generatori.
   photoPreview: (p: PhotoParams) =>
     http<PhotoPreview>("/api/fdm/photo/preview", { method: "POST", body: JSON.stringify(p) }),
+  retroKinds: () => http<{ kinds: RetroKind[] }>("/api/fdm/retro/kinds"),
+  retroPreview: (r: RetroRequest) =>
+    http<RetroPreview>("/api/fdm/retro/preview", { method: "POST", body: JSON.stringify(r) }),
+  retroModel: async (r: RetroRequest): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/fdm/retro/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(r),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
+  retroJob: (r: RetroRequest, machineId: string) =>
+    http<FdmJob>("/api/fdm/retro/job", {
+      method: "POST",
+      body: JSON.stringify({ ...r, machine_id: machineId }),
+    }),
   photoModel: async (p: PhotoParams): Promise<Blob> => {
     const res = await fetch(`${BASE}/api/fdm/photo/model`, {
       method: "POST",
@@ -1328,3 +1345,47 @@ export type FilamentColorsResponse = {
   fetched_at: string | null;
   source: string;
 };
+
+// Insegne e retro' (engine fdm/signs3d): il modulo si costruisce dai campi
+// che manda l'engine (GET /api/fdm/retro/kinds).
+export interface RetroField {
+  key: string;
+  label: string;
+  type: "text" | "number" | "choice";
+  default: string | number;
+  max?: number;
+  min?: number;
+  step?: number;
+  options?: [string, string][];
+  advanced?: boolean;
+  show_if?: Record<string, string[]>;
+}
+
+export interface RetroKind {
+  id: string;
+  label: string;
+  group: string;
+  desc: string;
+  colors: { label: string; default: string }[];
+  fields: RetroField[];
+}
+
+export interface RetroRequest {
+  kind: string;
+  params: Record<string, string | number>;
+  colors?: string[];
+  multicolor: boolean;
+  copies: number;
+}
+
+export interface RetroPreview {
+  parts: { name: string; filament: number; color: string; stl_b64: string }[];
+  view_png_b64: string;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+  notes: string[];
+  sizes: { letter_height?: number };
+  filaments: { filament: number; label: string; color: string }[];
+  filename: string;
+}

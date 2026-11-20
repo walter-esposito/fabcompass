@@ -55,6 +55,7 @@ from .services.fdm import card3d
 from .services.fdm import card_icons
 from .services.fdm import coaster3d
 from .services.fdm import color_export
+from .services.fdm import signs3d
 from .services.fdm import fullcontrol_gcode
 from .services.fdm import qr3d
 from .services.fdm import photo3d
@@ -3051,6 +3052,110 @@ async def create_fdm_photo_job(body: PhotoJobParamsIn) -> dict:
     _prune_jobs()
     asyncio.create_task(_run_fdm_job(job_id, dest, machine,
                                      {"process_set": process_set}))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# --------------------------------------------------------------------------
+# Insegne e retro' (fdm/signs3d, 2026-11-20): insegna neon, portachiavi
+# videogioco, targa, poster "Ricercato", tramonto anni '80, insegna da
+# spiaggia, supporto per controller. Un solo contratto per tutti:
+#   GET  /api/fdm/retro/kinds   -> tipi, campi (per costruire il modulo) e colori
+#   POST /api/fdm/retro/preview -> parti 3D a colori, vista dall'alto, avvisi
+#   POST /api/fdm/retro/model   -> 3MF a colori da scaricare
+#   POST /api/fdm/retro/job     -> 202 job FDM (stesso flusso dei generatori)
+# 422 col motivo per campi/colori non validi (mai 500).
+
+class RetroIn(BaseModel):
+    kind: str
+    params: Dict[str, Any] = {}
+    colors: Optional[List[str]] = None
+    multicolor: bool = True
+    copies: int = 1
+
+
+class RetroJobIn(RetroIn):
+    machine_id: str
+
+
+def _retro_build(body: RetroIn, preview: bool) -> "signs3d.Model":
+    _check_copies(body)
+    return signs3d.build(body.kind, body.params, body.colors, body.multicolor, preview)
+
+
+def _retro_3mf(body: RetroIn, model: "signs3d.Model") -> bytes:
+    objs = [(pt.name, pt.color, pt.mesh[0].tolist(), pt.mesh[1].tolist())
+            for pt in model.parts if len(pt.mesh[1])]
+    if body.multicolor:
+        colors = {i: c for i, c in enumerate(model.colors)}
+    else:
+        colors = {0: model.colors[0]}
+    return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
+                                  copies=_check_copies(body))
+
+
+@app.get("/api/fdm/retro/kinds")
+def fdm_retro_kinds() -> dict:
+    return {"kinds": signs3d.kinds()}
+
+
+@app.post("/api/fdm/retro/preview")
+def fdm_retro_preview(body: RetroIn) -> dict:
+    try:
+        m = _retro_build(body, preview=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "parts": [{"name": pt.name, "filament": pt.color + 1, "color": m.colors[pt.color],
+                   "stl_b64": base64.b64encode(
+                       photo3d.mesh_to_binary_stl([pt.mesh])).decode("ascii")}
+                  for pt in m.parts if len(pt.mesh[1])],
+        "view_png_b64": base64.b64encode(signs3d.view_png(m)).decode("ascii"),
+        "width_mm": round(m.width, 1),
+        "depth_mm": round(m.depth, 1),
+        "height_mm": round(m.height, 1),
+        "notes": m.notes,
+        "sizes": m.sizes,
+        "filaments": [{"filament": i + 1, "label": m.labels[i], "color": m.colors[i]}
+                      for i in signs3d.used_colors(m)],
+        "filename": signs3d.filename(body.kind, body.params),
+    }
+
+
+@app.post("/api/fdm/retro/model")
+def fdm_retro_model(body: RetroIn) -> Response:
+    try:
+        m = _retro_build(body, preview=False)
+        data = _retro_3mf(body, m)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=data, media_type="model/3mf", headers={
+        "Content-Disposition": f'attachment; filename="{signs3d.filename(body.kind, body.params)}"'})
+
+
+@app.post("/api/fdm/retro/job", status_code=202)
+async def create_fdm_retro_job(body: RetroJobIn) -> dict:
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    if machine.process != Process.FDM:
+        raise HTTPException(status_code=404, detail=f"{machine.name} non e' una stampante FDM")
+    try:
+        m = await asyncio.to_thread(_retro_build, body, False)
+        data = await asyncio.to_thread(_retro_3mf, body, m)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    job_id = uuid.uuid4().hex[:8]
+    design_name = f"fdm_{job_id}_{signs3d.filename(body.kind, body.params)}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, data)
+    job = Job(id=job_id, name=design_name, process=Process.FDM,
+              design_file=str(dest), machine_id=body.machine_id,
+              status=JobStatus.DRAFT, created=_now())
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
     payload = _job_payload(job)
     payload.pop("error", None)
     return payload

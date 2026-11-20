@@ -14,6 +14,7 @@ import CoasterGenerator from "./CoasterGenerator";
 import GcodegenGenerator from "./GcodegenGenerator";
 import BumpGenerator from "./BumpGenerator";
 import PhotoGenerator from "./PhotoGenerator";
+import RetroGenerator from "./RetroGenerator";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -27,7 +28,7 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "gcodegen" | "texture" | "colori">("stampa");
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "gcodegen" | "texture" | "colori">("stampa");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -170,7 +171,9 @@ export default function FdmPage() {
           <p className="overline">{t("PRODUZIONE")}</p>
           <h1>{t("Stampa 3D")}</h1>
           <p className="sub">
-            {tab === "foto"
+            {tab === "retro"
+              ? t("Insegne neon, targhe, quadretti anni '80, portachiavi in stile videogioco e altro: scrivi, scegli i colori e stampa.")
+              : tab === "foto"
               ? t("Trasforma una foto in una litofania da guardare in controluce o in un quadretto a strati di colore.")
               : tab === "texture"
               ? t("Aggiungi un rilievo (texture) a un modello 3D e scarica la nuova STL.")
@@ -201,6 +204,9 @@ export default function FdmPage() {
             <button type="button" className={tab === "coaster" ? "tab tab-active" : "tab"} onClick={() => setTab("coaster")}>
               {t("Portachiavi")}
             </button>
+            <button type="button" className={tab === "retro" ? "tab tab-active" : "tab"} onClick={() => setTab("retro")}>
+              {t("Insegne e retrò")}
+            </button>
             <button type="button" className={tab === "foto" ? "tab tab-active" : "tab"} onClick={() => setTab("foto")}>
               {t("Foto")}
             </button>
@@ -217,7 +223,7 @@ export default function FdmPage() {
         </div>
       </div>
 
-      {tab === "foto" ? <PhotoGenerator /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
+      {tab === "retro" ? <RetroGenerator /> : tab === "foto" ? <PhotoGenerator /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
           <div className="fdm-workspace">
             <div className="fdm-controls">

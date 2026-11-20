@@ -1,0 +1,337 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, type RetroField, type RetroKind, type RetroPreview, type RetroRequest } from "../../api/client";
+import { Step } from "../../components/Guided";
+import StlPreview from "./StlPreview";
+import GeneratorPrint from "./GeneratorPrint";
+
+// Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
+// portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
+// insegna da spiaggia, supporto per controller. I campi arrivano
+// dall'engine (GET /api/fdm/retro/kinds): un solo componente per tutti.
+// Passi: 1 cosa fare, 2 cosa scrivere e aspetto, colori, 3 Stampalo.
+
+const AUTO_PREVIEW_MS = 700;
+type Values = Record<string, string | number>;
+
+function defaults(k: RetroKind): Values {
+  const v: Values = {};
+  for (const f of k.fields) v[f.key] = f.default;
+  return v;
+}
+
+function visible(f: RetroField, values: Values): boolean {
+  if (!f.show_if) return true;
+  return Object.entries(f.show_if).every(([k, opts]) => opts.includes(String(values[k])));
+}
+
+export default function RetroGenerator() {
+  const { t } = useTranslation();
+  const [kinds, setKinds] = useState<RetroKind[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [kindId, setKindId] = useState("");
+  const [values, setValues] = useState<Values>({});
+  const [colors, setColors] = useState<string[]>([]);
+  const [multicolor, setMulticolor] = useState(true);
+  const [copies, setCopies] = useState(1);
+  const [preview, setPreview] = useState<RetroPreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [downloadBusy, setDownloadBusy] = useState(false);
+
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    api
+      .retroKinds()
+      .then((r) => {
+        if (!alive.current) return;
+        setKinds(r.kinds);
+        if (r.kinds.length) choose(r.kinds[0]);
+      })
+      .catch(() => {
+        if (alive.current) setLoadError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const kind = kinds.find((k) => k.id === kindId) ?? null;
+
+  function choose(k: RetroKind) {
+    setKindId(k.id);
+    setValues(defaults(k));
+    setColors(k.colors.map((c) => c.default));
+    setPreview(null);
+    setPreviewError("");
+  }
+
+  function set(key: string, v: string | number) {
+    setValues((cur) => ({ ...cur, [key]: v }));
+  }
+
+  const request = useMemo<RetroRequest | null>(() => {
+    if (!kind) return null;
+    return { kind: kind.id, params: values, colors, multicolor, copies };
+  }, [kind, values, colors, multicolor, copies]);
+
+  useEffect(() => {
+    if (!request) return;
+    let cancelled = false;
+    const h = window.setTimeout(async () => {
+      setPreviewBusy(true);
+      try {
+        const r = await api.retroPreview(request);
+        if (cancelled || !alive.current) return;
+        setPreview(r);
+        setPreviewError("");
+      } catch (e) {
+        if (cancelled || !alive.current) return;
+        setPreviewError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled && alive.current) setPreviewBusy(false);
+      }
+    }, AUTO_PREVIEW_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(h);
+    };
+  }, [request]);
+
+  async function download() {
+    if (!request) return;
+    setDownloadBusy(true);
+    try {
+      const blob = await api.retroModel(request);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = preview?.filename ?? "pezzo.3mf";
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setDownloadBusy(false);
+    }
+  }
+
+  function renderField(f: RetroField) {
+    const v = values[f.key] ?? f.default;
+    if (f.type === "text") {
+      return (
+        <label key={f.key}>
+          {t(f.label)}
+          <input type="text" value={String(v)} maxLength={f.max} onChange={(e) => set(f.key, e.target.value)} />
+        </label>
+      );
+    }
+    if (f.type === "number") {
+      return (
+        <label key={f.key}>
+          {t(f.label)}
+          <input
+            type="number"
+            min={f.min}
+            max={f.max}
+            step={f.step}
+            value={String(v)}
+            onChange={(e) => set(f.key, e.target.value)}
+          />
+        </label>
+      );
+    }
+    const opts = f.options ?? [];
+    if (opts.length <= 4) {
+      return (
+        <label key={f.key}>
+          {t(f.label)}
+          <div className="seg">
+            {opts.map(([val, lab]) => (
+              <button key={val} type="button" className={String(v) === val ? "active" : ""} onClick={() => set(f.key, val)}>
+                {t(lab)}
+              </button>
+            ))}
+          </div>
+        </label>
+      );
+    }
+    return (
+      <label key={f.key}>
+        {t(f.label)}
+        <select value={String(v)} onChange={(e) => set(f.key, e.target.value)}>
+          {opts.map(([val, lab]) => (
+            <option key={val} value={val}>
+              {t(lab)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  const groups = useMemo(() => {
+    const g: { name: string; items: RetroKind[] }[] = [];
+    for (const k of kinds) {
+      const cur = g.find((x) => x.name === k.group);
+      if (cur) cur.items.push(k);
+      else g.push({ name: k.group, items: [k] });
+    }
+    return g;
+  }, [kinds]);
+
+  const shown = kind ? kind.fields.filter((f) => visible(f, values)) : [];
+  const basic = shown.filter((f) => !f.advanced);
+  const advanced = shown.filter((f) => f.advanced);
+  const ready = request !== null && preview !== null && !previewError;
+  const printColors = kind ? (multicolor ? colors : [colors[0]]) : null;
+  const labels = kind
+    ? multicolor
+      ? kind.colors.map((c, i) => t("filamento {{n}}: {{what}}", { n: i + 1, what: t(c.label).toLowerCase() }))
+      : [t("filamento 1: tutto il pezzo")]
+    : undefined;
+  const note = kind
+    ? multicolor
+      ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: kind.colors.length })
+      : t("Un solo filamento: le scritte e i disegni restano in rilievo, si vedono per l'ombra.")
+    : undefined;
+  const tall = kind?.id === "controller";
+
+  return (
+    <div className="gen-layout">
+      <div className="gen-controls">
+        <Step n={1} title={t("Cosa vuoi fare")}>
+          {loadError && <div className="status-err">{loadError}</div>}
+          {groups.map((g) => (
+            <div key={g.name} className="retro-group">
+              <div className="muted small">{t(g.name)}</div>
+              <div className="retro-kinds">
+                {g.items.map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    className={k.id === kindId ? "retro-kind active" : "retro-kind"}
+                    onClick={() => choose(k)}
+                  >
+                    {t(k.label)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {kind && <div className="muted small">{t(kind.desc)}</div>}
+        </Step>
+
+        {kind && (
+          <Step n={2} title={t("Cosa scrivere e aspetto")}>
+            {basic.map(renderField)}
+
+            <label>
+              {t("Colori")}
+              <div className="seg">
+                <button type="button" className={multicolor ? "active" : ""} onClick={() => setMulticolor(true)}>
+                  {t("{{n}} colori", { n: kind.colors.length })}
+                </button>
+                <button type="button" className={!multicolor ? "active" : ""} onClick={() => setMulticolor(false)}>
+                  {t("Un colore")}
+                </button>
+              </div>
+            </label>
+            <div className="retro-colors">
+              {(multicolor ? kind.colors : kind.colors.slice(0, 1)).map((c, i) => (
+                <label key={c.label} className="retro-color">
+                  <input
+                    type="color"
+                    value={colors[i] ?? c.default}
+                    onChange={(e) => setColors((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                  <span>{multicolor ? `${i + 1}. ${t(c.label)}` : t("Colore del pezzo")}</span>
+                </label>
+              ))}
+            </div>
+
+            <details className="gen-advanced">
+              <summary>{t("Impostazioni avanzate")}</summary>
+              {advanced.map(renderField)}
+              <label>
+                {t("Copie sul piatto")}
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={copies}
+                  onChange={(e) => setCopies(Math.max(1, Math.min(50, Number.parseInt(e.target.value, 10) || 1)))}
+                />
+              </label>
+            </details>
+          </Step>
+        )}
+      </div>
+
+      <div className="gen-stage">
+        <div className="panel gen-preview">
+          <h3>
+            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+          </h3>
+          {previewError ? <div className="status-err">{previewError}</div> : null}
+          {preview ? (
+            <div style={previewError ? { opacity: 0.4 } : undefined}>
+              <div className="photo-preview">
+                <div>
+                  <StlPreview
+                    stlB64={preview.parts[0]?.stl_b64 ?? ""}
+                    parts={preview.parts.map((p) => ({ stlB64: p.stl_b64, colorHex: p.color }))}
+                    height="340px"
+                    zUp={tall}
+                  />
+                </div>
+                <figure>
+                  <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
+                  <figcaption className="muted small">
+                    {tall ? t("La scritta sul davanti") : t("Come apparirà visto dall'alto")}
+                  </figcaption>
+                </figure>
+              </div>
+              <div className="muted">
+                {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                {preview.sizes.letter_height
+                  ? " · " + t("lettere alte {{h}} mm", { h: String(preview.sizes.letter_height).replace(".", ",") })
+                  : ""}
+              </div>
+              {preview.notes.map((n) => (
+                <div key={n} className="hint-warn">
+                  {t(n)}
+                </div>
+              ))}
+              <details className="gen-downloads">
+                <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
+                  {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
+                </button>
+              </details>
+            </div>
+          ) : !previewError ? (
+            <div className="empty">
+              <div className="empty-title">{t("Preparo l'anteprima…")}</div>
+              <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
+            </div>
+          ) : null}
+        </div>
+
+        <GeneratorPrint
+          ready={ready}
+          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Aspetta l'anteprima (passo 2).")}
+          colors={printColors}
+          colorLabels={labels}
+          colorNote={note}
+          createJob={(machineId) => api.retroJob(request!, machineId)}
+        />
+      </div>
+    </div>
+  );
+}
