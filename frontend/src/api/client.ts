@@ -552,6 +552,17 @@ export const api = {
   // >5 MB, encoding, versione file, contorno non rettangolare, raggi non
   // uniformi, fori, misure o tracce fuori limiti): parseError lo
   // restituisce come messaggio dell'Error, mostrato in UI.
+  pcbGerber: async (copper: File, outline: File | null, drill: File | null, toolD: number, side: string) => {
+    const form = new FormData();
+    form.append("copper", copper);
+    if (outline) form.append("outline", outline);
+    if (drill) form.append("drill", drill);
+    form.append("tool_d", String(toolD));
+    form.append("side", side);
+    const res = await fetch(`${BASE}/api/cnc/pcb/gerber`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as Awaited<ReturnType<typeof api.pcbKiCad>>;
+  },
   pcbKiCad: async (
     file: File,
     layer?: string,

@@ -59,6 +59,7 @@ from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
+from .services.cnc import gerber_import
 from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
 from .services import timelapse as tl
@@ -870,6 +871,45 @@ def cnc_pcb_kicad(file: UploadFile = File(...),
     # preview.warnings dopo quelli di pcbgen (contratto frontend).
     preview["warnings"] = list(preview.get("warnings", [])) \
         + list(import_warnings)
+    return {
+        "params": {
+            "width_mm": params.width_mm,
+            "height_mm": params.height_mm,
+            "corner_radius_mm": params.corner_radius_mm,
+            "hole_diameter_mm": params.hole_diameter_mm,
+            "holes": [[x, y] for (x, y) in params.holes],
+            "trace_svg": params.trace_svg,
+            "test_pattern": params.test_pattern,
+        },
+        "preview": preview,
+    }
+
+
+@app.post("/api/cnc/pcb/gerber")
+async def cnc_pcb_gerber(copper: UploadFile = File(...), outline: Optional[UploadFile] = File(None),
+                         drill: Optional[UploadFile] = File(None), tool_d: float = Form(0.2),
+                         side: str = Form("sopra")) -> dict:
+    """Basetta da Gerber (rame) + contorno + Excellon (fori), da qualsiasi
+    programma: stessa risposta {params, preview} dell'import KiCad."""
+    if not 0.05 <= tool_d <= 1.0:
+        raise HTTPException(status_code=422, detail="incisore fra 0,05 e 1 mm")
+
+    async def text_of(f: Optional[UploadFile]) -> Optional[str]:
+        if f is None:
+            return None
+        data = await f.read()
+        if len(data) > _KICAD_MAX_MB * 1024 * 1024:
+            raise HTTPException(status_code=422, detail="file troppo grande (max 5 MB)")
+        return data.decode("utf-8", errors="replace")
+
+    try:
+        params, warns = await asyncio.to_thread(
+            gerber_import.import_gerber, await text_of(copper), await text_of(outline),
+            await text_of(drill), tool_d, side == "sotto")
+    except gerber_import.GerberError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    preview = _pcb_preview_from_params(params)
+    preview["warnings"] = list(preview.get("warnings", [])) + list(warns)
     return {
         "params": {
             "width_mm": params.width_mm,

@@ -188,6 +188,37 @@ function PcbTab({
   // inclusi). Sostituisce l'eventuale SVG manuale caricato prima; il
   // form resta modificabile e il test pattern resta disabilitato (c'è la
   // trace importata, comportamento esistente).
+  // Gerber da qualsiasi programma: rame + contorno + fori
+  const [gerber, setGerber] = useState<{ copper: File | null; outline: File | null; drill: File | null }>({
+    copper: null,
+    outline: null,
+    drill: null,
+  });
+  const [gerberSide, setGerberSide] = useState("sopra");
+  async function doGerberImport() {
+    if (!gerber.copper) return;
+    setKicadBusy(true);
+    setPreviewError("");
+    try {
+      const res = await api.pcbGerber(gerber.copper, gerber.outline, gerber.drill, 0.2, gerberSide);
+      const p = res.params;
+      setWidth(String(p.width_mm));
+      setHeight(String(p.height_mm));
+      setRadius(String(p.corner_radius_mm));
+      setHoleDiameter(String(p.hole_diameter_mm));
+      setHoles((p.holes ?? []).map(([x, y]) => [String(x), String(y)] as [string, string]));
+      setTestPattern(false);
+      setTraceSvg(p.trace_svg ?? "");
+      setTraceName(t("importato: {{name}}", { name: gerber.copper.name }));
+      setPreview(res.preview);
+    } catch (e) {
+      setPreview(null);
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setKicadBusy(false);
+    }
+  }
+
   async function doKicadImport(file: File, layer: string) {
     setKicadBusy(true);
     setPreviewError("");
@@ -421,6 +452,37 @@ function PcbTab({
             </div>
           )}
           {kicadBusy && <div className="muted">{t("Importo la basetta…")}</div>}
+
+          <details className="gerber-import">
+            <summary>{t("Hai i file Gerber (EasyEDA, Eagle, Altium, KiCad…)? Importali")}</summary>
+            <div className="muted small">
+              {t("Servono il file del rame (.gtl sopra o .gbl sotto); il contorno (.gm1/.gko) e i fori (.drl) sono facoltativi. Le linee blu gireranno attorno alle piste.")}
+            </div>
+            <div className="guided-row">
+              <label className="cnc-pcb-file">
+                {t("Rame (.gtl / .gbl)")}
+                <input type="file" accept=".gtl,.gbl,.gbr,.ger,.art,.cmp,.sol" onChange={(e) => setGerber((g) => ({ ...g, copper: e.target.files?.[0] ?? null }))} />
+              </label>
+              <label className="cnc-pcb-file">
+                {t("Contorno (facoltativo)")}
+                <input type="file" accept=".gm1,.gko,.gbr,.ger,.gml" onChange={(e) => setGerber((g) => ({ ...g, outline: e.target.files?.[0] ?? null }))} />
+              </label>
+              <label className="cnc-pcb-file">
+                {t("Fori (facoltativo)")}
+                <input type="file" accept=".drl,.xln,.txt,.exc" onChange={(e) => setGerber((g) => ({ ...g, drill: e.target.files?.[0] ?? null }))} />
+              </label>
+              <label>
+                {t("Lato del rame")}
+                <select value={gerberSide} onChange={(e) => setGerberSide(e.target.value)}>
+                  <option value="sopra">{t("Sopra (si legge dritto)")}</option>
+                  <option value="sotto">{t("Sotto (lavorato a specchio)")}</option>
+                </select>
+              </label>
+            </div>
+            <button type="button" className="btn btn-secondary" disabled={!gerber.copper || kicadBusy} onClick={() => void doGerberImport()}>
+              {t("Importa i Gerber")}
+            </button>
+          </details>
 
           <label className="cnc-check-row">
             <input

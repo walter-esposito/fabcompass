@@ -2380,3 +2380,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .grbl-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
 .grbl-ov { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .grbl-ov .btn { padding: 3px 9px; }
+
+.gerber-import { margin: 8px 0; }
+.gerber-import > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.gerber-import[open] { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }

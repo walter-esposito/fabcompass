@@ -23,7 +23,7 @@ la licenza di OrcaForge.
 | C3 | Rilievo 3D | **fatto** (idea CNC «Rilievo da foto») |
 | F5 | Coda di stampa | **fatto** («Aggiungi alla coda» nel risultato, coda nella riga della stampante; la prossima parte solo su conferma) |
 | L5 | Invio diretto al laser Grbl | **fatto** (anche CNC 3018: avanzamento, pausa, STOP, velocità e potenza al volo; da provare sulle macchine vere) |
-| C6 | PCB da Gerber | da fare |
+| C6 | PCB da Gerber | **fatto** (scheda PCB, «Hai i file Gerber?»: isolamento attorno al rame, fori, contorno) |
 | F7 | Oggetti parametrici | da fare |
 | C5 | Sgrossatura adattiva | da fare |
 | L4 | Fotocamera sul laser | da fare |

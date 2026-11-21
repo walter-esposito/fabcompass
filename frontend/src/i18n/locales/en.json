@@ -3794,5 +3794,14 @@
   "Velocità {{v}}%": "Speed {{v}}%",
   "Potenza {{v}}%": "Power {{v}}%",
   "Giri {{v}}%": "Spindle {{v}}%",
-  "La pausa ferma i movimenti; lo STOP ferma tutto subito (poi rifai lo zero se vuoi ripartire).": "Pause stops the movement; STOP stops everything at once (then redo the zero if you want to restart)."
+  "La pausa ferma i movimenti; lo STOP ferma tutto subito (poi rifai lo zero se vuoi ripartire).": "Pause stops the movement; STOP stops everything at once (then redo the zero if you want to restart).",
+  "Hai i file Gerber (EasyEDA, Eagle, Altium, KiCad…)? Importali": "Have Gerber files (EasyEDA, Eagle, Altium, KiCad…)? Import them",
+  "Servono il file del rame (.gtl sopra o .gbl sotto); il contorno (.gm1/.gko) e i fori (.drl) sono facoltativi. Le linee blu gireranno attorno alle piste.": "You need the copper file (.gtl top or .gbl bottom); the outline (.gm1/.gko) and holes (.drl) are optional. The blue lines will go around the traces.",
+  "Rame (.gtl / .gbl)": "Copper (.gtl / .gbl)",
+  "Contorno (facoltativo)": "Outline (optional)",
+  "Fori (facoltativo)": "Holes (optional)",
+  "Lato del rame": "Copper side",
+  "Sopra (si legge dritto)": "Top (reads normally)",
+  "Sotto (lavorato a specchio)": "Bottom (machined mirrored)",
+  "Importa i Gerber": "Import the Gerbers"
 }
