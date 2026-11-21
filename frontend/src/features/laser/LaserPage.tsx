@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { useDeepLink } from "../../components/deepLink";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type {
@@ -67,6 +68,7 @@ export default function LaserPage() {
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
   const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "prova">("disegno");
+  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "prova"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
@@ -223,7 +225,8 @@ export default function LaserPage() {
         <LaserIdeas key="foto" only={["foto"]} intro={t("Carica una foto: l'anteprima mostra come verrà incisa. Le foto con un soggetto ben illuminato e lo sfondo semplice vengono meglio.")} />
       ) : tab === "idee" ? (
         <LaserIdeas
-          key="idee"
+          key={`idee-${idea ?? ""}`}
+          initialKind={idea}
           only={["portachiavi", "targhetta", "sottobicchiere", "segnalibro", "scritta", "disegno"]}
           intro={t("Scegli un'idea, scrivi il testo, scegli il materiale: potenza e velocità sono già pronte.")}
         />

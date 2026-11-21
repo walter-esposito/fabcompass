@@ -24,6 +24,7 @@ import ToolpathViewer from "./ToolpathViewer";
 import MachineControl from "./MachineControl";
 import FacingTab from "./FacingTab";
 import CncIdeas from "./CncIdeas";
+import { useDeepLink } from "../../components/deepLink";
 import FeedsTab from "./FeedsTab";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
 
@@ -604,6 +605,7 @@ export default function CncPage() {
   const [error, setError] = useState("");
   // Tab della pagina: flusso guidato (disegno 2D) o generatore basette PCB.
   const [tab, setTab] = useState<"guida" | "idee" | "velocita" | "pcb" | "spianatura" | "macchina">("guida");
+  const idea = useDeepLink(["guida", "idee", "velocita", "pcb", "spianatura", "macchina"] as const, setTab);
   // Materiale scelto dalla guida Materiali ("Usalo nella CNC")
   const location = useLocation();
   const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
@@ -807,7 +809,7 @@ export default function CncPage() {
           sopravvivono al cambio tab; la tab guidata non subisce effetti
           (stato in CncPage, render condizionale invariato). */}
       <div style={{ display: tab === "idee" ? "" : "none" }}>
-        <CncIdeas machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
+        <CncIdeas key={idea ?? "idee"} initialKind={idea} machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
       </div>
       {tab === "velocita" && <FeedsTab machines={machines} machineId={machineId} setMachineId={setMachineId} />}
       <div style={{ display: tab === "spianatura" ? "" : "none" }}>

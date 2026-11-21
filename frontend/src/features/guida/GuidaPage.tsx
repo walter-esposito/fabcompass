@@ -13,6 +13,7 @@ import SupportsToggle from "../../components/SupportsToggle";
 import ConnectionBadge from "../connections/ConnectionBadge";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
 import "./guida.css";
+import { GoldenRules, RecipeCatalog } from "./RecipeCatalog";
 
 // Wizard onboarding (wave 6-3): 5 step dall'avvio della macchina
 // all'invio. Solo riuso di componenti esistenti (ConnectionsPanel,
@@ -61,19 +62,21 @@ const START_PATHS: {
     title: "Fresare con la CNC",
     what: "Ricavare un pezzo da una lastra di legno, MDF o plexiglass.",
     points: [
-      "Serve un disegno 2D (DXF o SVG in millimetri).",
-      "Il materiale va fissato al piano; lo zero (X, Y e Z) lo imposti tu.",
-      "La fresa scende a passate: profondità e velocità te le proponiamo noi.",
+      "Senza disegno: «Idee» ha insegne con la fresa a V, taglieri, vassoi, scatole, puzzle.",
+      "Con un tuo disegno 2D (DXF o SVG): «Guidata», anche con tasche e fresa a V.",
+      "Lo zero (X, Y e Z) lo imposti tu; un file per fresa, fra un file e l'altro si rifà lo zero Z.",
+      "Velocità e passate sono calcolate per la tua fresa e il tuo materiale.",
     ],
     cta: "Vai alla CNC",
   },
   {
     to: "/laser",
     title: "Incidere o tagliare al laser",
-    what: "Scritte e decori, oppure tagliare forme sottili.",
+    what: "Foto incise, scritte, portachiavi, scatole a incastro.",
     points: [
-      "Serve un disegno 2D (DXF o SVG in millimetri).",
-      "Potenza e velocità decidono se incidi o tagli: si parte da valori prudenti.",
+      "Senza disegno: «Foto», «Idee e scritte» e «Casse» preparano tutto.",
+      "Prima volta con un materiale? Fai la «Prova materiale».",
+      "Prima di ogni lavoro «Prova il riquadro»: vedi dove passa il laser.",
       "Occhiali specifici, aspirazione e mai incustodito. Niente PVC.",
     ],
     cta: "Vai al laser",
@@ -83,7 +86,8 @@ const START_PATHS: {
     title: "Stampare in 3D",
     what: "Costruire un oggetto strato per strato con il filamento.",
     points: [
-      "Serve un modello 3D (.3mf o .stl): lo trovi anche in Cerca.",
+      "Senza modello: portachiavi, biglietti, insegne, sagome dalla foto, lampade, vasi…",
+      "Con un modello 3D (.3mf o .stl): «Stampa», o cercalo in Cerca.",
       "La stampante si azzera da sola; tu scegli solo se servono i supporti.",
       "Piatto pulito e occhio al primo strato.",
     ],
@@ -153,7 +157,7 @@ export default function GuidaPage() {
           <span className="overline">{t("Inizio")}</span>
           <h1>{t("Guida rapida")}</h1>
           <p className="sub">
-            {t("Dalla scelta della macchina all'invio, in 5 step")}
+            {t("Da dove partire, cosa realizzare con le idee pronte, le regole d'oro e il collegamento delle stampanti.")}
           </p>
         </div>
       </div>
@@ -178,6 +182,10 @@ export default function GuidaPage() {
           </div>
         ))}
       </div>
+
+      <RecipeCatalog />
+
+      <GoldenRules />
 
       <div className="panel guided-step">
         <h3>{t("Prima volta? Parti dall'Accademia")}</h3>
@@ -319,6 +327,9 @@ export default function GuidaPage() {
                 </Link>
                 <Link to="/importa" className="btn btn-ghost">
                   {t("Importa un progetto")} →
+                </Link>
+                <Link to="/fdm?tab=retro" className="btn btn-ghost">
+                  {t("Oppure creane uno con le idee pronte")} →
                 </Link>
               </div>
             </div>

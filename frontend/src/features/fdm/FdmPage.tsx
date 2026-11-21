@@ -15,6 +15,7 @@ import GcodegenGenerator from "./GcodegenGenerator";
 import BumpGenerator from "./BumpGenerator";
 import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
+import { useDeepLink } from "../../components/deepLink";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -29,6 +30,7 @@ export default function FdmPage() {
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
   const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "gcodegen" | "texture" | "colori">("stampa");
+  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "gcodegen", "texture", "colori"] as const, setTab);
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -223,7 +225,7 @@ export default function FdmPage() {
         </div>
       </div>
 
-      {tab === "retro" ? <RetroGenerator /> : tab === "foto" ? <PhotoGenerator /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
           <div className="fdm-workspace">
             <div className="fdm-controls">

@@ -1,0 +1,372 @@
+import type { Process } from "../../types";
+
+// "Cosa vuoi realizzare?" (Guida, 2026-11-21): schede progetto passo passo
+// per le funzioni pronte di OrcaForge. Ogni scheda porta dritta al
+// generatore giusto (link con ?tab= e ?idea=).
+
+export interface Recipe {
+  id: string;
+  process: Process;
+  title: string;
+  desc: string;
+  level: "Facile" | "Medio" | "Impegnativo";
+  time: string;
+  needs: string[];
+  steps: string[];
+  tip: string;
+  to: string;
+  first?: boolean; // "fallo per primo" (prove di taratura)
+}
+
+export const RECIPES: Recipe[] = [
+  // ------------------------------------------------------------ stampa 3D
+  {
+    id: "fdm-portachiavi",
+    process: "fdm",
+    title: "Portachiavi con nome o QR",
+    desc: "Il primo progetto ideale: piccolo, veloce, a uno o due colori.",
+    level: "Facile",
+    time: "20-40 min di stampa",
+    needs: ["Filamento PLA (due colori se vuoi le scritte colorate)"],
+    steps: [
+      "Scegli la forma e scrivi il nome (o il link per il QR).",
+      "Lascia «Riempi il pezzo»: scritta e QR diventano più grandi possibile.",
+      "A due colori scegli «A filo (liscio)» se vuoi la superficie piatta.",
+      "Premi «Prepara la stampa» e controlla l'anteprima 3D.",
+      "Invia alla stampante o scarica il file.",
+    ],
+    tip: "Il QR si legge meglio con quadratini da almeno 1,6 mm e un buon contrasto (scuro su chiaro).",
+    to: "/fdm?tab=coaster",
+  },
+  {
+    id: "fdm-biglietto",
+    process: "fdm",
+    title: "Biglietto da visita 3D",
+    desc: "Nome, ruolo, contatti con le icone e QR, in rilievo o a filo.",
+    level: "Facile",
+    time: "30-50 min di stampa",
+    needs: ["Filamento PLA, meglio due colori"],
+    steps: [
+      "Scrivi fino a 4 righe; scegli le icone (telefono, email, sito…).",
+      "Aggiungi il QR del tuo sito se vuoi.",
+      "Se non ci sta, OrcaForge riduce da solo carattere e QR: guarda la nota in anteprima.",
+      "Prepara la stampa e invia.",
+    ],
+    tip: "File grandi (biglietti) si caricano in qualche secondo via Wi-Fi: è normale.",
+    to: "/fdm?tab=card",
+  },
+  {
+    id: "fdm-neon",
+    process: "fdm",
+    title: "Insegna neon o retrò",
+    desc: "Il tuo nome a tubi colorati, insegne anni '80, targhe: a più colori.",
+    level: "Medio",
+    time: "2-5 ore di stampa",
+    needs: ["Stampante a più colori (o cambio filamento a mano)", "3-4 filamenti"],
+    steps: [
+      "Scegli lo stile (neon, tramonto anni '80, spiaggia, targa…).",
+      "Scrivi il testo e scegli i colori (uno per strato).",
+      "Controlla gli avvisi: dettagli troppo sottili per l'ugello vengono segnalati.",
+      "Prepara la stampa: ogni colore va su una testina/bobina diversa.",
+    ],
+    tip: "Le asole sul retro servono ad appenderla a un chiodo: lasciale attive.",
+    to: "/fdm?tab=retro&idea=neon",
+  },
+  {
+    id: "fdm-sagoma",
+    process: "fdm",
+    title: "Sagoma dalla foto",
+    desc: "Una persona o un animale ritagliato dalla foto, in piedi su una base con il nome.",
+    level: "Medio",
+    time: "1-3 ore di stampa",
+    needs: ["Una foto con il soggetto ben visibile", "3-4 filamenti (o uno solo)"],
+    steps: [
+      "Carica la foto: lo sfondo si toglie da solo, sul tuo PC.",
+      "I colori vengono presi dalla foto: puoi cambiarli.",
+      "Scegli altezza e nome sulla base.",
+      "Prepara la stampa.",
+    ],
+    tip: "Foto con lo sfondo semplice e il soggetto intero vengono molto meglio.",
+    to: "/fdm?tab=retro&idea=sagoma",
+  },
+  {
+    id: "fdm-lampada",
+    process: "fdm",
+    title: "Lampada litofania",
+    desc: "Un cilindro con la tua foto che si vede solo con la luce accesa dentro.",
+    level: "Medio",
+    time: "4-8 ore di stampa",
+    needs: ["Filamento BIANCO", "Una candela LED (tea light) da 38 mm"],
+    steps: [
+      "Carica la foto e scegli «intera» o «riempi».",
+      "Lascia lo strato fine (0,12 mm): i dettagli vengono dallo spessore.",
+      "Stampa la base con la tasca per la candelina insieme al cilindro.",
+      "Metti la candela LED dentro: mai fiamme vere.",
+    ],
+    tip: "Le foto con contrasto alto rendono di più: prova ad aumentare il contrasto prima.",
+    to: "/fdm?tab=retro&idea=lampada",
+  },
+  {
+    id: "fdm-formine",
+    process: "fdm",
+    title: "Formine per biscotti",
+    desc: "Da forme pronte, da un disegno o da una parola.",
+    level: "Facile",
+    time: "30-60 min di stampa",
+    needs: ["PLA (meglio uno adatto agli alimenti)"],
+    steps: [
+      "Scegli la forma o carica un disegno nero su bianco.",
+      "Lascia la lama sottile in alto e il bordo largo sul piatto.",
+      "Stampa e lava a mano in acqua tiepida (non in lavastoviglie).",
+    ],
+    tip: "Usa la formina solo per tagliare la pasta, non per conservare cibo.",
+    to: "/fdm?tab=retro&idea=formina",
+  },
+  {
+    id: "fdm-vaso",
+    process: "fdm",
+    title: "Vaso o portapenne",
+    desc: "Stampato in «modalità vaso»: una sola parete continua, velocissimo.",
+    level: "Facile",
+    time: "1-2 ore di stampa",
+    needs: ["Filamento PLA (traslucido o seta fa un bell'effetto)"],
+    steps: [
+      "Scegli forma, onde o torsione.",
+      "La modalità vaso si attiva da sola.",
+      "Prepara la stampa e invia.",
+    ],
+    tip: "In modalità vaso le pareti sono sottili: per i fiori metti dentro un barattolo con l'acqua.",
+    to: "/fdm?tab=retro&idea=vaso",
+  },
+
+  // ---------------------------------------------------------------- laser
+  {
+    id: "laser-prova",
+    process: "laser",
+    title: "Prova del materiale (falla per prima)",
+    desc: "Una griglia di caselle con potenze e velocità diverse: scopri i valori giusti per il tuo materiale.",
+    level: "Facile",
+    time: "5-10 min",
+    needs: ["Un ritaglio dello stesso materiale che userai"],
+    steps: [
+      "Scegli materiale e se provare incisione o taglio.",
+      "Fai la «Prova il riquadro» per vedere dove lavora il laser.",
+      "Lancia la griglia e guarda quale casella viene meglio.",
+      "Scrivi quei valori in «Potenza, velocità e dettaglio» nei progetti.",
+    ],
+    tip: "Ogni legno è diverso, anche lo stesso compensato da due negozi: rifai la prova quando cambi lotto.",
+    to: "/laser?tab=prova",
+    first: true,
+  },
+  {
+    id: "laser-foto",
+    process: "laser",
+    title: "Foto incisa (anche portachiavi)",
+    desc: "Una foto incisa a puntini sul legno, anche ritagliata seguendo il soggetto con l'occhiello.",
+    level: "Facile",
+    time: "15-45 min",
+    needs: ["Compensato o legno chiaro", "Una foto ben illuminata"],
+    steps: [
+      "Carica la foto e scegli «Puntini (consigliato)».",
+      "Togli lo sfondo se vuoi solo il soggetto.",
+      "Ritaglia «Seguendo il soggetto» e scegli l'occhiello in alto per un portachiavi.",
+      "Prova il riquadro, poi prepara il lavoro.",
+    ],
+    tip: "Su ardesia e alluminio anodizzato il negativo si attiva da solo: lì il laser schiarisce.",
+    to: "/laser?tab=foto",
+  },
+  {
+    id: "laser-portachiavi",
+    process: "laser",
+    title: "Portachiavi, targhette e sottobicchieri",
+    desc: "Scritta incisa e pezzo ritagliato, anche tante copie incastrate sul foglio.",
+    level: "Facile",
+    time: "5-20 min",
+    needs: ["Compensato o MDF da 3 mm"],
+    steps: [
+      "Scegli l'idea e scrivi il testo.",
+      "Scegli il materiale: potenza e velocità sono già pronte.",
+      "Metti il numero di copie e «Incastra le forme» per risparmiare legno.",
+      "Prova il riquadro, poi prepara il lavoro.",
+    ],
+    tip: "Le incisioni vengono fatte prima dei tagli: i pezzi non si muovono finché non sono finiti.",
+    to: "/laser?tab=idee&idea=portachiavi",
+  },
+  {
+    id: "laser-scatola",
+    process: "laser",
+    title: "Scatola a incastro",
+    desc: "Dalle misure in mm la scatola con incastri a dita, coperchio e divisori.",
+    level: "Medio",
+    time: "10-30 min",
+    needs: ["Compensato o MDF (misura lo spessore vero col calibro)"],
+    steps: [
+      "Scrivi larghezza, profondità, altezza e spessore.",
+      "Scegli il laser: se i pezzi non stanno sul piano vengono divisi in più fogli.",
+      "Taglia un foglio alla volta.",
+      "Monta: deve entrare a pressione. Se è lento o duro, correggi il kerf.",
+    ],
+    tip: "Il kerf è la larghezza del taglio: con 0,1-0,15 mm di solito gli incastri vengono giusti.",
+    to: "/laser?tab=casse",
+  },
+
+  // ----------------------------------------------------------------- CNC
+  {
+    id: "cnc-velocita",
+    process: "cnc",
+    title: "Velocità della fresa (guardale per prime)",
+    desc: "Giri, avanzamento e profondità delle passate per la tua fresa e il tuo materiale.",
+    level: "Facile",
+    time: "2 min",
+    needs: ["Sapere il diametro della fresa e quanti taglienti ha"],
+    steps: [
+      "Scegli macchina, materiale e fresa.",
+      "Leggi i valori e il perché.",
+      "Nei progetti sono già usati: qui capisci cosa cambiare se qualcosa non va.",
+    ],
+    tip: "Trucioli piccoli = giusto; polvere o legno bruciato = alza l'avanzamento o abbassa i giri.",
+    to: "/cnc?tab=velocita",
+    first: true,
+  },
+  {
+    id: "cnc-insegna",
+    process: "cnc",
+    title: "Insegna con la fresa a V",
+    desc: "Lettere con gli spigoli vivi, come intagliate a mano, e l'insegna ritagliata.",
+    level: "Medio",
+    time: "20-60 min",
+    needs: ["Tavoletta di legno (18 mm va bene)", "Fresa a V (60° o 90°)", "Fresa piatta da 3,175 mm"],
+    steps: [
+      "Scrivi il testo; il carattere «classico» è il migliore per la V.",
+      "Scegli la forma dell'insegna (o «incido su una tavola che ho»).",
+      "Passo 1: monta la fresa a V, zero X/Y sull'angolo in basso a sinistra, Z sulla superficie.",
+      "Passo 2: monta la fresa piatta e rifai SOLO lo zero Z, poi ritaglia.",
+      "Stacca i ponticelli con un cutter e carteggia.",
+    ],
+    tip: "Con la V a 90° le lettere larghe si fanno prima; con la 60° vengono più profonde e nitide.",
+    to: "/cnc?tab=idee&idea=scritta",
+  },
+  {
+    id: "cnc-tagliere",
+    process: "cnc",
+    title: "Tagliere con il nome",
+    desc: "Nome inciso, canale per i succhi e maniglia.",
+    level: "Medio",
+    time: "40-90 min",
+    needs: ["Legno duro (faggio, rovere, noce) 18-20 mm", "Fresa a V", "Fresa piatta"],
+    steps: [
+      "Scrivi il nome e scegli canale e maniglia.",
+      "Fissa la tavola bene: viti nei bordi che poi tagli via, o biadesivo robusto.",
+      "Fai i passi nell'ordine (V, poi fresa piatta).",
+      "Finitura: carteggia e tratta con olio per alimenti.",
+    ],
+    tip: "Controlla che la misura stia nel piano della tua CNC: OrcaForge te lo dice prima.",
+    to: "/cnc?tab=idee&idea=tagliere",
+  },
+  {
+    id: "cnc-vassoio",
+    process: "cnc",
+    title: "Vassoio o svuotatasche",
+    desc: "Scavato nel legno, anche a scomparti per minuterie.",
+    level: "Medio",
+    time: "1-2 ore",
+    needs: ["Legno 20 mm", "Fresa piatta con taglienti lunghi almeno quanto la tasca"],
+    steps: [
+      "Scegli forma, misure e scomparti.",
+      "La tasca lascia sempre almeno 3 mm di fondo.",
+      "Lancia il file: la fresa scende a rampa e svuota dall'interno verso il bordo.",
+    ],
+    tip: "Una fresa più grande (6 mm) dimezza i tempi delle tasche, se la tua CNC la monta.",
+    to: "/cnc?tab=idee&idea=vassoio",
+  },
+  {
+    id: "cnc-scatola",
+    process: "cnc",
+    title: "Scatola a incastro in legno vero",
+    desc: "Incastri a dita per pannelli spessi, con le tacche negli angoli interni.",
+    level: "Impegnativo",
+    time: "30-90 min",
+    needs: ["Compensato 6 mm o più (misura lo spessore!)", "Fresa piatta più stretta dello spessore"],
+    steps: [
+      "Scrivi le misure e lo spessore VERO del pannello.",
+      "Se i pannelli non stanno sul piano, OrcaForge fa più fogli.",
+      "Taglia ogni foglio; stacca i ponticelli.",
+      "Le tacche negli angoli interni fanno entrare gli incastri fino in fondo.",
+    ],
+    tip: "Se gli incastri sono troppo duri, misura di nuovo lo spessore: spesso è 0,2-0,3 mm più del dichiarato.",
+    to: "/cnc?tab=idee&idea=scatola",
+  },
+  {
+    id: "cnc-puzzle",
+    process: "cnc",
+    title: "Puzzle dalla tua foto",
+    desc: "Stampa la foto, incollala sul compensato e la CNC taglia i pezzi.",
+    level: "Medio",
+    time: "1-2 ore",
+    needs: ["Compensato 3-4 mm", "Fresa piatta piccola (1-1,5 mm)", "Foto stampata e colla spray", "Biadesivo"],
+    steps: [
+      "Carica la foto (dà le proporzioni) e scegli quanti pezzi.",
+      "Incolla la foto stampata sul legno e lasciala asciugare.",
+      "Fissa il pannello con il biadesivo su TUTTA la superficie.",
+      "Taglia, stacca i pezzi e passa una mano di vernice trasparente.",
+    ],
+    tip: "Con la fresa da 1 mm i pezzi devono essere almeno 10 mm: OrcaForge lo controlla.",
+    to: "/cnc?tab=idee&idea=puzzle",
+  },
+  {
+    id: "cnc-attrezzi",
+    process: "cnc",
+    title: "Pannello porta-attrezzi",
+    desc: "Ogni attrezzo ha il suo posto, scavato con la sua forma.",
+    level: "Medio",
+    time: "30-90 min",
+    needs: ["Foto degli attrezzi dall'alto su un foglio bianco", "Legno o gommapiuma EVA"],
+    steps: [
+      "Metti gli attrezzi su un foglio bianco, ben separati, e fotografali dall'alto.",
+      "Carica la foto e scrivi la larghezza reale del foglio (A4 orizzontale = 297 mm).",
+      "Controlla in anteprima che le sagome siano giuste.",
+      "Lancia il file; prova gli attrezzi nelle sagome.",
+    ],
+    tip: "Se un attrezzo non entra, aumenta il «gioco» di mezzo millimetro.",
+    to: "/cnc?tab=idee&idea=attrezzi",
+  },
+];
+
+// Le regole d'oro: le cose da non dimenticare per ogni macchina.
+export const GOLDEN_RULES: { process: Process; title: string; to: string; rules: string[] }[] = [
+  {
+    process: "fdm",
+    title: "Stampa 3D",
+    to: "/fdm",
+    rules: [
+      "Piatto pulito (niente dita sopra): è la causa n. 1 dei pezzi che si staccano.",
+      "Guarda il primo strato: se non si attacca, ferma e ricomincia.",
+      "A più colori, ogni colore va sulla testina o bobina giusta: controlla prima di partire.",
+      "Il pezzo sta dritto e appoggiato: OrcaForge non lo gira più da solo.",
+    ],
+  },
+  {
+    process: "laser",
+    title: "Laser",
+    to: "/laser",
+    rules: [
+      "Occhiali specifici per il tuo laser: quelli normali non proteggono.",
+      "Fai la «Prova materiale» quando cambi materiale, poi usa quei valori.",
+      "Prima di ogni lavoro «Prova il riquadro»: vedi se il pezzo è nel posto giusto.",
+      "Grbl (Mecpow): scrivi $$ nella console e controlla che $30 sia 1000.",
+      "Mai PVC, vinile o similpelle: fanno gas tossici. Mai lasciarlo incustodito.",
+    ],
+  },
+  {
+    process: "cnc",
+    title: "CNC",
+    to: "/cnc",
+    rules: [
+      "Fissa bene il materiale e tieni i morsetti lontani dal percorso della fresa.",
+      "Zero: X e Y sull'angolo in basso a sinistra del materiale, Z sulla superficie.",
+      "Un file per fresa: fra un file e l'altro cambia fresa e rifai SOLO lo zero Z.",
+      "Lascia i ponticelli: il pezzo resta fermo fino alla fine, poi li tagli col cutter.",
+      "Occhiali, aspirazione, mani lontane; la prima volta resta vicino allo STOP.",
+    ],
+  },
+];
