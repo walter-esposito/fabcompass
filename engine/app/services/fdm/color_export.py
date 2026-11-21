@@ -101,7 +101,8 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
               colors: dict[int, str],
               assembly_name: str | None = None, copies: int = 1,
               layer_changes: list[tuple[float, int]] | None = None,
-              manual_change: bool = False) -> bytes:
+              manual_change: bool = False,
+              project_extra: dict | None = None) -> bytes:
     """Costruisce i byte di un file 3MF multi-colore (zip) deterministico.
 
     objects: lista di (name, mat_index, vertices, triangles), gia' in mm;
@@ -125,6 +126,9 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
     cambio a mano, con un solo filamento nel progetto).
     In assembly scrive anche Metadata/project_settings.config con i colori
     dei filamenti (arrivano nel G-code e nel conteggio dei filamenti).
+    project_extra (solo con assembly_name): chiavi in piu' per
+    project_settings.config (es. colori misti di OrcaSlicer 2.5:
+    filament_is_mixed / filament_mixed_components / ..., vedi mixcolor.py).
     Alza ValueError su: objects vuota, colors non valido (non dict / vuoto /
     chiave non int / colore non #rrggbb), mat_index mancante o negativo,
     indici di triangolo negativi o fuori range.
@@ -193,7 +197,7 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
     if assembly_name is not None:
         return _write_3mf_assembly(
             [(nm, mi, *weld_mesh(v, t)) for nm, mi, v, t in objs],
-            colors, assembly_name, copies, layer_changes or [], manual_change)
+            colors, assembly_name, copies, layer_changes or [], manual_change, project_extra)
 
     # --- [Content_Types].xml ---
     content_types = (
@@ -353,7 +357,8 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
                         colors: dict[int, str], assembly_name: str,
                         copies: int = 1,
                         layer_changes: list[tuple[float, int]] = (),
-                        manual_change: bool = False) -> bytes:
+                        manual_change: bool = False,
+                        project_extra: dict | None = None) -> bytes:
     """3MF con UN oggetto composto da piu' parti (layout Bambu/OrcaSlicer).
 
     - 3D/Objects/object_1.model: una mesh per parte (id 1..N);
@@ -462,7 +467,8 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
             # cambio a mano: un solo filamento (con piu' filamenti
             # OrcaSlicer ignora le pause per strato, verificato)
             {"filament_colour": [colors[k].upper() for k in sorted(colors)]
-             [:1 if (manual_change and layer_changes) else None]},
+             [:1 if (manual_change and layer_changes) else None],
+             **(project_extra or {})},
             indent=1) + "\n"),
     ]
     if layer_changes:

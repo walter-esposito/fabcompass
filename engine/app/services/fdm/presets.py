@@ -46,6 +46,14 @@ def resources_dir(exe: Optional[str]) -> Optional[Path]:
     return d if d.is_dir() else None
 
 
+def packaged_profiles(exe: Optional[str]) -> bool:
+    """OrcaSlicer 2.5+: i profili di sistema sono impacchettati in
+    <vendor>.opc (formato binario, PR 14217) e la CLI si comporta in modo
+    diverso (vedi slicer._adapt_for_cli_25)."""
+    root = resources_dir(exe)
+    return bool(root) and any(root.glob("*.opc"))
+
+
 @lru_cache(maxsize=8)
 def _index(root: str, vendor: str) -> Dict[Tuple[str, str], Dict[str, Any]]:
     idx: Dict[Tuple[str, str], Dict[str, Any]] = {}
@@ -76,6 +84,10 @@ def flatten(root: Path, vendor: str, kind: str, name: str) -> Dict[str, Any]:
         seen.add(cur)
         d = idx.get((kind, cur))
         if d is None:
+            if not idx and any(Path(root).glob("*.opc")):
+                raise PresetError(
+                    "OrcaSlicer 2.5+ ha i profili solo in formato .opc: aggiungi i JSON con "
+                    "engine/scripts/orca_profiles_json.py <cartella OrcaSlicer> <versione>")
             raise PresetError(f"profilo {kind} non trovato in OrcaSlicer: {cur}")
         chain.append(d)
         cur = d.get("inherits") or None

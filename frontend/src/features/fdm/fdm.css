@@ -563,3 +563,41 @@
   gap: 8px;
   margin: 6px 0;
 }
+
+/* Colore misto / sfumatura (MixColor.tsx, OrcaSlicer 2.5) */
+.mix-box {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mix-tools,
+.mix-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.mix-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.mix-tool input[type="color"] {
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+}
+.mix-swatch {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+}
+.mix-tools > span {
+  flex-basis: 100%;
+}

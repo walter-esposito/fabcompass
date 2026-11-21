@@ -12,9 +12,19 @@ Analisi del 2026-11-15 e stato di avanzamento. Scheda **Stampa 3D → Foto**
 | 2b | **Litofania a colori** CMY + bianco (4 filamenti, in controluce) + bobine da Spoolman | **FATTA** (2026-11-15) |
 | 3 | Foto a colori «a mosaico» (foto ridotta ai colori delle bobine, stampata piatta a filo) | FATTO (2026-11-21) |
 | 4 | Foto a colori a strati CMY + bianco **da guardare con la luce normale** (non in controluce), con calibrazione della trasparenza dei filamenti | FATTO (2026-11-21) |
-| 5 | Esportazione per Snapmaker Orca (FullSpectrum), solo Snapmaker U1 | IN ARRIVO (da valutare) |
+| 5 | Colori misti / sfumature (FullSpectrum, ora dentro OrcaSlicer 2.5) | FATTO (2026-11-21), scheda Stampa |
 
-Nella scheda la fase 5 compare nel riquadro «In arrivo».
+**Fase 5 (2026-11-21).** OrcaSlicer 2.5.0 (novembre 2026) ha portato il «color
+mixing» nella versione ufficiale (PR 15347, da BambuStudio/FullSpectrum),
+anche da riga di comando. OrcaForge lo usa in `fdm/mixcolor.py`: il modello
+(STL/OBJ) diventa un 3MF con il pezzo su uno slot filamento **virtuale**
+(`filament_is_mixed`, `filament_mixed_components` "1,2",
+`filament_mixed_sublayer_ratios`, `filament_mixed_gradient` +
+`_range`), più `enable_mixed_color_sublayer` nel processo. Verificato con
+slicing reale su U1: misto 50% = strati alterni T0/T1; sfumatura 90%→10%
+= rosso 84% in basso, 17% in cima (spessore dei sotto-strati). Il colore
+si mescola sulle pareti; la faccia in cima mostra l'ultimo strato.
+Serve una stampante con più testine (o AMS, con tanto spreco).
 
 Fasi 3 e 4 (2026-11-21, `engine/app/services/fdm/photo_color.py`):
 
@@ -176,8 +186,9 @@ Strade in ordine di priorità:
       anteprima dell'errore.
 - [x] Fase 4: CMY + bianco a strati + stampa di calibrazione TD (TD
       salvato nel browser e, con Spoolman, sul filamento: campo `td`).
-- [ ] Fase 5: valutare l'esportazione FullSpectrum (formato 3MF dal
-      sorgente AGPL) quando sarà stabile.
+- [x] Fase 5: colori misti e sfumature con OrcaSlicer 2.5 (scheda Stampa).
+- [ ] Colori misti dentro i generatori (vaso sfumato, mosaico con colori
+      misti sui bordi).
 - [ ] Litofania: forme «cuore»/«ovale», base luminosa (portalampada LED)
       come pezzo aggiuntivo.
 - [ ] Foto a strati: TD per filamento (oggi una stima unica di 1,5 mm),

@@ -53,6 +53,7 @@ from .services.laser import raster as laser_raster
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import catalog as fdm_catalog
+from .services.fdm import mixcolor
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1872,10 +1873,63 @@ def _with_presets(machine, overrides: Optional[dict],
     return out
 
 
+# ------------------------------------------------ colori misti (2026-11-21)
+
+
+def _mixing_info(machine) -> dict:
+    """Colori misti possibili? Servono OrcaSlicer 2.5+ (color mixing) e
+    piu' testine (o un cambio filamento automatico)."""
+    exe = fdm_slicer.find_slicer(machine)
+    if exe is None:
+        return {"available": False, "tools": 0, "detail": "OrcaSlicer non trovato"}
+    if not fdm_presets.packaged_profiles(exe):
+        return {"available": False, "tools": 0,
+                "detail": "Serve OrcaSlicer 2.5 o più recente (colori misti): aggiornalo."}
+    system = _machine_system(machine)
+    tools, single_mm = 1, False
+    root = fdm_presets.resources_dir(exe)
+    if system and root:
+        try:
+            m = fdm_presets.flatten(root, str(system["vendor"]), "machine", str(system["machine"]))
+            nd = m.get("nozzle_diameter")
+            tools = len(nd) if isinstance(nd, list) and nd else 1
+            single_mm = str(m.get("single_extruder_multi_material", "0")) == "1"
+        except fdm_presets.PresetError:
+            pass
+    if tools < 2 and not single_mm:
+        return {"available": False, "tools": tools,
+                "detail": "Questa stampante ha una sola testina e nessun cambio filamento automatico."}
+    return {"available": True, "tools": max(tools, 4 if single_mm and tools < 2 else tools),
+            "toolchanger": tools >= 2,
+            "detail": None if tools >= 2 else
+            "Con un solo ugello (AMS / cambio filamento) a ogni strato si cambia filamento: tanto spreco e tempo."}
+
+
+@app.get("/api/fdm/mixing")
+async def fdm_mixing(machine_id: str) -> dict:
+    if machine_id not in MACHINES or MACHINES[machine_id].process != Process.FDM:
+        raise HTTPException(status_code=404, detail="machine not found")
+    return await asyncio.to_thread(_mixing_info, MACHINES[machine_id])
+
+
+class _MixPreviewBody(BaseModel):
+    mix: Dict[str, Any]
+
+
+@app.post("/api/fdm/mixing/preview")
+def fdm_mixing_preview(body: _MixPreviewBody) -> dict:
+    """Colore che si vedra' (misto) o colori della sfumatura."""
+    try:
+        return mixcolor.preview_colors(body.mix)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/fdm/jobs", status_code=202)
 async def create_fdm_job(
     file: UploadFile = File(...),
     machine_id: Optional[str] = Query(None),
+    mix: Optional[str] = Form(None),
     supports: Optional[str] = Query(None),
     support_type: Optional[str] = Query(None),
     process_preset: Optional[str] = Query(None),
@@ -1901,8 +1955,34 @@ async def create_fdm_job(
     # evita che upload col medesimo nome si sovrascrivano tra job.
     design_name = f"fdm_{job_id}_{Path(file.filename or 'design.stl').name}"
     dest = DESIGNS_DIR / design_name
+    mix_spec = None
+    if mix:
+        # Colori misti: il modello diventa un 3MF col pezzo sullo slot misto
+        try:
+            mix_spec = mixcolor.validate(json.loads(mix))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if Path(dest).suffix.lower() not in (".stl", ".obj"):
+            raise HTTPException(status_code=422, detail="i colori misti si fanno su un modello STL o OBJ")
+        info = await asyncio.to_thread(_mixing_info, machine)
+        if not info["available"]:
+            raise HTTPException(status_code=422, detail=info["detail"])
     # Upload streamato a blocchi (non blocca l'event loop; cap MAX_UPLOAD_MB).
     await asyncio.to_thread(_stream_upload, file.file, dest)
+    if mix_spec is not None:
+        try:
+            data, pset = await asyncio.to_thread(
+                mixcolor.build_3mf, dest.read_bytes(), Path(dest).stem, mix_spec)
+        except ValueError as exc:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        dest.unlink(missing_ok=True)
+        design_name = Path(design_name).stem + "_misto.3mf"
+        dest = DESIGNS_DIR / design_name
+        dest.write_bytes(data)
+        overrides = dict(overrides or {})
+        overrides["process_set"] = {**(overrides.get("process_set") or {}), **pset}
+        overrides["mix"] = mix_spec
 
     job = Job(
         id=job_id,

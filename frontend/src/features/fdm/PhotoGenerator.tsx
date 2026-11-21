@@ -431,10 +431,11 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
               : t("Un quadretto in rilievo che si guarda con la luce normale: il filamento cambia a certe altezze, dal più scuro al più chiaro, e più strato chiaro c'è sopra, più il punto è chiaro.")}
           </div>
           <div className="photo-soon">
-            <div className="small"><strong>{t("In arrivo")}</strong></div>
-            <ul className="muted small">
-              <li>{t("Esportazione per Snapmaker Orca (FullSpectrum) per la Snapmaker U1")}</li>
-            </ul>
+            <div className="small"><strong>{t("Colori misti (stile FullSpectrum)")}</strong></div>
+            <p className="muted small">
+              {t("Per dare a un modello 3D un colore nuovo mescolando due filamenti, o una sfumatura dal basso all'alto, usa la scheda Stampa: «Colore misto o sfumatura».")}{" "}
+              <Link to="/fdm?tab=stampa">{t("Apri la scheda Stampa")} →</Link>
+            </p>
           </div>
         </Step>
 

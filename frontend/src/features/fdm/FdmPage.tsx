@@ -18,6 +18,8 @@ import RetroGenerator from "./RetroGenerator";
 import RecentPrints, { printName } from "./RecentPrints";
 import { useDeepLink } from "../../components/deepLink";
 import MissingMachineLink from "../profiles/MissingMachineLink";
+import MixColor from "./MixColor";
+import type { MixSpec } from "../../api/client";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -50,6 +52,8 @@ export default function FdmPage() {
   const [presets, setPresets] = useState<{ process: string[]; filament: string[] } | null>(null);
   const [processPreset, setProcessPreset] = useState("");
   const [filamentPreset, setFilamentPreset] = useState("");
+  // Colore misto / sfumatura (MixColor, OrcaSlicer 2.5)
+  const [mix, setMix] = useState<MixSpec | null>(null);
 
   // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
   useIncomingFile(({ file: f, meta }) => {
@@ -130,6 +134,7 @@ export default function FdmPage() {
         sup.mode,
         sup.type,
         presets ? { process: processPreset, filament: filamentPreset } : undefined,
+        mix,
       );
       if (!alive.current) return;
       setJob(j);
@@ -355,6 +360,7 @@ export default function FdmPage() {
                       </div>
                     </div>
                   )}
+                  <MixColor machineId={machineId} fileName={file?.name ?? null} onChange={setMix} />
                 </Step>
               </div>
 

@@ -434,10 +434,13 @@ export const api = {
     supports?: SupportsMode,
     supportType?: SupportType,
     presets?: { process?: string; filament?: string },
+    mix?: MixSpec | null,
   ): Promise<FdmJob> => {
     const form = new FormData();
     form.append("file", file);
     form.append("machine_id", machineId);
+    // colori misti / sfumatura (OrcaSlicer 2.5): il motore fa il 3MF
+    if (mix) form.append("mix", JSON.stringify(mix));
     // ?supports=... e ?support_type=... (questo solo se supports=on);
     // ?process_preset / ?filament_preset: profili ufficiali scelti.
     const params = new URLSearchParams();
@@ -455,6 +458,11 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as FdmJob;
   },
+
+  // Colori misti (OrcaSlicer 2.5): possibili su questa stampante?
+  fdmMixing: (machineId: string) => http<MixInfo>(`/api/fdm/mixing?machine_id=${encodeURIComponent(machineId)}`),
+  fdmMixPreview: (mix: MixSpec) =>
+    http<Record<string, string>>("/api/fdm/mixing/preview", { method: "POST", body: JSON.stringify({ mix }) }),
 
   // Profili ufficiali OrcaSlicer selezionabili per la stampante.
   fdmPresets: (machineId: string) =>
@@ -1593,4 +1601,20 @@ export interface MachineCatalog {
   detail?: string;
   count?: number;
   vendors: { vendor: string; name: string; models: { model: string; variants: CatalogVariant[] }[] }[];
+}
+
+export interface MixInfo {
+  available: boolean;
+  tools: number;
+  toolchanger?: boolean;
+  detail: string | null;
+}
+
+export interface MixSpec {
+  colors: string[];
+  components: number[];
+  ratios: number[];
+  gradient: boolean;
+  range: number[];
+  sublayer: boolean;
 }

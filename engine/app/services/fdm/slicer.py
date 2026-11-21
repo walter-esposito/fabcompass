@@ -253,6 +253,22 @@ def _machine_preset(machine) -> Dict[str, Any]:
     }
 
 
+def _adapt_for_cli_25(m_preset: Dict[str, Any]) -> None:
+    """OrcaSlicer 2.5+ (profili impacchettati in .opc): la CLI risolve
+    "inherits" cercando il genitore fra i profili installati nel datadir
+    ("can not resolve preset ...: Preset was not found in the loaded
+    bundle", exit -5) e il datadir di un job e' vuoto. I nostri preset
+    sono gia' appiattiti: niente inherits, il nome resta quello che sta
+    in compatible_printers del processo (il controllo -17 confronta il
+    nome). printer_extruder_id (tabella varianti Standard/High Flow per
+    testina) manda in crash la CLI 2.5.1 sulla Snapmaker U1 (0xC0000005,
+    trovato per bisezione delle chiavi): senza, il G-code e' uguale a
+    quello della 2.3.1 (strati, temperature, testine T0-T3).
+    La 2.3.1 invece VUOLE inherits (senza: -17): per questo solo qui."""
+    m_preset.pop("inherits", None)
+    m_preset.pop("printer_extruder_id", None)
+
+
 def _process_preset(machine,
                     process_overrides: Optional[Dict[str, Any]] = None
                     ) -> Dict[str, Any]:
@@ -620,6 +636,10 @@ def run_slicer(
     datadir = work_dir / "datadir"
     for d in (work_dir, out_dir, datadir):
         d.mkdir(parents=True, exist_ok=True)
+    # OrcaSlicer 2.5: la CLI scorre <datadir>/system per risolvere i preset
+    # e senza la cartella esce con -5 ("can not resolve preset ...
+    # datadir\system"). Vuota basta: i preset arrivano gia' appiattiti.
+    (datadir / "system").mkdir(exist_ok=True)
 
     machine_json = work_dir / "machine.json"
     process_json = work_dir / "process.json"
@@ -660,6 +680,8 @@ def run_slicer(
     else:
         m_preset = _machine_preset(machine)
         p_preset = _process_preset(machine, process_overrides)
+    if presets.packaged_profiles(exe):
+        _adapt_for_cli_25(m_preset)
     machine_json.write_text(json.dumps(m_preset, ensure_ascii=False, indent=2), encoding="utf-8")
     process_json.write_text(json.dumps(p_preset, ensure_ascii=False, indent=2), encoding="utf-8")
 

@@ -9,7 +9,7 @@
 |------|-----------------|--------------|--------------|
 | Python | >= 3.10 (pyproject `requires-python`) | si | engine + test |
 | Node.js | >= 18 (vincolo Vite 5.4; ambiente di riferimento v26.13.0) | si | frontend build/dev |
-| OrcaSlicer CLI | v2.4.2 | no (solo E2E FDM reali) | slicing reale; senza gli E2E FDM vengono SKIPPATI |
+| OrcaSlicer CLI | v2.5.1 (va anche 2.3/2.4) | no (solo E2E FDM reali) | slicing reale; senza gli E2E FDM vengono SKIPPATI; colori misti solo con 2.5+ |
 | git | qualsiasi (riferimento MinGit 2.56.0.4) | no | solo commit/versioning |
 
 Nessuna variabile d'ambiente e' obbligatoria per avviare l'engine o far passare la suite offline.
@@ -40,7 +40,7 @@ npm run dev          # Vite :5173, proxy /api e /health -> http://127.0.0.1:8000
 In questa macchina i tool stanno in `%LOCALAPPDATA%\orcaforge-tools\` perche' gli installer chiedono privilegi admin. Per replicare:
 - **MinGit** — zip `MinGit-2.56.0.4-64-bit.zip` → `%LOCALAPPDATA%\orcaforge-tools\git\`; exe `git\cmd\git.exe`. (serve solo per i commit)
 - **Node** — zip `node-v26.13.0-win-x64.zip` → `%LOCALAPPDATA%\orcaforge-tools\node-v26.13.0-win-x64\`; uso: `npm.cmd` (il `.ps1` e' bloccato dall'execution policy). Pattern di installazione: `cmd /c "set PATH=%LOCALAPPDATA%\orcaforge-tools\node-v26.13.0-win-x64;%PATH% && npm install && npm run build"` (fa trovare node ai postinstall).
-- **OrcaSlicer** — portatile v2.4.2 in `%LOCALAPPDATA%\orcaforge-tools\OrcaSlicer\` (exe `orca-slicer.exe`); invocato in CLI headless (AGPL come componente separato).
+- **OrcaSlicer** — portatile v2.5.1 in `%LOCALAPPDATA%\orcaforge-tools\OrcaSlicer-2.5.1\` (exe `orca-slicer.exe`, zip ufficiale delle release GitHub, SHA-256 controllato); invocato in CLI headless (AGPL come componente separato). Dalla 2.5 i profili sono in `.opc`: dopo aver scompattato esegui `engine/.venv/Scripts/python.exe engine/scripts/orca_profiles_json.py <cartella> v2.5.1` (aggiunge i JSON del tag ufficiale, serve git) e imposta `ORCASLICER_PATH` alla cartella.
 
 Motivazione comune: su questa macchina non c'era git/node di sistema e gli installer/winget MSI richiedono admin → versioni portatili (zip) che non toccano il sistema.
 
