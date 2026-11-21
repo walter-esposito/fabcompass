@@ -213,3 +213,46 @@ def test_api_idee_anteprima_job_riquadro(client):
     assert bad.status_code == 422
     r = client.post("/api/laser/ideas/job", json={"kind": "targhetta", "machine_id": "snapmaker_u1"})
     assert r.status_code == 404
+
+
+# ---- occhiello da portachiavi sulla foto (2026-11-21)
+
+def _foto_b64():
+    import base64
+    import io as _io
+
+    import numpy as _np
+    from PIL import Image as _Image
+    a = _np.full((200, 200, 3), 255, _np.uint8)
+    yy, xx = _np.mgrid[:200, :200]
+    a[(yy - 100) ** 2 + (xx - 100) ** 2 < 70 ** 2] = (60, 60, 60)
+    b = _io.BytesIO()
+    _Image.fromarray(a).save(b, "PNG")
+    return base64.b64encode(b.getvalue()).decode()
+
+
+@pytest.mark.parametrize("frame", ["contorno", "cerchio", "rettangolo"])
+@pytest.mark.parametrize("ring,axis", [("sopra", 1), ("sinistra", 0), ("destra", 0)])
+def test_foto_occhiello_allunga_il_pezzo_e_fa_il_foro(frame, ring, axis):
+    import json as _json
+    mac = _json.load(open("profiles/machines/mecpow_x5pro.json", encoding="utf-8"))
+    base = {"image": _foto_b64(), "width": 40, "frame": frame}
+    a = I.build("foto", dict(base), mac)
+    b = I.build("foto", dict(base, ring=ring), mac)
+    ca = [op for op in a.ops if isinstance(op, R.VectorOp) and op.kind == "cut"][0]
+    cb = [op for op in b.ops if isinstance(op, R.VectorOp) and op.kind == "cut"][0]
+    assert len(cb.paths) == len(ca.paths) + 1                 # il foro dell'anellino
+    sa = [a.bounds()[2] - a.bounds()[0], a.bounds()[3] - a.bounds()[1]]
+    sb = [b.bounds()[2] - b.bounds()[0], b.bounds()[3] - b.bounds()[1]]
+    assert sb[axis] > sa[axis] + 6                            # l'occhiello sporge
+    assert abs(sb[1 - axis] - sa[1 - axis]) < 1.0
+    # il foro e' il primo taglio (prima dei contorni esterni) ed e' ~5 mm
+    hole = np.array(cb.paths[0])
+    assert 4.5 < hole[:, 0].max() - hole[:, 0].min() < 6.0
+
+
+def test_foto_occhiello_ignorato_senza_ritaglio():
+    import json as _json
+    mac = _json.load(open("profiles/machines/mecpow_x5pro.json", encoding="utf-8"))
+    p = I.build("foto", {"image": _foto_b64(), "width": 40, "frame": "nessuno", "ring": "sopra"}, mac)
+    assert not [op for op in p.ops if isinstance(op, R.VectorOp)]

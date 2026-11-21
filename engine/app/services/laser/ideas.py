@@ -187,6 +187,52 @@ def _shape(cv: Canvas, shape: str, W: float, H: float) -> np.ndarray:
     return cv.rect(-W / 2, -H / 2, W / 2, H / 2, min(4.0, 0.1 * min(W, H)))
 
 
+RING_OUT = 6.0      # raggio esterno dell'occhiello (mm)
+RING_HOLE = 2.5     # foro per l'anellino (5 mm)
+
+
+def _add_ring(cv: Canvas, body: np.ndarray, side: str) -> Tuple[np.ndarray, np.ndarray]:
+    """Occhiello da portachiavi attaccato al pezzo: sporge dal punto piu'
+    esterno del lato scelto (cercato nella meta' centrale, cosi' su una
+    testa va in cima e non su un orecchio), con un collo pieno che lo
+    lega bene al pezzo. Restituisce (pezzo con occhiello, foro)."""
+    ys, xs = np.nonzero(body)
+    r0, r1, c0, c1 = ys.min(), ys.max(), xs.min(), xs.max()
+    cell = cv.cell
+
+    def xy(c, r):
+        return (c + 0.5) * cell - cv.w / 2, cv.h / 2 - (r + 0.5) * cell
+    if side == "sopra":
+        lo, hi = c0 + (c1 - c0) // 4, c1 - (c1 - c0) // 4
+        cols = np.arange(lo, hi + 1)
+        tops = np.array([np.argmax(body[:, c]) if body[:, c].any() else 10 ** 9 for c in cols])
+        i = int(np.argmin(np.abs(tops - tops.min()) + 0.001 * np.abs(cols - (c0 + c1) / 2)))
+        x, y = xy(cols[i], tops[i])
+        cx, cy = x, y + RING_OUT - 1.5
+        neck = cv.rect(cx - RING_OUT * 0.75, cy - RING_OUT - 3.0, cx + RING_OUT * 0.75, cy)
+    else:
+        lo, hi = r0 + (r1 - r0) // 4, r1 - (r1 - r0) // 4
+        rows = np.arange(lo, hi + 1)
+        if side == "sinistra":
+            ends = np.array([np.argmax(body[r]) if body[r].any() else 10 ** 9 for r in rows])
+            best = ends.min()
+        else:
+            ends = np.array([body.shape[1] - 1 - np.argmax(body[r][::-1]) if body[r].any() else -1
+                             for r in rows])
+            best = ends.max()
+        i = int(np.argmin(np.abs(ends - best) + 0.001 * np.abs(rows - (r0 + r1) / 2)))
+        x, y = xy(ends[i], rows[i])
+        sgn = -1 if side == "sinistra" else 1
+        cx, cy = x + sgn * (RING_OUT - 1.5), y
+        a, b = sorted((cx, cx - sgn * (RING_OUT + 3.0)))
+        neck = cv.rect(a, cy - RING_OUT * 0.75, b, cy + RING_OUT * 0.75)
+    hole = cv.circles([(cx, cy, RING_HOLE)])
+    full = body | cv.circles([(cx, cy, RING_OUT)]) | neck
+    # raccordo morbido fra occhiello e pezzo (niente spigoli vivi nel taglio)
+    full = erode(dilate(full, 1.5, cell), 1.5, cell) | body
+    return full, hole
+
+
 # =========================================================== generatori
 
 def build_foto(p: dict, ctx: Ctx) -> R.Program:
@@ -203,7 +249,8 @@ def build_foto(p: dict, ctx: Ctx) -> R.Program:
         if how == "sfondo":
             ctx.notes.append("Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi.")
     cell = ctx.cell
-    pad = 6.0
+    ring = p.get("ring", "no") if p["frame"] != "nessuno" else "no"
+    pad = 6.0 + (2 * RING_OUT + 2 if ring != "no" else 0)
     cv = Canvas(W + 2 * pad, H + 2 * pad, cell)
     nx, ny = int(round(W / cell)), int(round(H / cell))
     burn = R.prepare_gray(im, nx, ny, p["brightness"], p["contrast"],
@@ -226,6 +273,10 @@ def build_foto(p: dict, ctx: Ctx) -> R.Program:
         mm = Image.fromarray(mask.astype(np.uint8) * 255).resize((nx, ny), Image.BILINEAR)
         big[r0:r0 + ny, c0:c0 + nx] = (np.asarray(mm) > 127)[:cv.ny - r0, :cv.nx - c0]
         cut = S.fill_holes(dilate(big, 2.0, cell))
+    if ring != "no" and cut is not None and cut.any():
+        cut, hole = _add_ring(cv, cut, ring)
+        levels *= ~dilate(hole, 1.5, cell)
+        cut &= ~hole
     if p["dither"] == "sfumature":
         ctx.notes.append("Sfumature: la potenza cambia lungo la riga. Su legno chiaro dà toni "
                          "morbidi; se escono macchie usa «puntini».")
@@ -518,6 +569,10 @@ KINDS: Dict[str, dict] = {
                  _choice("frame", "Ritaglia il pezzo", "nessuno",
                          [("nessuno", "No, solo incisione"), ("rettangolo", "Rettangolo"),
                           ("cerchio", "Cerchio"), ("contorno", "Seguendo il soggetto")]),
+                 _choice("ring", "Occhiello per portachiavi", "no",
+                         [("no", "No"), ("sopra", "In alto"), ("sinistra", "A sinistra"),
+                          ("destra", "A destra")],
+                         show_if={"frame": ["rettangolo", "cerchio", "contorno"]}),
                  _choice("subject", "Nella foto c'è", "persona",
                          [("persona", "Una persona"), ("altro", "Altro")],
                          show_if={"background": ["ritaglia"]}),
