@@ -53,6 +53,17 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Simulazione del pezzo CNC
+export interface SimResult {
+  png_b64: string;
+  width_mm: number;
+  height_mm: number;
+  deepest_mm: number;
+  thickness_mm: number;
+  through_pct: number;
+  pieces: number;
+}
+
 // Mappa del piano CNC
 export interface HeightMapInfo {
   map: { xs: number[]; ys: number[]; z: number[][]; measured: string } | null;
@@ -530,6 +541,10 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
   },
+
+  // Simulazione del pezzo finito CNC
+  cncSimulate: (body: { steps: { job_id: string; tool_d?: number; angle?: number }[]; thickness?: number }) =>
+    http<SimResult>("/api/cnc/simulate", { method: "POST", body: JSON.stringify(body) }),
 
   // Mappa del piano CNC
   cncAutolevel: (machineId: string) =>

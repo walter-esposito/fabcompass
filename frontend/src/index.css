@@ -2345,3 +2345,9 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .autolevel-row input { width: 90px; }
 .autolevel-map { width: 100%; max-width: 320px; display: block; margin-top: 8px; }
 .autolevel-map text { font-size: 7px; fill: #0b0e14; font-weight: 700; }
+
+/* Simulazione del pezzo CNC */
+.sim-panel > summary { cursor: pointer; }
+.sim-result { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-top: 8px; }
+.sim-result img { max-width: min(100%, 520px); border-radius: var(--radius-s); border: 1px solid var(--border); }
+.sim-result ul { margin: 0; padding-left: 18px; line-height: 1.6; flex: 1; min-width: 220px; }

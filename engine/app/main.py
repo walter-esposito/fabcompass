@@ -58,6 +58,7 @@ from .services.fdm import calibration as fdm_calib
 from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.cnc import autolevel as cnc_autolevel
+from .services.cnc import simulate as cnc_simulate
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1770,6 +1771,46 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ simulazione del pezzo CNC (2026-11-21)
+
+
+class _SimStep(BaseModel):
+    job_id: str
+    tool_d: Optional[float] = None
+    angle: Optional[float] = None
+
+
+class _SimBody(BaseModel):
+    steps: List[_SimStep]
+    thickness: Optional[float] = None
+
+
+@app.post("/api/cnc/simulate")
+async def cnc_simulate_job(body: _SimBody) -> dict:
+    """Pezzo finito simulato: i file (uno per fresa) uno dopo l'altro sullo
+    stesso grezzo. La fresa viene dal lavoro (operazioni) o dal body."""
+    if not 1 <= len(body.steps) <= 12:
+        raise HTTPException(status_code=422, detail="da 1 a 12 file")
+    steps = []
+    for st in body.steps:
+        job = _JOBS.get(st.job_id)
+        if not job or job.process != Process.CNC or not job.gcode_path or not Path(job.gcode_path).exists():
+            raise HTTPException(status_code=404, detail="job not found")
+        d, a = st.tool_d, st.angle
+        if d is None and job.operations:
+            tool = TOOLS.get(job.operations[0].tool_id)
+            if tool is not None:
+                d = tool.diameter
+                a = a if a is not None else (tool.angle if tool.type == "vbit" else None)
+        steps.append((Path(job.gcode_path).read_text(encoding="utf-8"), float(d or 3.175), a))
+    try:
+        res = await asyncio.to_thread(cnc_simulate.simulate_steps, steps, body.thickness)
+    except cnc_simulate.SimError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    res["png_b64"] = res.pop("png")
+    return res
 
 
 # ------------------------------------------------ mappa del piano CNC (2026-11-21)

@@ -12,6 +12,7 @@ import {
 import type { Job, MachineProfile } from "../../types";
 import { RunPanel, Step, baseName } from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
+import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import "../fdm/fdm.css";
 
@@ -487,6 +488,12 @@ export default function CncIdeas({
                 </div>
                 {stepJob?.preview && <ToolpathViewer preview={stepJob.preview} mode="cnc" />}
               </div>
+              <SimulatePanel
+                steps={result.steps
+                  .filter((s) => s.job_id)
+                  .map((s) => ({ jobId: s.job_id!, toolD: s.tool === "v" ? 6 : toolD, angle: s.tool === "v" ? vAngle : null }))}
+                thickness={result.thickness || undefined}
+              />
               {stepJob && (
                 <RunPanel
                   process="cnc"

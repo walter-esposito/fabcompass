@@ -3700,5 +3700,14 @@
   "Misuro… (non toccare la macchina)": "Measuring… (don't touch the machine)",
   "Misura di nuovo": "Measure again",
   "Misura il piano": "Measure the surface",
-  "Correggi il lavoro": "Correct the job"
+  "Correggi il lavoro": "Correct the job",
+  "Il pezzo finito": "The finished part",
+  "simulazione: guarda il risultato prima di tagliare": "simulation: see the result before cutting",
+  "Simulo la fresa…": "Simulating the bit…",
+  "Pezzo finito simulato": "Simulated finished part",
+  "Materiale {{th}} mm, taglio più profondo {{d}} mm.": "Material {{th}} mm, deepest cut {{d}} mm.",
+  "Le zone scure sono tagliate da parte a parte.": "Dark areas are cut all the way through.",
+  "Nessun taglio passante: il pezzo resta attaccato al materiale.": "No through cut: the part stays attached to the material.",
+  "{{n}} parti si staccano del tutto (per esempio il ritaglio dentro un foro): tienile ferme o aggiungi i ponticelli.": "{{n}} parts come loose completely (for example the offcut inside a hole): hold them down or add tabs.",
+  "La fresa scende sotto il materiale: usa un piano di sacrificio sotto il pezzo.": "The bit goes below the material: use a spoilboard under the part."
 }

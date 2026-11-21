@@ -4,6 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import ImageToLines from "../../components/ImageToLines";
 import AutolevelPanel from "./AutolevelPanel";
+import SimulatePanel from "./SimulatePanel";
 import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import "./cnc.css";
 import type {
@@ -543,6 +544,7 @@ function PcbTab({
             </div>
             <WarningList warnings={jobPreview.warnings} />
           </div>
+          <SimulatePanel steps={[{ jobId: job.id }]} />
           <AutolevelPanel
             machineId={machineId}
             jobId={job.id}
@@ -1123,6 +1125,7 @@ export default function CncPage() {
             </div>
             <WarningList warnings={preview.warnings} />
           </div>
+          <SimulatePanel steps={jobs.length ? jobs.map((j) => ({ jobId: j.job.id })) : job ? [{ jobId: job.id }] : []} thickness={thickness || undefined} />
           <div className="grid2">
             <div className="panel">
               <h3>{t("Anteprima 3D")}</h3>
