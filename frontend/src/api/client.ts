@@ -228,6 +228,20 @@ export const api = {
   // Spianatura (2026-11-14): anteprima automatica e lavoro pronto.
   facingPreview: (p: FacingParams) =>
     http<FacingPreview>("/api/cnc/facing/preview", { method: "POST", body: JSON.stringify(p) }),
+  // CNC: idee pronte, velocita' e avanzamenti (2026-11-21). Un passo = una
+  // fresa = un file (fra un passo e l'altro: cambio fresa + zero Z).
+  cncIdeaKinds: () => http<{ kinds: CncIdeaKind[] }>("/api/cnc/ideas/kinds"),
+  cncIdeaPreview: (r: CncIdeaRequest) =>
+    http<CncIdeaResult>("/api/cnc/ideas/preview", { method: "POST", body: JSON.stringify(r) }),
+  cncIdeaJob: (r: CncIdeaRequest) =>
+    http<CncIdeaResult>("/api/cnc/ideas/job", { method: "POST", body: JSON.stringify(r) }),
+  cncFeedMaterials: () => http<{ materials: CncFeedMaterial[] }>("/api/cnc/feeds/materials"),
+  cncFeeds: (machineId: string, material: string, toolD: number, flutes = 2, toolType = "endmill") =>
+    http<CncFeeds>(
+      `/api/cnc/feeds?machine_id=${encodeURIComponent(machineId)}&material=${encodeURIComponent(material)}` +
+        `&tool_d=${toolD}&flutes=${flutes}&tool_type=${toolType}`,
+    ),
+
   facingJob: (p: FacingParams) =>
     http<{ job_id: string; summary: FacingSummary }>("/api/cnc/facing/job", {
       method: "POST",
@@ -1384,6 +1398,63 @@ export interface RetroField {
   advanced?: boolean;
   required?: boolean;
   show_if?: Record<string, string[]>;
+}
+
+export interface CncIdeaKind extends RetroKind {
+  flat_default: number;
+}
+
+export interface CncIdeaRequest {
+  kind: string;
+  params: Record<string, string | number>;
+  machine_id: string;
+  material: string;
+  tool_d: number;
+  v_angle: number;
+  flutes?: number;
+}
+
+export interface CncIdeaStep {
+  index: number;
+  sheet: number;
+  title: string;
+  tool: "v" | "flat";
+  tool_name: string;
+  what: string[];
+  est_time_min: number;
+  stock: [number, number];
+  rpm: number;
+  feed: number;
+  stepdown: number;
+  job_id?: string;
+  name?: string;
+}
+
+export interface CncIdeaResult {
+  pngs: string[];
+  steps: CncIdeaStep[];
+  notes: string[];
+  thickness: number;
+  sheets: number;
+  total_min: number;
+}
+
+export interface CncFeedMaterial {
+  id: string;
+  name: string;
+  note: string;
+}
+
+export interface CncFeeds {
+  rpm: number;
+  feed: number;
+  plunge: number;
+  stepdown: number;
+  stepover: number;
+  chipload: number;
+  why: string;
+  note: string;
+  name: string;
 }
 
 export interface RetroKind {

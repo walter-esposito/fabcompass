@@ -276,6 +276,8 @@ def _parse_plan(plan: str, default_tool: str, laser: bool = False):
                 stepdown=float(raw.get("stepdown") or 0),
                 feed=float(raw["feed"]) if raw.get("feed") else None,
                 power=(float(raw["power"]) if (laser and raw.get("power")) else None),
+                tabs=bool(raw.get("tabs")) and not laser,
+                dogbone=bool(raw.get("dogbone")) and not laser,
             ))
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=f"valori non validi nel plan: {exc}") from exc
@@ -872,6 +874,119 @@ def _facing_build(body: FacingIn):
         "warnings": warnings,
     }
     return machine, p, info, gcode, preview
+
+
+# ---------------------------------------------------------------------------
+# CNC idee pronte + velocita' e avanzamenti (2026-11-21, services/cnc/ideas,
+# cam, feeds): un passo = una fresa = un file G-code (fra un passo e l'altro
+# si cambia fresa e si rifa' lo zero Z).
+# ---------------------------------------------------------------------------
+
+
+def _cnc_machine(machine_id: str) -> MachineProfile:
+    machine = MACHINES.get(machine_id)
+    if machine is None or machine.process != Process.CNC:
+        raise HTTPException(status_code=404, detail="macchina CNC non trovata")
+    return machine
+
+
+@app.get("/api/cnc/feeds/materials")
+def cnc_feed_materials() -> dict:
+    from .services.cnc import feeds as cnc_feeds
+    return {"materials": cnc_feeds.materials()}
+
+
+@app.get("/api/cnc/feeds")
+def cnc_feeds_recommend(machine_id: str, material: str, tool_d: float = 3.175, flutes: int = 2,
+                        tool_type: str = "endmill") -> dict:
+    from .services.cnc import feeds as cnc_feeds
+    machine = _cnc_machine(machine_id)
+    try:
+        return cnc_feeds.recommend(machine.model_dump(), material, tool_d, flutes, tool_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class CncIdeaIn(BaseModel):
+    kind: str
+    params: dict = {}
+    machine_id: str
+    material: str = "legno_duro"
+    tool_d: float = 3.175
+    v_angle: float = 60.0
+    flutes: int = 2
+
+
+@app.get("/api/cnc/ideas/kinds")
+def cnc_idea_kinds() -> dict:
+    from .services.cnc import ideas as cnc_ideas
+    return {"kinds": cnc_ideas.kinds()}
+
+
+def _cnc_idea_build(body: CncIdeaIn) -> tuple:
+    from .services.cnc import ideas as cnc_ideas
+    machine = _cnc_machine(body.machine_id)
+    if not 0.3 <= body.tool_d <= 12.7:
+        raise HTTPException(status_code=422, detail="Diametro della fresa fra 0,3 e 12,7 mm.")
+    try:
+        res = cnc_ideas.build(body.kind, body.params, machine.model_dump(), body.material,
+                              body.tool_d, body.v_angle, body.flutes)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return machine, res
+
+
+def _cnc_idea_summary(res: dict) -> dict:
+    steps = []
+    for i, s in enumerate(res["steps"]):
+        rec = s["rec"]
+        steps.append({"index": i, "sheet": s["sheet"], "title": s["title"], "tool": s["tool"],
+                      "tool_name": s["tool_name"], "what": s["what"],
+                      "est_time_min": s["est_time_min"], "stock": list(s["stock"]),
+                      "rpm": rec["rpm"], "feed": rec["feed"], "stepdown": rec["stepdown"]})
+    return {"pngs": [base64.b64encode(b).decode() for b in res["pngs"]], "steps": steps,
+            "notes": res["notes"], "thickness": res["thickness"], "sheets": res["sheets"],
+            "total_min": round(sum(s["est_time_min"] for s in res["steps"]), 1)}
+
+
+@app.post("/api/cnc/ideas/preview")
+def cnc_idea_preview(body: CncIdeaIn) -> dict:
+    _machine, res = _cnc_idea_build(body)
+    return _cnc_idea_summary(res)
+
+
+@app.post("/api/cnc/ideas/job", status_code=201)
+def cnc_idea_job(body: CncIdeaIn) -> dict:
+    machine, res = _cnc_idea_build(body)
+    out = _cnc_idea_summary(res)
+    base = f"{body.kind}_{uuid.uuid4().hex[:4]}"
+    dest = DESIGNS_DIR / f"cncidea_{base}.json"
+    dest.write_text(json.dumps({k: v for k, v in body.model_dump().items() if k != "params"}
+                               | {"params": {k: v for k, v in body.params.items()
+                                             if not (isinstance(v, str) and len(v) > 2000)}},
+                               indent=2), encoding="utf-8")
+    multi = len(res["steps"]) > 1
+    for i, s in enumerate(res["steps"]):
+        job_id = uuid.uuid4().hex[:8]
+        tool_tag = "V" if s["tool"] == "v" else f"fresa{body.tool_d:g}"
+        name = f"{base}_passo{i + 1}_{tool_tag}" if multi else f"{base}_{tool_tag}"
+        gcode_file = GCODE_DIR / f"{job_id}.nc"
+        gcode_file.write_text(s["gcode"], encoding="utf-8")
+        work, rapid, _pos = cnc_pipeline._preview_paths(s["moves"], "cnc", s["tool"])
+        w, h = s["stock"]
+        preview = {"unit": "mm", "machine_id": machine.id, "paths": work + rapid,
+                   "est_time_min": s["est_time_min"],
+                   "bounds": {"min_x": 0.0, "min_y": 0.0, "max_x": w, "max_y": h,
+                              "width": w, "height": h},
+                   "design_size": {"width": w, "height": h}, "warnings": res["notes"]}
+        job = Job(id=job_id, name=name, process=Process.CNC, design_file=str(dest),
+                  machine_id=machine.id, status=JobStatus.READY, created=_now(),
+                  gcode_path=str(gcode_file), preview=preview)
+        _JOBS[job_id] = job
+        out["steps"][i]["job_id"] = job_id
+        out["steps"][i]["name"] = name
+    _prune_jobs()
+    return out
 
 
 @app.post("/api/cnc/facing/preview")

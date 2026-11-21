@@ -647,7 +647,38 @@ def _select_postprocessor(m: dict):
     return GrblPost(m)
 
 
-DEFAULT_DEPTH = {"profile": 3.0, "engrave_2d": 0.5, "drill": 3.0}
+
+# ---------------------------------------------------------------------------
+# Tasche, fresa a V, ponticelli e tacche (2026-11-21): le forme del disegno
+# diventano una maschera fine (pari-dispari: le forme dentro le forme sono
+# isole) e si lavora con services/cnc/cam.py.
+
+
+def _raster_of(shapes: List[Shape], pad: float):
+    """(tela, maschera pari-dispari delle forme chiuse, cx, cy): la tela e'
+    centrata sul disegno, cx/cy riportano alle coordinate del disegno."""
+    from ..fdm.signs3d import Canvas
+    pts = [p for s in shapes for p in s[0]]
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    cell = round(min(0.12, max(0.04, max(w, h) / 2600.0)), 3)
+    cv = Canvas(w, h, cell, margin=pad + 4)
+    mask = cv.blank()
+    for s in shapes:
+        if s[1] and len(s[0]) >= 3:
+            mask ^= cv.polygon([(x - cx, y - cy) for x, y in s[0]])
+    return cv, mask, cx, cy
+
+
+def _cam_cut(op: Operation, tool: Tool, feed: float, plunge: float, rpm: int):
+    from . import cam
+    return cam.Cut(feed=feed, plunge=plunge, rpm=rpm,
+                   stepdown=op.stepdown or 0.0, clear_z=op.clear_z)
+
+
+DEFAULT_DEPTH = {"profile": 3.0, "engrave_2d": 0.5, "drill": 3.0, "pocket": 2.0, "vcarve": 3.0}
 
 
 def _translate(shapes: List[Shape], dx: float, dy: float) -> List[Shape]:
@@ -718,7 +749,9 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
     - engrave_2d: incisione sulla linea (nessun offset), poco profonda.
     - drill: foratura a beccate al centro dei cerchi INTERNI al contorno
       (i fori): i contorni esterni non vengono forati.
-    - pocket: non ancora disponibile (nessun movimento + avviso).
+    - pocket: tasca ad anelli dall'interno verso la parete (isole comprese).
+    - vcarve: fresa a V che segue la larghezza delle forme.
+    - profile con tabs/dogbone: percorso dalla maschera (cam.py).
     Ogni operazione rispetta depth/stepdown (passate multiple) e feed.
     origin="bottom_left": il disegno viene spostato in modo che il
     percorso parta ~1 mm dentro l'angolo in basso a sinistra del grezzo
@@ -784,7 +817,7 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
         kind = op.type.value
         depth = op.depth if (op.depth and op.depth > 0) else DEFAULT_DEPTH.get(kind, 3.0)
         levels = depth_levels(depth, op.stepdown or 0.0)
-        feed_key = {"engrave_2d": "engrave"}.get(kind, kind)
+        feed_key = {"engrave_2d": "engrave", "vcarve": "engrave"}.get(kind, kind)
         feed = op.feed if op.feed else float(
             material_feeds.get(feed_key)
             or tool.feeds.get(feed_key) or tool.feeds.get("profile") or 1000.0
@@ -813,7 +846,74 @@ def generate(design_path: Path, machine: MachineProfile, operations: List[Operat
             )
 
         op_moves: List[Move] = []
-        if op.type == OperationType.PROFILE:
+        if op.type == OperationType.PROFILE and (op.tabs or op.dogbone):
+            from . import cam
+            closed = [s for s in cut_shapes if s[1]]
+            # i fori piccoli li fa l'operazione drill: restano pieni
+            keep = []
+            for s, hole in zip(cut_shapes, holes):
+                c = _circle_of(s[0]) if (s[1] and hole) else None
+                if c and drill_tool is not None and c[2] <= drill_tool.diameter + 0.5:
+                    continue
+                keep.append(s)
+            closed = [s for s in keep if s[1]]
+            if closed:
+                cv, part, cx, cy = _raster_of(closed, tool.diameter * 2)
+                notes: List[str] = []
+                lps = cam.profile_loops(part, cv, tool.diameter / 2.0, dogbone=op.dogbone, notes=notes)
+                warnings.extend(notes)
+                th = float((material or {}).get("thickness") or depth)
+                tabs = cam.Tabs(width=3.0 if th < 8 else 4.0, height=min(1.2, max(0.6, th * 0.25))) \
+                    if op.tabs else None
+                pm = cam.profile_moves(lps, depth, _cam_cut(op, tool, feed, plunge, rpm), tabs,
+                                       tool.diameter, "op: profile")
+                op_moves.extend([Move(m="M3", s=rpm)] + cam.shift_moves(pm, cx, cy))
+            for (pts, closed_) in keep:
+                if not closed_:
+                    op_moves.extend(_path_moves("op: profile (linea aperta)", pts, False,
+                                                levels, feed, plunge, op.clear_z, rpm))
+        elif op.type in (OperationType.POCKET, OperationType.VCARVE):
+            from . import cam
+            closed = [s for s in engrave_shapes if s[1]]
+            if OperationType.PROFILE in op_types and len(closed) > 1:
+                # con il ritaglio i contorni piu' esterni sono il bordo del
+                # pezzo: si svuota/incide solo cio' che sta dentro
+                inner = [s for s in closed
+                         if any(o is not s and abs(_signed_area(o[0])) > abs(_signed_area(s[0]))
+                                and _point_in_polygon(s[0][0], o[0]) for o in closed)]
+                if inner:
+                    closed = inner
+            if not closed:
+                warnings.append(f"{kind}: servono forme chiuse (contorni) nel disegno")
+            else:
+                cv, region, cx, cy = _raster_of(closed, tool.diameter)
+                cut = _cam_cut(op, tool, feed, plunge, rpm)
+                if op.type == OperationType.POCKET:
+                    step = op.stepover or round(tool.diameter * 0.4, 3)
+                    plan = cam.pocket_plan(region, cv, tool.diameter / 2.0, step)
+                    if not plan.rings:
+                        warnings.append(f"pocket: forme più strette della fresa ({tool.diameter:g} mm): "
+                                        "nessuna tasca")
+                    else:
+                        pm = cam.pocket_moves(plan, cv, depth, cut, tool.diameter, "op: pocket")
+                        op_moves.extend([Move(m="M3", s=rpm)] + cam.shift_moves(pm, cx, cy))
+                        if plan.uncut_mm2 > 2:
+                            warnings.append(
+                                f"pocket: {plan.uncut_mm2:.0f} mm² negli angoli e nelle parti strette "
+                                f"restano pieni (la fresa da {tool.diameter:g} mm non ci entra)")
+                else:
+                    angle = float(tool.angle or 60.0)
+                    if tool.type != "vbit":
+                        warnings.append("vcarve: serve una fresa a V (punta conica)")
+                    segs, info = cam.vcarve_segments(region, cv, angle, depth)
+                    pm = cam.vcarve_moves(segs, cut, "op: vcarve")
+                    op_moves.extend([Move(m="M3", s=rpm)] + cam.shift_moves(pm, cx, cy))
+                    if info["flat"]:
+                        warnings.append(
+                            f"vcarve: le parti larghe si fermano a {depth:g} mm e il fondo si fa a "
+                            "passate fitte (più lento): con forme più sottili o una V più aperta si "
+                            "fa prima")
+        elif op.type == OperationType.PROFILE:
             radius = tool.diameter / 2.0
             skipped = 0
             for (pts, closed), hole in zip(cut_shapes, holes):

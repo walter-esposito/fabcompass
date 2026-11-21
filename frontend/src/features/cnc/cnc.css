@@ -290,3 +290,32 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Idee CNC e velocita' (2026-11-21) */
+.cnc-steps {
+  margin: 10px 0;
+  padding-left: 20px;
+}
+.cnc-steps li {
+  margin-bottom: 6px;
+}
+.cnc-step-howto {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cnc-step-howto .btn {
+  align-self: flex-start;
+}
+.cnc-feeds {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.cnc-feeds td:first-child {
+  color: var(--muted);
+}

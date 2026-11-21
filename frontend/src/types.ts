@@ -35,6 +35,7 @@ export interface Tool {
   length: number;
   max_rpm: number;
   feeds: Record<string, number>;
+  angle?: number | null;
   notes?: string;
 }
 
@@ -107,6 +108,8 @@ export interface PlanOperation {
   stepdown?: number;
   feed?: number;
   power?: number;
+  tabs?: boolean;
+  dogbone?: boolean;
 }
 
 export interface JobPlan {

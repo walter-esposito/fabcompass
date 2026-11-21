@@ -23,6 +23,8 @@ import {
 import ToolpathViewer from "./ToolpathViewer";
 import MachineControl from "./MachineControl";
 import FacingTab from "./FacingTab";
+import CncIdeas from "./CncIdeas";
+import FeedsTab from "./FeedsTab";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
 
 // CNC guidata (2026-11-01): pensata per chi viene dalla stampa 3D o dal
@@ -33,10 +35,13 @@ import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./rec
 
 // Ordine di esecuzione: il ritaglio sempre per ULTIMO, altrimenti il
 // pezzo e' gia' staccato e si muove mentre lo incidi o lo fori.
-const OPS: CncOp[] = ["engrave_2d", "drill", "profile"];
+// ordine di lavoro: incisioni, fori, tasche, ritaglio per ultimo
+const OPS: CncOp[] = ["engrave_2d", "vcarve", "drill", "pocket", "profile"];
 
 interface OpState extends OpSettings {
   enabled: boolean;
+  tabs?: boolean;
+  dogbone?: boolean;
   custom: boolean; // true = l'utente ha modificato i valori consigliati
 }
 
@@ -442,7 +447,7 @@ function PcbTab({
           )}
           <div className="cnc-pcb-preview">
             {previewLoading && preview === null && <div className="muted">{t("Calcolo della basetta…")}</div>}
-            {kicadBusy && preview === null && <div className="muted">{t("Importo la basetta…")}</div>}
+            {kicadBusy && preview === null && <div className="muted">{t("Importo la basetta…")}</div>}
             {preview === null && !previewLoading && previewError === "" && (
               <div className="empty">
                 <div className="empty-title">{t("Nessuna anteprima")}</div>
@@ -581,18 +586,24 @@ export default function CncPage() {
   const [ops, setOps] = useState<Record<CncOp, OpState>>(() => {
     const blank = { toolId: "", depth: 0, stepdown: 0, feed: 0, custom: false };
     return {
-      profile: { ...blank, enabled: true },
+      profile: { ...blank, enabled: true, tabs: true, dogbone: false },
       engrave_2d: { ...blank, enabled: false },
+      vcarve: { ...blank, enabled: false },
       drill: { ...blank, enabled: false },
+      pocket: { ...blank, enabled: false },
     };
   });
-  const [job, setJob] = useState<Job | null>(null);
+  // un file per fresa: le operazioni con utensili diversi diventano passi
+  // separati (la macchina non si ferma da sola per il cambio utensile)
+  const [jobs, setJobs] = useState<{ job: Job; ops: CncOp[] }[]>([]);
+  const [jobIdx, setJobIdx] = useState(0);
+  const job: Job | null = jobs[jobIdx]?.job ?? null;
   const [gcode, setGcode] = useState("");
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Tab della pagina: flusso guidato (disegno 2D) o generatore basette PCB.
-  const [tab, setTab] = useState<"guida" | "pcb" | "spianatura" | "macchina">("guida");
+  const [tab, setTab] = useState<"guida" | "idee" | "velocita" | "pcb" | "spianatura" | "macchina">("guida");
   // Materiale scelto dalla guida Materiali ("Usalo nella CNC")
   const location = useLocation();
   const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
@@ -601,7 +612,7 @@ export default function CncPage() {
   useIncomingFile(({ file: f, meta }) => {
     setFile(f);
     setSourceMeta(meta ?? null);
-    setJob(null);
+    setJobs([]);
     // Il file in arrivo (Cerca) serve il flusso guidato.
     setTab("guida");
   });
@@ -680,23 +691,35 @@ export default function CncPage() {
     if (!file || !machineId || enabledOps.length === 0) return;
     setBusy(true);
     setError("");
-    setJob(null);
+    setJobs([]);
+    setJobIdx(0);
     setGcode("");
-    const plan: JobPlan = {
-      operations: enabledOps.map((op) => ({
-        type: op,
-        tool_id: ops[op].toolId,
-        depth: ops[op].depth,
-        stepdown: ops[op].stepdown,
-        feed: ops[op].feed,
-      })),
-      material_id: materialId || undefined,
-      origin,
-    };
+    // operazioni consecutive con la stessa fresa = un file; fresa diversa = file nuovo
+    const groups: CncOp[][] = [];
+    for (const op of enabledOps) {
+      const last = groups[groups.length - 1];
+      if (last && ops[last[0]].toolId === ops[op].toolId) last.push(op);
+      else groups.push([op]);
+    }
     try {
-      const j = await api.createGuidedJob("cnc", file, machineId, plan);
-      setJob(j);
-      setGcode(await api.gcode(j.id));
+      const made: { job: Job; ops: CncOp[] }[] = [];
+      for (const g of groups) {
+        const plan: JobPlan = {
+          operations: g.map((op) => ({
+            type: op,
+            tool_id: ops[op].toolId,
+            depth: ops[op].depth,
+            stepdown: ops[op].stepdown,
+            feed: ops[op].feed,
+            ...(op === "profile" ? { tabs: !!ops[op].tabs, dogbone: !!ops[op].dogbone } : {}),
+          })),
+          material_id: materialId || undefined,
+          origin,
+        };
+        made.push({ job: await api.createGuidedJob("cnc", file, machineId, plan), ops: g });
+      }
+      setJobs(made);
+      setGcode(await api.gcode(made[0].job.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -711,8 +734,8 @@ export default function CncPage() {
     return [
       t("Il materiale è fissato bene al piano (morsetti, viti o biadesivo) e i morsetti sono lontani dal percorso della fresa."),
       t("Ho montato l'utensile giusto ({{tools}}) ben serrato nella pinza.", { tools: toolNames.join(", ") || t("fresa") }) +
-        (enabledOps.length > 1
-          ? t(" Tra un'operazione e l'altra la macchina si ferma per il cambio utensile.")
+        (jobs.length > 1
+          ? t(" Dopo il cambio fresa ho rifatto lo zero Z sulla superficie (X e Y non si toccano).")
           : ""),
       origin === "bottom_left"
         ? t("Ho azzerato X e Y sull'angolo in basso a sinistra del materiale.")
@@ -721,7 +744,18 @@ export default function CncPage() {
       t("Ho occhiali di protezione, aspirazione/aria accesa, capelli e maniche raccolti, mani lontane dalla fresa."),
       t("So dov'è il pulsante di arresto e resto vicino alla macchina durante il lavoro."),
     ];
-  }, [enabledOps, ops, tools, origin, t]);
+  }, [enabledOps, ops, tools, origin, t, jobs.length]);
+
+  async function pickJob(i: number) {
+    setJobIdx(i);
+    setShowGcode(false);
+    setGcode("");
+    try {
+      setGcode(await api.gcode(jobs[i].job.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   const preview = job?.preview ?? null;
 
@@ -732,7 +766,11 @@ export default function CncPage() {
           <p className="overline">{t("PRODUZIONE")}</p>
           <h1>{t("Fresatura CNC")}</h1>
           <p className="sub">
-            {tab === "spianatura"
+            {tab === "idee"
+              ? t("Scritte con la fresa a V, portachiavi, sottobicchieri, taglieri, vassoi, scatole a incastro, puzzle e pannelli porta-attrezzi: scegli, personalizza e la CNC li fa.")
+              : tab === "velocita"
+              ? t("Giri, avanzamento e profondità delle passate per la tua fresa e il tuo materiale, con il perché.")
+              : tab === "spianatura"
               ? t("Spiana un pezzo grezzo o il piano di sacrificio a uno spessore preciso, senza disegni né CAM: inserisci le misure e OrcaForge prepara le passate.")
               : tab === "pcb"
               ? t("Progetta una basetta PCB (contorno, fori e piste) dalle misure e preparala per la fresa: contorno e fori vengono fresati, le piste incise.")
@@ -745,6 +783,12 @@ export default function CncPage() {
           <div className="tabs">
             <button type="button" className={tab === "guida" ? "tab tab-active" : "tab"} onClick={() => setTab("guida")}>
               {t("Guidata")}
+            </button>
+            <button type="button" className={tab === "idee" ? "tab tab-active" : "tab"} onClick={() => setTab("idee")}>
+              {t("Idee")}
+            </button>
+            <button type="button" className={tab === "velocita" ? "tab tab-active" : "tab"} onClick={() => setTab("velocita")}>
+              {t("Velocità")}
             </button>
             <button type="button" className={tab === "pcb" ? "tab tab-active" : "tab"} onClick={() => setTab("pcb")}>
               {t("PCB")}
@@ -762,6 +806,10 @@ export default function CncPage() {
       {/* PcbTab resta sempre montato (solo nascosto): misure, fori e SVG
           sopravvivono al cambio tab; la tab guidata non subisce effetti
           (stato in CncPage, render condizionale invariato). */}
+      <div style={{ display: tab === "idee" ? "" : "none" }}>
+        <CncIdeas machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
+      </div>
+      {tab === "velocita" && <FeedsTab machines={machines} machineId={machineId} setMachineId={setMachineId} />}
       <div style={{ display: tab === "spianatura" ? "" : "none" }}>
         <FacingTab machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
       </div>
@@ -888,7 +936,7 @@ export default function CncPage() {
       <Step
         n={4}
         title={t("Cosa vuoi fare?")}
-        help={t("Puoi sceglierne più di una: vengono eseguite in quest'ordine, con una pausa per cambiare utensile. Il ritaglio è sempre l'ultimo, così il pezzo resta fermo finché non è finito.")}
+        help={t("Puoi sceglierne più di una: vengono eseguite in quest'ordine. Se servono frese diverse ottieni un file per fresa: fra un file e l'altro cambi fresa e rifai lo zero Z. Il ritaglio è sempre l'ultimo, così il pezzo resta fermo finché non è finito.")}
       >
         {OPS.map((op) => {
           const st = ops[op];
@@ -930,6 +978,18 @@ export default function CncPage() {
                       rec.why
                     )}
                   </div>
+                  {op === "profile" && (
+                    <>
+                      <label className="laser-check-row">
+                        <input type="checkbox" checked={!!st.tabs} onChange={(e) => patchOp(op, { tabs: e.target.checked }, false)} />
+                        <span>{t("Ponticelli: lascia qualche linguetta che tiene il pezzo attaccato fino alla fine (poi la tagli con un cutter)")}</span>
+                      </label>
+                      <label className="laser-check-row">
+                        <input type="checkbox" checked={!!st.dogbone} onChange={(e) => patchOp(op, { dogbone: e.target.checked }, false)} />
+                        <span>{t("Angoli interni per incastri: piccola tacca negli angoli, così i pezzi a incastro entrano fino in fondo")}</span>
+                      </label>
+                    </>
+                  )}
                   <details className="guided-why">
                     <summary>{t("Avanzate")}</summary>
                     <div className="guided-row">
@@ -970,13 +1030,6 @@ export default function CncPage() {
             </div>
           );
         })}
-        <div className="guided-op guided-op-off">
-          <strong>{t("Svuota un'area (tasca)")}</strong>{" "}
-          <span className="badge badge-muted">{t("presto disponibile")}</span>
-          <div className="muted">
-            {t("Per ora non è supportata: per ribassare un'area usa un altro CAM.")}
-          </div>
-        </div>
       </Step>
 
       <Step n={5} title={t("Dove si trova lo zero?")}>
@@ -1023,6 +1076,23 @@ export default function CncPage() {
         <>
           <div className="panel">
             <h3>{t("Risultato")}</h3>
+            {jobs.length > 1 && (
+              <>
+                <div className="status-ok">
+                  {t("Pronti {{n}} file: uno per fresa. Falli nell'ordine; fra un file e l'altro cambia fresa e rifai SOLO lo zero Z.", { n: jobs.length })}
+                </div>
+                <div className="seg">
+                  {jobs.map((j, i) => (
+                    <button key={j.job.id} type="button" className={i === jobIdx ? "active" : ""} onClick={() => void pickJob(i)}>
+                      {t("Passo {{n}}", { n: i + 1 })}: {j.ops.map((o) => t(OP_INFO[o].title)).join(", ")}
+                    </button>
+                  ))}
+                </div>
+                <div className="muted small">
+                  {t("Fresa: {{tool}}", { tool: tools.find((tl) => tl.id === ops[jobs[jobIdx].ops[0]].toolId)?.name ?? "" })}
+                </div>
+              </>
+            )}
             <div className="muted">
               {preview.design_size &&
                 t("Disegno {{w}} × {{h}} mm · ", { w: preview.design_size.width, h: preview.design_size.height })}
@@ -1057,7 +1127,7 @@ export default function CncPage() {
               machineId={machineId}
               jobId={job.id}
               gcode={gcode}
-              filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
+              filename={`${baseName(job.name)}${jobs.length > 1 ? `_passo${jobIdx + 1}` : ""}${String(machine?.file_extension ?? ".nc")}`}
               checklist={checklist}
             />
           </div>

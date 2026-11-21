@@ -12,7 +12,7 @@ import type { Material, Tool } from "../../types";
 // - avanzamento = il minore tra quello dell'utensile e quello del
 //   materiale (se il materiale ne ha uno per l'operazione).
 
-export type CncOp = "profile" | "engrave_2d" | "drill";
+export type CncOp = "profile" | "engrave_2d" | "drill" | "pocket" | "vcarve";
 
 export interface OpSettings {
   toolId: string;
@@ -36,6 +36,18 @@ export const OP_INFO: Record<
     what:
       "La punta segue le linee del disegno a poca profondità: scritte, decori, segni di piegatura. Ideale con punta a V.",
     toolTypes: ["vbit", "endmill"],
+  },
+  pocket: {
+    title: "Svuota un'area (tasca)",
+    what:
+      "La fresa scava l'interno delle forme chiuse a una profondità fissa, girando dall'interno verso il bordo. Le forme dentro le forme restano in piedi (isole).",
+    toolTypes: ["endmill"],
+  },
+  vcarve: {
+    title: "Incidi con la fresa a V",
+    what:
+      "La fresa a V scende di più dove la forma è larga e di meno dove è stretta: lettere e disegni con gli spigoli vivi, come intagliati a mano.",
+    toolTypes: ["vbit"],
   },
   drill: {
     title: "Fai i fori",
@@ -71,6 +83,27 @@ export function recommend(
       stepdown: 0,
       feed: feeds.engrave ?? feeds.profile ?? 800,
       why: t("Incisione leggera di {{depth}} mm in una sola passata, alla velocità consigliata per l'utensile.", { depth }),
+    };
+  }
+  if (op === "vcarve") {
+    const depth = Math.min(4, Math.max(1, round1(thickness * 0.4)));
+    return {
+      toolId: tool?.id ?? "",
+      depth,
+      stepdown: 0,
+      feed: feeds.engrave ?? 1200,
+      why: t("La V scende fino a {{depth}} mm dove la forma è larga; dove è più larga ancora il fondo resta piatto a quella profondità.", { depth }),
+    };
+  }
+  if (op === "pocket") {
+    const depth = Math.min(round1(thickness > 0 ? thickness * 0.5 : 2), 6);
+    const stepdown = Math.max(0.1, round1(Math.min(dia / 3, 1, material?.max_stepdown ?? Infinity)));
+    return {
+      toolId: tool?.id ?? "",
+      depth,
+      stepdown,
+      feed: feeds.pocket ?? Math.round((feeds.profile ?? 800) * 0.6),
+      why: t("Tasca profonda {{depth}} mm (metà dello spessore) a passate da {{sd}} mm; la fresa scende a rampa, non a picco.", { depth, sd: stepdown }),
     };
   }
   if (op === "drill") {

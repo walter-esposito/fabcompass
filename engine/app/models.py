@@ -20,6 +20,7 @@ class OperationType(str, Enum):
     DRILL = "drill"
     ENGRAVE_2D = "engrave_2d"
     ENGRAVE_3D = "engrave_3d"
+    VCARVE = "vcarve"            # incisione con la fresa a V che segue la larghezza delle forme
 
 
 class JobStatus(str, Enum):
@@ -61,6 +62,7 @@ class Tool(BaseModel):
     length: float = 0.0                              # mm
     max_rpm: int = 10000
     feeds: dict = Field(default_factory=dict)        # {"profile": 1000, "pocket": 500, "engrave": 2000}  # mm/min
+    angle: Optional[float] = None                    # fresa a V: angolo pieno in gradi
     notes: str = ""
 
 
@@ -86,7 +88,12 @@ class Operation(BaseModel):
     feed: Optional[float] = None                     # mm/min (override)
     rapid: bool = True
     clear_z: float = 5.0
-    power: Optional[float] = None                    # laser: potenza 0-100% (ignorato dai processi CNC)                             # mm sopra il pezzo per rapid
+    power: Optional[float] = None                    # laser: potenza 0-100% (ignorato dai processi CNC)
+    # CNC (2026-11-21): ponticelli che tengono il pezzo, tacche negli angoli
+    # interni per gli incastri, passo laterale delle tasche (mm, None = 40%)
+    tabs: bool = False
+    dogbone: bool = False
+    stepover: Optional[float] = None
 
 
 class Job(BaseModel):

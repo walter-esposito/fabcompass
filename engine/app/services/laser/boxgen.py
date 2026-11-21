@@ -673,7 +673,8 @@ def panel_label(name: str) -> str:
     return _PANEL_LABELS.get(name, name)
 
 
-def layout_sheets(p: BoxParams, sheet_w: float, sheet_h: float) -> List[dict]:
+def layout_sheets(p: BoxParams, sheet_w: float, sheet_h: float,
+                  gap: float = _SHEET_GAP, margin: float = _SHEET_MARGIN) -> List[dict]:
     """Pannelli incastrati su fogli grandi al massimo sheet_w x sheet_h mm.
     Ogni foglio: {"svg", "width_mm", "height_mm", "panels": [nomi]}. Il
     foglio e' tagliato su misura dei pezzi (+ margine): il riquadro sul
@@ -687,11 +688,11 @@ def layout_sheets(p: BoxParams, sheet_w: float, sheet_h: float) -> List[dict]:
         pts = [(x - mx, y - my) for x, y in pts]
         w, h = max(x for x, _ in pts), max(y for _, y in pts)
         items.append((name, pts, w, h))
-    W = sheet_w - 2 * _SHEET_MARGIN + _SHEET_GAP
-    H = sheet_h - 2 * _SHEET_MARGIN + _SHEET_GAP
+    W = sheet_w - 2 * margin + gap
+    H = sheet_h - 2 * margin + gap
     for name, _pts, w, h in items:
-        if not ((w + _SHEET_GAP <= W + 1e-9 and h + _SHEET_GAP <= H + 1e-9)
-                or (h + _SHEET_GAP <= W + 1e-9 and w + _SHEET_GAP <= H + 1e-9)):
+        if not ((w + gap <= W + 1e-9 and h + gap <= H + 1e-9)
+                or (h + gap <= W + 1e-9 and w + gap <= H + 1e-9)):
             raise ValueError(
                 f"Il pezzo «{panel_label(name)}» ({w:.0f} × {h:.0f} mm) non sta sul piano del "
                 f"laser ({sheet_w:g} × {sheet_h:g} mm): riduci le misure della cassa.")
@@ -703,18 +704,18 @@ def layout_sheets(p: BoxParams, sheet_w: float, sheet_h: float) -> List[dict]:
             lambda i: (-items[i][2] * items[i][3], i)]
     best_sheets = None
     for key in keys:
-        sheets = _pack(items, sorted(range(len(items)), key=key), W, H)
+        sheets = _pack(items, sorted(range(len(items)), key=key), W, H, gap)
         score = (len(sheets), _used_height(sheets[-1]))
         if best_sheets is None or score < best_sheets[0]:
             best_sheets = (score, sheets)
-    return _sheets_svg(best_sheets[1])
+    return _sheets_svg(best_sheets[1], margin)
 
 
 def _used_height(sh: dict) -> float:
     return max(s[1] for s in sh["sky"])
 
 
-def _pack(items, order, W: float, H: float) -> List[dict]:
+def _pack(items, order, W: float, H: float, gap: float = _SHEET_GAP) -> List[dict]:
     sheets: List[dict] = []
     for i in order:
         name, pts, w, h = items[i]
@@ -723,26 +724,26 @@ def _pack(items, order, W: float, H: float) -> List[dict]:
             best = None
             for rot in (False, True):
                 ww, hh = (h, w) if rot else (w, h)
-                pos = _skyline_place(sh["sky"], ww + _SHEET_GAP, hh + _SHEET_GAP, W, H)
+                pos = _skyline_place(sh["sky"], ww + gap, hh + gap, W, H)
                 if pos and (best is None or (pos[1] + hh, pos[0]) < (best[1] + best[3], best[0])):
                     best = (pos[0], pos[1], ww, hh, rot)
             if best:
                 x, y, ww, hh, rot = best
-                _skyline_add(sh["sky"], x, y + hh + _SHEET_GAP, ww + _SHEET_GAP)
+                _skyline_add(sh["sky"], x, y + hh + gap, ww + gap)
                 sh["items"].append((name, pts, x, y, rot, w))
                 placed = True
                 break
         if not placed:
             sheets.append({"sky": [[0.0, 0.0, W]], "items": []})
             sh = sheets[-1]
-            rot = not (w + _SHEET_GAP <= W + 1e-9 and h + _SHEET_GAP <= H + 1e-9)
+            rot = not (w + gap <= W + 1e-9 and h + gap <= H + 1e-9)
             ww, hh = (h, w) if rot else (w, h)
-            _skyline_add(sh["sky"], 0.0, hh + _SHEET_GAP, ww + _SHEET_GAP)
+            _skyline_add(sh["sky"], 0.0, hh + gap, ww + gap)
             sh["items"].append((name, pts, 0.0, 0.0, rot, w))
     return sheets
 
 
-def _sheets_svg(sheets: List[dict]) -> List[dict]:
+def _sheets_svg(sheets: List[dict], margin: float = _SHEET_MARGIN) -> List[dict]:
     out: List[dict] = []
     for sh in sheets:
         paths, names = [], []
@@ -750,12 +751,12 @@ def _sheets_svg(sheets: List[dict]) -> List[dict]:
         for name, pts, x, y, rot, w in sh["items"]:
             # girato di 90 gradi: (u, v) -> (v, w - u)
             q = [(v, w - u) for u, v in pts] if rot else pts
-            q = [(_SHEET_MARGIN + x + a, _SHEET_MARGIN + y + b) for a, b in q]
+            q = [(margin + x + a, margin + y + b) for a, b in q]
             mx = max(mx, max(a for a, _ in q))
             my = max(my, max(b for _, b in q))
             paths.append(f'  <path d="{_points_d(q)}" fill="none" stroke="{CUT}" stroke-width="0.2"/>')
             names.append(name)
-        w_mm, h_mm = mx + _SHEET_MARGIN, my + _SHEET_MARGIN
+        w_mm, h_mm = mx + margin, my + margin
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{_fmt(w_mm)}mm" '
                f'height="{_fmt(h_mm)}mm" viewBox="0 0 {_fmt(w_mm)} {_fmt(h_mm)}">\n'
                + "\n".join(paths) + "\n</svg>\n")
