@@ -3721,5 +3721,22 @@
   "Pezzi incastrati": "Nested parts",
   "{{n}} pezzi: occupano {{w}} × {{h}} mm (prima {{bw}} × {{bh}} mm).": "{{n}} parts: they take {{w}} × {{h}} mm (before {{bw}} × {{bh}} mm).",
   "{{n}} pezzi non stanno nel foglio: falli su un secondo foglio.": "{{n}} parts don't fit on the sheet: do them on a second sheet.",
-  "Usa questa disposizione": "Use this layout"
+  "Usa questa disposizione": "Use this layout",
+  "Lavoro pronto per il rotativo: invialo come al solito.": "Job ready for the rotary: send it as usual.",
+  "Prova senza macchina riuscita.": "Test without the machine succeeded.",
+  "Giro inviato: il segno deve tornare esattamente al punto di partenza.": "Turn sent: the mark must come back exactly to its starting point.",
+  "Rullo rotativo": "Rotary attachment",
+  "per incidere bicchieri, bottiglie e thermos": "to engrave glasses, bottles and tumblers",
+  "A rulli": "Roller",
+  "A mandrino": "Chuck",
+  "L'oggetto appoggia su due rulli: conta il diametro dei rulli, non quello dell'oggetto.": "The object rests on two rollers: the roller diameter matters, not the object's.",
+  "L'oggetto è stretto nel mandrino e gira sul suo asse: conta il diametro dell'oggetto dove incidi.": "The object is clamped in the chuck and turns on its axis: the object's diameter where you engrave matters.",
+  "mm per un giro": "mm per turn",
+  "Diametro dei rulli (mm)": "Roller diameter (mm)",
+  "Diametro dell'oggetto (mm)": "Object diameter (mm)",
+  "Collega il rotativo al posto del motore Y (a macchina spenta).": "Connect the rotary in place of the Y motor (with the machine off).",
+  "«mm per un giro»: fai un segno col pennarello e premi «Prova un giro». Se il segno non torna al punto di partenza, correggi il valore e riprova.": "\"mm per turn\": make a mark with a marker and press \"Test one turn\". If the mark doesn't come back to the start, correct the value and try again.",
+  "Il disegno va messo «in piedi»: l'altezza del disegno si avvolge attorno all'oggetto.": "Place the design \"standing up\": the design's height wraps around the object.",
+  "Prova un giro (laser spento)": "Test one turn (laser off)",
+  "Prepara il lavoro per il rotativo": "Prepare the job for the rotary"
 }

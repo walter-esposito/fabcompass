@@ -555,6 +555,18 @@ export const api = {
     return res.text();
   },
 
+  // Rullo rotativo laser
+  laserRotary: (jobId: string, body: { mode: string; mm_per_rotation: number; diameter: number; object_diameter?: number }) =>
+    http<{ job_id: string; notes: string[]; scale: number }>(`/api/laser/jobs/${encodeURIComponent(jobId)}/rotary`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  laserRotaryTurn: (machineId: string, mmPerRotation: number, dryRun: boolean) =>
+    http<Record<string, unknown>>("/api/laser/rotary/turn", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, mm_per_rotation: mmPerRotation, dry_run: dryRun }),
+    }),
+
   // Incastro dei pezzi di un disegno (laser e CNC)
   nestDrawing: async (file: File, sheetW: number, sheetH: number, spacing: number, rotate: boolean): Promise<NestResult> => {
     const form = new FormData();

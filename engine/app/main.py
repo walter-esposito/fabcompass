@@ -60,6 +60,7 @@ from .services.fdm import split as fdm_split
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
 from .services import nest_shapes
+from .services.laser import rotary as laser_rotary
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1772,6 +1773,66 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ rullo rotativo laser (2026-11-21)
+
+
+class _RotaryBody(BaseModel):
+    mode: str = "rullo"
+    mm_per_rotation: float
+    diameter: float
+    object_diameter: Optional[float] = None
+
+
+@app.post("/api/laser/jobs/{job_id}/rotary", status_code=201)
+def laser_job_rotary(job_id: str, body: _RotaryBody) -> dict:
+    """Nuovo lavoro con la Y adattata al rullo/mandrino."""
+    job = _get_laser_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    try:
+        k = laser_rotary.scale_for(body.mode, body.mm_per_rotation, body.diameter)
+        text, info = laser_rotary.apply(Path(job.gcode_path).read_text(encoding="utf-8"), k)
+    except laser_rotary.RotaryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    notes = []
+    obj_d = body.object_diameter or (body.diameter if body.mode == "mandrino" else None)
+    if obj_d:
+        circ = math.pi * obj_d
+        if info["design_height"] > circ:
+            notes.append(f"Il disegno è alto {info['design_height']:.0f} mm ma il giro dell'oggetto è "
+                         f"{circ:.0f} mm: si sovrapporrà. Rimpiccioliscilo o ruotalo.")
+    new_id = uuid.uuid4().hex[:8]
+    out = Path(job.gcode_path).with_name(Path(job.gcode_path).stem + f"_rotativo_{new_id}.nc")
+    out.write_text(text, encoding="utf-8")
+    new = job.model_copy(update={"id": new_id, "name": job.name + " (rotativo)",
+                                 "gcode_path": str(out), "status": JobStatus.READY, "created": _now()})
+    _JOBS[new_id] = new
+    _prune_jobs()
+    return {"job_id": new_id, "scale": round(k, 5), "notes": notes, **info}
+
+
+class _TurnBody(BaseModel):
+    machine_id: str
+    mm_per_rotation: float
+    dry_run: bool = True
+
+
+@app.post("/api/laser/rotary/turn")
+def laser_rotary_turn(body: _TurnBody) -> dict:
+    """Prova di un giro del rotativo, laser spento."""
+    machine = _laser_machine(body.machine_id)
+    if not 1 <= body.mm_per_rotation <= 2000:
+        raise HTTPException(status_code=422, detail="mm per giro fuori misura (1..2000)")
+    gcode = laser_rotary.turn_test(body.mm_per_rotation)
+    try:
+        out = laser_machine.send_gcode(machine, gcode, dry_run=body.dry_run)
+    except Exception as exc:  # pragma: no cover
+        raise HTTPException(status_code=502, detail=f"invio non riuscito: {exc}") from exc
+    out = dict(out) if isinstance(out, dict) else {"result": out}
+    out["gcode"] = gcode
+    return out
 
 
 # ------------------------------------------------ incastro dei pezzi di un disegno (2026-11-21)

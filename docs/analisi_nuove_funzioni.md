@@ -16,7 +16,7 @@ la licenza di OrcaForge.
 | C2 | Simulazione del pezzo finito | **fatto** (pannello «Il pezzo finito» in Dal tuo disegno, Idee e PCB) |
 | F6 | Costo della stampa | **fatto** (riga «Filamento» nel risultato di ogni stampa) |
 | L2 | Incastro vero sul foglio | **fatto** (pezzi diversi di un disegno, laser e CNC; le copie erano già incastrate) |
-| L3 | Rotativa | da fare |
+| L3 | Rotativa | **fatto** (pannello «Rullo rotativo» nei risultati laser; da provare con un rotativo vero) |
 | F4 | Timelapse | da fare |
 | C4 | V-carve a profondità variabile | da fare |
 | F3 | Controllo errori con fotocamera | da fare |

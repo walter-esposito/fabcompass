@@ -2365,3 +2365,10 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .nest-check { flex-direction: row !important; align-items: center; gap: 8px; }
 .nest-result { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .nest-result img { max-width: min(100%, 560px); border-radius: var(--radius-s); border: 1px solid var(--border); }
+
+/* Rullo rotativo laser */
+.rotary > summary { cursor: pointer; }
+.rotary[open] { display: flex; flex-direction: column; gap: 8px; }
+.rotary .seg { align-self: flex-start; }
+.rotary-row { flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.rotary-row input { width: 110px; }
