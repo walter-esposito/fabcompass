@@ -37,6 +37,17 @@
 - Multi-macchina, calibrazione, batch, template.
 - (Opzionale) cloud/remote, aggiornamenti, i18n.
 
+## Nuove funzioni CNC / laser / stampa 3D (analisi 2026-11-21)
+Elenco completo, licenze e fonti in `docs/analisi_nuove_funzioni.md`.
+Vincolo: OrcaForge resta AGPL-3.0 e gratuito, quindi solo componenti con
+licenza compatibile.
+Priorità consigliate:
+1. calibrazioni FDM guidate;
+2. da foto o disegno a linee da tagliare (laser);
+3. dividere i modelli troppo grandi;
+4. mappa del piano per i PCB;
+5. simulazione del pezzo finito CNC.
+
 ## Prossima release — AI facoltativa e pupazzetti da foto (rimandato, valutazioni del 2026-11-21)
 Dettagli e decisioni aperte in `docs/ai_prossima_release.md`. La release
 attuale resta senza AI.
