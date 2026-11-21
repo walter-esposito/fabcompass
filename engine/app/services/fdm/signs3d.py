@@ -629,7 +629,7 @@ KINDS: Dict[str, dict] = {
         "desc": "Il tuo nome a tubi colorati con l'alone, su un fondo scuro. Da appendere al muro.",
         "colors": [("Fondo", "#151515"), ("Alone", "#ff2fd0"), ("Tubi", "#ffe3fa")],
         "fields": [
-            _f("text", "Scritta", "text", "Walter", max=20),
+            _f("text", "Scritta", "text", "Ciao", max=20),
             _f("text2", "Seconda riga (facoltativa)", "text", "", max=24),
             _f("face", "Carattere", FONT_FIELD, "corsivo"),
             _f("height", "Altezza delle lettere (mm)", "number", 30, min=15, max=80, step=1),

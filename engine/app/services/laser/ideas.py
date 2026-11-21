@@ -583,7 +583,7 @@ KINDS: Dict[str, dict] = {
     "scritta": {"label": "Scritta piena", "group": "Scritte e forme",
                 "desc": "Una scritta incisa piena (non solo il contorno), da sola o ritagliata come targhetta.",
                 "fields": [
-                    _f("text", "Scritta", "text", "Walter", max=30),
+                    _f("text", "Scritta", "text", "Ciao", max=30),
                     _f("text2", "Seconda riga (facoltativa)", "text", "", max=40),
                     FACE,
                     _f("height", "Altezza delle lettere (mm)", "number", 20, min=3, max=150, step=1),
@@ -596,7 +596,7 @@ KINDS: Dict[str, dict] = {
     "portachiavi": {"label": "Portachiavi in legno", "group": "Idee",
                     "desc": "Portachiavi ritagliato con il nome inciso e il foro per l'anello.",
                     "fields": [
-                        _f("text", "Scritta", "text", "Walter", max=14),
+                        _f("text", "Scritta", "text", "Luca", max=14),
                         _choice("shape", "Forma", "tondo",
                                 [("tondo", "Tondo"), ("rettangolo", "Rettangolo"), ("osso", "Osso"),
                                  ("cuore", "Cuore"), ("scudo", "Scudo"), ("lettere", "Segue la scritta")]),
@@ -607,7 +607,7 @@ KINDS: Dict[str, dict] = {
     "targhetta": {"label": "Targhetta / insegna", "group": "Idee",
                   "desc": "Targhetta per porta, scrivania o regalo, con 1–2 righe, bordino e fori.",
                   "fields": [
-                      _f("text", "Scritta", "text", "Studio di Walter", max=30),
+                      _f("text", "Scritta", "text", "Studio Rossi", max=30),
                       _f("text2", "Seconda riga (facoltativa)", "text", "Maker", max=40),
                       _choice("shape", "Forma", "rettangolo",
                               [("rettangolo", "Rettangolo"), ("ovale", "Ovale"), ("pillola", "Pillola")]),

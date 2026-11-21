@@ -748,7 +748,7 @@ NEW_KINDS: Dict[str, dict] = {
         "colors": [("Timbro e manico", "#333333"), ("Rilievo", "#e0e0e0")],
         "fields": [
             _choice("source", "Cosa stampare", "testo", [("testo", "Una scritta"), ("logo", "Un logo")]),
-            _f("text", "Scritta", "text", "Walter", max=20, show_if={"source": ["testo"]}),
+            _f("text", "Scritta", "text", "Ciao", max=20, show_if={"source": ["testo"]}),
             _f("text2", "Seconda riga (facoltativa)", "text", "MAKER LAB", max=26,
                show_if={"source": ["testo"]}),
             _f("image", "Logo (nero su bianco o PNG trasparente)", "image", "", required=True,

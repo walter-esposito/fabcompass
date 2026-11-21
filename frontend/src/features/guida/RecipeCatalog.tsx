@@ -35,6 +35,10 @@ export function RecipeCatalog() {
       <div className="recipes">
         {list.map((r) => (
           <div key={r.id} className={`panel recipe${r.first ? " recipe-first" : ""}`}>
+            <Link to={r.to} className="recipe-thumb" tabIndex={-1} aria-hidden="true">
+              {/* miniature fatte dai generatori di OrcaForge (engine/scripts/make_recipe_thumbs.py) */}
+              <img src={`${import.meta.env.BASE_URL}recipes/${r.id}.webp`} alt="" loading="lazy" />
+            </Link>
             <div className="recipe-head">
               <span className={`badge badge-${r.process}`}>{t(PROCESS_LABEL[r.process])}</span>
               <span className="badge badge-muted">{t(r.level)}</span>

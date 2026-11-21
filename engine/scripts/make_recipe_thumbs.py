@@ -1,0 +1,380 @@
+"""Miniature delle schede "Cosa vuoi realizzare?" della Guida (2026-11-21).
+
+Le immagini sono fatte dai generatori di OrcaForge stessi (niente foto di
+terzi): stampa 3D = render 3D dei pezzi a colori, laser e CNC = anteprima
+del lavoro sul legno. Le "foto" di partenza (gatto, paesaggio, attrezzi)
+sono disegni fatti qui.
+
+Uso (da engine/):  .venv/Scripts/python.exe scripts/make_recipe_thumbs.py
+Scrive frontend/public/recipes/<id>.webp (480 x 300).
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+from app.services.laser import boxgen  # noqa: E402
+
+OUT = ROOT.parent / "frontend" / "public" / "recipes"
+W, H = 480, 300
+SS = 2                                   # supersampling del render 3D
+client = TestClient(app)
+
+BG = {"fdm": ((44, 36, 72), (24, 22, 38)), "laser": ((70, 34, 22), (30, 20, 18)),
+      "cnc": ((18, 58, 66), (14, 26, 32))}
+
+
+# ============================================================ sfondi e posa
+
+def background(process: str) -> Image.Image:
+    a, b = BG[process]
+    y = np.linspace(0, 1, H)[:, None]
+    x = np.linspace(0, 1, W)[None, :]
+    t = np.clip(0.65 * y + 0.35 * x, 0, 1)[..., None]
+    rgb = np.array(a) * (1 - t) + np.array(b) * t
+    # alone chiaro dietro al pezzo
+    r = np.hypot((x - 0.5) * 1.6, (y - 0.48) * 1.0)[..., None]
+    rgb = rgb + 38 * np.clip(1 - r, 0, 1) ** 2
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+
+
+def place(img: Image.Image, process: str, pad: int = 22, shadow: bool = True) -> Image.Image:
+    bg = background(process)
+    img = img.convert("RGBA")
+    k = min((W - 2 * pad) / img.width, (H - 2 * pad) / img.height)
+    img = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+    x, y = (W - img.width) // 2, (H - img.height) // 2
+    if shadow:
+        sh = Image.new("RGBA", bg.size, (0, 0, 0, 0))
+        a = img.split()[3].point(lambda v: int(v * 0.55))
+        sh.paste((0, 0, 0, 255), (x + 8, y + 10), a)
+        sh = sh.filter(ImageFilter.GaussianBlur(9))
+        bg = Image.alpha_composite(bg.convert("RGBA"), sh)
+    bg = bg.convert("RGBA")
+    bg.alpha_composite(img, (x, y))
+    return bg.convert("RGB")
+
+
+def rounded(img: Image.Image, r: int = 14) -> Image.Image:
+    m = Image.new("L", img.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, img.width - 1, img.height - 1], r, fill=255)
+    out = img.convert("RGBA")
+    out.putalpha(m)
+    return out
+
+
+# ============================================================ render 3D
+
+def load_stl(b64: str) -> np.ndarray:
+    import trimesh
+    m = trimesh.load(io.BytesIO(base64.b64decode(b64)), file_type="stl", force="mesh")
+    return np.asarray(m.triangles, np.float64)
+
+
+def hexrgb(h: str) -> tuple:
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def render3d(parts: list, az: float = -32, el: float = 34, glow: bool = False) -> Image.Image:
+    """parts: [(triangoli (n,3,3), (r,g,b))] -> immagine RGBA (sfondo
+    trasparente). Proiezione ortografica, luce di Lambert, z-buffer per
+    pixel. glow: lampada accesa (parete sottile = chiara, come la
+    litofania vista con la luce dentro)."""
+    tris_all, cols = [], []
+    for pi, (tris, col) in enumerate(parts):
+        tris_all.append(tris)
+        c = np.repeat(np.array(col, np.float64)[None, :], len(tris), 0)
+        if glow and pi == 0:
+            # litofania accesa: conta lo SPESSORE della parete (il rilievo
+            # puo' stare dentro o fuori): sottile = luce calda, spessa = scura
+            cx, cy = tris[..., 0].mean(), tris[..., 1].mean()
+            r = np.hypot(tris[..., 0] - cx, tris[..., 1] - cy).mean(1)
+            th = np.arctan2(tris[..., 1].mean(1) - cy, tris[..., 0].mean(1) - cx)
+            zz = tris[..., 2].mean(1)
+            nt, nz = 240, 120
+            it = np.clip(((th + np.pi) / (2 * np.pi) * nt).astype(int), 0, nt - 1)
+            iz = np.clip(((zz - zz.min()) / max(np.ptp(zz), 1e-6) * nz).astype(int), 0, nz - 1)
+            rmax = np.full((nt, nz), -np.inf)
+            rmin = np.full((nt, nz), np.inf)
+            np.maximum.at(rmax, (it, iz), r)
+            np.minimum.at(rmin, (it, iz), r)
+            thick = (rmax - rmin)[it, iz]
+            good = np.isfinite(thick)
+            lo, hi = np.percentile(thick[good], 3), np.percentile(thick[good], 97)
+            tt = np.clip((thick - lo) / max(hi - lo, 1e-6), 0, 1)
+            tt = np.where(good, tt, 1.0)[:, None] ** 0.9
+            c = np.array([255, 222, 150]) * (1 - tt) + np.array([92, 52, 30]) * tt
+        cols.append(c)
+    T = np.concatenate(tris_all)
+    Ccol = np.concatenate(cols)
+    T = T - T.reshape(-1, 3).mean(0)
+    a, e = math.radians(az), math.radians(el)
+    Rz = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
+    P = T @ Rz.T
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    sx = x
+    sy = z * math.cos(e) + y * math.sin(e)
+    depth = y * math.cos(e) - z * math.sin(e)
+    n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    nl = np.linalg.norm(n, axis=1)
+    ok = nl > 1e-12
+    n[ok] /= nl[ok, None]
+    light = np.array([-0.45, -0.55, 0.75])
+    light /= np.linalg.norm(light)
+    lam = np.abs(n @ light)
+    shade = 0.4 + 0.6 * lam
+    if glow:                     # la luce viene da dentro: niente ombre sulla parete
+        nglow = len(parts[0][0])
+        shade[:nglow] = np.where(np.abs(n[:nglow, 2]) > 0.7, shade[:nglow], 1.0)
+    size = (W * SS, H * SS)
+    k = min((size[0] * 0.9) / max(np.ptp(sx), 1e-6), (size[1] * 0.9) / max(np.ptp(sy), 1e-6))
+    X = (sx - (sx.min() + sx.max()) / 2) * k + size[0] / 2
+    Y = size[1] / 2 - (sy - (sy.min() + sy.max()) / 2) * k
+    Z = depth
+    zbuf = np.full((size[1], size[0]), np.inf)
+    img = np.zeros((size[1], size[0], 4), np.uint8)
+    col = np.clip(Ccol * shade[:, None], 0, 255).astype(np.uint8)
+    for i in np.flatnonzero(ok):
+        x0, x1 = int(max(0, math.floor(X[i].min()))), int(min(size[0] - 1, math.ceil(X[i].max())))
+        y0, y1 = int(max(0, math.floor(Y[i].min()))), int(min(size[1] - 1, math.ceil(Y[i].max())))
+        if x1 < x0 or y1 < y0:
+            continue
+        (ax, bx, cx), (ay, by, cy) = X[i], Y[i]
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-12:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        w0 = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / den
+        w1 = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / den
+        w2 = 1 - w0 - w1
+        inside = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+        if not inside.any():
+            continue
+        zz = w0 * Z[i, 0] + w1 * Z[i, 1] + w2 * Z[i, 2]
+        sub = zbuf[y0:y1 + 1, x0:x1 + 1]
+        win = inside & (zz < sub)
+        sub[win] = zz[win]
+        img[y0:y1 + 1, x0:x1 + 1][win] = (*col[i], 255)
+    out = Image.fromarray(img, "RGBA").resize((W, H), Image.LANCZOS)
+    bb = out.getbbox()
+    return out.crop(bb) if bb else out
+
+
+# ======================================================= immagini di base
+
+def cat_png() -> str:
+    """Gatto disegnato, sfondo trasparente (come un PNG gia' ritagliato)."""
+    im = Image.new("RGBA", (600, 700), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    body = (235, 150, 60, 255)
+    d.ellipse([150, 330, 450, 690], fill=body)                        # corpo
+    d.polygon([(140, 120), (210, 280), (120, 300)], fill=body)          # orecchio sx
+    d.polygon([(460, 120), (390, 280), (480, 300)], fill=body)          # orecchio dx
+    d.ellipse([110, 160, 490, 480], fill=body)                         # testa
+    d.polygon([(155, 160), (195, 255), (145, 265)], fill=(250, 190, 170, 255))
+    d.polygon([(445, 160), (405, 255), (455, 265)], fill=(250, 190, 170, 255))
+    for cx in (230, 370):
+        d.ellipse([cx - 38, 270, cx + 38, 350], fill=(255, 255, 255, 255))
+        d.ellipse([cx - 18, 285, cx + 18, 345], fill=(40, 60, 40, 255))
+    d.polygon([(285, 370), (315, 370), (300, 390)], fill=(220, 90, 110, 255))
+    d.ellipse([200, 520, 400, 690], fill=(255, 235, 210, 255))         # pancia
+    for y in (215, 240):
+        d.line([(300, y - 30), (300, y)], fill=(190, 110, 40, 255), width=10)
+    d.line([(300, 395), (270, 420)], fill=(90, 50, 30, 255), width=6)
+    d.line([(300, 395), (330, 420)], fill=(90, 50, 30, 255), width=6)
+    for s in (-1, 1):
+        for dy in (-12, 8):
+            d.line([(300 + s * 60, 395 + dy), (300 + s * 170, 380 + dy * 2)], fill=(90, 50, 30, 255), width=4)
+    return png_b64(im)
+
+
+def landscape_png() -> str:
+    """Paesaggio al tramonto: sole, montagne, lago."""
+    w, h = 900, 600
+    y = np.linspace(0, 1, h)[:, None, None]
+    sky = np.array([255, 170, 90]) * (1 - y) + np.array([90, 60, 140]) * y
+    im = Image.fromarray(np.broadcast_to(sky, (h, w, 3)).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    d.ellipse([360, 140, 560, 340], fill=(255, 236, 160))
+    d.polygon([(0, 420), (160, 230), (320, 400), (480, 200), (700, 410), (900, 260), (900, 600), (0, 600)],
+              fill=(60, 50, 90))
+    d.polygon([(0, 470), (250, 330), (520, 470), (760, 340), (900, 450), (900, 600), (0, 600)], fill=(35, 40, 70))
+    d.rectangle([0, 480, 900, 600], fill=(40, 70, 120))
+    for i in range(8):
+        d.line([(330 + i * 12, 500 + i * 12), (590 - i * 12, 500 + i * 12)], fill=(255, 220, 150), width=4)
+    return png_b64(im)
+
+
+def tools_png() -> str:
+    im = Image.new("RGB", (1200, 850), (246, 246, 240))
+    d = ImageDraw.Draw(im)
+    dark = (45, 45, 50)
+    d.rounded_rectangle([120, 180, 760, 250], 30, fill=dark)        # chiave
+    d.ellipse([720, 120, 900, 310], fill=dark)
+    d.ellipse([780, 180, 840, 250], fill=(246, 246, 240))
+    d.rectangle([150, 470, 640, 520], fill=(60, 60, 70))            # cacciavite
+    d.rounded_rectangle([640, 440, 900, 550], 40, fill=(180, 40, 40))
+    d.ellipse([960, 420, 1080, 720], fill=(40, 40, 45))             # metro
+    return png_b64(im)
+
+
+def png_b64(im: Image.Image) -> str:
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def b64img(s: str) -> Image.Image:
+    return Image.open(io.BytesIO(base64.b64decode(s)))
+
+
+# ============================================================ le schede
+
+def fdm_retro(kind: str, params: dict, az=-32, el=34, glow=False) -> Image.Image:
+    r = client.post("/api/fdm/retro/preview", json={"kind": kind, "params": params})
+    r.raise_for_status()
+    j = r.json()
+    parts = [(load_stl(p["stl_b64"]), hexrgb(p["color"])) for p in j["parts"]]
+    return render3d(parts, az, el, glow)
+
+
+def fdm_two(ep: str, body: dict, base: str, feat: str, az=-25, el=40) -> Image.Image:
+    r = client.post(f"/api/fdm/{ep}/preview", json=body)
+    r.raise_for_status()
+    j = r.json()
+    return render3d([(load_stl(j["base_stl_b64"]), hexrgb(base)), (load_stl(j["features_stl_b64"]), hexrgb(feat))],
+                    az, el)
+
+
+def laser(kind: str, params: dict, **kw) -> Image.Image:
+    body = {"kind": kind, "params": params, "machine_id": "mecpow_x5pro", "material": "compensato_3", **kw}
+    r = client.post("/api/laser/ideas/preview", json=body)
+    r.raise_for_status()
+    im = b64img(r.json()["png_b64"]).convert("RGB")
+    # sfondo legno chiaro -> trasparente per appoggiarlo sullo sfondo
+    a = np.asarray(im).astype(int)
+    bgc = np.array([245, 238, 225])
+    mask = (np.abs(a - bgc).sum(2) > 18).astype(np.uint8) * 255
+    out = im.convert("RGBA")
+    out.putalpha(Image.fromarray(mask).filter(ImageFilter.MaxFilter(3)))
+    return wood_under(out)
+
+
+def wood_under(img: Image.Image) -> Image.Image:
+    """Pezzo su un ritaglio di compensato (per laser)."""
+    w, h = img.size
+    pad = int(0.08 * max(w, h))
+    yy, xx = np.mgrid[0:h + 2 * pad, 0:w + 2 * pad]
+    grain = 8 * np.sin(yy / 6.0 + 3 * np.sin(xx / 90.0)) + 4 * np.sin(yy / 2.3)
+    rgb = np.stack([226 + grain, 196 + grain * 0.9, 150 + grain * 0.7], -1)
+    board = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
+    board.alpha_composite(img, (pad, pad))
+    return rounded(board, 10)
+
+
+def cnc(kind: str, params: dict, tool_d: float = 3.175, sheet: int = 0) -> Image.Image:
+    body = {"kind": kind, "params": params, "machine_id": "makera_z1pro", "material": "legno_duro",
+            "tool_d": tool_d, "v_angle": 60}
+    r = client.post("/api/cnc/ideas/preview", json=body)
+    r.raise_for_status()
+    return rounded(b64img(r.json()["pngs"][sheet]).convert("RGB"), 10)
+
+
+def laser_box() -> Image.Image:
+    p = boxgen.BoxParams(width=90, depth=60, height=45, thickness=3, kerf=0.1, lid=True)
+    sh = boxgen.layout_sheets(p, 260, 260)[0]
+    import re
+    w, h = sh["width_mm"], sh["height_mm"]
+    k = 4
+    board = wood_under(Image.new("RGBA", (int(w * k), int(h * k)), (0, 0, 0, 0)))
+    d = ImageDraw.Draw(board)
+    pad = int(0.08 * max(w * k, h * k))
+    for dd in re.findall(r' d="([^"]+)"', sh["svg"]):
+        n = [float(v) for v in dd.replace("M", " ").replace("L", " ").replace("Z", " ").split()]
+        pts = [(pad + x * k, pad + y * k) for x, y in zip(n[0::2], n[1::2])]
+        d.polygon(pts, fill=(214, 180, 132), outline=(200, 40, 40))
+        d.line(pts + [pts[0]], fill=(200, 40, 40), width=3)
+    return board
+
+
+def endmill() -> Image.Image:
+    """Illustrazione: fresa con trucioli (scheda Velocita')."""
+    im = Image.new("RGBA", (520, 360), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([210, 10, 310, 150], 10, fill=(170, 176, 186))           # gambo
+    d.rectangle([215, 150, 305, 290], fill=(120, 128, 140))                       # taglienti
+    for i in range(6):
+        y = 150 + i * 24
+        d.polygon([(215, y), (305, y + 14), (305, y + 26), (215, y + 12)], fill=(200, 206, 216))
+    d.polygon([(215, 290), (305, 290), (285, 312), (235, 312)], fill=(120, 128, 140))
+    d.rectangle([40, 300, 480, 350], fill=(214, 178, 128))                         # legno
+    d.rectangle([215, 300, 305, 330], fill=(120, 92, 60))
+    import random
+    rnd = random.Random(3)
+    for _ in range(26):
+        x, y = rnd.uniform(90, 430), rnd.uniform(200, 300)
+        if 200 < x < 320:
+            continue
+        r = rnd.uniform(5, 11)
+        d.arc([x - r, y - r, x + r, y + r], rnd.uniform(0, 180), rnd.uniform(200, 340),
+              fill=(230, 196, 140), width=4)
+    for i, a in enumerate((-30, 0, 30)):                                      # frecce di rotazione
+        d.arc([150, 60 + i * 0, 370, 120], 200 + a, 340 + a, fill=(255, 150, 80), width=5)
+    return im
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    cat, land, tools = cat_png(), landscape_png(), tools_png()
+    jobs = {
+        "fdm-portachiavi": lambda: place(fdm_two("coaster", {"text": "LUCA", "color": True, "fill": True,
+                                                              "hole_auto": True, "text_pos": "sopra"},
+                                                  "#2f6fd6", "#ffffff"), "fdm"),
+        "fdm-biglietto": lambda: place(fdm_two("card", {"name": "Mario Rossi", "role": "Maker",
+                                                         "qr": "https://example.com", "color": True,
+                                                         "auto_fit": True}, "#22252b", "#f2c14e"), "fdm"),
+        "fdm-neon": lambda: place(fdm_retro("neon", {"text": "Ciao"}, el=40), "fdm"),
+        "fdm-sagoma": lambda: place(fdm_retro("sagoma", {"image": cat}, az=-22, el=18), "fdm"),
+        "fdm-lampada": lambda: place(fdm_retro("lampada", {"image": land}, az=-165, el=12, glow=True), "fdm"),
+        "fdm-formine": lambda: place(fdm_retro("formina", {}, el=45), "fdm"),
+        "fdm-vaso": lambda: place(fdm_retro("vaso", {}, az=-25, el=22), "fdm"),
+        "laser-prova": lambda: place(laser("prova", {}), "laser"),
+        "laser-foto": lambda: place(laser("foto", {"image": cat, "frame": "contorno", "ring": "sopra",
+                                                    "width": 70}), "laser"),
+        "laser-portachiavi": lambda: place(laser("portachiavi", {"text": "Luca"}, copies=6, nesting=True,
+                                                 sheet_w=150, sheet_h=95), "laser"),
+        "laser-scatola": lambda: place(laser_box(), "laser"),
+        "cnc-velocita": lambda: place(endmill(), "cnc", shadow=False),
+        "cnc-insegna": lambda: place(cnc("scritta", {"text": "Casa"}), "cnc"),
+        "cnc-tagliere": lambda: place(cnc("tagliere", {}), "cnc"),
+        "cnc-vassoio": lambda: place(cnc("vassoio", {"cols": 3, "rows": 2, "width": 170, "height": 110}), "cnc"),
+        "cnc-scatola": lambda: place(cnc("scatola", {}), "cnc"),
+        "cnc-puzzle": lambda: place(cnc("puzzle", {"image": land, "width": 150}, tool_d=1.0), "cnc"),
+        "cnc-attrezzi": lambda: place(cnc("attrezzi", {"image": tools, "photo_w": 180, "depth": 10,
+                                                       "thickness": 18}), "cnc"),
+    }
+    only = set(sys.argv[1:])
+    for rid, fn in jobs.items():
+        if only and rid not in only:
+            continue
+        img = fn()
+        img.save(OUT / f"{rid}.webp", "WEBP", quality=82, method=6)
+        print(rid, (OUT / f"{rid}.webp").stat().st_size // 1024, "KB")
+
+
+if __name__ == "__main__":
+    main()
