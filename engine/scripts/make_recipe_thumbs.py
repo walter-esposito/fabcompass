@@ -624,6 +624,7 @@ def main() -> None:
         "cnc-attrezzi": lambda: place(cnc("attrezzi", {"image": tools, "photo_w": 180, "depth": 10,
                                                        "thickness": 18}), "cnc"),
     }
+    jobs["tool-rilievo"] = lambda: place(cnc("rilievo", {"image": cat_flat, "width": 120, "depth": 4}), "cnc")
     jobs.update(tool_jobs())
     only = set(sys.argv[1:])
     for rid, fn in jobs.items():

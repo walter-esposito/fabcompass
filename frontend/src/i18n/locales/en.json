@@ -3747,5 +3747,21 @@
   "Avvialo anche prima di stampare: parte da solo con la stampa e si ferma alla fine. Tieni OrcaForge aperto.": "You can start it before printing: it starts with the print and stops at the end. Keep OrcaForge open.",
   "Timelapse": "Timelapse",
   "{{n}} foto": "{{n}} photos",
-  "Video accelerato della stampa con la fotocamera": "Sped-up video of the print from the camera"
+  "Video accelerato della stampa con la fotocamera": "Sped-up video of the print from the camera",
+  "Rilievo da foto": "Relief from a photo",
+  "Una foto diventa un bassorilievo nel legno: le parti chiare restano in alto, le scure vengono scavate (come una litofania, ma fresata).": "A photo becomes a bas-relief in wood: light parts stay high, dark parts are carved (like a lithophane, but milled).",
+  "Foto (volti, animali, paesaggi con contrasto)": "Photo (faces, animals, landscapes with contrast)",
+  "Profondità massima del rilievo (mm)": "Maximum relief depth (mm)",
+  "Le parti chiare": "Light parts",
+  "Restano in alto": "Stay high",
+  "Vengono scavate": "Are carved",
+  "Fine (lenta)": "Fine (slow)",
+  "Veloce (righe visibili)": "Fast (visible lines)",
+  "Ritaglia il quadro": "Cut out the picture",
+  "Ammorbidisci la foto": "Soften the photo",
+  "Calibra il filamento": "Calibrate the filament",
+  "Quattro piccole stampe di prova per trovare temperatura, flusso, pressure advance e retrazione giusti.": "Four small test prints to find the right temperature, flow, pressure advance and retraction.",
+  "Una foto diventa un bassorilievo nel legno: le parti chiare restano in alto.": "A photo becomes a bas-relief in wood: light parts stay high.",
+  "Dal disegno a mano al laser": "From hand drawing to laser",
+  "Fotografa un disegno su carta: diventa linee da incidere o tagliare.": "Photograph a drawing on paper: it becomes lines to engrave or cut."
 }

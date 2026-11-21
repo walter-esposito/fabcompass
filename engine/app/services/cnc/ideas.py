@@ -50,6 +50,8 @@ class Op:
     dogbone: bool = False
     width: float = 0.0            # smusso: larghezza in superficie
     label: str = ""
+    height: Optional[np.ndarray] = None   # rilievo: profondita' (mm) sulla tela
+    finish: float = 0.5                   # rilievo: passo della finitura (mm)
 
 
 @dataclass
@@ -391,6 +393,41 @@ def build_puzzle(p: dict, ctx: Ctx) -> Design:
     return Design(cv, th, ops, part=body, photo=photo, photo_box=(x0, y0, x0 + W, y0 + H))
 
 
+def build_rilievo(p: dict, ctx: Ctx) -> Design:
+    """Bassorilievo da una foto: chiaro in alto, scuro in basso (o al
+    contrario), sgrossatura + finitura con la fresa piatta."""
+    from .relief import depth_from_image
+    photo = cutout.load_image(base64.b64decode(p["image"])).convert("RGB")
+    W = float(p["width"])
+    H = W * photo.height / photo.width
+    th = float(p["thickness"])
+    D = float(p["depth"])
+    if D > th - 1:
+        raise ValueError(f"Rilievo di {D:g} mm su un materiale da {th:g} mm: lascia almeno 1 mm di fondo.")
+    cv = ctx.canvas(W + 12, H + 12)
+    x0, y0 = -W / 2, H / 2
+    c0, r0 = cv.px(x0, y0)
+    c0, r0 = int(round(c0)), int(round(r0))
+    wpx, hpx = max(2, int(round(W / cv.cell))), max(2, int(round(H / cv.cell)))
+    dep = depth_from_image(photo, wpx, hpx, D, light_high=p["light"] == "alto",
+                           smooth=float(p["smooth"]))
+    height = np.zeros((cv.ny, cv.nx), np.float32)
+    height[r0:r0 + hpx, c0:c0 + wpx] = dep[:cv.ny - r0, :cv.nx - c0]
+    region = cv.rect(-W / 2, -H / 2, W / 2, H / 2, 0)
+    finish = {"fine": 0.3, "normale": 0.5, "veloce": 0.9}[p["detail"]]
+    ops = [Op("relief", "flat", mask=region, height=height, depth=D, finish=finish,
+              label="rilievo 3D")]
+    if p["border"] != "no":
+        frame = cv.rect(-W / 2 - 4, -H / 2 - 4, W / 2 + 4, H / 2 + 4, 3) if p["border"] == "rettangolo"             else cv.ellipse(0, 0, W / 2 + 4, H / 2 + 4)
+        ops.append(_cut(frame, th, label="ritaglio del quadro"))
+    ctx.notes.append("Con la fresa piatta restano piccoli gradini: carta vetro fine alla fine. Con una "
+                     "fresa a punta sferica il rilievo viene più liscio.")
+    if finish <= 0.3:
+        ctx.notes.append("Dettaglio fine: tante righe, ci vuole tempo. Prova prima su un pezzo piccolo.")
+    # anteprima = il legno scavato (non la foto sopra)
+    return Design(cv, th, ops, part=region)
+
+
 def build_attrezzi(p: dict, ctx: Ctx) -> Design:
     data = base64.b64decode(p["image"] or "") if p.get("image") else b""
     if not data:
@@ -595,12 +632,28 @@ KINDS: Dict[str, dict] = {
                      TH(20, 5, 60),
                      _choice("cut", "Ritaglia il pannello", "si", [("si", "Sì"), ("no", "No, ho già la tavola")]),
                  ]},
+    "rilievo": {"label": "Rilievo da foto", "group": "Foto",
+                "desc": "Una foto diventa un bassorilievo nel legno: le parti chiare restano in alto, "
+                        "le scure vengono scavate (come una litofania, ma fresata).",
+                "fields": [
+                    _f("image", "Foto (volti, animali, paesaggi con contrasto)", "image", "", required=True),
+                    _f("width", "Larghezza (mm)", "number", 100, min=20, max=400, step=1),
+                    _f("depth", "Profondità massima del rilievo (mm)", "number", 3, min=0.5, max=20, step=0.5),
+                    _choice("light", "Le parti chiare", "alto", [("alto", "Restano in alto"),
+                                                                  ("basso", "Vengono scavate")]),
+                    _choice("detail", "Finitura", "normale", [("fine", "Fine (lenta)"), ("normale", "Normale"),
+                                                              ("veloce", "Veloce (righe visibili)")]),
+                    _choice("border", "Ritaglia il quadro", "no", [("no", "No"), ("rettangolo", "Rettangolo"),
+                                                                    ("ovale", "Ovale")]),
+                    _f("smooth", "Ammorbidisci la foto", "number", 1.0, min=0, max=4, step=0.5, advanced=True),
+                    TH(12, 3, 60),
+                ]},
 }
 
 BUILDERS = {"scritta": build_scritta, "portachiavi": build_portachiavi,
             "sottobicchiere": build_sottobicchiere, "tagliere": build_tagliere,
             "vassoio": build_vassoio, "scatola": build_scatola, "puzzle": build_puzzle,
-            "attrezzi": build_attrezzi}
+            "attrezzi": build_attrezzi, "rilievo": build_rilievo}
 
 
 def kinds() -> List[dict]:
@@ -671,6 +724,14 @@ def _steps_of(design: Design, ctx: Ctx, rec_flat: dict, rec_v: dict, post, rapid
                     ctx.notes.append(f"{op.label}: le parti larghe arrivano a {op.depth:g} mm e il fondo "
                                      "si fa a passate fitte (più lento). Con lettere più sottili o la V a "
                                      "90° si fa prima.")
+            elif op.kind == "relief":
+                from .relief import relief_moves
+                cell = cv.cell
+                mvr, rinfo = relief_moves(op.height, cell, -cv.w / 2, cv.h / 2, ctx.tool_d, cut.feed,
+                                          cut.plunge, cut.stepdown, op.finish, cut.clear_z)
+                mv += mvr
+                what.append(f"{op.label}: sgrossatura in {rinfo['levels']} livelli + finitura "
+                            f"({rinfo['rows']} righe), fino a {rinfo['deepest']:g} mm")
             elif op.kind == "chamfer":
                 d = op.width / ctx.tanh
                 lps = C.loops(op.mask, cv)
@@ -754,7 +815,9 @@ def depth_map(design: Design, ctx: Ctx) -> np.ndarray:
     dep = np.zeros((cv.ny, cv.nx), np.float32)
     th = design.thickness or 20.0
     for op in design.ops:
-        if op.kind == "vcarve":
+        if op.kind == "relief" and op.height is not None:
+            dep = np.maximum(dep, op.height)
+        elif op.kind == "vcarve":
             dep = np.maximum(dep, np.minimum(C.inside_dist(op.mask, cv.cell) / ctx.tanh, op.depth))
         elif op.kind == "pocket":
             safe = C.inside_dist(op.mask, cv.cell) >= ctx.r - 0.5 * cv.cell
