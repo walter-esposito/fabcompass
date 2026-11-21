@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api, type PhotoMode, type PhotoParams, type PhotoPreview, type PhotoSuggest } from "../../api/client";
+import { api, type PhotoMode, type PhotoPalette, type PhotoParams, type PhotoPreview, type PhotoSuggest } from "../../api/client";
 import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
@@ -25,6 +25,20 @@ const DEFAULT_COLORS: Record<number, string[]> = {
   4: ["#111111", "#555555", "#aaaaaa", "#ffffff"],
 };
 
+// Foto a colori CMY + bianco: TD dei filamenti (mm), ricordati fra una
+// volta e l'altra; misurati con la stampa di prova a gradini.
+const CMY_LAYER = 0.08;
+const TD_KEY = "orcaforge.photo.td";
+function loadTd(): number[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(TD_KEY) || "null");
+    if (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && x > 0)) return v;
+  } catch {
+    /* niente: valori di partenza */
+  }
+  return [1.2, 1.2, 1.2];
+}
+
 function fmt(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
@@ -36,8 +50,24 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
   const [imageName, setImageName] = useState("");
   const [fileError, setFileError] = useState("");
   const [mode, setMode] = useState<PhotoMode>(
-    initialKind === "colori" || initialKind === "strati" ? initialKind : "litofania",
+    initialKind === "colori" || initialKind === "strati" || initialKind === "mosaico" || initialKind === "cmy"
+      ? initialKind
+      : "litofania",
   );
+  // mosaico: colori presi dalla foto (o dalle bobine)
+  const [mN, setMN] = useState(4);
+  const [mColors, setMColors] = useState<string[]>(["#1a1a1a", "#c8323c", "#e8c547", "#f4f4f0"]);
+  const [mPixel, setMPixel] = useState("0.5");
+  const [faceDown, setFaceDown] = useState(true);
+  const [dither, setDither] = useState(false);
+  const [mThick, setMThick] = useState("2");
+  const [palette, setPalette] = useState<PhotoPalette | null>(null);
+  const [paletteBusy, setPaletteBusy] = useState(false);
+  // foto a colori CMY + bianco (luce normale)
+  const [cmyColors, setCmyColors] = useState<string[]>(["#f4f4f0", "#00aeef", "#ec008c", "#fff200"]);
+  const [td, setTd] = useState<number[]>(loadTd);
+  const [calib, setCalib] = useState(false);
+  const [stepIn, setStepIn] = useState<string[]>(["", "", ""]);
   const [size, setSize] = useState("100");
   const [negative, setNegative] = useState(false);
   // litofania
@@ -103,8 +133,83 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
     setSuggest(null);
   }
 
+  // mosaico: i colori migliori per questa foto, appena caricata
+  useEffect(() => {
+    if (mode !== "mosaico" || !imageB64) return;
+    let cancelled = false;
+    setPaletteBusy(true);
+    api
+      .photoPalette(imageB64, mN)
+      .then((r) => {
+        if (cancelled || !alive.current) return;
+        setMColors(r.colors);
+        setPalette(r);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled && alive.current) setPaletteBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, imageB64, mN]);
+
+  async function paletteFromSpools() {
+    if (!imageB64) return;
+    setPaletteBusy(true);
+    try {
+      const r = await api.photoPalette(imageB64, mN, true);
+      if (alive.current) setPalette(r);
+    } catch (e) {
+      if (alive.current) setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setPaletteBusy(false);
+    }
+  }
+
+  function saveTd(next: number[]) {
+    setTd(next);
+    try {
+      localStorage.setItem(TD_KEY, JSON.stringify(next));
+    } catch {
+      /* il browser non salva: resta per questa volta */
+    }
+  }
+
+  function applySteps() {
+    const next = td.map((v, i) => {
+      const n = Number.parseInt(stepIn[i], 10);
+      return Number.isFinite(n) && n > 0 ? Math.round(n * CMY_LAYER * 100) / 100 : v;
+    });
+    saveTd(next);
+    setCalib(false);
+  }
+
   const params = useMemo<PhotoParams | null>(() => {
+    if (mode === "cmy" && calib) {
+      return { image_b64: "", mode, colors: cmyColors, td, calibration: true };
+    }
     if (!imageB64) return null;
+    const numM = (s: string): number | undefined => {
+      const n = Number.parseFloat(s.replace(",", "."));
+      return Number.isFinite(n) ? n : undefined;
+    };
+    if (mode === "mosaico") {
+      return {
+        image_b64: imageB64,
+        mode,
+        width: numM(size),
+        colors: mColors,
+        pixel: numM(mPixel),
+        face_down: faceDown,
+        dither,
+        thickness: numM(mThick),
+        frame: withFrame ? 3 : 0,
+      };
+    }
+    if (mode === "cmy") {
+      return { image_b64: imageB64, mode, width: numM(size), colors: cmyColors, td, frame: withFrame ? 3 : 0 };
+    }
     const num = (s: string): number | undefined => {
       const n = Number.parseFloat(s.replace(",", "."));
       return Number.isFinite(n) ? n : undefined;
@@ -133,7 +238,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
       };
     }
     return { ...common, colors, base: num(base), height: num(height), manual_change: manual };
-  }, [imageB64, mode, size, negative, shape, standing, withFrame, minT, maxT, arc, lithoColor, colors, base, height, manual, cmyw, colorLayers]);
+  }, [imageB64, mode, size, negative, shape, standing, withFrame, minT, maxT, arc, lithoColor, colors, base, height, manual, cmyw, colorLayers, mColors, mPixel, faceDown, dither, mThick, cmyColors, td, calib]);
 
   useEffect(() => {
     if (!params) {
@@ -171,7 +276,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
   async function askSpoolman() {
     setSuggestBusy(true);
     try {
-      const r = await api.photoSuggest(mode, mode === "strati" ? nColors : mode === "colori" ? 4 : 2, grams);
+      const r = await api.photoSuggest(mode, mode === "strati" ? nColors : mode === "colori" || mode === "cmy" ? 4 : 2, grams);
       if (alive.current) setSuggest(r);
     } catch (e) {
       if (alive.current)
@@ -185,6 +290,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
     if (!suggest || suggest.suggestion.length === 0) return;
     if (mode === "litofania") setLithoColor(suggest.suggestion[0].color);
     else if (mode === "colori") setCmyw(suggest.suggestion.map((s) => s.color));
+    else if (mode === "cmy") setCmyColors(suggest.suggestion.map((s) => s.color));
     else setColors(suggest.suggestion.map((s) => s.color));
   }
 
@@ -207,11 +313,14 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
   }
 
   const ready = params !== null && !previewError && preview !== null;
-  const printColors = mode === "litofania" ? [lithoColor] : mode === "colori" ? cmyw : colors;
+  const printColors =
+    mode === "litofania" ? [lithoColor] : mode === "colori" ? cmyw : mode === "mosaico" ? mColors : mode === "cmy" ? cmyColors : colors;
   const labels =
     mode === "litofania"
       ? [t("filamento 1: chiaro (meglio bianco)")]
-      : mode === "colori"
+      : mode === "mosaico"
+        ? mColors.map((_c, i) => (i === 0 ? t("filamento 1: lastra e cornice") : t("filamento {{n}}", { n: i + 1 })))
+      : mode === "colori" || mode === "cmy"
         ? [t("filamento 1: bianco"), t("filamento 2: ciano"), t("filamento 3: magenta"), t("filamento 4: giallo")]
       : colors.map((_c, i) =>
           i === 0
@@ -221,7 +330,13 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
               : t("filamento {{n}}", { n: i + 1 }),
         );
   const note =
-    mode === "litofania"
+    mode === "mosaico"
+      ? t("Serve una stampante con tanti filamenti quanti i colori (AMS, ACE, più testine). Con la faccia sul piatto i cambi colore sono tutti nei primi 3 strati, poi stampa il primo colore da solo.")
+      : mode === "cmy"
+        ? calib
+          ? t("Stampa di prova: 4 filamenti (bianco, ciano, magenta, giallo), strati da 0,08 mm. Pochi grammi.")
+          : t("Serve una stampante a 4 colori. Base bianca, poi strati da 0,08 mm di ciano, magenta e giallo: il colore cambia a ogni strato. Riempimento al 100% (lo imposto io).")
+      : mode === "litofania"
       ? t("Litofania: un solo filamento chiaro, strati da 0,12 mm e riempimento al 100% (li imposto io). Si guarda con una luce dietro.")
       : mode === "colori"
         ? t("Serve una stampante a 4 colori (AMS, ACE, 4 testine): nei primi millimetri il colore cambia a ogni strato. Strati da 0,1 mm e riempimento al 100% (li imposto io). Si guarda con una luce dietro.")
@@ -256,10 +371,20 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
               <button type="button" className={mode === "strati" ? "active" : ""} onClick={() => { setMode("strati"); setSuggest(null); }}>
                 {t("Foto a strati (grigi)")}
               </button>
+              <button type="button" className={mode === "mosaico" ? "active" : ""} onClick={() => { setMode("mosaico"); setSuggest(null); }}>
+                {t("Mosaico a colori")}
+              </button>
+              <button type="button" className={mode === "cmy" ? "active" : ""} onClick={() => { setMode("cmy"); setSuggest(null); }}>
+                {t("Foto a colori (luce normale)")}
+              </button>
             </div>
           </label>
           <div className="muted small">
-            {mode === "litofania"
+            {mode === "mosaico"
+              ? t("La foto ridotta a pochi colori pieni (quelli delle tue bobine), stampata come una lastra piatta: effetto illustrazione o poster. Va bene su qualsiasi stampante multicolore.")
+              : mode === "cmy"
+                ? t("Una foto a colori da guardare con la luce normale: su una base bianca, strati sottili di ciano, magenta e giallo si sovrappongono e mescolano i colori. Prima conviene fare la stampa di prova dei filamenti.")
+              : mode === "litofania"
               ? t("Una lastra sottile che, messa davanti a una luce, mostra la foto: dove la foto è scura la plastica è più spessa. Si stampa con un solo filamento, meglio bianco.")
               : mode === "colori"
                 ? t("Come la litofania, ma a colori: sotto ci sono strati sottili di ciano, magenta e giallo che colorano la luce, sopra la lastra bianca che fa luci e ombre. Servono 4 filamenti e una stampante multicolore.")
@@ -268,8 +393,6 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
           <div className="photo-soon">
             <div className="small"><strong>{t("In arrivo")}</strong></div>
             <ul className="muted small">
-              <li>{t("Foto a colori «a mosaico»: la foto ridotta ai colori delle tue bobine, stampata piatta")}</li>
-              <li>{t("Foto a colori da guardare con la luce normale (strati ciano, magenta, giallo e bianco)")}</li>
               <li>{t("Esportazione per Snapmaker Orca (FullSpectrum) per la Snapmaker U1")}</li>
             </ul>
           </div>
@@ -342,6 +465,141 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
             </div>
           )}
 
+          {mode === "mosaico" && (
+            <>
+              <label>
+                {t("Quanti colori")}
+                <div className="seg">
+                  {[2, 3, 4, 5, 6].map((n) => (
+                    <button key={n} type="button" className={mN === n ? "active" : ""} onClick={() => setMN(n)}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </label>
+              <div className="muted small">
+                {paletteBusy
+                  ? t("Cerco i colori migliori per questa foto…")
+                  : t("Colori presi dalla foto (dal più scuro al più chiaro); puoi cambiarli o usare quelli delle tue bobine:")}
+              </div>
+              <div className="guided-row photo-colors">
+                {mColors.map((c, i) => (
+                  <label key={i}>
+                    {i + 1}
+                    <input
+                      type="color"
+                      value={c}
+                      onChange={(e) => setMColors((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="photo-spool">
+                <button className="btn btn-secondary" type="button" onClick={() => void paletteFromSpools()} disabled={paletteBusy || !imageB64}>
+                  {t("Scegli fra le mie bobine (Spoolman)")}
+                </button>
+                {palette?.configured === false && (
+                  <div className="muted small">
+                    {t("Spoolman non è collegato: impostalo nella pagina")} <Link to="/magazzino">{t("Magazzino")}</Link>.
+                  </div>
+                )}
+                {palette?.error_spoolman && <div className="status-err small">{palette.error_spoolman}</div>}
+                {palette?.suggestion && palette.suggestion.length > 0 && (
+                  <>
+                    <ul className="photo-spool-list">
+                      {palette.suggestion.map((s, i) => (
+                        <li key={s.id}>
+                          <span className="legend-swatch" style={{ background: s.color }} /> <strong>{t("Slot {{n}}", { n: i + 1 })}</strong>:{" "}
+                          {[s.vendor, s.material, s.name].filter(Boolean).join(" · ")} (#{s.id})
+                        </li>
+                      ))}
+                    </ul>
+                    <button className="btn btn-ghost" type="button" onClick={() => setMColors(palette.suggestion!.map((s) => s.color))}>
+                      {t("Usa questi colori")}
+                    </button>
+                  </>
+                )}
+                {palette?.configured && palette.suggestion?.length === 0 && !palette.error_spoolman && (
+                  <div className="muted small">{t("Non hai abbastanza bobine di colori diversi.")}</div>
+                )}
+              </div>
+              <label>
+                {t("Lato della foto")}
+                <div className="seg">
+                  <button type="button" className={faceDown ? "active" : ""} onClick={() => setFaceDown(true)}>
+                    {t("Sul piatto (liscia)")}
+                  </button>
+                  <button type="button" className={!faceDown ? "active" : ""} onClick={() => setFaceDown(false)}>
+                    {t("In alto")}
+                  </button>
+                </div>
+              </label>
+              <div className="muted small">
+                {faceDown
+                  ? t("La foto nasce sul piatto: viene liscia e lucida come il piatto, e i cambi colore sono solo nei primi strati.")
+                  : t("La foto è sulla faccia di sopra: si vede subito, ma la superficie ha le righe degli strati.")}
+              </div>
+            </>
+          )}
+          {mode === "cmy" && (
+            <>
+              <div className="muted small">{t("Filamenti (meglio PLA dello stesso tipo; ciano, magenta e giallo un po' trasparenti):")}</div>
+              <div className="guided-row photo-colors">
+                {[t("Bianco"), t("Ciano"), t("Magenta"), t("Giallo")].map((l, i) => (
+                  <label key={i}>
+                    {l}
+                    <input
+                      type="color"
+                      value={cmyColors[i]}
+                      onChange={(e) => setCmyColors((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="photo-calib">
+                <strong>{t("Trasparenza dei filamenti (TD)")}</strong>
+                <div className="muted small">
+                  {t("Ciano {{c}} mm · magenta {{m}} mm · giallo {{y}} mm", { c: td[0], m: td[1], y: td[2] })}
+                </div>
+                {!calib ? (
+                  <button className="btn btn-secondary" type="button" onClick={() => setCalib(true)}>
+                    {t("Misurala con la stampa di prova")}
+                  </button>
+                ) : (
+                  <>
+                    <ol className="muted small">
+                      <li>{t("Stampa la prova qui a destra («Stampalo»): tre file di 12 gradini su base bianca, ciano, magenta e giallo, e a destra di ogni fila un blocco pieno.")}</li>
+                      <li>{t("Guarda ogni fila alla luce normale: conta da sinistra il primo gradino che ha lo stesso colore del blocco pieno (le tacche bianche sono ai gradini 4, 8 e 12).")}</li>
+                      <li>{t("Scrivi i tre numeri qui sotto.")}</li>
+                    </ol>
+                    <div className="guided-row">
+                      {[t("Ciano"), t("Magenta"), t("Giallo")].map((l, i) => (
+                        <label key={i}>
+                          {t("{{c}}: gradino", { c: l })}
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            value={stepIn[i]}
+                            onChange={(e) => setStepIn((s) => s.map((x, j) => (j === i ? e.target.value : x)))}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <div className="conn-actions">
+                      <button className="btn btn-primary" type="button" onClick={applySteps}>
+                        {t("Salva e torna alla foto")}
+                      </button>
+                      <button className="btn btn-ghost" type="button" onClick={() => setCalib(false)}>
+                        {t("Annulla")}
+                      </button>
+                    </div>
+                    <div className="muted small">{t("Se anche il gradino 12 è più chiaro del blocco, scrivi 12: il filamento è molto trasparente.")}</div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
           {mode === "colori" && (
             <>
               <label>
@@ -407,6 +665,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
             </>
           )}
 
+          {mode !== "mosaico" && (
           <div className="photo-spool">
             <button className="btn btn-secondary" type="button" onClick={() => void askSpoolman()} disabled={suggestBusy || !preview}>
               {suggestBusy ? t("Cerco…") : t("Proponi le bobine da Spoolman")}
@@ -445,6 +704,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
               </>
             )}
           </div>
+          )}
 
           <details className="gen-advanced">
             <summary>{t("Impostazioni avanzate")}</summary>
@@ -475,6 +735,56 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                   <input type="color" value={lithoColor} onChange={(e) => setLithoColor(e.target.value)} />
                 </label>
               </>
+            ) : mode === "mosaico" ? (
+              <>
+                <label>
+                  {t("Dettaglio (lato del tassello)")}
+                  <div className="seg">
+                    {["0.4", "0.5", "0.8"].map((v) => (
+                      <button key={v} type="button" className={mPixel === v ? "active" : ""} onClick={() => setMPixel(v)}>
+                        {v.replace(".", ",")} mm
+                      </button>
+                    ))}
+                  </div>
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />{" "}
+                  {t("Puntinatura (più sfumature, ma puntini piccoli che a volte non vengono)")}
+                </label>
+                <label>
+                  {t("Spessore della lastra (mm)")}
+                  <input type="number" min={1} max={10} step={0.2} value={mThick} onChange={(e) => setMThick(e.target.value)} />
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={withFrame} onChange={(e) => setWithFrame(e.target.checked)} />{" "}
+                  {t("Cornice di 3 mm")}
+                </label>
+              </>
+            ) : mode === "cmy" ? (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={withFrame} onChange={(e) => setWithFrame(e.target.checked)} />{" "}
+                  {t("Cornice di 3 mm")}
+                </label>
+                <div className="guided-row">
+                  {[t("TD ciano (mm)"), t("TD magenta (mm)"), t("TD giallo (mm)")].map((l, i) => (
+                    <label key={i}>
+                      {l}
+                      <input
+                        type="number"
+                        min={0.1}
+                        max={10}
+                        step={0.08}
+                        value={td[i]}
+                        onChange={(e) => {
+                          const v = Number.parseFloat(e.target.value);
+                          if (Number.isFinite(v) && v > 0) saveTd(td.map((x, j) => (j === i ? v : x)));
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </>
             ) : mode === "colori" ? (
               <label className="check">
                 <input type="checkbox" checked={withFrame} onChange={(e) => setWithFrame(e.target.checked)} />{" "}
@@ -492,7 +802,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                 </label>
               </div>
             )}
-            {mode !== "colori" && (
+            {(mode === "litofania" || mode === "strati") && (
               <label className="check">
                 <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}
                 {t("Inverti chiari e scuri (negativo)")}
@@ -515,9 +825,9 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                   <StlPreview
                     stlB64={preview.stl_b64}
                     parts={
-                      mode === "colori" && preview.parts_stl_b64
+                      (mode === "colori" || mode === "mosaico" || mode === "cmy") && preview.parts_stl_b64
                         ? preview.parts_stl_b64
-                            .map((b, i) => ({ stlB64: b, colorHex: cmyw[i] }))
+                            .map((b, i) => ({ stlB64: b, colorHex: (mode === "colori" ? cmyw : mode === "mosaico" ? mColors : cmyColors)[i] }))
                             .filter((x) => x.stlB64 !== "")
                         : [{ stlB64: preview.stl_b64, colorHex: mode === "litofania" ? lithoColor : "#9aa3b2" }]
                     }
@@ -528,12 +838,23 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                 <figure>
                   <img src={"data:image/png;base64," + preview.sim_png_b64} alt="" />
                   <figcaption className="muted small">
-                    {mode !== "strati"
+                    {mode === "litofania" || mode === "colori"
                       ? t("Come apparirà con una luce dietro (simulazione)")
-                      : t("Come apparirà (simulazione approssimata)")}
+                      : mode === "cmy" && calib
+                        ? t("La prova come dovrebbe venire con i TD di adesso")
+                        : t("Come apparirà (simulazione approssimata)")}
                   </figcaption>
                 </figure>
               </div>
+              {mode === "mosaico" && preview.error != null && (
+                <div className={preview.error < 10 ? "status-ok small" : preview.error < 18 ? "muted small" : "hint-warn"}>
+                  {preview.error < 10
+                    ? t("Colori fedeli alla foto (differenza media {{e}}).", { e: preview.error })
+                    : preview.error < 18
+                      ? t("Colori abbastanza fedeli (differenza media {{e}}): con un colore in più migliora.", { e: preview.error })
+                      : t("Colori lontani dalla foto (differenza media {{e}}): aggiungi colori (2-6) o scegli colori più vicini a quelli della foto.", { e: preview.error })}
+                </div>
+              )}
               <div className="muted">
                 {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
                 {" · "}
@@ -562,6 +883,9 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
           ) : !previewError ? (
             <div className="empty">
               <div className="empty-title">{t("Carica una foto")}</div>
+              {mode === "cmy" && (
+                <div className="empty-sub">{t("Per la stampa di prova dei filamenti non serve la foto: premi «Misurala con la stampa di prova».")}</div>
+              )}
               <div className="empty-sub">{t("Funzionano meglio le foto nitide e ben contrastate, con il soggetto grande. L'anteprima si aggiorna da sola.")}</div>
             </div>
           ) : null}

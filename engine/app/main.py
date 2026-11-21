@@ -61,6 +61,7 @@ from .services.fdm import signs3d
 from .services.fdm import fullcontrol_gcode
 from .services.fdm import qr3d
 from .services.fdm import photo3d
+from .services.fdm import photo_color
 from .services.fdm import fonts3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
@@ -3163,7 +3164,7 @@ async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = Tr
 # GET /api/fdm/photo/suggest -> bobine consigliate da Spoolman.
 # ---------------------------------------------------------------------------
 
-PHOTO_MODES = ("litofania", "strati", "colori")
+PHOTO_MODES = ("litofania", "strati", "colori", "mosaico", "cmy")
 
 
 class PhotoParamsIn(BaseModel):
@@ -3189,6 +3190,16 @@ class PhotoParamsIn(BaseModel):
     manual_change: bool = False
     # litofania a colori: strati per ciascun colore (C, M, Y)
     color_layers: Optional[int] = None
+    # mosaico (2026-11-21): tassello, lastra, colori nella faccia
+    pixel: Optional[float] = None
+    thickness: Optional[float] = None
+    inlay: Optional[float] = None
+    face_down: Optional[bool] = None
+    dither: Optional[bool] = None
+    # foto a colori CMY + bianco: TD di ciano, magenta, giallo (mm) e
+    # stampa di prova a gradini (senza foto)
+    td: Optional[List[float]] = None
+    calibration: bool = False
 
 
 class PhotoJobParamsIn(PhotoParamsIn):
@@ -3207,7 +3218,25 @@ def _photo_image(body: PhotoParamsIn) -> bytes:
 
 def _photo_params(body: PhotoParamsIn):
     if body.mode not in PHOTO_MODES:
-        raise ValueError("Modalità non valida: litofania, strati o colori.")
+        raise ValueError("Modalità non valida: litofania, strati, colori, mosaico o cmy.")
+    if body.mode == "mosaico":
+        km: dict = {"autocontrast": False}
+        for k in ("width", "pixel", "thickness", "inlay", "frame", "face_down", "dither"):
+            if getattr(body, k) is not None:
+                km[k] = getattr(body, k)
+        if body.colors is not None:
+            km["colors"] = tuple(_hex_color_norm(c) for c in body.colors)
+        return photo_color.MosaicParams(**km)
+    if body.mode == "cmy":
+        kc2: dict = {"autocontrast": False}
+        for k in ("width", "pixel", "frame", "layer", "base"):
+            if getattr(body, k) is not None:
+                kc2[k] = getattr(body, k)
+        if body.colors is not None:
+            kc2["colors"] = tuple(_hex_color_norm(c) for c in body.colors)
+        if body.td is not None:
+            kc2["td"] = tuple(float(x) for x in body.td)
+        return photo_color.CmyParams(**kc2)
     if body.mode == "colori":
         kc: dict = {"autocontrast": body.autocontrast}
         for k, src in (("width", "width"), ("min_t", "min_t"), ("max_t", "max_t"),
@@ -3236,7 +3265,13 @@ def _photo_params(body: PhotoParamsIn):
 
 def _photo_build(body: PhotoParamsIn, preview: bool) -> Tuple[object, dict]:
     p = _photo_params(body)
+    if body.mode == "cmy" and body.calibration:
+        return p, photo_color.build_cmy_calibration(p)
     data = _photo_image(body)
+    if body.mode == "mosaico":
+        return p, photo_color.build_mosaic(data, p, preview=preview)
+    if body.mode == "cmy":
+        return p, photo_color.build_cmy(data, p, preview=preview)
     if body.mode == "litofania":
         return p, photo3d.build_lithophane(data, p, preview=preview)
     if body.mode == "colori":
@@ -3245,7 +3280,10 @@ def _photo_build(body: PhotoParamsIn, preview: bool) -> Tuple[object, dict]:
 
 
 def _photo_filename(body: PhotoParamsIn) -> str:
-    return {"litofania": "litofania.3mf", "colori": "litofania_a_colori.3mf"}.get(
+    if body.mode == "cmy" and body.calibration:
+        return "prova_filamenti_cmy.3mf"
+    return {"litofania": "litofania.3mf", "colori": "litofania_a_colori.3mf",
+            "mosaico": "mosaico_a_colori.3mf", "cmy": "foto_a_colori.3mf"}.get(
         body.mode, "foto_a_strati.3mf")
 
 
@@ -3254,6 +3292,15 @@ def _photo_3mf(body: PhotoParamsIn, p, r: dict) -> bytes:
             for i, (v, f) in enumerate(r["meshes"])]
     if body.mode == "litofania":
         return color_export.write_3mf(objs, {0: _hex_color_norm(body.litho_color)},
+                                      assembly_name="OrcaForge")
+    if body.mode in ("mosaico", "cmy"):
+        # parte 0 = lastra / base bianca, le altre = un colore ciascuna
+        # (dentro la lastra o sopra la base): i pezzi vuoti si saltano
+        names = (("bianco", "ciano", "magenta", "giallo") if body.mode == "cmy"
+                 else tuple(f"colore_{i + 1}" for i in range(len(p.colors))))
+        objs = [(names[i], i, v.tolist(), f.tolist())
+                for i, (v, f) in enumerate(r["meshes"]) if len(f)]
+        return color_export.write_3mf(objs, {i: c for i, c in enumerate(p.colors)},
                                       assembly_name="OrcaForge")
     if body.mode == "colori":
         # parte 1 bianco (lastra), 2-4 ciano/magenta/giallo dentro la lastra
@@ -3278,6 +3325,11 @@ def fdm_photo_preview(body: PhotoParamsIn) -> dict:
         p, r = _photo_build(body, preview=True)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.mode == "mosaico" and p.face_down:
+        # anteprima: il pezzo girato come lo vedi tolto dal piatto (rotazione
+        # di 180 gradi attorno a Y: la foto si legge dritta, niente specchio)
+        r = dict(r, meshes=[(v * [-1.0, 1.0, -1.0] + [0.0, 0.0, p.thickness], f)
+                            for v, f in r["meshes"]])
     out = {
         "stl_b64": base64.b64encode(photo3d.mesh_to_binary_stl(r["meshes"])).decode("ascii"),
         "width_mm": round(r["width_mm"], 1),
@@ -3288,8 +3340,11 @@ def fdm_photo_preview(body: PhotoParamsIn) -> dict:
     }
     if body.mode == "litofania":
         out["sim_png_b64"] = base64.b64encode(r["light_png"]).decode("ascii")
-    elif body.mode == "colori":
+    elif body.mode in ("colori", "mosaico", "cmy"):
         out["sim_png_b64"] = base64.b64encode(r["sim_png"]).decode("ascii")
+        for k in ("error", "max_layers", "steps", "layer"):
+            if k in r:
+                out[k] = r[k]
         # anteprima a colori: una STL per parte (bianco, C, M, Y)
         out["parts_stl_b64"] = [
             base64.b64encode(photo3d.mesh_to_binary_stl([m])).decode("ascii")
@@ -3330,6 +3385,8 @@ async def create_fdm_photo_job(body: PhotoJobParamsIn) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     process_set = (photo3d.litho_process() if body.mode == "litofania"
                    else photo3d.color_litho_process(p) if body.mode == "colori"
+                   else photo_color.mosaic_process(p) if body.mode == "mosaico"
+                   else photo_color.cmy_process(p) if body.mode == "cmy"
                    else photo3d.layered_process(p))
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{_photo_filename(body)}"
@@ -3454,6 +3511,39 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
     return payload
 
 
+class PhotoPaletteIn(BaseModel):
+    image_b64: str
+    colors: int = 4
+    spoolman: bool = False
+
+
+@app.post("/api/fdm/photo/palette")
+async def fdm_photo_palette(body: PhotoPaletteIn) -> dict:
+    """Mosaico: i colori che riproducono meglio la foto (k-means) e, con
+    spoolman=true, la combinazione delle bobine di Spoolman con l'errore
+    minore. error = Delta E medio (sotto 10 e' buono). Sempre 200 per
+    Spoolman non configurato (configured false); 422 per foto/numero."""
+    if not 2 <= body.colors <= 6:
+        raise HTTPException(status_code=422, detail="Da 2 a 6 colori.")
+    try:
+        img = photo3d.load_image_rgb(_photo_image(PhotoParamsIn(image_b64=body.image_b64)))
+        pal = await asyncio.to_thread(photo_color.kmeans_palette, img, body.colors)
+        out: dict = {"colors": pal, "error": round(photo_color.palette_error(img, pal), 1)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not body.spoolman:
+        return out
+    url = spoolman_svc.get_url()
+    if not url:
+        return {**out, "configured": False, "suggestion": []}
+    try:
+        spools = await spoolman_svc.SpoolmanClient(url).spools()
+    except spoolman_svc.SpoolmanError as exc:
+        return {**out, "configured": True, "error_spoolman": str(exc), "suggestion": []}
+    sug, err = await asyncio.to_thread(photo_color.suggest_mosaic, img, spools, body.colors)
+    return {**out, "configured": True, "suggestion": sug, "suggestion_error": err}
+
+
 @app.get("/api/fdm/photo/suggest")
 async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
                             grams: Optional[str] = None) -> dict:
@@ -3463,7 +3553,7 @@ async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
     da virgola) per segnalare le bobine che non bastano. Sempre 200:
     configured false se Spoolman non e' impostato, error se non risponde."""
     if mode not in PHOTO_MODES:
-        raise HTTPException(status_code=422, detail="mode: litofania, strati o colori")
+        raise HTTPException(status_code=422, detail="mode: litofania, strati, colori, mosaico o cmy")
     if not 2 <= colors <= 4:
         raise HTTPException(status_code=422, detail="colors tra 2 e 4")
     need: List[float] = []
@@ -3481,7 +3571,7 @@ async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
         return {"configured": True, "error": str(exc), "suggestion": []}
     if mode == "litofania":
         sug = photo3d.suggest_litho(spools, need[0] if need else None)
-    elif mode == "colori":
+    elif mode in ("colori", "cmy"):
         sug = photo3d.suggest_cmyw(spools, need if len(need) == 4 else None)
     else:
         sug = photo3d.suggest_layered(spools, colors, need if len(need) == colors else None)

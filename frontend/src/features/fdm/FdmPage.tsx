@@ -176,7 +176,7 @@ export default function FdmPage() {
             {tab === "retro"
               ? t("Insegne, sagome dalle foto, formine per biscotti, timbri, portafoto, vasi, scatole, medagliette e lampade: scegli, personalizza e stampa.")
               : tab === "foto"
-              ? t("Trasforma una foto in una litofania da guardare in controluce o in un quadretto a strati di colore.")
+              ? t("Trasforma una foto in una litofania da guardare in controluce, in un mosaico a colori o in una foto a colori stampata a strati.")
               : tab === "texture"
               ? t("Aggiungi un rilievo (texture) a un modello 3D e scarica la nuova STL.")
               : tab === "coaster"

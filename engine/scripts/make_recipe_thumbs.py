@@ -350,12 +350,24 @@ def photo_card(mode: str, image: str, base: str = "#f2efe8") -> Image.Image:
     """Foto in 3D: il pannello stampato (render) e, accanto, come appare
     (controluce o a colori)."""
     body = {"image_b64": image, "mode": mode, "width": 100}
+    if mode == "mosaico":
+        body["colors"] = client.post("/api/fdm/photo/palette",
+                                     json={"image_b64": image, "colors": 5}).json()["colors"]
+        body["face_down"] = False          # nella miniatura la foto si vede da sopra
     r = client.post("/api/fdm/photo/preview", json=body)
     r.raise_for_status()
     j = r.json()
-    if mode == "colori" and j.get("parts_stl_b64"):
-        cols = ["#f4f4f0", "#18b4d8", "#d8248c", "#f0d020"]
-        parts = [(load_stl(b), hexrgb(cols[i % 4])) for i, b in enumerate(j["parts_stl_b64"])]
+    if mode in ("colori", "cmy", "mosaico") and j.get("parts_stl_b64"):
+        cols = body.get("colors") or ["#f4f4f0", "#18b4d8", "#d8248c", "#f0d020"]
+        parts = []
+        for i, b in enumerate(j["parts_stl_b64"]):
+            if not b:
+                continue
+            tris = load_stl(b)
+            if mode == "mosaico" and i:
+                tris = tris.copy()
+                tris[..., 2] += 0.03          # facce alla stessa quota della lastra
+            parts.append((tris, hexrgb(cols[i % len(cols)])))
     else:
         parts = [(load_stl(j["stl_b64"]), hexrgb(base))]
     model = render3d(parts, az=-28, el=38, out_size=(620, 560))
@@ -392,6 +404,8 @@ def main() -> None:
         "fdm-foto-litofania": lambda: place(photo_card("litofania", cat_flat), "fdm", shadow=False),
         "fdm-foto-colori": lambda: place(photo_card("colori", land), "fdm", shadow=False),
         "fdm-foto-strati": lambda: place(photo_card("strati", cat_flat), "fdm", shadow=False),
+        "fdm-foto-mosaico": lambda: place(photo_card("mosaico", land), "fdm", shadow=False),
+        "fdm-foto-cmy": lambda: place(photo_card("cmy", land), "fdm", shadow=False),
         "fdm-formine": lambda: place(fdm_retro("formina", {}, el=45), "fdm"),
         "fdm-vaso": lambda: place(fdm_retro("vaso", {}, az=-25, el=22), "fdm"),
         "laser-prova": lambda: place(laser("prova", {}), "laser"),

@@ -493,3 +493,22 @@
   background: repeating-conic-gradient(var(--panel-2) 0% 25%, var(--panel) 0% 50%) 50% / 16px 16px;
   border-radius: var(--radius);
 }
+
+/* Foto a colori CMY: calibrazione dei filamenti (2026-11-21) */
+.photo-calib {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  margin: 8px 0;
+}
+.photo-calib .btn {
+  align-self: flex-start;
+}
+.photo-calib ol {
+  margin: 0;
+  padding-left: 18px;
+}

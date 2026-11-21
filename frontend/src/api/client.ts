@@ -783,6 +783,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...p, machine_id: machineId }),
     }),
+  photoPalette: (imageB64: string, colors: number, spoolman = false) =>
+    http<PhotoPalette>("/api/fdm/photo/palette", {
+      method: "POST",
+      body: JSON.stringify({ image_b64: imageB64, colors, spoolman }),
+    }),
   photoSuggest: (mode: PhotoMode, colors: number, grams: number[]) =>
     http<PhotoSuggest>(
       `/api/fdm/photo/suggest?mode=${mode}&colors=${colors}&grams=${encodeURIComponent(grams.join(","))}`,
@@ -1036,7 +1041,7 @@ export interface FdmPreviewColor {
 
 // Scheda Foto: litofania (lastra in controluce) o foto a strati (rilievo
 // con cambi filamento per altezza, dal colore piu' scuro al piu' chiaro).
-export type PhotoMode = "litofania" | "strati" | "colori";
+export type PhotoMode = "litofania" | "strati" | "colori" | "mosaico" | "cmy";
 export interface FdmFont {
   id: string;
   label: string;
@@ -1062,6 +1067,23 @@ export interface PhotoParams {
   manual_change?: boolean;
   // litofania a colori: strati per colore (C, M, Y)
   color_layers?: number;
+  // mosaico
+  pixel?: number;
+  thickness?: number;
+  inlay?: number;
+  face_down?: boolean;
+  dither?: boolean;
+  // foto a colori CMY + bianco
+  td?: number[];
+  calibration?: boolean;
+}
+export interface PhotoPalette {
+  colors: string[];
+  error: number;
+  configured?: boolean;
+  error_spoolman?: string;
+  suggestion?: PhotoSuggestSpool[];
+  suggestion_error?: number | null;
 }
 export interface PhotoPreview {
   stl_b64: string;
@@ -1076,6 +1098,10 @@ export interface PhotoPreview {
   layer?: number;
   // litofania a colori: una STL per parte (bianco, ciano, magenta, giallo)
   parts_stl_b64?: string[];
+  // mosaico: Delta E medio; cmy: strati massimi per colore; prova: gradini
+  error?: number;
+  max_layers?: number[];
+  steps?: number;
 }
 export interface PhotoSuggestSpool {
   id: number;

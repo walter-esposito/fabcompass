@@ -10,11 +10,26 @@ Analisi del 2026-11-15 e stato di avanzamento. Scheda **Stampa 3D → Foto**
 | 1 | Litofania (piatta in piedi/sdraiata, curva, lampada a cilindro) + JPEG + bobina chiara da Spoolman | **FATTA** (2026-11-15) |
 | 2 | Foto a strati in scala di grigi (2–4 filamenti, cambi per altezza) + bobine da Spoolman | **FATTA** (2026-11-15) |
 | 2b | **Litofania a colori** CMY + bianco (4 filamenti, in controluce) + bobine da Spoolman | **FATTA** (2026-11-15) |
-| 3 | Foto a colori «a mosaico» (foto ridotta ai colori delle bobine, stampata piatta a filo) | IN ARRIVO |
-| 4 | Foto a colori a strati CMY + bianco **da guardare con la luce normale** (non in controluce), con calibrazione della trasparenza dei filamenti | IN ARRIVO |
+| 3 | Foto a colori «a mosaico» (foto ridotta ai colori delle bobine, stampata piatta a filo) | FATTO (2026-11-21) |
+| 4 | Foto a colori a strati CMY + bianco **da guardare con la luce normale** (non in controluce), con calibrazione della trasparenza dei filamenti | FATTO (2026-11-21) |
 | 5 | Esportazione per Snapmaker Orca (FullSpectrum), solo Snapmaker U1 | IN ARRIVO (da valutare) |
 
-Nella scheda le fasi 3–5 compaiono nel riquadro «In arrivo».
+Nella scheda la fase 5 compare nel riquadro «In arrivo».
+
+Fasi 3 e 4 (2026-11-21, `engine/app/services/fdm/photo_color.py`):
+
+- **Mosaico**: k-means in Lab sui colori della foto (o le bobine di Spoolman con l'errore
+  medio minore, scelta golosa + scambi); tasselli di 0,4–0,8 mm, filtro di moda 3x3 che toglie
+  i tasselli isolati (o puntinatura Floyd-Steinberg); lastra = primo colore, gli altri colori
+  sono parti a voxel profonde 0,6 mm nella faccia; faccia sul piatto (a specchio) di default.
+  Slice reale U1: T0-T3 solo nei primi 3 strati, poi solo la lastra.
+- **CMY + bianco a luce normale**: base bianca 1 mm, poi per pixel strati di ciano, magenta e
+  giallo (0,08 mm). Modello per strato: copertura a = 1 - 0,05^(h/TD), filtro (C/255)^(2h/TD),
+  colore = a*C + (1-a)*sotto*filtro. Per pixel la combinazione di strati (gradini fitti vicino
+  a zero) piu' vicina in Lab. TD misurato con la stampa di prova: 3 file di 12 gradini + blocco
+  pieno, l'utente scrive il primo gradino uguale al blocco (TD = gradino x 0,08), ricordato nel
+  browser. Limite noto: i colori molto chiari e poco saturi finiscono nel bianco (il primo
+  strato e' gia' un salto). Non ancora stampato: verificato con slice reale U1.
 
 ## 1. Litofania (fatta)
 
@@ -154,10 +169,10 @@ Strade in ordine di priorità:
 
 ## TODO
 
-- [ ] Fase 3: mosaico a colori + scelta dei colori dalle bobine con
+- [x] Fase 3: mosaico a colori + scelta dei colori dalle bobine con
       anteprima dell'errore.
-- [ ] Fase 4: CMY + bianco a strati + stampa di calibrazione TD (e campo
-      TD in Spoolman).
+- [x] Fase 4: CMY + bianco a strati + stampa di calibrazione TD (TD
+      salvato nel browser; campo TD in Spoolman ancora da fare).
 - [ ] Fase 5: valutare l'esportazione FullSpectrum (formato 3MF dal
       sorgente AGPL) quando sarà stabile.
 - [ ] Litofania: forme «cuore»/«ovale», base luminosa (portalampada LED)
