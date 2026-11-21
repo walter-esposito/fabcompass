@@ -124,3 +124,16 @@ def test_api_save_and_reset():
         assert info["effective"]["temperature"] == 215.0
         assert client.delete("/api/fdm/calibration/snapmaker_u1").json() == {"ok": True}
         assert client.get("/api/fdm/calibration/snapmaker_u1").json()["saved"] == {}
+
+
+def test_pipeline_reads_slicer_summary(tmp_path):
+    """Grammi per filamento e tempo stimato dal riepilogo di OrcaSlicer."""
+    from app.services.fdm.pipeline import _duration_min, parse_gcode
+    assert _duration_min(" 1h 2m 30s") == 62.5
+    assert _duration_min(" 1d 0h 1m") == 1441.0
+    g = tmp_path / "x.gcode"
+    g.write_text("; model printing time: 6m 37s; total estimated time: 12m 11s\nG1 X1 Y1 E1\n"
+                 "; filament used [g] = 1.50, 0.25\n", encoding="utf-8")
+    p = parse_gcode(g)
+    assert p["filament_g"] == [1.5, 0.25]
+    assert p["est_time_min"] == 12.18

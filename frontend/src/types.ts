@@ -98,6 +98,8 @@ export interface Preview {
   bounds?: PreviewBounds | null;
   design_size?: { width: number; height: number } | null;
   warnings?: string[];
+  // FDM: grammi di filamento per colore, dal riepilogo dello slicer
+  filament_g?: number[] | null;
 }
 
 // Piano di lavoro guidato (campo "plan" di POST /api/cnc|laser/jobs).

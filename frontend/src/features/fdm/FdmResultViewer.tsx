@@ -99,6 +99,7 @@ export default function FdmResultViewer({
           </span>
           <strong>{dims ? t("{{w}} × {{h}} mm", { w: round1(dims.width), h: round1(dims.height) }) : "—"}</strong>
         </div>
+        {preview.filament_g && preview.filament_g.length > 0 && <FilamentCost grams={preview.filament_g} />}
         {tools.length > 1 && (
           <div className="fdm-stat">
             <span className="muted">{t("Colori")}</span>
@@ -146,4 +147,69 @@ function formatMinutes(min: number, t: (k: string, o?: Record<string, unknown>) 
   const m = Math.round(min);
   if (m < 60) return t("{{m}} min", { m: Math.max(1, m) });
   return t("{{h}} h {{m}} min", { h: Math.floor(m / 60), m: m % 60 });
+}
+
+
+// Filamento e costo (2026-11-21): grammi dallo slicer x prezzo al kg
+// (modificabile, ricordato in questo browser).
+const PRICE_KEY = "orcaforge.filament.eurkg";
+
+function readPrice(): number {
+  try {
+    const v = Number(localStorage.getItem(PRICE_KEY));
+    return v > 0 ? v : 20;
+  } catch {
+    return 20;
+  }
+}
+
+function FilamentCost({ grams }: { grams: number[] }) {
+  const { t } = useTranslation();
+  const [price, setPrice] = useState(readPrice);
+  const [edit, setEdit] = useState(false);
+  const g = grams.reduce((a, b) => a + b, 0);
+  const cost = (g / 1000) * price;
+  function save(v: number) {
+    if (v > 0) {
+      setPrice(v);
+      try {
+        localStorage.setItem(PRICE_KEY, String(v));
+      } catch {
+        /* archivio del browser non disponibile */
+      }
+    }
+  }
+  return (
+    <div className="fdm-stat">
+      <span className="muted" title={grams.length > 1 ? grams.map((x, i) => `${i + 1}: ${x} g`).join(" · ") : undefined}>
+        {t("Filamento")}
+      </span>
+      <strong>
+        {t("{{g}} g · circa {{c}} €", { g: g < 10 ? g.toFixed(1) : Math.round(g), c: cost < 1 ? cost.toFixed(2) : cost.toFixed(1) })}
+      </strong>
+      {edit ? (
+        <label className="small fdm-price">
+          <input
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={price}
+            autoFocus
+            onBlur={(e) => {
+              save(Number(e.target.value));
+              setEdit(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+          />{" "}
+          €/kg
+        </label>
+      ) : (
+        <button type="button" className="fdm-price-link" onClick={() => setEdit(true)}>
+          {t("bobina a {{p}} €/kg (cambia)", { p: price })}
+        </button>
+      )}
+    </div>
+  );
 }

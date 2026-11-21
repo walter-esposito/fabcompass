@@ -3709,5 +3709,7 @@
   "Le zone scure sono tagliate da parte a parte.": "Dark areas are cut all the way through.",
   "Nessun taglio passante: il pezzo resta attaccato al materiale.": "No through cut: the part stays attached to the material.",
   "{{n}} parti si staccano del tutto (per esempio il ritaglio dentro un foro): tienile ferme o aggiungi i ponticelli.": "{{n}} parts come loose completely (for example the offcut inside a hole): hold them down or add tabs.",
-  "La fresa scende sotto il materiale: usa un piano di sacrificio sotto il pezzo.": "The bit goes below the material: use a spoilboard under the part."
+  "La fresa scende sotto il materiale: usa un piano di sacrificio sotto il pezzo.": "The bit goes below the material: use a spoilboard under the part.",
+  "{{g}} g · circa {{c}} €": "{{g}} g · about {{c}} €",
+  "bobina a {{p}} €/kg (cambia)": "spool at {{p}} €/kg (change)"
 }

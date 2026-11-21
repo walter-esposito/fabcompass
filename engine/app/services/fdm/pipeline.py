@@ -192,9 +192,21 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
     aux = False
     aux_min: List[Optional[float]] = [None, None, None, None]
     aux_layers: List[float] = []
+    filament_g: Optional[List[float]] = None
+    slicer_min: Optional[float] = None
 
     with Path(gcode_path).open("r", encoding="utf-8", errors="replace") as f:
         for raw in f:
+            if raw.startswith(";"):
+                # riepilogo dello slicer: grammi per filamento e tempo stimato
+                if raw.startswith("; filament used [g]"):
+                    filament_g = _floats(raw.split("=", 1)[1])
+                elif "total estimated time:" in raw or raw.startswith("; estimated printing time (normal mode)"):
+                    if "total estimated time:" in raw:
+                        tail = raw.split("total estimated time:", 1)[1]
+                    else:
+                        tail = raw.split("=", 1)[1]
+                    slicer_min = _duration_min(tail)
             if ";" in raw:
                 cm = _FEATURE.match(raw)
                 if cm:
@@ -344,6 +356,30 @@ def parse_gcode(gcode_path: Union[str, Path], machine_id: str = "") -> Dict[str,
         "machine_id": machine_id,
         "layers": sorted(set(layers)),
         "paths": paths,
-        "est_time_min": _estimate_minutes(moves, default_feed=DEFAULT_FEED, use_3d=True),
+        "est_time_min": slicer_min if slicer_min else _estimate_minutes(moves, default_feed=DEFAULT_FEED, use_3d=True),
         "bounds": bounds,
+        # grammi di filamento per colore (dallo slicer), None se assenti
+        "filament_g": filament_g,
     }
+
+
+def _floats(text: str) -> Optional[List[float]]:
+    out = []
+    for part in text.split(","):
+        try:
+            out.append(round(float(part.strip()), 2))
+        except ValueError:
+            return None
+    return out or None
+
+
+_DUR = re.compile(r"(\d+)\s*([dhms])")
+
+
+def _duration_min(text: str) -> Optional[float]:
+    """"1d 2h 3m 4s" -> minuti (None se non si legge)."""
+    mult = {"d": 1440.0, "h": 60.0, "m": 1.0, "s": 1 / 60.0}
+    parts = _DUR.findall(text)
+    if not parts:
+        return None
+    return round(sum(int(n) * mult[u] for n, u in parts), 2)
