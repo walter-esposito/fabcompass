@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import {
@@ -95,6 +95,16 @@ export default function AcademyPage() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [track, setTrack] = useState<TrackId>("base");
   const [openId, setOpenId] = useState<string | null>(null);
+  // /accademia?lesson=fdm-7 (ricerca "Cosa vuoi fare?"): apre la lezione
+  const [sp] = useSearchParams();
+  const linkLesson = sp.get("lesson");
+  useEffect(() => {
+    const l = LESSONS.find((x) => x.id === linkLesson);
+    if (l) {
+      setTrack(l.track);
+      setOpenId(l.id);
+    }
+  }, [linkLesson]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
@@ -198,7 +208,8 @@ export default function AcademyPage() {
 
       {lessons.map((lesson, i) => {
         const p = progress[lesson.id];
-        const unlocked = i === 0 || !!progress[lessons[i - 1].id]?.done;
+        // aperta da un link ("Impara prima"): si legge anche se non ancora sbloccata
+        const unlocked = i === 0 || !!progress[lessons[i - 1].id]?.done || lesson.id === linkLesson;
         return (
           <LessonCard
             key={lesson.id}

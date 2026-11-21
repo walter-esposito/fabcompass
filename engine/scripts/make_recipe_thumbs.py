@@ -34,7 +34,7 @@ SS = 2                                   # supersampling del render 3D
 client = TestClient(app)
 
 BG = {"fdm": ((44, 36, 72), (24, 22, 38)), "laser": ((70, 34, 22), (30, 20, 18)),
-      "cnc": ((18, 58, 66), (14, 26, 32))}
+      "cnc": ((18, 58, 66), (14, 26, 32)), "all": ((40, 46, 60), (20, 24, 32))}
 
 
 # ============================================================ sfondi e posa
@@ -387,6 +387,181 @@ def photo_card(mode: str, image: str, base: str = "#f2efe8") -> Image.Image:
     return canvas
 
 
+# ===================================== strumenti della ricerca "Cosa vuoi fare?"
+
+def bands(tris: np.ndarray, c0: str, c1: str, n: int = 14) -> list:
+    """Mesh divisa in fasce di quota con il colore che sfuma da c0 a c1."""
+    z = tris[:, :, 2].mean(1)
+    lo, hi = z.min(), z.max() + 1e-9
+    a, b = np.array(hexrgb(c0), float), np.array(hexrgb(c1), float)
+    out = []
+    for i in range(n):
+        sel = (z >= lo + (hi - lo) * i / n) & (z < lo + (hi - lo) * (i + 1) / n)
+        if sel.any():
+            c = a + (b - a) * (i / (n - 1))
+            out.append((tris[sel], tuple(int(v) for v in c)))
+    return out
+
+
+def misto_vase() -> Image.Image:
+    r = client.post("/api/fdm/retro/preview", json={"kind": "vaso", "params": {}})
+    r.raise_for_status()
+    tris = np.concatenate([load_stl(p["stl_b64"]) for p in r.json()["parts"]])
+    return render3d(bands(tris, "#e53935", "#1e88e5"), -25, 22)
+
+
+def bracket() -> Image.Image:
+    import trimesh
+    tf = trimesh.transformations
+    parts = [trimesh.creation.box((60, 14, 6), tf.translation_matrix((0, 0, 3))),
+             trimesh.creation.box((6, 14, 40), tf.translation_matrix((-27, 0, 20))),
+             trimesh.creation.box((10, 14, 18), tf.translation_matrix((10, 0, 9))),
+             trimesh.creation.cylinder(7, 16, sections=48,
+                                       transform=tf.translation_matrix((10, 0, 18)) @ tf.rotation_matrix(math.pi / 2, (1, 0, 0)))]
+    tris = np.concatenate([np.asarray(m.triangles) for m in parts])
+    return render3d([(tris, hexrgb("#f28c28"))], -35, 28)
+
+
+def textured() -> Image.Image:
+    import trimesh
+    buf = io.BytesIO()
+    trimesh.creation.box((30, 30, 30)).export(buf, file_type="stl")
+    r = client.post("/api/fdm/bump/preview", files={"file": ("cubo.stl", buf.getvalue())},
+                    data={"texture": "punti", "height": "0.8", "scale": "4"})
+    r.raise_for_status()
+    return render3d([(load_stl(r.json()["stl_b64"]), hexrgb("#7cb342"))], -35, 30)
+
+
+def canvas(w: int = 520, h: int = 340) -> tuple:
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    return im, ImageDraw.Draw(im)
+
+
+def spiral_lines() -> Image.Image:
+    im, d = canvas()
+    cx, cy = 260, 160
+    pts = [(cx + (6 + 1.15 * t) * math.cos(t / 6), cy + (6 + 1.15 * t) * math.sin(t / 6) * 0.62) for t in range(140)]
+    d.line(pts, fill=(190, 160, 255), width=5)
+    for k in range(4):
+        y = 290 - k * 12
+        d.line([(x, y + 6 * math.sin(x / 14 + k)) for x in range(60, 460, 4)], fill=(120, 100, 200), width=3)
+    return im
+
+
+def spools() -> Image.Image:
+    im, d = canvas()
+    for i, c in enumerate(["#e53935", "#fdd835", "#43a047", "#1e88e5", "#8e24aa"]):
+        x = 30 + i * 96
+        d.ellipse([x, 90, x + 90, 250], fill=hexrgb(c))
+        d.ellipse([x + 8, 98, x + 82, 242], outline=(255, 255, 255), width=2)
+        d.ellipse([x + 33, 152, x + 57, 188], fill=(40, 40, 48))
+    return im
+
+
+def wood_card(draw_fn, w: int = 300, h: int = 200) -> Image.Image:
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw_fn(ImageDraw.Draw(im), w, h)
+    return wood_under(im)
+
+
+def star(cx, cy, r1, r2, n=5):
+    return [(cx + (r1 if i % 2 == 0 else r2) * math.sin(i * math.pi / n),
+             cy - (r1 if i % 2 == 0 else r2) * math.cos(i * math.pi / n)) for i in range(2 * n)]
+
+
+def laser_svg() -> Image.Image:
+    def f(d, w, h):
+        d.polygon(star(w / 2, h / 2 + 6, 70, 30), fill=(110, 62, 30, 255))
+        outer = star(w / 2, h / 2 + 6, 88, 40)
+        d.line(outer + [outer[0]], fill=(200, 40, 40, 255), width=3)
+    return wood_card(f)
+
+
+def cnc_outline() -> Image.Image:
+    def f(d, w, h):
+        d.rounded_rectangle([20, 20, w - 20, h - 20], 26, outline=(60, 40, 20, 255), width=7)
+        d.ellipse([60, 60, 130, 130], fill=(120, 80, 40, 255))
+        d.rounded_rectangle([160, 60, 260, 140], 10, fill=(140, 96, 50, 255))
+    return wood_card(f)
+
+
+def pcb() -> Image.Image:
+    im, d = canvas(440, 290)
+    d.rounded_rectangle([10, 10, 430, 280], 14, fill=(36, 110, 64))
+    copper = (214, 150, 74)
+    for y in (70, 140, 210):
+        d.line([(60, y), (200, y), (250, y - 40), (380, y - 40)], fill=copper, width=9)
+    for x, y in [(60, 70), (60, 140), (60, 210), (380, 30), (380, 100), (380, 170)]:
+        d.ellipse([x - 15, y - 15, x + 15, y + 15], fill=copper)
+        d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(20, 30, 24))
+    return im
+
+
+def facing() -> Image.Image:
+    im, d = canvas()
+    d.polygon([(60, 210), (300, 270), (470, 200), (230, 150)], fill=(196, 160, 112))
+    d.polygon([(60, 210), (300, 270), (300, 300), (60, 240)], fill=(150, 118, 80))
+    d.polygon([(300, 270), (470, 200), (470, 230), (300, 300)], fill=(170, 136, 92))
+    for i in range(7):
+        t = i / 6
+        d.line([(60 + 170 * t, 210 - 60 * t), (300 + 170 * t, 270 - 70 * t)], fill=(34, 211, 238), width=3)
+    d.rectangle([250, 30, 290, 150], fill=(170, 176, 186))
+    return im
+
+
+def magnifier() -> Image.Image:
+    im, d = canvas()
+    for i in range(3):
+        for j in range(2):
+            x, y = 40 + i * 120, 40 + j * 130
+            d.rounded_rectangle([x, y, x + 100, y + 110], 10, fill=(58, 66, 84), outline=(90, 100, 120), width=2)
+            d.rectangle([x + 14, y + 14, x + 86, y + 70], fill=(96, 110, 140))
+    d.ellipse([300, 120, 450, 270], outline=(255, 122, 41), width=16)
+    d.line([(430, 250), (500, 320)], fill=(255, 122, 41), width=22)
+    return im
+
+
+def folder() -> Image.Image:
+    im, d = canvas()
+    d.rounded_rectangle([80, 90, 440, 300], 16, fill=(70, 80, 100))
+    d.rounded_rectangle([80, 70, 220, 110], 12, fill=(70, 80, 100))
+    for k, c in enumerate([(240, 240, 240), (220, 220, 230), (200, 210, 225)]):
+        d.rounded_rectangle([130 + k * 70, 40 + k * 10, 210 + k * 70, 150 + k * 10], 6, fill=c)
+    d.polygon([(260, 180), (330, 180), (330, 150), (390, 210), (330, 270), (330, 240), (260, 240)], fill=(255, 122, 41))
+    return im
+
+
+def tool_jobs() -> dict:
+    def retro(k, p=None, **kw):
+        return lambda: place(fdm_retro(k, p or {}, **kw), "fdm")
+    return {
+        "tool-stampa": lambda: place(bracket(), "fdm"),
+        "tool-misto": lambda: place(misto_vase(), "fdm"),
+        "tool-qr": lambda: place(fdm_two("qr", {"text": "https://example.com", "color": True},
+                                         "#ffffff", "#22252b", az=0, el=89), "fdm"),
+        "tool-videogioco": retro("videogioco", {"text": "Luca"}, el=40),
+        "tool-targa": retro("targa", {"text": "CIAO"}, el=40),
+        "tool-ricercato": retro("ricercato", {"name": "Luca"}, el=40),
+        "tool-synthwave": retro("synthwave", {}, el=40),
+        "tool-spiaggia": retro("spiaggia", {}, el=40),
+        "tool-controller": retro("controller", {"tag": "Luca"}, az=-30, el=25),
+        "tool-timbro": retro("timbro", {"text": "Ciao"}, az=-30, el=28),
+        "tool-portafoto": retro("portafoto", {"text": "Ricordi"}, el=30),
+        "tool-scatola": retro("scatola", {"text": "Viti"}, az=-30, el=30),
+        "tool-medaglietta": retro("medaglietta", {"name": "Fido"}, el=45),
+        "tool-texture": lambda: place(textured(), "fdm"),
+        "tool-gcodegen": lambda: place(spiral_lines(), "fdm", shadow=False),
+        "tool-colori": lambda: place(spools(), "fdm"),
+        "tool-laser-scritta": lambda: place(laser("scritta", {"text": "Ciao"}), "laser"),
+        "tool-laser-disegno": lambda: place(laser_svg(), "laser"),
+        "tool-cnc-disegno": lambda: place(cnc_outline(), "cnc"),
+        "tool-pcb": lambda: place(pcb(), "cnc"),
+        "tool-spianatura": lambda: place(facing(), "cnc", shadow=False),
+        "tool-cerca": lambda: place(magnifier(), "all", shadow=False),
+        "tool-importa": lambda: place(folder(), "all", shadow=False),
+    }
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     cat, land, tools = cat_png(), landscape_png(), tools_png()
@@ -430,6 +605,7 @@ def main() -> None:
         "cnc-attrezzi": lambda: place(cnc("attrezzi", {"image": tools, "photo_w": 180, "depth": 10,
                                                        "thickness": 18}), "cnc"),
     }
+    jobs.update(tool_jobs())
     only = set(sys.argv[1:])
     for rid, fn in jobs.items():
         if only and rid not in only:

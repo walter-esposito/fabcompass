@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { compatibleProcesses, formatHint, guidedProcesses } from "../../api/formats";
@@ -356,9 +356,20 @@ export default function SitesPage() {
   // richiesta; errori per-source -> chip di warning (risultati parziali
   // comunque mostrati); 502 con tutte le fonti fallite -> pannello
   // errore con la detail.
-  async function doSearch() {
+  // /cerca?q=... (ricerca "Cosa vuoi fare?"): cerca subito
+  const [sp] = useSearchParams();
+  const linkQ = sp.get("q");
+  useEffect(() => {
+    if (linkQ && linkQ.trim().length >= 2) {
+      setQuery(linkQ);
+      void doSearch(linkQ);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkQ]);
+
+  async function doSearch(override?: string) {
     if (searching) return;
-    const q = query.trim();
+    const q = (override ?? query).trim();
     if (q.length < 2) {
       setSearchHint(t("La ricerca richiede almeno 2 caratteri."));
       return;
@@ -460,7 +471,7 @@ export default function SitesPage() {
             placeholder={t("Cerca un modello (es. vaso, lampada, intaglio)")}
             aria-label={t("Ricerca")}
           />
-          <button className="btn btn-primary" onClick={doSearch} disabled={searching}>
+          <button className="btn btn-primary" onClick={() => void doSearch()} disabled={searching}>
             {searching ? t("Ricerca in corso…") : t("Cerca")}
           </button>
         </div>
@@ -539,7 +550,7 @@ export default function SitesPage() {
                   {t("Nessun risultato per \"{{q}}\" sulle 6 fonti.", { q: lastQuery || query })}
                 </div>
                 <div className="conn-actions empty-actions">
-                  <button className="btn btn-secondary" onClick={doSearch} disabled={searching}>
+                  <button className="btn btn-secondary" onClick={() => void doSearch()} disabled={searching}>
                     {t("Riprova la ricerca")}
                   </button>
                 </div>

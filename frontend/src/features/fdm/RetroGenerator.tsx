@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { pickKind } from "../../components/deepLink";
+import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import { useTranslation } from "react-i18next";
 import { api, type RetroField, type RetroKind, type RetroPreview, type RetroRequest } from "../../api/client";
 import { Step } from "../../components/Guided";
@@ -29,6 +29,7 @@ function visible(f: RetroField, values: Values): boolean {
 
 export default function RetroGenerator({ initialKind }: { initialKind?: string } = {}) {
   const { t } = useTranslation();
+  const prefill = useDeepText();
   const [kinds, setKinds] = useState<RetroKind[]>([]);
   const [loadError, setLoadError] = useState("");
   const [kindId, setKindId] = useState("");
@@ -59,7 +60,10 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         if (!alive.current) return;
         setKinds(r.kinds);
         const first = pickKind(r.kinds, initialKind);
-        if (first) choose(first);
+        if (first) {
+          choose(first);
+          if (prefill) setValues((v) => prefillValues(first, v, prefill));
+        }
       })
       .catch(() => {
         if (alive.current) setLoadError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));

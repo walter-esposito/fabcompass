@@ -15,6 +15,7 @@ import LaserPage from "./features/laser/LaserPage";
 import ProfilesPage from "./features/profiles/ProfilesPage";
 import SitesPage from "./features/sites/SitesPage";
 import InventoryPage from "./features/inventory/InventoryPage";
+import IntentSearch from "./features/guida/IntentSearch";
 
 type NavItem = { to: string; label: string };
 type NavGroup = { title: string; items: NavItem[] };
@@ -86,6 +87,37 @@ function EngineStatus() {
   );
 }
 
+// "Cosa vuoi fare?" da ogni pagina: pulsante nella barra laterale o Ctrl+K.
+function IntentModal() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      } else if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <>
+      <button type="button" className="btn btn-secondary intent-open" onClick={() => setOpen(true)} title="Ctrl+K">
+        🔎 {t("Cosa vuoi fare?")}
+      </button>
+      {open && (
+        <div className="intent-modal-back" onClick={() => setOpen(false)}>
+          <div className="intent-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <IntentSearch autoFocus onGo={() => setOpen(false)} />
+            <p className="muted small">{t("Esc per chiudere · Ctrl+K per riaprire da qualsiasi pagina")}</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function App() {
   const { t } = useTranslation();
   return (
@@ -95,6 +127,7 @@ export default function App() {
           <span className="brand-dot" aria-hidden="true" />
           OrcaForge
         </div>
+        <IntentModal />
         <nav className="nav">
           {NAV_GROUPS.map((g) => (
             <div className="nav-group" key={g.title}>

@@ -12,7 +12,7 @@ import {
 import type { Job, MachineProfile } from "../../types";
 import { RunPanel, Step, baseName } from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
-import { pickKind } from "../../components/deepLink";
+import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import "../fdm/fdm.css";
 
 // Scheda CNC "Idee" (2026-11-21, engine services/cnc/ideas.py + cam.py +
@@ -44,6 +44,7 @@ export default function CncIdeas({
   initialKind?: string;
 }) {
   const { t } = useTranslation();
+  const prefill = useDeepText();
   const [kinds, setKinds] = useState<CncIdeaKind[]>([]);
   const [kindId, setKindId] = useState("");
   const [values, setValues] = useState<Values>({});
@@ -82,7 +83,10 @@ export default function CncIdeas({
         if (!alive.current) return;
         setKinds(k.kinds);
         const first = pickKind(k.kinds, initialKind);
-        if (first) choose(first);
+        if (first) {
+          choose(first);
+          if (prefill) setValues((v) => prefillValues(first, v, prefill));
+        }
         setMaterials(m.materials);
       })
       .catch(() => {

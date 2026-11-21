@@ -163,3 +163,140 @@
 .panel.recipe:hover .recipe-thumb img {
   transform: scale(1.04);
 }
+
+/* "Cosa vuoi fare?" (IntentSearch.tsx, 2026-11-21) */
+.intent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.intent-label {
+  font-size: 18px;
+  font-weight: 600;
+}
+.intent-input {
+  font-size: 17px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text);
+}
+.intent-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.intent-examples,
+.intent-ask,
+.intent-sib {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.intent .chip {
+  cursor: pointer;
+}
+.intent .chip:hover {
+  border-color: var(--accent);
+}
+.intent-ask {
+  background: var(--accent-soft);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.intent-best {
+  display: grid;
+  grid-template-columns: minmax(180px, 300px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .intent-best {
+    grid-template-columns: 1fr;
+  }
+}
+.intent-best h3 {
+  margin: 6px 0 4px;
+}
+.intent-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.intent-thumb {
+  width: 100%;
+  aspect-ratio: 480 / 300;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+  background: var(--panel-2);
+}
+.intent-thumb-empty.intent-fdm {
+  background: linear-gradient(135deg, #2c2448, #161426);
+}
+.intent-thumb-empty.intent-laser {
+  background: linear-gradient(135deg, #462216, #1e1412);
+}
+.intent-thumb-empty.intent-cnc {
+  background: linear-gradient(135deg, #123a42, #0e1a20);
+}
+.intent-thumb-empty.intent-all {
+  background: linear-gradient(135deg, #2a3140, #151a22);
+}
+.intent-rest {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+.intent-card {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.intent-card:hover,
+.intent-card:focus-visible {
+  border-color: var(--accent);
+}
+.intent-card .badge {
+  align-self: flex-start;
+}
+.intent-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* finestra rapida Ctrl+K */
+.intent-modal-back {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 6vh 16px;
+  overflow: auto;
+}
+.intent-modal {
+  width: min(900px, 100%);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: var(--shadow-lg);
+}
+.intent-open {
+  margin: 0 12px 10px;
+  text-align: left;
+}

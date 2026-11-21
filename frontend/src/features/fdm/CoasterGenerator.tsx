@@ -9,6 +9,7 @@ import QrHint from "./QrHint";
 import FontChoice, { fontHint } from "./FontChoice";
 import InkPreview from "./InkPreview";
 import PlateOptions from "./PlateOptions";
+import { useDeepText } from "../../components/deepLink";
 
 // Generatore portachiavi/coaster 3D (FDM), flusso per principianti:
 // 1) cosa scrivere (testo + QR facoltativo), 2) aspetto (forma, misura,
@@ -41,8 +42,9 @@ const AUTO_PREVIEW_MS = 700;
 
 export default function CoasterGenerator() {
   const { t } = useTranslation();
+  const deepText = useDeepText();
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(deepText ?? "");
   const [qr, setQr] = useState("");
   const [shape, setShape] = useState<"tondo" | "quadrato">("tondo");
   const [size, setSize] = useState("50");

@@ -14,6 +14,7 @@ import ConnectionBadge from "../connections/ConnectionBadge";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
 import "./guida.css";
 import { GoldenRules, RecipeCatalog } from "./RecipeCatalog";
+import IntentSearch from "./IntentSearch";
 import MissingMachineLink from "../profiles/MissingMachineLink";
 
 // Wizard onboarding (wave 6-3): 5 step dall'avvio della macchina
@@ -162,6 +163,8 @@ export default function GuidaPage() {
           </p>
         </div>
       </div>
+
+      <IntentSearch />
 
       <h2>{t("Da dove inizio?")}</h2>
       <p className="muted">

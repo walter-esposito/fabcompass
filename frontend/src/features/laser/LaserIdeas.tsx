@@ -12,7 +12,7 @@ import type { Job, MachineProfile } from "../../types";
 import { RunPanel, Step, WarningList, baseName } from "../../components/Guided";
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import FrameButton from "./FrameButton";
-import { pickKind } from "../../components/deepLink";
+import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import "../fdm/fdm.css";
 
 // Schede laser "Foto", "Idee e scritte", "Prova materiale" (2026-11-21,
@@ -36,6 +36,7 @@ function num(s: string): number | undefined {
 
 export default function LaserIdeas({ only, intro, initialKind }: { only: string[]; intro: string; initialKind?: string }) {
   const { t } = useTranslation();
+  const prefill = useDeepText();
   const [kinds, setKinds] = useState<RetroKind[]>([]);
   const [kindId, setKindId] = useState("");
   const [values, setValues] = useState<Values>({});
@@ -81,7 +82,10 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
         const ks = k.kinds.filter((x) => only.includes(x.id)).sort((a, b) => only.indexOf(a.id) - only.indexOf(b.id));
         setKinds(ks);
         const first = pickKind(ks, initialKind);
-        if (first) choose(first);
+        if (first) {
+          choose(first);
+          if (prefill) setValues((v) => prefillValues(first, v, prefill));
+        }
         const laser = m.filter((x) => x.process === "laser");
         setMachines(laser);
         setMachineId((cur) => cur || laser[0]?.id || "");

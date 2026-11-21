@@ -1,0 +1,106 @@
+import type { Process } from "../../types";
+import { RECIPES } from "./recipes";
+
+// Catalogo unico degli strumenti di OrcaForge per la ricerca "Cosa vuoi
+// fare?" (2026-11-21): le 28 schede progetto della Guida piu' gli altri
+// strumenti delle schede. Ogni voce ha la miniatura (public/recipes/<thumb>.webp,
+// fatte dai generatori: engine/scripts/make_recipe_thumbs.py), le parole
+// che la fanno trovare (italiano + inglese, senza accenti; "~parola" = peso
+// basso), la "famiglia" per proporre la stessa idea con un'altra macchina,
+// la lezione dell'Accademia da fare prima e se accetta il testo (?text=).
+
+export interface ToolEntry {
+  id: string;
+  process: Process | "all";
+  title: string;
+  desc: string;
+  to: string;
+  thumb: string;
+  kw: string;
+  family?: string;
+  lesson?: string;
+  text?: boolean;
+  time?: string;
+  level?: string;
+  needs?: string[];
+}
+
+type Meta = Pick<ToolEntry, "kw" | "family" | "lesson" | "text">;
+
+// parole delle schede progetto (recipes.ts)
+const RECIPE_META: Record<string, Meta> = {
+  "fdm-portachiavi": { kw: "portachiavi keychain keyring chiavi nome qr anello ~regalo ~gadget", family: "portachiavi", lesson: "fdm-7", text: true },
+  "fdm-biglietto": { kw: "biglietto visita business card contatti lavoro ufficio qr ~nome", lesson: "fdm-7" },
+  "fdm-neon": { kw: "neon insegna scritta luminosa tubi nome muro parete camera ~retro sign ~regalo", family: "insegna", text: true },
+  "fdm-sagoma": { kw: "sagoma figurina silhouette ritaglio foto persona animale gatto cane bambino statuina ~regalo cutout", family: "foto-oggetto", lesson: "fdm-8" },
+  "fdm-lampada": { kw: "lampada luce litofania lithophane cilindro candela led foto notte abat-jour lamp ~regalo", family: "foto-luce", lesson: "fdm-8" },
+  "fdm-foto-litofania": { kw: "litofania lithophane quadro foto controluce finestra luce bianco ritratto ~regalo", family: "foto-luce", lesson: "fdm-8" },
+  "fdm-foto-colori": { kw: "litofania colori colorata foto controluce lithophane color cmyk ~luce", family: "foto-luce", lesson: "fdm-8" },
+  "fdm-foto-strati": { kw: "foto strati grigi quadretto rilievo hueforge immagine ritratto ~quadro", family: "foto-quadro", lesson: "fdm-8" },
+  "fdm-foto-mosaico": { kw: "mosaico pixel colori foto poster illustrazione immagine pixelart ~quadro", family: "foto-quadro", lesson: "fdm-8" },
+  "fdm-foto-cmy": { kw: "foto colori cmy quadro immagine ritratto stampa fotografia paesaggio ~fullspectrum", family: "foto-quadro", lesson: "fdm-9" },
+  "fdm-formine": { kw: "formina formine biscotti cookie cutter tagliabiscotti cucina dolci pasta forno natale bambini", text: true },
+  "fdm-vaso": { kw: "vaso portapenne penne fiori pianta matite vase spirale scrivania ~casa ~decorazione" },
+  "laser-prova": { kw: "prova test griglia potenza velocita materiale taratura calibrazione ~inizio", lesson: "laser-6" },
+  "laser-foto": { kw: "foto incisa incidere fotografia ritratto immagine legno ardesia pelle engrave photo ~regalo", family: "foto-incisa", lesson: "laser-7" },
+  "laser-portachiavi": { kw: "portachiavi keychain legno nome anello ~regalo", family: "portachiavi", lesson: "laser-4", text: true },
+  "laser-targhetta": { kw: "targhetta targa porta scrivania insegna nome ufficio campanello cartello sign", family: "insegna", lesson: "laser-4", text: true },
+  "laser-sottobicchiere": { kw: "sottobicchiere sottobicchieri coaster bicchiere tavola legno ~regalo", family: "sottobicchiere", lesson: "laser-4", text: true },
+  "laser-segnalibro": { kw: "segnalibro libro bookmark lettura nome ~regalo", text: true },
+  "laser-scatola": { kw: "scatola box incastro cassetta contenitore compensato portagioie ~regalo", family: "scatola", lesson: "laser-9" },
+  "cnc-velocita": { kw: "velocita avanzamento giri fresa feed speed truciolo taratura ~inizio", lesson: "cnc-9" },
+  "cnc-insegna": { kw: "insegna scritta ~fresa ~v nome ~legno cartello targa casa intaglio sign", family: "insegna", lesson: "cnc-10", text: true },
+  "cnc-portachiavi": { kw: "portachiavi keychain legno plexiglass alluminio metallo nome ~regalo", family: "portachiavi", lesson: "cnc-6", text: true },
+  "cnc-sottobicchiere": { kw: "sottobicchiere sottobicchieri coaster legno esagono tavola", family: "sottobicchiere", lesson: "cnc-11", text: true },
+  "cnc-tagliere": { kw: "tagliere cucina legno pane formaggi nome cutting board ~regalo", lesson: "cnc-12", text: true },
+  "cnc-vassoio": { kw: "vassoio svuotatasche scomparti organizer porta minuterie tray legno" },
+  "cnc-scatola": { kw: "scatola box incastro dita legno contenitore cassetta", family: "scatola", lesson: "cnc-11" },
+  "cnc-puzzle": { kw: "puzzle gioco bambini foto incastri legno jigsaw ~regalo", family: "foto-oggetto" },
+  "cnc-attrezzi": { kw: "attrezzi utensili pannello organizer cassetto officina foam sagome tools ordine" },
+};
+
+const EXTRA: ToolEntry[] = [
+  // ------------------------------------------------------- stampa 3D
+  { id: "fdm-stampa", process: "fdm", title: "Stampa un modello che hai già", desc: "Hai un file STL, 3MF o OBJ (scaricato o disegnato)? Scegli stampante, qualità e filamento e lo prepari.", to: "/fdm?tab=stampa", thumb: "tool-stampa", kw: "stampa stampare modello file stl 3mf obj scaricato print ricambio pezzo oggetto ~3d", time: "Dipende dal modello", level: "Facile" },
+  { id: "fdm-misto", process: "fdm", title: "Colore misto o sfumatura", desc: "Mescola due filamenti per un colore nuovo, o fai sfumare il colore dal basso all'alto (stile FullSpectrum).", to: "/fdm?tab=stampa", thumb: "tool-misto", kw: "sfumatura sfumato gradiente gradient misto mescolare colore nuovo fullspectrum arcobaleno vaso multicolore", family: "colori", lesson: "fdm-7", level: "Medio" },
+  { id: "fdm-qr", process: "fdm", title: "QR code 3D", desc: "Un QR in rilievo da attaccare: wifi, sito, menù, contatti.", to: "/fdm?tab=qr", thumb: "tool-qr", kw: "qr codice wifi link sito menu ristorante contatti code", level: "Facile" },
+  { id: "fdm-videogioco", process: "fdm", title: "Portachiavi videogioco", desc: "Scritte grosse con il bordo scuro come nei videogiochi: titolo, punteggio, stelle.", to: "/fdm?tab=retro&idea=videogioco", thumb: "tool-videogioco", kw: "videogioco gamer game arcade portachiavi punteggio pixel retro nome", family: "portachiavi", text: true, level: "Facile" },
+  { id: "fdm-targa", process: "fdm", title: "Targa retrò", desc: "Targa in stile americano con la tua scritta, bordo, fori e simbolo.", to: "/fdm?tab=retro&idea=targa", thumb: "tool-targa", kw: "targa auto america retro scritta garage camera muro license plate", family: "insegna", text: true, level: "Facile" },
+  { id: "fdm-ricercato", process: "fdm", title: "Poster «Ricercato»", desc: "Il manifesto del vecchio West con il tuo nome, il motivo e la taglia.", to: "/fdm?tab=retro&idea=ricercato", thumb: "tool-ricercato", kw: "ricercato wanted west poster cowboy scherzo festa compleanno taglia", text: true, level: "Facile" },
+  { id: "fdm-synthwave", process: "fdm", title: "Tramonto anni '80", desc: "Sole a strisce, montagne, griglia e palme: il tramonto synthwave da appendere.", to: "/fdm?tab=retro&idea=synthwave", thumb: "tool-synthwave", kw: "tramonto anni 80 synthwave retrowave sole palme quadro muro decorazione", text: true, level: "Medio" },
+  { id: "fdm-spiaggia", process: "fdm", title: "Insegna da spiaggia", desc: "Insegna art déco con sole, onde, palme e il nome del tuo locale.", to: "/fdm?tab=retro&idea=spiaggia", thumb: "tool-spiaggia", kw: "spiaggia mare estate bar locale insegna onde palme art deco", family: "insegna", text: true, level: "Medio" },
+  { id: "fdm-controller", process: "fdm", title: "Supporto per controller", desc: "Supporto da scrivania per 1 o 2 controller, con il tuo nome davanti.", to: "/fdm?tab=retro&idea=controller", thumb: "tool-controller", kw: "supporto controller joypad gamepad playstation xbox console scrivania stand", text: true, level: "Medio" },
+  { id: "fdm-timbro", process: "fdm", title: "Timbro", desc: "Timbro con la tua scritta o il tuo logo (già a specchio) e il manico.", to: "/fdm?tab=retro&idea=timbro", thumb: "tool-timbro", kw: "timbro stamp logo inchiostro ufficio biglietti carta sigillo", text: true, level: "Facile" },
+  { id: "fdm-portafoto", process: "fdm", title: "Portafoto", desc: "Cornice per una foto stampata, con scritta, decorazioni e supporto.", to: "/fdm?tab=retro&idea=portafoto", thumb: "tool-portafoto", kw: "portafoto cornice foto frame scrivania ricordo matrimonio ~regalo", text: true, level: "Facile" },
+  { id: "fdm-scatola", process: "fdm", title: "Scatola con coperchio", desc: "Scatolina con divisori e coperchio a incastro, scritta sul coperchio.", to: "/fdm?tab=retro&idea=scatola", thumb: "tool-scatola", kw: "scatola scatolina coperchio divisori contenitore box portagioie viti minuterie", family: "scatola", text: true, level: "Facile" },
+  { id: "fdm-medaglietta", process: "fdm", title: "Medaglietta per animali", desc: "Per il collare: nome davanti e telefono dietro, a filo così non si consuma.", to: "/fdm?tab=retro&idea=medaglietta", thumb: "tool-medaglietta", kw: "medaglietta collare cane gatto animale nome telefono pet tag", text: true, level: "Facile" },
+  { id: "fdm-texture", process: "fdm", title: "Texture su un modello", desc: "Dai a un tuo modello una superficie ruvida, a puntini o a scacchi.", to: "/fdm?tab=texture", thumb: "tool-texture", kw: "texture superficie ruvida trama puntini scacchi pattern grip impugnatura", level: "Medio" },
+  { id: "fdm-gcodegen", process: "fdm", title: "Forme semplici in G-code", desc: "Cerchi, spirali e onde scritti direttamente in G-code, senza modello.", to: "/fdm?tab=gcodegen", thumb: "tool-gcodegen", kw: "gcode forme spirale onda cerchio fullcontrol esperimento", level: "Impegnativo" },
+  { id: "fdm-colori", process: "fdm", title: "Trova il colore del filamento", desc: "Cerca un filamento di un certo colore fra marche e materiali.", to: "/fdm?tab=colori", thumb: "tool-colori", kw: "colore filamento marca comprare tinta hex pantone campione", family: "colori", level: "Facile" },
+  // ------------------------------------------------------------ laser
+  { id: "laser-scritta", process: "laser", title: "Scritta piena incisa", desc: "Una scritta incisa piena, da sola o ritagliata come targhetta.", to: "/laser?tab=idee&idea=scritta", thumb: "tool-laser-scritta", kw: "scritta incisa incidere nome frase dedica legno engrave text", family: "insegna", lesson: "laser-1", text: true, level: "Facile" },
+  { id: "laser-disegno", process: "laser", title: "Il tuo disegno (SVG/DXF)", desc: "Carica un disegno: riempi le forme, incidi il contorno o taglia.", to: "/laser?tab=idee&idea=disegno", thumb: "tool-laser-disegno", kw: "disegno svg dxf logo vettoriale tagliare incidere file mio", family: "disegno", lesson: "laser-2", level: "Medio" },
+  // -------------------------------------------------------------- CNC
+  { id: "cnc-disegno", process: "cnc", title: "Fresare il tuo disegno", desc: "Carica un SVG o DXF: profilo, tasche, fori e incisioni, passo passo.", to: "/cnc?tab=guida", thumb: "tool-cnc-disegno", kw: "disegno svg dxf fresare ritagliare sagoma pezzo file mio tasca foro", family: "disegno", lesson: "cnc-1", level: "Medio" },
+  { id: "cnc-pcb", process: "cnc", title: "Basetta elettronica (PCB)", desc: "Isola le piste di un circuito e fora la basetta in rame, anche da KiCad.", to: "/cnc?tab=pcb", thumb: "tool-pcb", kw: "pcb circuito basetta elettronica kicad rame piste arduino scheda", level: "Impegnativo" },
+  { id: "cnc-spianatura", process: "cnc", title: "Spianatura", desc: "Rende piatta la superficie di un pezzo grezzo o del piano di sacrificio.", to: "/cnc?tab=spianatura", thumb: "tool-spianatura", kw: "spianare spianatura piano sacrificio superficie piatta livellare facing", level: "Facile" },
+  // ------------------------------------------------------------ tutte
+  { id: "cerca", process: "all", title: "Cerca un modello già pronto", desc: "Cerca su Printables, MakerWorld, Thingiverse e altri siti e lo apri nella macchina giusta.", to: "/cerca", thumb: "tool-cerca", kw: "cerca trovare scaricare modello pronto download thingiverse printables makerworld file", level: "Facile" },
+  { id: "importa", process: "all", title: "Importa un progetto scaricato", desc: "Hai scaricato un progetto con più file e istruzioni? Lo prepari qui.", to: "/importa", thumb: "tool-importa", kw: "importa progetto scaricato zip makerables istruzioni file", level: "Facile" },
+];
+
+export const TOOLS: ToolEntry[] = [
+  ...RECIPES.map((r) => ({
+    id: r.id,
+    process: r.process,
+    title: r.title,
+    desc: r.desc,
+    to: r.to,
+    thumb: r.id,
+    time: r.time,
+    level: r.level,
+    needs: r.needs,
+    ...(RECIPE_META[r.id] ?? { kw: "" }),
+  })),
+  ...EXTRA,
+];
