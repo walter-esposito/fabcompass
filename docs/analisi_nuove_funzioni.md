@@ -24,7 +24,7 @@ la licenza di OrcaForge.
 | F5 | Coda di stampa | **fatto** («Aggiungi alla coda» nel risultato, coda nella riga della stampante; la prossima parte solo su conferma) |
 | L5 | Invio diretto al laser Grbl | **fatto** (anche CNC 3018: avanzamento, pausa, STOP, velocità e potenza al volo; da provare sulle macchine vere) |
 | C6 | PCB da Gerber | **fatto** (scheda PCB, «Hai i file Gerber?»: isolamento attorno al rame, fori, contorno) |
-| F7 | Oggetti parametrici | da fare |
+| F7 | Oggetti parametrici | **fatto** (Idee da stampare: barattolo con tappo a vite, vite e dado, staffa a L; con manifold3d invece di build123d) |
 | C5 | Sgrossatura adattiva | da fare |
 | L4 | Fotocamera sul laser | da fare |
 | C7 | Quarto asse | da fare |

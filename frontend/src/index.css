@@ -2384,3 +2384,8 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .gerber-import { margin: 8px 0; }
 .gerber-import > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .gerber-import[open] { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+.tool-tabs::-webkit-scrollbar { height: 6px; }
+.tool-tabs::-webkit-scrollbar-track { background: transparent; }
+.tool-tabs::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+.tool-tabs { scrollbar-color: var(--border-strong) transparent; }

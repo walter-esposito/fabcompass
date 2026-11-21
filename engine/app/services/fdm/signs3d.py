@@ -1331,3 +1331,4 @@ def filename(kind: str, params: Optional[dict]) -> str:
 # Altri generatori (sagoma, formine, timbri, portafoto, vasi, scatole,
 # medagliette, lampada): si registrano in KINDS/BUILDERS.
 from . import ideas3d  # noqa: E402,F401
+from . import parametric3d  # noqa: E402,F401
