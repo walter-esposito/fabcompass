@@ -65,7 +65,7 @@ errori di battitura, con lo strumento atteso e il testo estratto.
 
 ## Possibili sviluppi
 
-- AI facoltativa (Claude, con la chiave dell'utente e il suo consenso) solo
-  quando la ricerca locale non trova niente: le si passerebbe il catalogo
-  degli strumenti.
+- AI facoltativa solo quando la ricerca locale non trova niente: rimandata a
+  una prossima release. Fornitori valutati: Ollama locale e gratuito, Claude,
+  ChatGPT. Il piano completo è in `docs/ai_prossima_release.md`.
 - Tenere conto del Magazzino (materiali che l'utente ha davvero).

@@ -37,6 +37,22 @@
 - Multi-macchina, calibrazione, batch, template.
 - (Opzionale) cloud/remote, aggiornamenti, i18n.
 
+## Prossima release — AI facoltativa e pupazzetti da foto (rimandato, valutazioni del 2026-11-21)
+Dettagli e decisioni aperte in `docs/ai_prossima_release.md`. La release
+attuale resta senza AI.
+- «Cosa vuoi fare?» con AI facoltativa, solo quando la ricerca locale non
+  capisce. Fornitori intercambiabili:
+  - Ollama (locale, gratis, privato);
+  - Claude e ChatGPT (chiave API dell'utente).
+  Consenso esplicito, risposta a schema fisso con i soli strumenti
+  esistenti.
+- «Pupazzetto da foto»: modello da immagine a 3D, locale o cloud.
+  - Locali: TripoSR, Stable Fast 3D, TRELLIS. Hunyuan3D è escluso:
+    licenza non valida nell'UE.
+  - Il pezzo viene sistemato per la stampa (base, scala, buchi, colori ai
+    filamenti).
+  - Prima di sviluppare: una prova vera sul PC dell'utente.
+
 ## Blocchi / dipendenze esterne
 - **Makera Z1 Pro**: specifiche + post-processor ufficiale (da Makera Wiki).
 - **Mecpow**: modello esatto + parametri Grbl.
