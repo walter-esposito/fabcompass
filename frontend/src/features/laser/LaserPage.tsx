@@ -26,6 +26,7 @@ import BoxGenerator from "./BoxGenerator";
 import FrameButton from "./FrameButton";
 import LaserIdeas from "./LaserIdeas";
 import "./laser.css";
+import MissingMachineLink from "../profiles/MissingMachineLink";
 
 // Laser guidato (2026-11-01): stessi passi della CNC, linguaggio per chi
 // non ha mai usato un laser. Materiali non sicuri (es. PVC: libera gas
@@ -260,6 +261,7 @@ export default function LaserPage() {
               </option>
             ))}
           </select>
+          <MissingMachineLink />
           {machine && (
             <div className="muted">
               {t("Area di lavoro {{x}} × {{y}} mm · potenza {{w}} W", {

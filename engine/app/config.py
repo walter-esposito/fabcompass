@@ -13,6 +13,9 @@ GCODE_DIR = DATA_DIR / "gcode"
 # Lavori salvati (services/jobstore.py): un file <id>.json.gz per job, cosi'
 # non si perdono al riavvio del motore.
 JOBS_DIR = DATA_DIR / "jobs"
+# Macchine aggiunte dall'utente (catalogo OrcaSlicer, CNC/laser Grbl a
+# mano): un JSON per macchina, caricate dopo quelle di engine/profiles.
+USER_MACHINES_DIR = DATA_DIR / "machines"
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
 # produttore): cartella visibile all'utente in Documenti.
 EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"

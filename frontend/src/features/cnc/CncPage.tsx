@@ -27,6 +27,7 @@ import CncIdeas from "./CncIdeas";
 import { useDeepLink } from "../../components/deepLink";
 import FeedsTab from "./FeedsTab";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
+import MissingMachineLink from "../profiles/MissingMachineLink";
 
 // CNC guidata (2026-11-01): pensata per chi viene dalla stampa 3D o dal
 // laser e non ha mai usato una fresatrice. Un passo alla volta:
@@ -483,6 +484,7 @@ function PcbTab({
             ))}
           </select>
         </label>
+        <MissingMachineLink />
         {machine !== undefined && (
           <div className="muted">
             {t("Area di lavoro {{x}} × {{y}} mm, corsa Z {{z}} mm", {

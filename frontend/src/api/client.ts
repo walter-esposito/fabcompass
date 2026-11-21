@@ -110,6 +110,18 @@ export interface FacingPreview {
 export const api = {
   health: () => http<Health>("/health"),
   machines: () => http<MachineProfile[]>("/api/machines"),
+  // Catalogo stampanti dai preset ufficiali di OrcaSlicer (2026-11-21).
+  machineCatalog: () => http<MachineCatalog>("/api/machines/catalog"),
+  addCatalogMachine: (vendor: string, preset: string) =>
+    http<MachineProfile>("/api/machines/catalog", {
+      method: "POST",
+      body: JSON.stringify({ vendor, preset }),
+    }),
+  // CNC o laser Grbl con le misure dell'utente.
+  addCustomMachine: (body: Record<string, unknown>) =>
+    http<MachineProfile>("/api/machines/custom", { method: "POST", body: JSON.stringify(body) }),
+  deleteMachine: (id: string) =>
+    http<{ ok: boolean; id: string }>(`/api/machines/${encodeURIComponent(id)}`, { method: "DELETE" }),
   tools: () => http<Tool[]>("/api/tools"),
   materials: () => http<Material[]>("/api/materials"),
   jobs: () => http<Job[]>("/api/cnc/jobs"),
@@ -1563,4 +1575,22 @@ export interface LaserIdeaPreview {
   sheet: [number, number];
   est_time_min: number;
   notes: string[];
+}
+
+export interface CatalogVariant {
+  preset: string;
+  model: string;
+  nozzle: number;
+  bed: { x: number; y: number; z: number };
+  firmware: string;
+  multi_extruder: boolean;
+  id: string;
+  added?: boolean;
+}
+
+export interface MachineCatalog {
+  available: boolean;
+  detail?: string;
+  count?: number;
+  vendors: { vendor: string; name: string; models: { model: string; variants: CatalogVariant[] }[] }[];
 }

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { MachineProfile, Material, Tool } from "../../types";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
+import AddMachine from "./AddMachine";
 import "./profiles.css";
 
 export default function ProfilesPage() {
@@ -11,6 +12,16 @@ export default function ProfilesPage() {
   const [tools, setTools] = useState<Tool[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [error, setError] = useState("");
+
+  async function removeMachine(m: MachineProfile) {
+    if (!window.confirm(t("Togliere «{{name}}» dalle tue macchine?", { name: m.name }))) return;
+    try {
+      await api.deleteMachine(m.id);
+      setMachines((cur) => cur.filter((x) => x.id !== m.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   useEffect(() => {
     Promise.all([api.machines(), api.tools(), api.materials()])
@@ -35,11 +46,14 @@ export default function ProfilesPage() {
           <p className="overline">{t("Sistema")}</p>
           <h1>{t("Profili macchina/utensili/materiali")}</h1>
           <p className="sub">
-            {t("Profili letti da engine/profiles: per modificarli aggiorna i file JSON dell'engine (questa pagina è in sola lettura).")}
+            {t("Le macchine che OrcaForge conosce, con utensili e materiali. Qui sotto puoi aggiungere la tua stampante, il tuo laser o la tua CNC.")}
           </p>
         </div>
       </div>
       {error && <div className="panel"><div className="status-err">{error}</div></div>}
+      <AddMachine
+        onAdded={(m) => setMachines((cur) => [...cur.filter((x) => x.id !== m.id), m])}
+      />
       <div className="grid3">
         <div className="panel">
           <h3>{t("Macchine")}</h3>
@@ -67,6 +81,14 @@ export default function ProfilesPage() {
                         ? ` · laser max ${m.laser?.max_power_w ?? "?"} W`
                         : ""}
                     </div>
+                    {m.user_added === true && (
+                      <div className="profile-user">
+                        <span className="badge badge-muted">{t("Aggiunta da te")}</span>
+                        <button type="button" className="btn btn-ghost small" onClick={() => void removeMachine(m)}>
+                          {t("Togli")}
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

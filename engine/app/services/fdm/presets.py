@@ -23,6 +23,7 @@ compatibili (list_presets).
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -87,20 +88,82 @@ def flatten(root: Path, vendor: str, kind: str, name: str) -> Dict[str, Any]:
 
 def list_presets(root: Path, vendor: str, machine_name: str) -> Dict[str, List[str]]:
     """Processi e filamenti selezionabili e compatibili con la macchina."""
-    idx = _index(str(root), vendor)
+    return {k: list(v) for k, v in _list_presets(str(root), vendor, machine_name).items()}
+
+
+@lru_cache(maxsize=64)
+def _list_presets(root: str, vendor: str, machine_name: str) -> Dict[str, Tuple[str, ...]]:
+    """Come in OrcaSlicer: compatibile se la stampante e' fra i
+    compatible_printers, oppure se l'elenco e' vuoto e non c'e' una
+    condizione (i filamenti "Generic ... @System" della libreria comune
+    valgono per tutte: senza, ~230 stampanti del catalogo restavano senza
+    filamento). Con elenco vuoto vale compatible_printers_condition
+    (condition_ok: Prusa MK4S / CORE One hanno solo quella)."""
+    idx = _index(root, vendor)
+    try:
+        mflat = flatten(Path(root), vendor, "machine", machine_name)
+    except PresetError:
+        mflat = {}
     out: Dict[str, List[str]] = {"process": [], "filament": []}
     for (kind, name), d in idx.items():
         if kind not in out or str(d.get("instantiation", "true")).lower() != "true":
             continue
         try:
-            compat = flatten(root, vendor, kind, name).get("compatible_printers") or []
+            flat = flatten(Path(root), vendor, kind, name)
         except PresetError:
             continue
-        if machine_name in compat:
+        compat = flat.get("compatible_printers") or []
+        cond = str(flat.get("compatible_printers_condition") or "").strip()
+        if machine_name in compat or (not compat and (not cond or condition_ok(cond, mflat))):
             out[kind].append(name)
-    for k in out:
-        out[k].sort()
-    return out
+    # prima i preset del produttore, poi quelli comuni (@System)
+    return {k: tuple(sorted(v, key=lambda n: ("@System" in n, n.lower()))) for k, v in out.items()}
+
+
+_CLAUSE = re.compile(
+    r"^(?P<key>[a-z_]+)(?:\[(?P<i>\d+)\])?\s*(?:(?P<op>==|!=|=~|!~)\s*(?P<val>/.*/|\"[^\"]*\"|[-\d.]+))?$")
+
+
+def condition_ok(cond: str, machine: Dict[str, Any]) -> bool:
+    """compatible_printers_condition di OrcaSlicer, nella forma usata dai
+    profili inclusi: clausole unite da "and" del tipo
+    printer_notes=~/.*X.*/, printer_notes!~/.../, nozzle_diameter[0]==0.4,
+    chiave nuda (vera se "1"/non vuota). Forme non riconosciute -> False
+    (meglio non proporre un preset che proporne uno sbagliato)."""
+    for part in re.split(r"\s+and\s+", cond.strip()):
+        m = _CLAUSE.match(part.strip())
+        if not m:
+            return False
+        v: Any = machine.get(m["key"])
+        if m["i"] is not None:
+            v = v[int(m["i"])] if isinstance(v, list) and len(v) > int(m["i"]) else None
+        elif isinstance(v, list):
+            v = v[0] if len(v) == 1 else ";".join(str(x) for x in v)
+        op, val = m["op"], m["val"]
+        if op is None:
+            if str(v or "").strip() in ("", "0", "false"):
+                return False
+            continue
+        if op in ("=~", "!~"):
+            if not val.startswith("/"):
+                return False
+            try:
+                hit = re.search(val[1:-1], str(v or ""), re.S) is not None
+            except re.error:
+                return False
+            if hit != (op == "=~"):
+                return False
+            continue
+        if val.startswith('"'):
+            eq = str(v or "") == val[1:-1]
+        else:
+            try:
+                eq = abs(float(v) - float(val)) < 1e-9
+            except (TypeError, ValueError):
+                return False
+        if eq != (op == "=="):
+            return False
+    return True
 
 
 DEFAULT_BED_TYPE = "Textured PEI Plate"
@@ -126,6 +189,12 @@ def build_system_presets(
     f = flatten(root, vendor, "filament", filament_name or str(system["filament"]))
     for d in (m, p, f):
         d["from"] = "User"
+        # Alcuni vendor (Prusa MK4S / CORE One) scrivono i G-code personali
+        # come lista di una stringa: la GUI li accetta, la CLI li legge come
+        # testo "['...']" ed esce con -100 ("invalid custom G-code").
+        for k, v in list(d.items()):
+            if k.endswith("_gcode") and isinstance(v, list) and len(v) == 1 and isinstance(v[0], str):
+                d[k] = v[0]
     m["inherits"] = mname
     p["compatible_printers"] = [mname]
     f["compatible_printers"] = [mname]
@@ -188,6 +257,11 @@ def _fill_textured_plate(f: Dict[str, Any]) -> None:
         ("textured_plate_temp_initial_layer", "hot_plate_temp_initial_layer"),
     ):
         cur, hot = f.get(key), f.get(hot_key)
+        if cur is None and isinstance(hot, list):
+            # Prusa / Anker / Artillery non lo definiscono affatto: la CLI
+            # usava il suo default (45 C invece dei 60 del PLA).
+            f[key] = list(hot)
+            continue
         if not isinstance(cur, list) or not isinstance(hot, list) or len(cur) != len(hot):
             continue
         f[key] = [h if str(c).strip() in ("", "0") else c for c, h in zip(cur, hot)]

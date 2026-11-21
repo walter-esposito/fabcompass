@@ -14,6 +14,7 @@ import ConnectionBadge from "../connections/ConnectionBadge";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
 import "./guida.css";
 import { GoldenRules, RecipeCatalog } from "./RecipeCatalog";
+import MissingMachineLink from "../profiles/MissingMachineLink";
 
 // Wizard onboarding (wave 6-3): 5 step dall'avvio della macchina
 // all'invio. Solo riuso di componenti esistenti (ConnectionsPanel,
@@ -288,6 +289,7 @@ export default function GuidaPage() {
                   ))}
                 </ul>
               )}
+              <MissingMachineLink />
             </div>
           )}
 

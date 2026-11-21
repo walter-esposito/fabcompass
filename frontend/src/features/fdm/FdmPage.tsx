@@ -17,6 +17,7 @@ import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
 import RecentPrints, { printName } from "./RecentPrints";
 import { useDeepLink } from "../../components/deepLink";
+import MissingMachineLink from "../profiles/MissingMachineLink";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
 const FDM_CHECKLIST = [
@@ -313,6 +314,7 @@ export default function FdmPage() {
                       ))}
                     </select>
                   </label>
+                  <MissingMachineLink />
                   {machine && (
                     <div className="muted" title={machine.slicer?.env}>
                       {t("Area di stampa {{x}} × {{y}} × {{z}} mm · ugello {{nozzle}} mm", {

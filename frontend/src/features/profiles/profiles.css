@@ -1,1 +1,74 @@
 /* Profili (ProfilesPage): regole aggiuntive oltre index.css. */
+/* Aggiungi la tua macchina (AddMachine.tsx, 2026-11-21) */
+.add-machine {
+  margin-bottom: 16px;
+}
+.add-machine .seg {
+  margin: 8px 0 12px;
+}
+.add-machine-search,
+.add-machine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.add-machine-search label,
+.add-machine-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.add-machine-results {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px;
+  max-height: 340px;
+  overflow: auto;
+}
+.add-machine-results li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.add-machine-results li.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.add-machine-pick {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.add-machine-detail {
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.add-machine-detail label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.add-machine-done ol {
+  margin: 8px 0;
+}
+.profile-user {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+.missing-machine {
+  display: inline-block;
+  margin-top: 4px;
+}

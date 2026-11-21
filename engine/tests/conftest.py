@@ -11,6 +11,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CREDENTIALS_PATH", tmp_path / "credentials.json")
     # i job dei test non finiscono fra i lavori salvati dell'utente
     monkeypatch.setattr(config, "JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr(config, "USER_MACHINES_DIR", tmp_path / "machines")
 
 
 @pytest.fixture(autouse=True)
@@ -21,3 +22,16 @@ def _ricerca_siti_pulita():
     search.reset_state()
     yield
     search.reset_state()
+
+
+@pytest.fixture(autouse=True)
+def _macchine_utente_isolate():
+    """Le macchine aggiunte dall'utente (~/.orcaforge/machines) non entrano
+    nei test, e quelle aggiunte da un test non passano al successivo."""
+    from app import main
+
+    saved = {k: main.MACHINES.pop(k) for k in list(main.MACHINES) if k not in main._BUILTIN_MACHINES}
+    yield
+    for k in [k for k in main.MACHINES if k not in main._BUILTIN_MACHINES]:
+        main.MACHINES.pop(k)
+    main.MACHINES.update(saved)

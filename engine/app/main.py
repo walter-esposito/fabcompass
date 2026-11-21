@@ -16,6 +16,7 @@ import re
 import json
 import logging
 import mimetypes
+import os
 import shutil
 import subprocess
 import sys
@@ -51,6 +52,7 @@ from .services.laser import ideas as laser_ideas
 from .services.laser import raster as laser_raster
 from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
+from .services.fdm import catalog as fdm_catalog
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -214,6 +216,27 @@ def _load_profiles(kind: str) -> dict:
 
 # I profili laser sono nel medesimo file "machines" (process "laser").
 MACHINES: dict[str, MachineProfile] = {k: MachineProfile(**v) for k, v in _load_profiles("machines").items()}
+# id delle macchine di engine/profiles: non si cancellano dall'interfaccia
+_BUILTIN_MACHINES = frozenset(MACHINES)
+
+
+def _load_user_machines() -> None:
+    """Macchine aggiunte dall'utente (config.USER_MACHINES_DIR): quelle di
+    engine/profiles vincono sugli id uguali; file illeggibili ignorati."""
+    d = _config.USER_MACHINES_DIR
+    if not d.is_dir():
+        return
+    for f in sorted(d.glob("*.json")):
+        try:
+            m = MachineProfile(**json.loads(f.read_text(encoding="utf-8")))
+        except Exception:  # noqa: BLE001 - un file rotto non blocca il motore
+            logging.getLogger(__name__).warning("profilo macchina illeggibile: %s", f)
+            continue
+        if m.id not in _BUILTIN_MACHINES:
+            MACHINES[m.id] = m
+
+
+_load_user_machines()
 TOOLS: dict[str, Tool] = {k: Tool(**v) for k, v in _load_profiles("tools").items()}
 MATERIALS: dict[str, Material] = {k: Material(**v) for k, v in _load_profiles("materials").items()}
 
@@ -1741,6 +1764,89 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ catalogo stampanti (2026-11-21)
+
+
+def _orca_profiles_root() -> Optional[Path]:
+    probe = MACHINES.get("fdm_generic") or next(
+        (m for m in MACHINES.values() if m.process == Process.FDM), None)
+    return fdm_presets.resources_dir(fdm_slicer.find_slicer(probe)) if probe else None
+
+
+def _save_user_machine(profile: dict) -> MachineProfile:
+    m = MachineProfile(**profile)
+    d = _config.USER_MACHINES_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f"{m.id}.json.tmp"
+    tmp.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, d / f"{m.id}.json")
+    MACHINES[m.id] = m
+    return m
+
+
+@app.get("/api/machines/catalog")
+async def machine_catalog() -> dict:
+    """Stampanti 3D dei preset ufficiali installati con OrcaSlicer (marca ->
+    modello -> ugello), da aggiungere con un clic."""
+    root = await asyncio.to_thread(_orca_profiles_root)
+    if root is None:
+        return {"available": False, "vendors": [],
+                "detail": "OrcaSlicer non trovato: installalo per avere il catalogo delle stampanti"}
+    vendors = await asyncio.to_thread(fdm_catalog.list_catalog, root)
+    for v in vendors:
+        for mo in v["models"]:
+            for e in mo["variants"]:
+                e["added"] = e["id"] in MACHINES
+    return {"available": True, "vendors": vendors,
+            "count": sum(len(mo["variants"]) for v in vendors for mo in v["models"])}
+
+
+class _CatalogAddBody(BaseModel):
+    vendor: str
+    preset: str
+
+
+@app.post("/api/machines/catalog", status_code=201)
+async def add_catalog_machine(body: _CatalogAddBody) -> dict:
+    root = await asyncio.to_thread(_orca_profiles_root)
+    if root is None:
+        raise HTTPException(status_code=409, detail="OrcaSlicer non trovato: installalo e riprova")
+    mid = fdm_catalog.machine_id(body.vendor, body.preset)
+    if mid in MACHINES:
+        return MACHINES[mid].model_dump()
+    try:
+        profile = await asyncio.to_thread(fdm_catalog.make_profile, root, body.vendor, body.preset)
+    except fdm_catalog.CatalogError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _save_user_machine(profile).model_dump()
+
+
+@app.post("/api/machines/custom", status_code=201)
+async def add_custom_machine(body: Dict[str, Any]) -> dict:
+    """CNC o laser Grbl generico con misure e potenza dell'utente."""
+    try:
+        profile = fdm_catalog.make_custom(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if profile["id"] in _BUILTIN_MACHINES:
+        raise HTTPException(status_code=409, detail="esiste già una macchina con questo nome: scegline un altro")
+    return _save_user_machine(profile).model_dump()
+
+
+@app.delete("/api/machines/{machine_id}")
+async def delete_user_machine(machine_id: str) -> dict:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    if machine_id in _BUILTIN_MACHINES:
+        raise HTTPException(status_code=409, detail="le macchine incluse in OrcaForge non si possono togliere")
+    MACHINES.pop(machine_id, None)
+    try:
+        (_config.USER_MACHINES_DIR / f"{machine_id}.json").unlink()
+    except FileNotFoundError:
+        pass
+    return {"ok": True, "id": machine_id}
 
 
 def _with_presets(machine, overrides: Optional[dict],

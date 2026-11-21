@@ -35,6 +35,30 @@ protezioni.
 | Makera Z1 Pro modulo laser | G-code laser Makera | G-code + invio USB base | G-code formato modulo laser Makera; invio con Makera Controller o chiavetta. |
 | xTool, Glowforge e laser proprietari | nessuna interfaccia aperta | Prepara il file | Esporta SVG/DXF da aprire nel programma del produttore. |
 
+## Aggiungere la propria macchina (2026-11-21)
+
+**Profili → Aggiungi la tua macchina.**
+
+- **Stampanti 3D**: catalogo dei profili ufficiali inclusi in OrcaSlicer
+  (`resources/profiles/<Vendor>/machine`): 788 varianti (modello + ugello)
+  di 56 marche. Si cerca per marca/modello, si sceglie l'ugello e OrcaForge
+  scrive `~/.orcaforge/machines/orca_<vendor>_<preset>.json` con
+  `slicer.system` (processo e filamento predefiniti del produttore, se
+  compatibili). 785 varianti su 788 hanno qualità e filamento compatibili
+  (le 3 RatRig V-Core 4 con ugello 0,8 no: 422 con il motivo). Slicing reale
+  verificato su 18 modelli (Creality Ender-3 V3 SE / K1C, Prusa MK4S / CORE
+  One / MINI, Bambu P1S, Elegoo Neptune 4 Pro, Voron 2.4, Qidi X-Plus 4,
+  BIQU B1, Anker M5, Flashforge AD5M, Sovol SV06, Artillery SW X2,
+  UltiMaker 2, Snapmaker J1, generica Klipper). Non provate su macchina.
+- **Laser / CNC Grbl**: nome, area, potenza ottica (o giri del mandrino);
+  usano i post-processor `grbl_laser` / `grbl_generic`.
+
+Compatibilità dei preset come in OrcaSlicer: `compatible_printers` vuoto =
+vale per tutte (filamenti `@System` della libreria comune); con
+`compatible_printers_condition` si valuta la condizione (forme usate dai
+profili inclusi: `printer_notes=~/…/`, `!~`, `nozzle_diameter[0]==0.4`,
+chiave nuda, unite da `and`).
+
 ## Configurazione
 
 In app: **Profili → Connessioni**. Ogni tipo ha una guida passo passo,
