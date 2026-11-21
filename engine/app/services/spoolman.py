@@ -14,6 +14,11 @@ Endpoint usati (verificati sull'OpenAPI ufficiale):
                        vendor: {name}}} ]
 - PUT /api/v1/spool/{id}/use    body {"use_weight": g} | {"use_length": mm}
       -> scala il filamento usato dalla bobina.
+- GET /api/v1/field/filament, POST /api/v1/field/filament/td -> campo
+      aggiuntivo "td" (float, mm) del filamento: la trasparenza misurata con
+      la stampa di prova CMY. I valori extra viaggiano come testo JSON ("1.2")
+      e un PATCH /filament/{id} di "extra" li SOSTITUISCE tutti: si leggono
+      quelli che ci sono e si uniscono.
 
 La config (URL) sta in config.SPOOLMAN_CONFIG_PATH; i dati delle bobine
 restano su Spoolman, OrcaForge li legge e aggiorna soltanto.
@@ -186,6 +191,53 @@ class SpoolmanClient:
             raise SpoolmanError("Spoolman: risposta /use non valida") from exc
 
 
+    async def _ensure_td_field(self) -> None:
+        """Crea su Spoolman il campo aggiuntivo del filamento "td" se manca."""
+        r = await self._request("GET", "/field/filament")
+        if r.status_code < 400:
+            try:
+                if any(isinstance(f, dict) and f.get("key") == TD_KEY for f in r.json() or []):
+                    return
+            except ValueError:
+                pass
+        cr = await self._request("POST", f"/field/filament/{TD_KEY}", json={
+            "name": "TD (trasparenza)", "field_type": "float", "unit": "mm", "order": 0})
+        if cr.status_code >= 400:
+            raise SpoolmanError(f"Spoolman: creazione del campo TD fallita (HTTP {cr.status_code})")
+
+    async def set_td(self, spool_id: int, td: float) -> Dict[str, Any]:
+        """Scrive il TD (mm) sul filamento della bobina, tenendo gli altri
+        campi aggiuntivi. Restituisce la bobina aggiornata."""
+        if not 0.05 <= float(td) <= 50:
+            raise SpoolmanError("TD fuori misura (da 0,05 a 50 mm)")
+        r = await self._request("GET", f"/spool/{int(spool_id)}")
+        if r.status_code == 404:
+            raise SpoolmanError(f"bobina {spool_id} non trovata su Spoolman")
+        if r.status_code >= 400:
+            raise SpoolmanError(f"Spoolman /spool: HTTP {r.status_code}")
+        try:
+            raw = r.json() or {}
+            fil = raw.get("filament") or {}
+            fid = int(fil["id"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise SpoolmanError("Spoolman: bobina senza filamento") from exc
+        await self._ensure_td_field()
+        extra = {k: v for k, v in (fil.get("extra") or {}).items() if isinstance(v, str)}
+        extra[TD_KEY] = json.dumps(round(float(td), 2))
+        pr = await self._request("PATCH", f"/filament/{fid}", json={"extra": extra})
+        if pr.status_code >= 400:
+            raise SpoolmanError(f"Spoolman: salvataggio del TD fallito (HTTP {pr.status_code})")
+        try:
+            new_fil = pr.json() or {}
+        except ValueError:
+            new_fil = {}
+        fil = {**fil, "extra": extra, **(new_fil if isinstance(new_fil, dict) else {})}
+        return _normalize_spool({**raw, "filament": fil})
+
+
+TD_KEY = "td"
+
+
 # densità tipiche (g/cm3) per materiale, per precompilare la creazione bobina
 _DENSITY = {
     "PLA": 1.24, "PETG": 1.27, "PET": 1.27, "ABS": 1.04, "ASA": 1.07,
@@ -206,6 +258,19 @@ def _f(value) -> Optional[float]:
     return float(value) if isinstance(value, (int, float)) else None
 
 
+def _td_of(fil: Dict[str, Any]) -> Optional[float]:
+    """TD (mm) dal campo aggiuntivo del filamento, None se assente/non valido."""
+    extra = fil.get("extra") if isinstance(fil.get("extra"), dict) else {}
+    raw = extra.get(TD_KEY)
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+        return None
+    return float(v)
+
+
 def _normalize_spool(s: Dict[str, Any]) -> Dict[str, Any]:
     """Bobina in forma semplice per l'interfaccia (i campi utili, piatti)."""
     fil = s.get("filament") or {}
@@ -223,4 +288,6 @@ def _normalize_spool(s: Dict[str, Any]) -> Dict[str, Any]:
         "location": s.get("location"),
         "archived": bool(s.get("archived")),
         "comment": s.get("comment"),
+        "filament_id": fil.get("id"),
+        "td": _td_of(fil),
     }

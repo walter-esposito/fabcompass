@@ -46,8 +46,71 @@ def test_spools_normalizzate():
         "id": 3, "name": "PLA Nero", "material": "PLA", "color": "#1A1A1A",
         "vendor": "Prusament", "remaining_g": 742.5, "used_g": 257.5,
         "remaining_mm": 245000.0, "location": "Scaffale A", "archived": False,
-        "comment": "",
+        "comment": "", "filament_id": None, "td": None,
     }]
+
+
+def test_td_letto_dal_campo_aggiuntivo():
+    s = {**SPOOL, "filament": {**SPOOL["filament"], "id": 7, "extra": {"td": "1.45"}}}
+    out = sp._normalize_spool(s)
+    assert out["filament_id"] == 7 and out["td"] == 1.45
+    for bad in ('"x"', "true", "-1", "rotto{"):
+        s["filament"]["extra"] = {"td": bad}
+        assert sp._normalize_spool(s)["td"] is None
+
+
+def test_set_td_crea_il_campo_e_tiene_gli_altri_extra():
+    calls = []
+    fil = {**SPOOL["filament"], "id": 7, "extra": {"nota": '"opaco"'}}
+
+    def handler(req):
+        calls.append((req.method, req.url.path, json.loads(req.content) if req.content else None))
+        if req.method == "GET" and req.url.path == "/api/v1/spool/3":
+            return httpx.Response(200, json={**SPOOL, "filament": fil})
+        if req.method == "GET" and req.url.path == "/api/v1/field/filament":
+            return httpx.Response(200, json=[{"key": "nota", "name": "Nota"}])
+        if req.method == "POST" and req.url.path == "/api/v1/field/filament/td":
+            return httpx.Response(200, json=[])
+        if req.method == "PATCH" and req.url.path == "/api/v1/filament/7":
+            return httpx.Response(200, json={**fil, "extra": json.loads(req.content)["extra"]})
+        return httpx.Response(404)
+
+    out = _run(handler, lambda c: c.set_td(3, 0.96))
+    assert out["td"] == 0.96 and out["id"] == 3
+    post = [c for c in calls if c[0] == "POST"][0]
+    assert post[2]["field_type"] == "float" and post[2]["unit"] == "mm" and post[2]["name"]
+    patch = [c for c in calls if c[0] == "PATCH"][0]
+    assert patch[2] == {"extra": {"nota": '"opaco"', "td": "0.96"}}   # gli altri restano
+
+    # campo gia' presente: niente POST
+    calls.clear()
+
+    def handler2(req):
+        if req.url.path == "/api/v1/field/filament":
+            calls.append("field")
+            return httpx.Response(200, json=[{"key": "td"}])
+        if req.method == "POST":
+            raise AssertionError("campo ricreato")
+        return handler(req)
+
+    assert _run(handler2, lambda c: c.set_td(3, 1.2))["td"] == 1.2
+    with pytest.raises(sp.SpoolmanError, match="fuori misura"):
+        _run(handler, lambda c: c.set_td(3, 0))
+    with pytest.raises(sp.SpoolmanError, match="non trovata"):
+        _run(handler, lambda c: c.set_td(99, 1.0))
+
+
+def test_api_td(client, monkeypatch):
+    assert client.post("/api/spoolman/spools/3/td", json={"td": 1.0}).status_code == 409
+    config.SPOOLMAN_CONFIG_PATH.write_text('{"url": "http://host:7912"}', encoding="utf-8")
+
+    async def fake_td(self, spool_id, td):
+        return {"id": spool_id, "td": td}
+
+    monkeypatch.setattr(sp.SpoolmanClient, "set_td", fake_td)
+    r = client.post("/api/spoolman/spools/3/td", json={"td": 0.72})
+    assert r.status_code == 200 and r.json()["spool"] == {"id": 3, "td": 0.72}
+    assert client.post("/api/spoolman/spools/3/td", json={"td": 99}).status_code == 422
 
 
 def test_use_invia_i_grammi():

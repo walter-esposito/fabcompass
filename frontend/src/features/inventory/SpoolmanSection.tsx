@@ -363,7 +363,14 @@ function SpoolRow({
         <strong>{spool.name ?? t("Bobina {{id}}", { id: spool.id })}</strong>
         {spool.vendor && <div className="muted">{spool.vendor}</div>}
       </td>
-      <td>{spool.material ?? "—"}</td>
+      <td>
+        {spool.material ?? "—"}
+        {spool.td != null && (
+          <div className="muted" title={t("Trasparenza misurata con la stampa di prova della foto a colori")}>
+            {t("TD {{td}} mm", { td: spool.td })}
+          </div>
+        )}
+      </td>
       <td className={low ? "spool-low-g" : ""}>
         {spool.remaining_g !== null ? `${Math.round(spool.remaining_g)} g` : "—"}
         {low && <div className="spool-low-note">{t("quasi finita")}</div>}

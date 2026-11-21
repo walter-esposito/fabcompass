@@ -75,7 +75,9 @@ from .services.sites import thingiverse as sites_thingiverse
 from .services.sites import wikimedia as sites_wikimedia
 from .services.sites import SiteError, combined_search
 from .services.sites.search import paged_search
+from . import config as _config
 from .services import credentials as creds
+from .services.jobstore import JobStore
 from .services import inventory as inventory_svc
 from .services import spoolman as spoolman_svc
 from .services import academy
@@ -95,9 +97,11 @@ from .services.connections import network as net_diag
 
 log = logging.getLogger(__name__)
 
-# NOTE: storage in-memory per lo scaffold; SQLite in fase 1.
-# I job CNC e laser convivono nello stesso dict (distinguono per process).
-_JOBS: dict[str, Job] = {}
+# I job CNC, laser e FDM convivono nello stesso dict (distinguono per
+# process). Salvati su disco (services/jobstore.py, config.JOBS_DIR): si
+# rileggono all'avvio, cosi' le stampe preparate non si perdono al riavvio.
+_JOBS: dict[str, Job] = JobStore(lambda: _config.JOBS_DIR)
+JOB_FLUSH_S = 3.0
 
 
 def _remove_job_files(job: Job) -> None:
@@ -159,11 +163,37 @@ def _prune_jobs() -> None:
         log.warning("prune job: errore ignorato", exc_info=True)
 
 
+async def _flush_jobs_loop() -> None:
+    # Salva i cambi fatti dentro i job (stato, G-code, anteprima) dai worker.
+    while True:
+        await asyncio.sleep(JOB_FLUSH_S)
+        try:
+            await asyncio.to_thread(_JOBS.flush)
+        except Exception:
+            log.warning("salvataggio job: errore ignorato", exc_info=True)
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    # Startup minimale: retention iniziale (evict + cartelle G-code orphan).
+    # Avvio: rilegge i job salvati, poi retention (evict + cartelle G-code
+    # orfane: quelle dei job riletti restano).
+    try:
+        n = _JOBS.load()
+        if n:
+            log.info("job riletti dal disco: %d", n)
+    except Exception:
+        log.warning("rilettura job: errore ignorato", exc_info=True)
     _prune_jobs()
-    yield
+    flusher = asyncio.create_task(_flush_jobs_loop())
+    try:
+        yield
+    finally:
+        flusher.cancel()
+        try:
+            await flusher
+        except (asyncio.CancelledError, Exception):
+            pass
+        _JOBS.flush()
 
 
 app = FastAPI(title="OrcaForge Engine", version="0.0.1", lifespan=_lifespan)
@@ -2957,6 +2987,16 @@ def get_fdm_job(job_id: str) -> dict:
     return _job_payload(_get_fdm_job(job_id))
 
 
+@app.delete("/api/fdm/jobs/{job_id}")
+def delete_fdm_job(job_id: str) -> dict:
+    """Toglie una stampa preparata dall'elenco (e i suoi file)."""
+    job = _get_fdm_job(job_id)
+    _JOBS.pop(job.id, None)
+    _remove_job_files(job)
+    _FDM_CHECKS.pop(job.id, None)
+    return {"deleted": job.id}
+
+
 @app.get("/api/fdm/jobs/{job_id}/gcode", response_class=PlainTextResponse)
 def get_fdm_gcode(job_id: str) -> str:
     job = _get_fdm_job(job_id)
@@ -4343,6 +4383,26 @@ async def use_spool(spool_id: int, body: _SpoolmanUseBody) -> dict:
     try:
         spool = await spoolman_svc.SpoolmanClient(url).use(
             spool_id, grams=body.grams, length_mm=body.length_mm)
+    except spoolman_svc.SpoolmanError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return {"spool": spool}
+
+
+class _SpoolTdBody(BaseModel):
+    td: float
+
+
+@app.post("/api/spoolman/spools/{spool_id}/td")
+async def set_spool_td(spool_id: int, body: _SpoolTdBody) -> dict:
+    """Salva la trasparenza (TD, mm) misurata con la stampa di prova sul
+    filamento della bobina (campo aggiuntivo "td", creato se manca)."""
+    if not 0.05 <= body.td <= 50:
+        raise HTTPException(status_code=422, detail="TD da 0,05 a 50 mm")
+    url = spoolman_svc.get_url()
+    if not url:
+        raise HTTPException(status_code=409, detail="Spoolman non configurato")
+    try:
+        spool = await spoolman_svc.SpoolmanClient(url).set_td(spool_id, body.td)
     except spoolman_svc.SpoolmanError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return {"spool": spool}

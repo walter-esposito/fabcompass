@@ -15,6 +15,7 @@ import GcodegenGenerator from "./GcodegenGenerator";
 import BumpGenerator from "./BumpGenerator";
 import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
+import RecentPrints, { printName } from "./RecentPrints";
 import { useDeepLink } from "../../components/deepLink";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
@@ -90,7 +91,8 @@ export default function FdmPage() {
     if (!machineId) return;
     let cancelled = false;
     setPresets(null);
-    setJob(null);
+    // una stampa riaperta dall'elenco porta con se' la sua stampante
+    setJob((cur) => (cur && cur.machine_id === machineId ? cur : null));
     api
       .fdmPresets(machineId)
       .then((p) => {
@@ -159,6 +161,34 @@ export default function FdmPage() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       if (alive.current) setBusy(false);
+    }
+  }
+
+  // Riapre una stampa gia' preparata (salvata dal motore): anteprima,
+  // G-code e controlli senza rifare la preparazione.
+  async function openJob(j: FdmJob) {
+    setError("");
+    setTimedOut(false);
+    setFile(null);
+    setSourceMeta(null);
+    setChecks(null);
+    setPreview(null);
+    setGcode("");
+    setMachineId(j.machine_id);
+    setJob(j);
+    try {
+      const [pv, gc] = await Promise.all([api.fdmPreview(j.id), api.fdmGcode(j.id)]);
+      if (!alive.current) return;
+      setPreview(pv);
+      setGcode(gc);
+      api
+        .fdmChecks(j.id)
+        .then((c) => alive.current && setChecks(c))
+        .catch(() => undefined);
+    } catch (e) {
+      if (!alive.current) return;
+      setJob(null);
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -378,13 +408,14 @@ export default function FdmPage() {
             </div>
 
             <div className="fdm-stage">
-              {!file ? (
+              {!file && !job ? (
                 <div className="fdm-stage-empty">
                   <p className="empty-title">{t("Niente da mostrare")}</p>
                   <p className="empty-sub">{t("Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.")}</p>
                   <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
                     {t("Scegli il modello")}
                   </button>
+                  <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} />
                 </div>
               ) : jobError ? (
                 <div className="fdm-stage-error">
@@ -403,11 +434,28 @@ export default function FdmPage() {
               ) : job && preview ? (
                 <div className="fdm-stage-viewer">
                   <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
+                  {!file && (
+                    <div className="fdm-reopened">
+                      <span className="muted">{t("Stampa riaperta: {{name}}", { name: printName(job.name) })}</span>
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        onClick={() => {
+                          setJob(null);
+                          setPreview(null);
+                          setGcode("");
+                          setChecks(null);
+                        }}
+                      >
+                        {t("Chiudi")}
+                      </button>
+                    </div>
+                  )}
                   <FdmResultViewer preview={preview} jobId={job.id} machine={machine} />
                 </div>
               ) : !job ? (
                 <div className="fdm-stage-empty">
-                  <p className="empty-title">{file.name}</p>
+                  <p className="empty-title">{file?.name}</p>
                   <p className="empty-sub">{t("Modello caricato. Scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.")}</p>
                 </div>
               ) : timedOut ? (
@@ -446,7 +494,7 @@ export default function FdmPage() {
                   machineId={job.machine_id}
                   jobId={job.id}
                   gcode={gcode}
-                  filename={`${baseName(job.name)}.gcode`}
+                  filename={`${baseName(printName(job.name))}.gcode`}
                   checklist={FDM_CHECKLIST.map((s) => t(s))}
                   handoffApp={
                     machine?.connection?.type === "handoff"

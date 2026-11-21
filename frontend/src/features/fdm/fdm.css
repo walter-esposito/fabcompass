@@ -512,3 +512,54 @@
   margin: 0;
   padding-left: 18px;
 }
+
+/* Stampe preparate (salvate dal motore): elenco nello stato vuoto */
+.fdm-recent {
+  margin-top: 24px;
+  width: 100%;
+  max-width: 560px;
+  text-align: left;
+}
+.fdm-recent-title {
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+.fdm-recent ul {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  display: grid;
+  gap: 6px;
+}
+.fdm-recent li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--panel-2);
+}
+.fdm-recent-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fdm-recent-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fdm-recent-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.fdm-reopened {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}

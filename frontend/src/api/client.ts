@@ -404,6 +404,9 @@ export const api = {
   // ------------------------------------------------------------------
   fdmJobs: () => http<FdmJob[]>("/api/fdm/jobs"),
   fdmJob: (id: string) => http<FdmJob>(`/api/fdm/jobs/${id}`),
+  // Le stampe preparate sono salvate su disco dal motore (restano dopo un
+  // riavvio): si possono riaprire o togliere dall'elenco.
+  deleteFdmJob: (id: string) => http<{ deleted: string }>(`/api/fdm/jobs/${id}`, { method: "DELETE" }),
 
   fdmPreview: (id: string) => http<Preview>(`/api/fdm/jobs/${id}/preview`),
 
@@ -897,6 +900,14 @@ export const api = {
 
   spoolmanSpools: () => http<{ spools: Spool[] }>(`/api/spoolman/spools`),
 
+  // Trasparenza (TD, mm) misurata con la stampa di prova CMY: salvata sul
+  // filamento della bobina (campo aggiuntivo "td", creato se manca).
+  spoolmanSetTd: (spoolId: number, td: number) =>
+    http<{ spool: Spool }>(`/api/spoolman/spools/${spoolId}/td`, {
+      method: "POST",
+      body: JSON.stringify({ td }),
+    }),
+
   // Crea una bobina su Spoolman da pochi campi (materiale, peso, colore…).
   addSpool: (body: {
     material: string;
@@ -1111,6 +1122,8 @@ export interface PhotoSuggestSpool {
   color: string;
   remaining_g: number | null;
   location: string | null;
+  // trasparenza (mm) salvata sul filamento in Spoolman (campo "td")
+  td?: number | null;
   enough: boolean | null;
 }
 export interface PhotoSuggest {
@@ -1379,6 +1392,8 @@ export type Spool = {
   location: string | null;
   archived: boolean;
   comment: string | null;
+  filament_id?: number | null;
+  td?: number | null;
 };
 
 export type InventoryCategory = "materials" | "tools";

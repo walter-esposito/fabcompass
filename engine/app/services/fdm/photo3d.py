@@ -415,7 +415,7 @@ def _public(s: dict, need_g: Optional[float]) -> dict:
     rem = s.get("remaining_g")
     return {"id": s.get("id"), "name": s.get("name"), "material": s.get("material"),
             "vendor": s.get("vendor"), "color": s.get("color"), "remaining_g": rem,
-            "location": s.get("location"),
+            "location": s.get("location"), "td": s.get("td"),
             "enough": None if (rem is None or need_g is None) else rem >= need_g}
 
 

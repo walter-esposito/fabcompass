@@ -10,6 +10,9 @@ PROFILES_DIR = BASE_DIR / "profiles"
 DATA_DIR = Path.home() / ".orcaforge"
 DESIGNS_DIR = DATA_DIR / "designs"
 GCODE_DIR = DATA_DIR / "gcode"
+# Lavori salvati (services/jobstore.py): un file <id>.json.gz per job, cosi'
+# non si perdono al riavvio del motore.
+JOBS_DIR = DATA_DIR / "jobs"
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
 # produttore): cartella visibile all'utente in Documenti.
 EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"
@@ -39,5 +42,5 @@ JOB_DIR_MAX_AGE_DAYS = 7
 # Upload: dimensione massima (MB) accettata dai POST; se superata -> HTTP 413.
 MAX_UPLOAD_MB = 512
 
-for _p in (DATA_DIR, DESIGNS_DIR, GCODE_DIR):
+for _p in (DATA_DIR, DESIGNS_DIR, GCODE_DIR, JOBS_DIR):
     _p.mkdir(parents=True, exist_ok=True)

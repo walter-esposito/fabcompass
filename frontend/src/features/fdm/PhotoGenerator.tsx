@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api, type PhotoMode, type PhotoPalette, type PhotoParams, type PhotoPreview, type PhotoSuggest } from "../../api/client";
+import { api, type PhotoMode, type PhotoPalette, type PhotoParams, type PhotoPreview, type PhotoSuggest, type PhotoSuggestSpool } from "../../api/client";
 import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
@@ -68,6 +68,11 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
   const [td, setTd] = useState<number[]>(loadTd);
   const [calib, setCalib] = useState(false);
   const [stepIn, setStepIn] = useState<string[]>(["", "", ""]);
+  // bobine Spoolman scelte per ciano, magenta, giallo: il loro TD (se
+  // misurato) si usa da solo e la stampa di prova lo salva su di loro
+  const [cmySpools, setCmySpools] = useState<PhotoSuggestSpool[]>([]);
+  const [tdFromSpools, setTdFromSpools] = useState(false);
+  const [tdSaveMsg, setTdSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [size, setSize] = useState("100");
   const [negative, setNegative] = useState(false);
   // litofania
@@ -176,13 +181,38 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
     }
   }
 
-  function applySteps() {
-    const next = td.map((v, i) => {
-      const n = Number.parseInt(stepIn[i], 10);
-      return Number.isFinite(n) && n > 0 ? Math.round(n * CMY_LAYER * 100) / 100 : v;
-    });
+  async function applySteps() {
+    const measured = stepIn.map((x) => Number.parseInt(x, 10));
+    const next = td.map((v, i) =>
+      Number.isFinite(measured[i]) && measured[i] > 0 ? Math.round(measured[i] * CMY_LAYER * 100) / 100 : v,
+    );
     saveTd(next);
+    setTdFromSpools(false);
     setCalib(false);
+    setTdSaveMsg(null);
+    // anche sulle bobine di Spoolman (solo i colori misurati davvero)
+    const jobs = cmySpools
+      .map((s, i) => ({ s, i }))
+      .filter(({ i }) => Number.isFinite(measured[i]) && measured[i] > 0);
+    if (jobs.length === 0) return;
+    const res = await Promise.allSettled(jobs.map(({ s, i }) => api.spoolmanSetTd(s.id, next[i])));
+    if (!alive.current) return;
+    const bad = res.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+    if (bad.length === 0) {
+      setCmySpools((cur) => cur.map((s, i) => (jobs.some((j) => j.i === i) ? { ...s, td: next[i] } : s)));
+      setTdSaveMsg({
+        ok: true,
+        text: t("Salvato anche in Spoolman sulle bobine {{ids}}: la prossima volta i TD arrivano da soli.", {
+          ids: jobs.map(({ s }) => `#${s.id}`).join(", "),
+        }),
+      });
+    } else {
+      const reason = bad[0].reason instanceof Error ? bad[0].reason.message : String(bad[0].reason);
+      setTdSaveMsg({
+        ok: false,
+        text: t("Salvato in OrcaForge, ma non in Spoolman: {{e}}", { e: reason }),
+      });
+    }
   }
 
   const params = useMemo<PhotoParams | null>(() => {
@@ -290,7 +320,17 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
     if (!suggest || suggest.suggestion.length === 0) return;
     if (mode === "litofania") setLithoColor(suggest.suggestion[0].color);
     else if (mode === "colori") setCmyw(suggest.suggestion.map((s) => s.color));
-    else if (mode === "cmy") setCmyColors(suggest.suggestion.map((s) => s.color));
+    else if (mode === "cmy") {
+      setCmyColors(suggest.suggestion.map((s) => s.color));
+      // bianco, ciano, magenta, giallo: i TD sono di ciano, magenta e giallo
+      const cmy = suggest.suggestion.slice(1, 4);
+      setCmySpools(cmy);
+      setTdSaveMsg(null);
+      if (cmy.some((s) => s.td != null)) {
+        saveTd(td.map((v, i) => cmy[i]?.td ?? v));
+        setTdFromSpools(true);
+      } else setTdFromSpools(false);
+    }
     else setColors(suggest.suggestion.map((s) => s.color));
   }
 
@@ -561,6 +601,14 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                 <div className="muted small">
                   {t("Ciano {{c}} mm · magenta {{m}} mm · giallo {{y}} mm", { c: td[0], m: td[1], y: td[2] })}
                 </div>
+                {tdFromSpools && (
+                  <div className="status-ok small">
+                    {cmySpools.every((s) => s.td != null)
+                      ? t("Presi dalle tue bobine in Spoolman.")
+                      : t("In parte presi da Spoolman: le bobine senza TD vanno misurate con la stampa di prova.")}
+                  </div>
+                )}
+                {tdSaveMsg && <div className={`${tdSaveMsg.ok ? "status-ok" : "status-warn"} small`}>{tdSaveMsg.text}</div>}
                 {!calib ? (
                   <button className="btn btn-secondary" type="button" onClick={() => setCalib(true)}>
                     {t("Misurala con la stampa di prova")}
@@ -587,7 +635,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                       ))}
                     </div>
                     <div className="conn-actions">
-                      <button className="btn btn-primary" type="button" onClick={applySteps}>
+                      <button className="btn btn-primary" type="button" onClick={() => void applySteps()}>
                         {t("Salva e torna alla foto")}
                       </button>
                       <button className="btn btn-ghost" type="button" onClick={() => setCalib(false)}>
@@ -595,6 +643,13 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                       </button>
                     </div>
                     <div className="muted small">{t("Se anche il gradino 12 è più chiaro del blocco, scrivi 12: il filamento è molto trasparente.")}</div>
+                    <div className="muted small">
+                      {cmySpools.length === 3
+                        ? t("I valori verranno salvati anche in Spoolman sulle bobine {{ids}}.", {
+                            ids: cmySpools.map((s) => `#${s.id}`).join(", "),
+                          })
+                        : t("Usi Spoolman? Prima premi «Proponi le bobine da Spoolman» e «Usa questi colori»: così i valori vengono salvati anche sulle bobine.")}
+                    </div>
                   </>
                 )}
               </div>

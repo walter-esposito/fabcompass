@@ -123,8 +123,11 @@ Limiti noti:
 
 - Spoolman non sa quale bobina è montata in quale slot: OrcaForge propone,
   l'utente carica.
-- Spoolman non ha un campo per la trasparenza (TD) dei filamenti: serve
-  per la fase 4 (campo «extra» di Spoolman o stampa di prova).
+- Spoolman non ha un campo nativo per la trasparenza (TD): OrcaForge crea
+  il campo aggiuntivo del filamento `td` (float, mm) la prima volta che
+  salva un valore (2026-11-21). La stampa di prova CMY lo scrive sulle
+  bobine scelte con «Proponi le bobine da Spoolman» + «Usa questi colori»;
+  la volta dopo, scegliendo le stesse bobine, i TD arrivano da soli.
 
 ## 3–5. Foto a colori (in arrivo): analisi
 
@@ -172,7 +175,7 @@ Strade in ordine di priorità:
 - [x] Fase 3: mosaico a colori + scelta dei colori dalle bobine con
       anteprima dell'errore.
 - [x] Fase 4: CMY + bianco a strati + stampa di calibrazione TD (TD
-      salvato nel browser; campo TD in Spoolman ancora da fare).
+      salvato nel browser e, con Spoolman, sul filamento: campo `td`).
 - [ ] Fase 5: valutare l'esportazione FullSpectrum (formato 3MF dal
       sorgente AGPL) quando sarà stabile.
 - [ ] Litofania: forme «cuore»/«ovale», base luminosa (portalampada LED)

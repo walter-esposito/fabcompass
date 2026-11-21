@@ -3027,5 +3027,20 @@
   "Una foto con pochi colori decisi (disegni, loghi, paesaggi)": "A photo with a few strong colours (drawings, logos, landscapes)",
   "filamento 1: lastra e cornice": "filament 1: panel and frame",
   "{{c}}: gradino": "{{c}}: step",
-  "Trasforma una foto in una litofania da guardare in controluce, in un mosaico a colori o in una foto a colori stampata a strati.": "Turn a photo into a lithophane to view against the light, a colour mosaic or a colour photo printed in layers."
+  "Trasforma una foto in una litofania da guardare in controluce, in un mosaico a colori o in una foto a colori stampata a strati.": "Turn a photo into a lithophane to view against the light, a colour mosaic or a colour photo printed in layers.",
+  "Trasparenza misurata con la stampa di prova della foto a colori": "Transparency measured with the colour-photo test print",
+  "TD {{td}} mm": "TD {{td}} mm",
+  "Salvato anche in Spoolman sulle bobine {{ids}}: la prossima volta i TD arrivano da soli.": "Also saved in Spoolman on spools {{ids}}: next time the TDs fill in by themselves.",
+  "Salvato in OrcaForge, ma non in Spoolman: {{e}}": "Saved in OrcaForge, but not in Spoolman: {{e}}",
+  "Presi dalle tue bobine in Spoolman.": "Taken from your spools in Spoolman.",
+  "In parte presi da Spoolman: le bobine senza TD vanno misurate con la stampa di prova.": "Partly taken from Spoolman: spools without a TD need the test print.",
+  "I valori verranno salvati anche in Spoolman sulle bobine {{ids}}.": "The values will also be saved in Spoolman on spools {{ids}}.",
+  "Usi Spoolman? Prima premi «Proponi le bobine da Spoolman» e «Usa questi colori»: così i valori vengono salvati anche sulle bobine.": "Using Spoolman? First press “Suggest spools from Spoolman” and “Use these colours”: the values will then be saved on the spools too.",
+  "Oppure riapri una stampa già preparata": "Or reopen a print you already prepared",
+  "Restano salvate anche se chiudi OrcaForge: la riapri senza rifare la preparazione.": "They stay saved even if you close OrcaForge: reopen one without preparing it again.",
+  "Togli": "Remove",
+  "Togli dall'elenco e cancella il file preparato": "Remove from the list and delete the prepared file",
+  "Mostra meno": "Show less",
+  "Mostrale tutte ({{n}})": "Show all ({{n}})",
+  "Stampa riaperta: {{name}}": "Reopened print: {{name}}"
 }
