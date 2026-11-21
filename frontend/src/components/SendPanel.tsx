@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import GrblLive from "./GrblLive";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { Process, PrinterStatus } from "../types";
@@ -214,6 +215,9 @@ export default function SendPanel({
               ? t("Prova riuscita: la stampante risponde. Deseleziona «invio di prova» e premi di nuovo per inviare davvero.")
               : sendMessage ?? "OK"}
           </div>
+          {sendResult.streaming === true && (process === "laser" || process === "cnc") && (
+            <GrblLive machineId={machineId} process={process} />
+          )}
           {dryRun && sendLines !== null ? (
             <details>
               <summary>{t("Dettaglio tecnico")}</summary>

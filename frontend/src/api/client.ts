@@ -53,6 +53,21 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Invio Grbl
+export interface GrblStream {
+  state: string;
+  sent: number;
+  acked: number;
+  total: number;
+  progress: number;
+  grbl: string;
+  mpos: number[] | null;
+  feed_ov: number | null;
+  power_ov: number | null;
+  elapsed_s: number;
+  error: string | null;
+}
+
 // Coda di stampa
 export interface QueueItem {
   job_id: string;
@@ -575,6 +590,14 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
   },
+
+  // Invio Grbl con controllo (laser e CNC via USB)
+  grblStream: (machineId: string) => http<{ stream: GrblStream | null }>(`/api/grbl/${encodeURIComponent(machineId)}/stream`),
+  grblControl: (machineId: string, cmd: string) =>
+    http<{ stream: GrblStream }>(`/api/grbl/${encodeURIComponent(machineId)}/control`, {
+      method: "POST",
+      body: JSON.stringify({ cmd }),
+    }),
 
   // Coda di stampa
   queue: () => http<{ queues: Record<string, QueueItem[]> }>("/api/queue"),

@@ -34,7 +34,16 @@ def send_gcode(machine, gcode: str, dry_run: bool = True) -> dict:
     dialect = _dialect(machine)
     if dialect == "smoothieware":
         return _send_makera(machine, lines, mid)
-    return _send_real(machine, lines, mid)
+    # Grbl via USB: invio in background con avanzamento, pausa e stop
+    # (grbl_stream.py); la richiesta torna subito.
+    conn = machine.connection if hasattr(machine, "connection") else (machine or {}).get("connection", {})
+    port = conn.get("port")
+    if not port:
+        raise RuntimeError("porta USB non configurata nel profilo macchina (connection.port)")
+    from . import grbl_stream
+    grbl_stream.start(str(mid), str(port), int(conn.get("baud", 115200)), chr(10).join(lines))
+    return {"dry_run": False, "machine": mid, "streaming": True, "gcode_lines": len(lines),
+            "message": "Invio partito: segui l'avanzamento e usa pausa/stop qui sotto."}
 
 
 def _dialect(machine) -> str:

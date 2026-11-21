@@ -1256,6 +1256,37 @@ def get_laser_preview(job_id: str) -> dict:
     return _get_laser_job(job_id).preview or {}
 
 
+# ------------------------------------------------ invio Grbl con controllo (2026-11-21)
+
+
+@app.get("/api/grbl/{machine_id}/stream")
+def grbl_stream_status(machine_id: str) -> dict:
+    """Avanzamento dell'invio in corso (null se nessuno)."""
+    from .services.cnc import grbl_stream
+    s = grbl_stream.get(machine_id)
+    return {"stream": s.info() if s else None}
+
+
+class _GrblCtrl(BaseModel):
+    cmd: str
+
+
+@app.post("/api/grbl/{machine_id}/control")
+def grbl_stream_control(machine_id: str, body: _GrblCtrl) -> dict:
+    """pause | resume | stop | feed+ | feed- | feed0 | power+ | power- | power0"""
+    from .services.cnc import grbl_stream
+    s = grbl_stream.get(machine_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="nessun invio in corso")
+    try:
+        s.control(body.cmd)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"stream": s.info()}
+
+
 @app.post("/api/laser/machines/{machine_id}/send")
 def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dict:
     if machine_id not in MACHINES:

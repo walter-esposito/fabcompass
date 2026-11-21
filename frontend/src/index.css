@@ -2372,3 +2372,11 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .rotary .seg { align-self: flex-start; }
 .rotary-row { flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .rotary-row input { width: 110px; }
+
+/* Durante il lavoro (Grbl USB) */
+.grbl-live { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.grbl-live-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.grbl-bar { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.grbl-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+.grbl-ov { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.grbl-ov .btn { padding: 3px 9px; }
