@@ -57,6 +57,7 @@ from .services.fdm import mixcolor
 from .services.fdm import calibration as fdm_calib
 from .services import trace as img_trace
 from .services.fdm import split as fdm_split
+from .services.cnc import autolevel as cnc_autolevel
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1769,6 +1770,81 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ mappa del piano CNC (2026-11-21)
+
+
+class _AutolevelBody(BaseModel):
+    width: float
+    height: float
+    nx: int = 4
+    ny: int = 3
+    depth: float = 3.0
+    feed: float = 60.0
+    safe_z: float = 2.0
+
+
+def _cnc_machine(machine_id: str):
+    if machine_id not in MACHINES or MACHINES[machine_id].process != Process.CNC:
+        raise HTTPException(status_code=404, detail="machine not found")
+    return _effective_machine(machine_id)
+
+
+@app.get("/api/cnc/machines/{machine_id}/autolevel")
+def cnc_autolevel_get(machine_id: str) -> dict:
+    """Ultima mappa del piano misurata (null se nessuna)."""
+    _cnc_machine(machine_id)
+    data = cnc_autolevel.load(machine_id)
+    if not data:
+        return {"map": None}
+    return {"map": data, "stats": cnc_autolevel.HeightMap(data["xs"], data["ys"], data["z"]).stats()}
+
+
+@app.post("/api/cnc/machines/{machine_id}/autolevel")
+async def cnc_autolevel_probe(machine_id: str, body: _AutolevelBody) -> dict:
+    """Sonda il piano sulla macchina vera (zero X/Y nell'angolo in basso a
+    sinistra della basetta, zero Z sulla superficie, sonda collegata)."""
+    machine = _cnc_machine(machine_id)
+    try:
+        xs, ys = cnc_autolevel.grid_points(body.width, body.height, body.nx, body.ny)
+    except cnc_autolevel.AutolevelError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not 0.5 <= body.depth <= 10 or not 10 <= body.feed <= 300 or not 0.5 <= body.safe_z <= 20:
+        raise HTTPException(status_code=422, detail="valori della sonda fuori dai limiti sicuri")
+    try:
+        data = await asyncio.to_thread(cnc_machine.run_autolevel, machine, xs, ys,
+                                       body.safe_z, body.depth, body.feed)
+    except cnc_autolevel.AutolevelError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"sondaggio non riuscito: {exc}") from exc
+    saved = cnc_autolevel.save(machine_id, data)
+    return {"map": saved, "stats": cnc_autolevel.HeightMap(data["xs"], data["ys"], data["z"]).stats()}
+
+
+@app.post("/api/cnc/jobs/{job_id}/autolevel", status_code=201)
+def cnc_job_autolevel(job_id: str) -> dict:
+    """Nuovo lavoro con il G-code corretto dall'ultima mappa della macchina."""
+    job = _JOBS.get(job_id)
+    if not job or job.process != Process.CNC or not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="job not found")
+    data = cnc_autolevel.load(job.machine_id)
+    if not data:
+        raise HTTPException(status_code=409, detail="Prima misura il piano con la sonda.")
+    hmap = cnc_autolevel.HeightMap(data["xs"], data["ys"], data["z"])
+    try:
+        text, n = cnc_autolevel.apply(Path(job.gcode_path).read_text(encoding="utf-8"), hmap)
+    except cnc_autolevel.AutolevelError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    new_id = uuid.uuid4().hex[:8]
+    out = Path(job.gcode_path).with_name(Path(job.gcode_path).stem + f"_mappa_{new_id}.nc")
+    out.write_text(text, encoding="utf-8")
+    new = job.model_copy(update={"id": new_id, "name": job.name + " (con mappa del piano)",
+                                 "gcode_path": str(out), "status": JobStatus.READY, "created": _now()})
+    _JOBS[new_id] = new
+    _prune_jobs()
+    return {"job_id": new_id, "moves": n, "stats": hmap.stats()}
 
 
 # ------------------------------------------------ dividere i modelli grandi (2026-11-21)

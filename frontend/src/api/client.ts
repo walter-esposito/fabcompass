@@ -53,6 +53,12 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Mappa del piano CNC
+export interface HeightMapInfo {
+  map: { xs: number[]; ys: number[]; z: number[][]; measured: string } | null;
+  stats?: { min: number; max: number; range: number };
+}
+
 // Dividere i modelli grandi
 export interface SplitCheck {
   fits: boolean | null;
@@ -524,6 +530,17 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
   },
+
+  // Mappa del piano CNC
+  cncAutolevel: (machineId: string) =>
+    http<HeightMapInfo>(`/api/cnc/machines/${encodeURIComponent(machineId)}/autolevel`),
+  cncAutolevelProbe: (machineId: string, body: { width: number; height: number; nx: number; ny: number }) =>
+    http<HeightMapInfo>(`/api/cnc/machines/${encodeURIComponent(machineId)}/autolevel`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  cncJobAutolevel: (jobId: string) =>
+    http<{ job_id: string; moves: number }>(`/api/cnc/jobs/${encodeURIComponent(jobId)}/autolevel`, { method: "POST" }),
 
   // Modello piu' grande del piatto: controllo e divisione in pezzi
   fdmSplitCheck: async (file: File, machineId: string): Promise<SplitCheck> => {

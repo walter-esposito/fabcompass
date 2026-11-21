@@ -19,6 +19,8 @@ USER_MACHINES_DIR = DATA_DIR / "machines"
 # Calibrazioni guidate FDM salvate (services/fdm/calibration.py):
 # {machine_id: {profilo filamento: {temperature, flow_ratio, ...}}}
 CALIBRATIONS_PATH = DATA_DIR / "calibrations.json"
+# Mappe del piano CNC (cnc/autolevel.py): <machine_id>.json
+HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
 # produttore): cartella visibile all'utente in Documenti.
 EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"

@@ -3685,5 +3685,20 @@
   "Stampa questo": "Print this",
   "Perni di allineamento": "Alignment pins",
   "{{n}} perni da 5 mm (+1 di scorta)": "{{n}} pins of 5 mm (+1 spare)",
-  "Un taglio è troppo sottile per i perni: lì i pezzi vanno solo incollati.": "One cut is too thin for pins: there the parts are just glued."
+  "Un taglio è troppo sottile per i perni: lì i pezzi vanno solo incollati.": "One cut is too thin for pins: there the parts are just glued.",
+  "Lavoro corretto: {{n}} movimenti seguono il piano.": "Job corrected: {{n}} moves follow the surface.",
+  "Mappa del piano": "Surface map",
+  "misurata il {{d}} · dislivello {{r}} mm": "measured on {{d}} · height difference {{r}} mm",
+  "consigliata per i PCB: il rame è sottilissimo": "recommended for PCBs: the copper is very thin",
+  "Fai lo zero X/Y nell'angolo in basso a sinistra della basetta e lo zero Z sulla superficie.": "Set X/Y zero at the bottom-left corner of the board and Z zero on the surface.",
+  "Collega la sonda: pinza a coccodrillo sulla fresa e l'altro filo sulla basetta (sul rame).": "Connect the probe: alligator clip on the bit and the other wire on the board (on the copper).",
+  "Premi «Misura il piano»: la fresa tocca la basetta in ogni punto della griglia, piano piano.": "Press \"Measure the surface\": the bit gently touches the board at each grid point.",
+  "Togli la sonda, premi «Correggi il lavoro» e invia il lavoro corretto.": "Remove the probe, press \"Correct the job\" and send the corrected job.",
+  "Punti in larghezza": "Points across",
+  "Punti in altezza": "Points down",
+  "Area: {{w}} × {{h}} mm": "Area: {{w}} × {{h}} mm",
+  "Misuro… (non toccare la macchina)": "Measuring… (don't touch the machine)",
+  "Misura di nuovo": "Measure again",
+  "Misura il piano": "Measure the surface",
+  "Correggi il lavoro": "Correct the job"
 }

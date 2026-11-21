@@ -2338,3 +2338,10 @@ input[type="file"]::file-selector-button {
 }
 
 input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; background: transparent; }
+
+/* Mappa del piano CNC */
+.autolevel > summary { cursor: pointer; }
+.autolevel-row { flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.autolevel-row input { width: 90px; }
+.autolevel-map { width: 100%; max-width: 320px; display: block; margin-top: 8px; }
+.autolevel-map text { font-size: 7px; fill: #0b0e14; font-weight: 700; }

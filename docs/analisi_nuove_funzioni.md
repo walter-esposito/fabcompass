@@ -12,7 +12,7 @@ la licenza di OrcaForge.
 | F1 | Calibrazioni guidate | **fatto** (scheda «Calibra» in Stampa 3D) |
 | L1 | Da foto o disegno a linee | **fatto** (Laser e CNC, passo «Carica il disegno») |
 | F2 | Dividere i modelli grandi | **fatto** (avviso nel passo 2 di Stampa 3D quando il modello non ci sta) |
-| C1 | Mappa del piano (autolevel) | da fare |
+| C1 | Mappa del piano (autolevel) | **fatto** (scheda PCB, pannello «Mappa del piano»; da provare con la sonda vera) |
 | C2 | Simulazione del pezzo finito | da fare |
 | F6 | Costo della stampa | da fare |
 | L2 | Incastro vero sul foglio | da fare |

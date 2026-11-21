@@ -242,6 +242,46 @@ def machine_cycle_resume(machine) -> dict:
     return _with_link(machine, lambda l: l.cycle_resume())
 
 
+# --- Mappa del piano (autolevel.py) ----------------------------------------
+
+
+def run_autolevel(machine, xs, ys, safe_z: float, depth: float, feed: float) -> dict:
+    """Sonda la griglia sulla macchina vera (Makera via TCP, Grbl via USB)."""
+    from . import autolevel
+
+    if _dialect(machine) == "smoothieware":
+        def body(link):
+            return autolevel.run_probe(lambda ln: link.command(ln, timeout=40.0), xs, ys, safe_z, depth, feed)
+        return _with_link(machine, body)
+    conn = machine.connection if hasattr(machine, "connection") else (machine or {}).get("connection", {})
+    port = conn.get("port")
+    if not port:
+        raise RuntimeError("la CNC non risulta collegata: collegala con il cavo USB e imposta "
+                           "la porta nella pagina Profili, sezione Connessioni")
+    import serial  # pyserial
+
+    with serial.Serial(port, int(conn.get("baud", 115200)), timeout=1) as s:
+        s.reset_input_buffer()
+
+        def send(line: str):
+            s.write((line + chr(10)).encode())
+            got = []
+            deadline = time.time() + 40.0
+            while time.time() < deadline:
+                raw = s.readline().decode(errors="ignore").strip()
+                if not raw:
+                    continue
+                if raw.startswith("ALARM"):
+                    raise RuntimeError(f"ALARM macchina: {raw}")
+                if raw.startswith("error:"):
+                    raise RuntimeError(f"errore Grbl: {raw}")
+                got.append(raw)
+                if raw.startswith("ok"):
+                    return got
+            raise RuntimeError("la macchina non risponde (40 s)")
+        return autolevel.run_probe(send, xs, ys, safe_z, depth, feed)
+
+
 # --- Ricerca in rete (dal pendant makera-z1-pendant, MIT) ------------------
 # L'ESP32 della Z1 annuncia circa una volta al secondo, in broadcast UDP
 # sulla porta 3333, la riga "nome,ip,porta,busy,stato" (verificato su Z1

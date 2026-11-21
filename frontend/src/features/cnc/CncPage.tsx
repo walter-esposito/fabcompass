@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import ImageToLines from "../../components/ImageToLines";
+import AutolevelPanel from "./AutolevelPanel";
 import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import "./cnc.css";
 import type {
@@ -542,6 +543,16 @@ function PcbTab({
             </div>
             <WarningList warnings={jobPreview.warnings} />
           </div>
+          <AutolevelPanel
+            machineId={machineId}
+            jobId={job.id}
+            width={(jobPreview.bounds?.max_x ?? Number(width)) + 1}
+            height={(jobPreview.bounds?.max_y ?? Number(height)) + 1}
+            onCorrected={(id) => {
+              setJobId(id);
+              void readJob(id);
+            }}
+          />
           <div className="grid2">
             <div className="panel">
               <h3>{t("Anteprima 3D")}</h3>

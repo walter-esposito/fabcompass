@@ -13,6 +13,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "JOBS_DIR", tmp_path / "jobs")
     monkeypatch.setattr(config, "USER_MACHINES_DIR", tmp_path / "machines")
     monkeypatch.setattr(config, "CALIBRATIONS_PATH", tmp_path / "calibrations.json")
+    monkeypatch.setattr(config, "HEIGHTMAPS_DIR", tmp_path / "heightmaps")
 
 
 @pytest.fixture(autouse=True)
