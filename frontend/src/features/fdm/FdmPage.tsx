@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import CalibrationPanel from "./CalibrationPanel";
+import SplitModel from "./SplitModel";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
@@ -309,6 +310,14 @@ export default function FdmPage() {
                       ))}
                     </select>
                   </label>
+                  <SplitModel
+                    file={file}
+                    machineId={machineId}
+                    onPick={(f) => {
+                      setFile(f);
+                      setSourceMeta(null);
+                    }}
+                  />
                   <MissingMachineLink />
                   {machine && (
                     <div className="muted" title={machine.slicer?.env}>

@@ -53,6 +53,24 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Dividere i modelli grandi
+export interface SplitCheck {
+  fits: boolean | null;
+  size?: number[];
+  bed?: number[];
+  grid?: number[];
+  parts?: number;
+  detail?: string;
+}
+export interface SplitResult {
+  grid: number[];
+  pins: number;
+  notes: string[];
+  parts: { name: string; size: number[]; filename: string; stl_b64: string }[];
+  pins_stl_b64: string | null;
+  pins_filename: string;
+}
+
 // Da foto a linee
 export interface TraceRequest {
   image_b64: string;
@@ -505,6 +523,24 @@ export const api = {
     const res = await fetch(`${BASE}/api/fdm/jobs/${id}/gcode`);
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
+  },
+
+  // Modello piu' grande del piatto: controllo e divisione in pezzi
+  fdmSplitCheck: async (file: File, machineId: string): Promise<SplitCheck> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    const res = await fetch(`${BASE}/api/fdm/split/check`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as SplitCheck;
+  },
+  fdmSplit: async (file: File, machineId: string): Promise<SplitResult> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    const res = await fetch(`${BASE}/api/fdm/split`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as SplitResult;
   },
 
   createFdmJob: async (

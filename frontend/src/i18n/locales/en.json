@@ -3674,5 +3674,16 @@
   "Linee trovate": "Lines found",
   "{{n}} linee · {{w}} × {{h}} mm": "{{n}} lines · {{w}} × {{h}} mm",
   "Usa queste linee": "Use these lines",
-  "Disegno pronto: continua con i passi sotto.": "Drawing ready: continue with the steps below."
+  "Disegno pronto: continua con i passi sotto.": "Drawing ready: continue with the steps below.",
+  "Il modello è più grande del piatto": "The model is bigger than the bed",
+  "Misura {{x}} × {{y}} × {{z}} mm, il piatto {{bx}} × {{by}} × {{bz}} mm. Lo divido in {{n}} pezzi che ci stanno, con i fori per i perni che li tengono allineati quando li incolli.": "It measures {{x}} × {{y}} × {{z}} mm, the bed {{bx}} × {{by}} × {{bz}} mm. I split it into {{n}} parts that fit, with holes for pins that keep them aligned when you glue them.",
+  "Divido il modello…": "Splitting the model…",
+  "Dividi in {{n}} pezzi": "Split into {{n}} parts",
+  "Modello diviso in {{n}} pezzi": "Model split into {{n}} parts",
+  "Stampa un pezzo alla volta: scegli il pezzo, poi continua con i passi. Alla fine stampa i perni, infilali nei fori e incolla i pezzi.": "Print one part at a time: choose the part, then continue with the steps. At the end print the pins, push them into the holes and glue the parts.",
+  "Scelto": "Chosen",
+  "Stampa questo": "Print this",
+  "Perni di allineamento": "Alignment pins",
+  "{{n}} perni da 5 mm (+1 di scorta)": "{{n}} pins of 5 mm (+1 spare)",
+  "Un taglio è troppo sottile per i perni: lì i pezzi vanno solo incollati.": "One cut is too thin for pins: there the parts are just glued."
 }

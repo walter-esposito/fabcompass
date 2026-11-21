@@ -14,6 +14,8 @@ paho-mqtt>=2.0
 # Opzionali (fase 1+): installati se vuoi i toolpath avanzati
 pymill>=1.4
 trimesh>=4.0
+# Booleane robuste (dividere i modelli grandi con fori per i perni): Apache-2.0
+manifold3d>=3.0
 numpy>=1.26
 
 # G-code nativo (FullControl, fullcontrol.xyz): design FDM -> G-code (generazione) - wrapper parsing sospeso (niente object model di parsing nella libreria 0.1.2)

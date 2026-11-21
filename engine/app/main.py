@@ -56,6 +56,7 @@ from .services.fdm import catalog as fdm_catalog
 from .services.fdm import mixcolor
 from .services.fdm import calibration as fdm_calib
 from .services import trace as img_trace
+from .services.fdm import split as fdm_split
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1768,6 +1769,53 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ dividere i modelli grandi (2026-11-21)
+
+
+def _split_bed(machine_id: str):
+    if machine_id not in MACHINES or MACHINES[machine_id].process != Process.FDM:
+        raise HTTPException(status_code=404, detail="machine not found")
+    b = MACHINES[machine_id].bed
+    g = (lambda k: b[k]) if isinstance(b, dict) else (lambda k: getattr(b, k))
+    return (float(g("x")), float(g("y")), float(g("z")))
+
+
+@app.post("/api/fdm/split/check")
+async def fdm_split_check(file: UploadFile = File(...), machine_id: str = Form(...)) -> dict:
+    """Il modello sta sul piatto? Se no, in quanti pezzi va diviso."""
+    bed = _split_bed(machine_id)
+    data = await file.read()
+    try:
+        mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+    except fdm_split.SplitError as exc:
+        return {"fits": None, "detail": str(exc)}
+    return fdm_split.check(mesh, bed)
+
+
+@app.post("/api/fdm/split")
+async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(...),
+                          pins: bool = Form(True)) -> dict:
+    """Divide il modello in pezzi che stanno sul piatto, con fori per i perni."""
+    bed = _split_bed(machine_id)
+    data = await file.read()
+    try:
+        mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+        res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins)
+    except fdm_split.SplitError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    stem = Path(file.filename or "modello").stem
+    return {
+        "grid": res["grid"],
+        "pins": res["pins"],
+        "notes": res["notes"],
+        "parts": [{"name": p["name"], "size": p["size"],
+                   "filename": f"{stem}_pezzo{i + 1}.stl",
+                   "stl_b64": base64.b64encode(p["stl"]).decode()} for i, p in enumerate(res["parts"])],
+        "pins_stl_b64": base64.b64encode(res["pins_stl"]).decode() if res["pins_stl"] else None,
+        "pins_filename": f"{stem}_perni.stl",
+    }
 
 
 # ------------------------------------------------ da foto a linee (2026-11-21)

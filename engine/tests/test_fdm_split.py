@@ -1,0 +1,74 @@
+"""Dividere i modelli troppo grandi (services/fdm/split.py)."""
+
+import io
+
+import numpy as np
+import pytest
+import trimesh
+from fastapi.testclient import TestClient
+
+from app import main
+from app.services.fdm import split as S
+
+BED = (180.0, 180.0, 180.0)
+
+
+def _stl(mesh) -> bytes:
+    buf = io.BytesIO()
+    mesh.export(buf, file_type="stl")
+    return buf.getvalue()
+
+
+def test_plan_and_check():
+    assert S.plan((300, 60, 40), BED) == (2, 1, 1)
+    assert S.plan((100, 100, 100), BED) == (1, 1, 1)
+    assert S.plan((400, 300, 20), BED) == (3, 2, 1)
+    c = S.check(trimesh.creation.box((300, 60, 40)), BED)
+    assert c["fits"] is False and c["parts"] == 2
+
+
+@pytest.mark.parametrize("dims,grid", [((300, 60, 40), [2, 1, 1]), ((60, 60, 300), [1, 1, 2]),
+                                      ((300, 300, 30), [2, 2, 1])])
+def test_split_volume_and_pins(dims, grid):
+    r = S.split(trimesh.creation.box(dims), BED)
+    assert r["grid"] == grid
+    parts = [trimesh.load(io.BytesIO(p["stl"]), file_type="stl") for p in r["parts"]]
+    assert len(parts) == int(np.prod(grid))
+    for p in parts:
+        assert p.is_watertight
+        assert all(s <= b for s, b in zip(p.extents, BED))
+    hole = np.pi * (S.PIN_R + S.PIN_CLEAR) ** 2 * (2 * S.PIN_DEPTH + 0.4)
+    assert sum(p.volume for p in parts) == pytest.approx(np.prod(dims) - r["pins"] * hole, rel=1e-3)
+    assert r["pins"] >= 1 and r["pins_stl"]
+
+
+def test_thin_cut_has_no_pins():
+    # piastra sottile 3 mm: nessun perno ci sta
+    r = S.split(trimesh.creation.box((300, 40, 3)), BED)
+    assert r["pins"] == 0 and r["notes"]
+
+
+def test_errors():
+    with pytest.raises(S.SplitError):
+        S.split(trimesh.creation.box((50, 50, 50)), BED)
+    with pytest.raises(S.SplitError):
+        S.split(trimesh.creation.box((2000, 2000, 10)), BED)
+    with pytest.raises(S.SplitError):
+        S.load(b"ciao", "x.3mf")
+
+
+def test_api():
+    data = _stl(trimesh.creation.box((300, 60, 40)))
+    with TestClient(main.app) as c:
+        chk = c.post("/api/fdm/split/check", files={"file": ("lungo.stl", data)},
+                     data={"machine_id": "bambu_lab_a1_mini"}).json()
+        assert chk["fits"] is False and chk["parts"] == 2
+        r = c.post("/api/fdm/split", files={"file": ("lungo.stl", data)},
+                   data={"machine_id": "bambu_lab_a1_mini"})
+        assert r.status_code == 200
+        j = r.json()
+        assert [p["filename"] for p in j["parts"]] == ["lungo_pezzo1.stl", "lungo_pezzo2.stl"]
+        assert j["pins_stl_b64"]
+        small = _stl(trimesh.creation.box((20, 20, 20)))
+        assert c.post("/api/fdm/split/check", files={"file": ("p.stl", small)},
+                      data={"machine_id": "bambu_lab_a1_mini"}).json()["fits"] is True
