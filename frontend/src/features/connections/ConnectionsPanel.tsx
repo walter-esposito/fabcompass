@@ -9,6 +9,7 @@ import type {
 } from "../../types";
 import ConnectionBadge from "./ConnectionBadge";
 import { ConnectionCheck, RemoteAccessGuide } from "./RemoteAccess";
+import NetworkScan, { CONNECTIONS_CHANGED } from "./NetworkScan";
 import "./connections.css";
 
 // Stato live stampanti (wave 6-2): per ogni macchina configurata
@@ -79,10 +80,15 @@ export default function ConnectionsPanel() {
 
   useEffect(() => {
     void load();
+    // collegata dalla ricerca in rete: ricarica le righe
+    const onChange = () => void load();
+    window.addEventListener(CONNECTIONS_CHANGED, onChange);
+    return () => window.removeEventListener(CONNECTIONS_CHANGED, onChange);
   }, [load]);
 
   return (
 <div className="conn-panel">
+      <NetworkScan />
       {loading ? (
 <div className="panel muted">{t("Caricamento connessioni…")}</div>
       ) : error ? (
@@ -449,7 +455,7 @@ function CameraFeed({
 // restituisce mai in chiaro). Salva via
 // POST /api/connections/{id}/config; in risposta mostra
 // access_code_masked, su errore mostra il detail dell'engine.
-function ConfigForm({
+export function ConfigForm({
   conn,
   editing,
   onDone,

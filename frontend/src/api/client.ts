@@ -53,6 +53,29 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Stampante trovata nella rete (GET /api/network/discover)
+export interface NetworkDevice {
+  ip: string;
+  kind: "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "makera";
+  port: number;
+  name: string | null;
+  brand: string | null;
+  model: string | null;
+  serial: string | null;
+  firmware: string | null;
+  mode?: string | null;
+  state?: string | null;
+  linked: string | null;
+  best: string | null;
+  candidates: { id: string; name: string }[];
+  catalog_query: string | null;
+}
+export interface NetworkDiscovery {
+  devices: NetworkDevice[];
+  networks: string[];
+  took_ms: number;
+}
+
 export interface CncMachineStatus {
   state: string;
   mpos: number[];
@@ -267,6 +290,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ host, port }),
     }),
+  discoverPrinters: (wide = false) =>
+    http<NetworkDiscovery>(`/api/network/discover?seconds=4${wide ? "&wide=true" : ""}`),
   cncDiscover: (seconds = 3) =>
     http<{ machines: { name: string; host: string; port: number; busy: boolean; state: string | null }[] }>(
       `/api/cnc/discover?seconds=${seconds}`,

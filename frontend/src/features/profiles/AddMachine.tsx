@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type CatalogVariant, type MachineCatalog } from "../../api/client";
 import type { MachineProfile } from "../../types";
+import NetworkScan from "../connections/NetworkScan";
 
 // "Aggiungi la tua macchina" (2026-11-21): stampanti 3D dal catalogo dei
 // profili ufficiali inclusi in OrcaSlicer (marca -> modello -> ugello),
@@ -35,10 +36,18 @@ export default function AddMachine({ onAdded }: { onAdded: (m: MachineProfile) =
   const [kind, setKind] = useState<Kind>("fdm");
   const [done, setDone] = useState<MachineProfile | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
+  // dalla ricerca in rete: "?catalogo=Bambu Lab P1S" apre il catalogo già filtrato
+  const fromNet = new URLSearchParams(search).get("catalogo") ?? "";
+  useEffect(() => {
+    if (fromNet) {
+      setKind("fdm");
+      setDone(null);
+    }
+  }, [fromNet]);
   useEffect(() => {
     if (hash === "#aggiungi") ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [hash]);
+  }, [hash, search]);
 
   return (
     <div className="panel add-machine" id="aggiungi" ref={ref}>
@@ -72,6 +81,8 @@ export default function AddMachine({ onAdded }: { onAdded: (m: MachineProfile) =
         <Added machine={done} onMore={() => setDone(null)} />
       ) : kind === "fdm" ? (
         <PrinterCatalog
+          key={fromNet}
+          initialQuery={fromNet}
           onAdded={(m) => {
             setDone(m);
             onAdded(m);
@@ -111,6 +122,12 @@ function Added({ machine, onMore }: { machine: MachineProfile; onMore: () => voi
         ) : (
           <li>{t("Per mandarle i file: collegala con il cavo USB in «Connessioni», oppure scarica il file e portalo con la chiavetta o la scheda SD.")}</li>
         )}
+        {suggested && (
+          <li>
+            {t("Se è già accesa e nella tua rete Wi-Fi, cercala qui sotto: OrcaForge trova l'indirizzo da solo.")}
+            <NetworkScan focus={machine.id} compact />
+          </li>
+        )}
         <li>{t("Fai per prima una prova piccola (un cubo o la prova del materiale) e guardala bene prima dei pezzi grandi.")}</li>
       </ol>
       <div className="conn-actions">
@@ -125,11 +142,17 @@ function Added({ machine, onMore }: { machine: MachineProfile; onMore: () => voi
   );
 }
 
-function PrinterCatalog({ onAdded }: { onAdded: (m: MachineProfile) => void }) {
+function PrinterCatalog({
+  onAdded,
+  initialQuery = "",
+}: {
+  onAdded: (m: MachineProfile) => void;
+  initialQuery?: string;
+}) {
   const { t } = useTranslation();
   const [cat, setCat] = useState<MachineCatalog | null>(null);
   const [err, setErr] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [brand, setBrand] = useState("");
   const [sel, setSel] = useState<{ row: Row; preset: string } | null>(null);
   const [busy, setBusy] = useState(false);

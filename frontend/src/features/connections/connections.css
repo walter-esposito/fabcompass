@@ -97,3 +97,17 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-s);
 }
+/* Ricerca stampanti in rete (NetworkScan) */
+.net-scan { margin-bottom: 12px; }
+.net-scan h3 { margin: 0 0 4px; }
+.net-scan-compact { margin-top: 8px; }
+.net-dev {
+  border: 1px solid var(--border, #3333);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+.net-dev-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.net-dev .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.net-scan-help ol { margin: 4px 0 8px 18px; }
+.net-dev label { display: inline-flex; gap: 6px; align-items: center; }

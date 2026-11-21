@@ -97,6 +97,7 @@ from .services.connections import (
 )
 from .services.connections import store as conn_store
 from .services.connections import network as net_diag
+from .services.connections import discovery as net_discovery
 
 log = logging.getLogger(__name__)
 
@@ -5330,6 +5331,22 @@ def get_network_info() -> dict:
     """Interfacce di rete di questo PC (rete di casa, Tailscale) per la
     guida VPN."""
     return net_diag.network_info()
+
+
+@app.get("/api/network/discover")
+async def discover_printers(seconds: float = 4.0, wide: bool = False) -> dict:
+    """Cerca le stampanti nella rete di casa (annunci Bambu e Makera + prova
+    delle porte Moonraker/Bambu/PrusaLink/OctoPrint) e le abbina alle
+    macchine di OrcaForge: linked = gia' collegata a quell'IP, best = la
+    macchina piu' simile al modello annunciato, catalog_query = cosa
+    cercare nel catalogo se non c'e' ancora. wide = anche le altre reti
+    del PC (schede virtuali, seconda scheda)."""
+    seconds = min(max(seconds, 1.0), 10.0)
+    res = await net_discovery.discover(seconds, wide)
+    machines = [m.model_dump() for m in MACHINES.values()]
+    conns = {m["id"]: conn_store.effective_connection(m) for m in machines}
+    res["devices"] = [net_discovery.match(d, machines, conns) for d in res["devices"]]
+    return res
 
 
 @app.get("/api/connections/{machine_id}/diagnose")
