@@ -53,6 +53,12 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Timelapse
+export interface TimelapseInfo {
+  recording: { name: string; frames: number; state: string; interval: number; started: string; error: string | null } | null;
+  videos: { name: string; frames: number; created: string }[];
+}
+
 // Incastro dei pezzi
 export interface NestResult {
   svg: string;
@@ -554,6 +560,19 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
   },
+
+  // Timelapse delle stampe
+  timelapse: (machineId: string) => http<TimelapseInfo>(`/api/printers/${encodeURIComponent(machineId)}/timelapse`),
+  timelapseStart: (machineId: string, interval: number) =>
+    http<{ recording: TimelapseInfo["recording"] }>(`/api/printers/${encodeURIComponent(machineId)}/timelapse/start`, {
+      method: "POST",
+      body: JSON.stringify({ interval }),
+    }),
+  timelapseStop: (machineId: string) =>
+    http<{ recording: TimelapseInfo["recording"] }>(`/api/printers/${encodeURIComponent(machineId)}/timelapse/stop`, {
+      method: "POST",
+    }),
+  timelapseDelete: (name: string) => http<{ ok: boolean }>(`/api/timelapse/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
   // Rullo rotativo laser
   laserRotary: (jobId: string, body: { mode: string; mm_per_rotation: number; diameter: number; object_diameter?: number }) =>

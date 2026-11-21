@@ -111,3 +111,10 @@
 .net-dev .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 .net-scan-help ol { margin: 4px 0 8px 18px; }
 .net-dev label { display: inline-flex; gap: 6px; align-items: center; }
+
+/* Timelapse */
+.timelapse { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.timelapse .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.timelapse-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.timelapse-list figure { margin: 0; width: 240px; }
+.timelapse-list img { width: 100%; border-radius: var(--radius-s); border: 1px solid var(--border); }

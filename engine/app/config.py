@@ -21,6 +21,8 @@ USER_MACHINES_DIR = DATA_DIR / "machines"
 CALIBRATIONS_PATH = DATA_DIR / "calibrations.json"
 # Mappe del piano CNC (cnc/autolevel.py): <machine_id>.json
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
+# Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto
+TIMELAPSE_DIR = DATA_DIR / "timelapse"
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
 # produttore): cartella visibile all'utente in Documenti.
 EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"

@@ -10,6 +10,7 @@ import type {
 import ConnectionBadge from "./ConnectionBadge";
 import { ConnectionCheck, RemoteAccessGuide } from "./RemoteAccess";
 import NetworkScan, { CONNECTIONS_CHANGED } from "./NetworkScan";
+import TimelapsePanel from "./TimelapsePanel";
 import "./connections.css";
 
 // Stato live stampanti (wave 6-2): per ogni macchina configurata
@@ -126,6 +127,7 @@ function ConnectionRow({
   const [savedNote, setSavedNote] = useState<{ host: string; mask: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [tlOpen, setTlOpen] = useState(false);
   const [light, setLight] = useState<{ supported: boolean; on: boolean | null } | null>(null);
   const [lightBusy, setLightBusy] = useState(false);
   const alive = useRef(true);
@@ -260,6 +262,13 @@ function ConnectionRow({
             >
               {cameraOpen ? t("Chiudi fotocamera") : t("Fotocamera")}
             </button>
+            <button
+              className={tlOpen ? "btn btn-ghost is-on" : "btn btn-ghost"}
+              onClick={() => setTlOpen((v) => !v)}
+              title={t("Video accelerato della stampa con la fotocamera")}
+            >
+              {t("Timelapse")}
+            </button>
             {light?.supported && (
               <button
                 className={light.on ? "btn btn-ghost is-on" : "btn btn-ghost"}
@@ -284,6 +293,7 @@ function ConnectionRow({
           onClose={() => setCameraOpen(false)}
         />
       )}
+      {conn.configured && tlOpen && <TimelapsePanel machineId={conn.machine_id} />}
       {conn.detail && <div className="conn-detail">{conn.detail}</div>}
       {statusErr && <div className="error">{statusErr}</div>}
       {conn.configured && (statusErr || status?.online === false) && (

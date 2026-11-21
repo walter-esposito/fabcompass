@@ -3738,5 +3738,14 @@
   "«mm per un giro»: fai un segno col pennarello e premi «Prova un giro». Se il segno non torna al punto di partenza, correggi il valore e riprova.": "\"mm per turn\": make a mark with a marker and press \"Test one turn\". If the mark doesn't come back to the start, correct the value and try again.",
   "Il disegno va messo «in piedi»: l'altezza del disegno si avvolge attorno all'oggetto.": "Place the design \"standing up\": the design's height wraps around the object.",
   "Prova un giro (laser spento)": "Test one turn (laser off)",
-  "Prepara il lavoro per il rotativo": "Prepare the job for the rotary"
+  "Prepara il lavoro per il rotativo": "Prepare the job for the rotary",
+  "● Registro: {{n}} foto (una ogni {{s}} s)": "● Recording: {{n}} photos (one every {{s}} s)",
+  "In attesa che parta la stampa…": "Waiting for the print to start…",
+  "Ferma e monta il video": "Stop and build the video",
+  "Una foto ogni": "One photo every",
+  "Avvia il timelapse": "Start the timelapse",
+  "Avvialo anche prima di stampare: parte da solo con la stampa e si ferma alla fine. Tieni OrcaForge aperto.": "You can start it before printing: it starts with the print and stops at the end. Keep OrcaForge open.",
+  "Timelapse": "Timelapse",
+  "{{n}} foto": "{{n}} photos",
+  "Video accelerato della stampa con la fotocamera": "Sped-up video of the print from the camera"
 }

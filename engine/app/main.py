@@ -61,6 +61,7 @@ from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
 from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
+from .services import timelapse as tl
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -5998,6 +5999,52 @@ async def printer_camera_snapshot(machine_id: str, camera: Optional[str] = None)
     return Response(
         content=frame, media_type=_image_type(frame), headers={"Cache-Control": "no-store"}
     )
+
+
+class _TimelapseBody(BaseModel):
+    interval: float = 20.0
+    camera: Optional[str] = None
+
+
+@app.get("/api/printers/{machine_id}/timelapse")
+def printer_timelapse(machine_id: str) -> dict:
+    """Registrazione in corso (o null) e timelapse fatti per la stampante."""
+    _effective_machine(machine_id)
+    rec = tl.current(machine_id)
+    return {"recording": rec.info() if rec else None, "videos": tl.videos(machine_id)}
+
+
+@app.post("/api/printers/{machine_id}/timelapse/start")
+async def printer_timelapse_start(machine_id: str, body: _TimelapseBody) -> dict:
+    """Scatta una foto ogni `interval` secondi mentre la stampante stampa;
+    alla fine della stampa monta l'animazione."""
+    if not 5 <= body.interval <= 600:
+        raise HTTPException(status_code=422, detail="intervallo fra 5 e 600 secondi")
+    client = _require_client(machine_id)
+    rec = tl.start(machine_id, body.interval, body.camera, client.get_status,
+                   client.camera_snapshot)
+    return {"recording": rec.info()}
+
+
+@app.post("/api/printers/{machine_id}/timelapse/stop")
+def printer_timelapse_stop(machine_id: str) -> dict:
+    rec = tl.stop(machine_id)
+    return {"recording": rec.info() if rec else None}
+
+
+@app.get("/api/timelapse/{name}")
+def timelapse_file(name: str) -> Response:
+    p = tl.video_path(name)
+    if not p:
+        raise HTTPException(status_code=404, detail="timelapse non trovato")
+    return Response(content=p.read_bytes(), media_type="image/webp")
+
+
+@app.delete("/api/timelapse/{name}")
+def timelapse_delete(name: str) -> dict:
+    if not tl.delete(name):
+        raise HTTPException(status_code=404, detail="timelapse non trovato")
+    return {"ok": True}
 
 
 @app.get("/api/printers/{machine_id}/camera/stream")

@@ -17,7 +17,7 @@ la licenza di OrcaForge.
 | F6 | Costo della stampa | **fatto** (riga «Filamento» nel risultato di ogni stampa) |
 | L2 | Incastro vero sul foglio | **fatto** (pezzi diversi di un disegno, laser e CNC; le copie erano già incastrate) |
 | L3 | Rotativa | **fatto** (pannello «Rullo rotativo» nei risultati laser; da provare con un rotativo vero) |
-| F4 | Timelapse | da fare |
+| F4 | Timelapse | **fatto** (pulsante «Timelapse» nella riga della stampante in Connessioni) |
 | C4 | V-carve a profondità variabile | da fare |
 | F3 | Controllo errori con fotocamera | da fare |
 | C3 | Rilievo 3D | da fare |
