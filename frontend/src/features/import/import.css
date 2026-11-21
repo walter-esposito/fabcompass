@@ -37,3 +37,14 @@
 .import-link {
   color: var(--accent);
 }
+/* Importa a passi (2026-11-21) */
+.import-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.import-go .import-err {
+  flex-basis: 100%;
+}

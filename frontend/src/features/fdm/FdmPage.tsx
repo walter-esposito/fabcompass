@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import ToolTabs from "../../components/ToolTabs";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
@@ -228,38 +229,23 @@ export default function FdmPage() {
                   : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e OrcaForge prepara il file pronto per la stampa.")}
           </p>
         </div>
-        <div className="actions">
-          <div className="tabs">
-            <button type="button" className={tab === "stampa" ? "tab tab-active" : "tab"} onClick={() => setTab("stampa")}>
-              {t("Stampa")}
-            </button>
-            <button type="button" className={tab === "qr" ? "tab tab-active" : "tab"} onClick={() => setTab("qr")}>
-              {t("QR 3D")}
-            </button>
-            <button type="button" className={tab === "card" ? "tab tab-active" : "tab"} onClick={() => setTab("card")}>
-              {t("Biglietto")}
-            </button>
-            <button type="button" className={tab === "coaster" ? "tab tab-active" : "tab"} onClick={() => setTab("coaster")}>
-              {t("Portachiavi")}
-            </button>
-            <button type="button" className={tab === "retro" ? "tab tab-active" : "tab"} onClick={() => setTab("retro")}>
-              {t("Idee da stampare")}
-            </button>
-            <button type="button" className={tab === "foto" ? "tab tab-active" : "tab"} onClick={() => setTab("foto")}>
-              {t("Foto")}
-            </button>
-            <button type="button" className={tab === "colori" ? "tab tab-active" : "tab"} onClick={() => setTab("colori")}>
-              {t("Colori filamento")}
-            </button>
-            <button type="button" className={tab === "gcodegen" ? "tab tab-active" : "tab"} onClick={() => setTab("gcodegen")}>
-              {t("G-code (forme semplici)")}
-            </button>
-            <button type="button" className={tab === "texture" ? "tab tab-active" : "tab"} onClick={() => setTab("texture")}>
-              {t("Texture")}
-            </button>
-          </div>
-        </div>
       </div>
+      <ToolTabs
+        label={t("Strumenti di stampa 3D")}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "stampa", label: "Stampa un modello", thumb: "tool-stampa" },
+          { id: "retro", label: "Idee da stampare", thumb: "fdm-vaso" },
+          { id: "foto", label: "Foto", thumb: "fdm-foto-litofania" },
+          { id: "coaster", label: "Portachiavi", thumb: "fdm-portachiavi" },
+          { id: "qr", label: "QR 3D", thumb: "tool-qr" },
+          { id: "card", label: "Biglietto", thumb: "fdm-biglietto" },
+          { id: "texture", label: "Texture", thumb: "tool-texture" },
+          { id: "colori", label: "Colori filamento", thumb: "tool-colori" },
+          { id: "gcodegen", label: "G-code (forme semplici)", thumb: "tool-gcodegen" },
+        ]}
+      />
 
       {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>

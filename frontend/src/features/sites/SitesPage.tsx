@@ -19,6 +19,9 @@ import type { SiteJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
 import "./sites.css";
 
+// esempi cliccabili sotto la barra (chi non sa cosa scrivere)
+const EXAMPLES = ["vaso", "portachiavi", "scatola", "organizer da scrivania", "supporto telefono", "lampada", "gancio", "insegna"];
+
 function sourceLabel(s: string): string {
   if (s === "snapmaker") return "Snapmaker";
   if (s === "makeronline") return "MakerOnline";
@@ -485,27 +488,27 @@ export default function SitesPage() {
         </div>
         {searchHint && <p className="sites-hint status-warn">{searchHint}</p>}
         {searching && <p className="muted">{t("Ricerca in corso…")}</p>}
-      </div>
-
-      {/* ---------------- MAKERABLES (ASSISTITO) ---------------- */}
-      <MakerablesPanel />
-
-      {/* ---------------- MAKERWORLD (ASSISTITO, STATICO) ---------------- */}
-      <div className="panel sites-mw">
-        <div className="sites-mw-head">
-          <h3>{t("MakerWorld")}</h3>
-          <span className="badge badge-warn">{t("Assistito")}</span>
-        </div>
-        <p>
-          {t("La ricerca automatica su MakerWorld non è possibile in app (protezione Cloudflare del sito). Apri MakerWorld nel browser, scarica il file del modello e usa la pagina Importa per caricarlo nella macchina.")}
-        </p>
-        <button
-          className="btn btn-ghost"
-          type="button"
-          onClick={() => window.open("https://makerworld.com/it/", "_blank", "noopener")}
-        >
-          {t("Apri MakerWorld")}
-        </button>
+        {results === null && !searching && (
+          <div className="sites-examples">
+            <span className="muted small">{t("Prova con:")}</span>
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                className="sites-example"
+                onClick={() => {
+                  setQuery(t(ex));
+                  void doSearch(t(ex));
+                }}
+              >
+                {t(ex)}
+              </button>
+            ))}
+            <span className="muted small sites-examples-intent">
+              {t("Non sai cosa cercare?")} <Link to="/guida">{t("Descrivi la tua idea in «Cosa vuoi fare?»")}</Link>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Errore totale della ricerca (502 se tutte le fonti falliscono). */}
@@ -943,6 +946,33 @@ export default function SitesPage() {
           }}
         />
       )}
+      {/* ---------------- PORTALI ASSISTITI ---------------- */}
+      <h2 className="sites-assisted-title">{t("Altri portali: li apri nel browser")}</h2>
+      <p className="muted small sites-assisted-sub">
+        {t("Questi siti non permettono la ricerca automatica: cerchi e scarichi tu dal browser, poi OrcaForge prepara il file per la tua macchina.")}
+      </p>
+      <div className="sites-assisted">
+      <MakerablesPanel />
+
+      {/* ---------------- MAKERWORLD (ASSISTITO, STATICO) ---------------- */}
+      <div className="panel sites-mw">
+        <div className="sites-mw-head">
+          <h3>{t("MakerWorld")}</h3>
+          <span className="badge badge-warn">{t("Assistito")}</span>
+        </div>
+        <p>
+          {t("La ricerca automatica su MakerWorld non è possibile in app (protezione Cloudflare del sito). Apri MakerWorld nel browser, scarica il file del modello e usa la pagina Importa per caricarlo nella macchina.")}
+        </p>
+        <button
+          className="btn btn-ghost"
+          type="button"
+          onClick={() => window.open("https://makerworld.com/it/", "_blank", "noopener")}
+        >
+          {t("Apri MakerWorld")}
+        </button>
+      </div>
+      </div>
+
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useDeepLink } from "../../components/deepLink";
 import { Trans, useTranslation } from "react-i18next";
+import ToolTabs from "../../components/ToolTabs";
 import { api } from "../../api/client";
 import type {
   Job,
@@ -201,26 +202,19 @@ export default function LaserPage() {
               : t("Incidi o taglia legno, compensato, cartone, plexiglass… da un disegno 2D: 1 file → 2 operazioni → 3 anteprima → 4 invio. I valori consigliati sono già compilati.")}
           </p>
         </div>
-        <div className="actions">
-          <div className="tabs">
-            <button type="button" className={tab === "disegno" ? "tab tab-active" : "tab"} onClick={() => setTab("disegno")}>
-              {t("Disegno")}
-            </button>
-            <button type="button" className={tab === "casse" ? "tab tab-active" : "tab"} onClick={() => setTab("casse")}>
-              {t("Casse")}
-            </button>
-            <button type="button" className={tab === "foto" ? "tab tab-active" : "tab"} onClick={() => setTab("foto")}>
-              {t("Foto")}
-            </button>
-            <button type="button" className={tab === "idee" ? "tab tab-active" : "tab"} onClick={() => setTab("idee")}>
-              {t("Idee e scritte")}
-            </button>
-            <button type="button" className={tab === "prova" ? "tab tab-active" : "tab"} onClick={() => setTab("prova")}>
-              {t("Prova materiale")}
-            </button>
-          </div>
-        </div>
       </div>
+      <ToolTabs
+        label={t("Strumenti laser")}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "disegno", label: "Dal tuo disegno", thumb: "tool-laser-disegno" },
+          { id: "idee", label: "Idee e scritte", thumb: "laser-targhetta" },
+          { id: "foto", label: "Foto", thumb: "laser-foto" },
+          { id: "casse", label: "Casse", thumb: "laser-scatola" },
+          { id: "prova", label: "Prova materiale", thumb: "laser-prova" },
+        ]}
+      />
 
       {tab === "foto" ? (
         <LaserIdeas key="foto" only={["foto"]} intro={t("Carica una foto: l'anteprima mostra come verrà incisa. Le foto con un soggetto ben illuminato e lo sfondo semplice vengono meglio.")} />

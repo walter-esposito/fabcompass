@@ -32,6 +32,8 @@ const FAMILY_ICON: Record<Family, string> = {
 };
 
 const QUIZ_KEY = "orcaforge.materiali.quiz.v2";
+// domande per tentativo, pescate a caso dalla raccolta
+const ROUND = 8;
 
 // material: scheda da rivedere se la risposta è sbagliata
 const QUIZ: { q: string; options: string[]; correct: number; explain: string; material: string }[] = [
@@ -87,6 +89,97 @@ const QUIZ: { q: string; options: string[]; correct: number; explain: string; ma
     correct: 0,
     explain: "Un solo tagliente scarica bene il truciolo ed evita che la plastica fonda e si incolli.",
     material: "acrilico",
+  },
+  {
+    q: "Vuoi fare un portachiavi in similpelle al laser. Va bene?",
+    options: ["Sì, come la pelle vera", "No: la similpelle è spesso PVC, che libera gas tossici", "Sì, ma a potenza alta"],
+    correct: 1,
+    explain: "Solo pelle naturale: la similpelle di solito è PVC e al laser libera acido cloridrico.",
+    material: "pelle",
+  },
+  {
+    q: "Con un laser a diodo puoi tagliare una lastra di alluminio?",
+    options: ["Sì, con più passate", "No: il diodo non taglia i metalli", "Sì, se è sottile"],
+    correct: 1,
+    explain: "I metalli riflettono la luce del diodo: per inciderli serve uno spray di marcatura, per tagliarli altre macchine.",
+    material: "alluminio",
+  },
+  {
+    q: "Quale filamento ha bisogno di una stampante chiusa per non deformarsi?",
+    options: ["PLA", "PETG", "ABS"],
+    correct: 2,
+    explain: "L'ABS si ritira raffreddandosi: senza una camera chiusa e calda i pezzi si deformano e si staccano.",
+    material: "abs",
+  },
+  {
+    q: "Prima di stampare il nylon cosa bisogna fare?",
+    options: ["Asciugare la bobina", "Raffreddare il piatto", "Niente di speciale"],
+    correct: 0,
+    explain: "Il nylon assorbe l'umidità dell'aria: umido fa bolle e pezzi deboli. Va asciugato e conservato all'asciutto.",
+    material: "nylon",
+  },
+  {
+    q: "Un filamento con fibra di carbonio (CF) cosa richiede?",
+    options: ["Un ugello in acciaio temprato", "Un piatto più freddo", "Una velocità altissima"],
+    correct: 0,
+    explain: "Le fibre sono abrasive e consumano in fretta gli ugelli in ottone.",
+    material: "nylon",
+  },
+  {
+    q: "Il PETG si attacca anche troppo al piatto liscio in PEI. Cosa fai?",
+    options: ["Alzo molto la temperatura", "Metto un velo di colla come distaccante", "Stampo senza piatto riscaldato"],
+    correct: 1,
+    explain: "Sul PEI liscio il PETG può strappare la superficie: un velo di colla lo stacca senza danni.",
+    material: "petg",
+  },
+  {
+    q: "Vuoi tagliare al laser un ingranaggio in POM (Delrin). Si può?",
+    options: ["Sì, viene precisissimo", "No: bruciando libera formaldeide", "Solo con aria compressa"],
+    correct: 1,
+    explain: "Il POM va fresato con la CNC, dove dà bordi perfetti; al laser libera fumi tossici.",
+    material: "pom",
+  },
+  {
+    q: "Quale materiale è il migliore per il piano sacrificale della CNC?",
+    options: ["MDF", "Plexiglass", "Alluminio"],
+    correct: 0,
+    explain: "L'MDF è economico, omogeneo e piatto: lo puoi spianare e rovinare senza problemi.",
+    material: "mdf",
+  },
+  {
+    q: "Compri compensato in un negozio di edilizia per tagliarlo al laser. Cosa può succedere?",
+    options: ["Niente, è uguale", "La colla può lasciare punti non tagliati", "Il laser si rompe subito"],
+    correct: 1,
+    explain: "Meglio il compensato \"per laser\": la colla di quello da edilizia può fermare il taglio.",
+    material: "compensato",
+  },
+  {
+    q: "Tagli cartone al laser. Qual è il rischio principale?",
+    options: ["Che si bagni", "Che prenda fuoco", "Che la fresa si spezzi"],
+    correct: 1,
+    explain: "Il cartone brucia in fretta: potenza bassa, velocità alta, aria compressa e mai lasciare il laser da solo.",
+    material: "cartone",
+  },
+  {
+    q: "Per un timbro personalizzato al laser che gomma usi?",
+    options: ["Qualsiasi gomma", "Solo gomma venduta per laser (laser rubber)", "Gomma da cancellare"],
+    correct: 1,
+    explain: "Altre gomme possono contenere zolfo o cloro e liberare gas tossici.",
+    material: "gomma_timbri",
+  },
+  {
+    q: "Una CNC da banco come la 3018 può fresare l'acciaio?",
+    options: ["Sì, piano piano", "No: non ha rigidità e potenza sufficienti", "Sì, con una fresa a V"],
+    correct: 1,
+    explain: "Rischi di rompere frese e macchina: l'acciaio si lavora in officina o si ordina il taglio laser/plasma.",
+    material: "acciaio",
+  },
+  {
+    q: "Su quale materiale anche il laser a diodo fa un'incisione chiara e bella?",
+    options: ["Ardesia", "Vetro trasparente", "Acciaio senza spray"],
+    correct: 0,
+    explain: "L'ardesia diventa chiara dove passa il laser: ottima per sottopentola e targhe.",
+    material: "ardesia",
   },
 ];
 
@@ -435,6 +528,9 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
   const [step, setStep] = useState<number | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [orders, setOrders] = useState<number[][]>([]);
+  // indici delle domande di questo tentativo
+  const [round, setRound] = useState<number[]>(() => QUIZ.map((_, i) => i).slice(0, ROUND));
+  const QS = round.map((i) => QUIZ[i]);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -446,16 +542,18 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
   }, [save]);
 
   function start() {
-    setOrders(QUIZ.map((q) => shuffled(q.options.length)));
+    const pick = shuffled(QUIZ.length).slice(0, ROUND);
+    setRound(pick);
+    setOrders(pick.map((i) => shuffled(QUIZ[i].options.length)));
     setPicked([]);
     setStep(0);
   }
 
-  const score = QUIZ.filter((q, i) => picked[i] === q.correct).length;
+  const score = QS.filter((q, i) => picked[i] === q.correct).length;
 
   function next() {
     const n = (step ?? 0) + 1;
-    if (n === QUIZ.length) setSave((s) => ({ best: Math.max(s.best, score), last: score }));
+    if (n === QS.length) setSave((s) => ({ best: Math.max(s.best, score), last: score }));
     setStep(n);
     box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -468,11 +566,11 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
       <div>
         <h3>{t("Mettiti alla prova")}</h3>
         <div className="muted small">
-          {t("{{n}} domande sui materiali, circa 2 minuti.", { n: QUIZ.length })}
-          {save.last !== null && ` ${t("Miglior risultato: {{best}} su {{n}}.", { best: save.best, n: QUIZ.length })}`}
+          {t("{{n}} domande a caso sui materiali, circa 2 minuti.", { n: QS.length })}
+          {save.last !== null && ` ${t("Miglior risultato: {{best}} su {{n}}.", { best: save.best, n: QS.length })}`}
         </div>
       </div>
-      {save.best === QUIZ.length && <span className="badge badge-ok">{t("Esperto di materiali 🏅")}</span>}
+      {save.best === QS.length && <span className="badge badge-ok">{t("Esperto di materiali 🏅")}</span>}
     </div>
   );
 
@@ -487,12 +585,12 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
     );
   }
 
-  if (step >= QUIZ.length) {
-    const wrong = QUIZ.map((q, i) => ({ q, i })).filter(({ q, i }) => picked[i] !== q.correct);
+  if (step >= QS.length) {
+    const wrong = QS.map((q, i) => ({ q, i })).filter(({ q, i }) => picked[i] !== q.correct);
     const msg =
-      score === QUIZ.length
+      score === QS.length
         ? t("Perfetto! Conosci bene i materiali.")
-        : score >= QUIZ.length - 2
+        : score >= QS.length - 2
           ? t("Molto bene: rivedi solo questi punti.")
           : t("Ci sei quasi: rivedi questi punti e riprova.");
     return (
@@ -501,11 +599,11 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
         <div className="mat-quiz-result">
           <div className="mat-quiz-score">
             {score}
-            <span className="muted">/{QUIZ.length}</span>
+            <span className="muted">/{QS.length}</span>
           </div>
           <div>
             <strong>{msg}</strong>
-            {score === QUIZ.length && <div className="badge badge-ok">{t("Esperto di materiali 🏅")}</div>}
+            {score === QS.length && <div className="badge badge-ok">{t("Esperto di materiali 🏅")}</div>}
           </div>
         </div>
         {wrong.length > 0 && (
@@ -529,7 +627,7 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
     );
   }
 
-  const q = QUIZ[step];
+  const q = QS[step];
   const chosen = picked[step];
   const answered = chosen !== undefined;
   const order = orders[step] ?? q.options.map((_, i) => i);
@@ -538,10 +636,10 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
       {head}
       <div className="mat-quiz-progress">
         <span className="small muted">
-          {t("Domanda {{i}} di {{n}}", { i: step + 1, n: QUIZ.length })}
+          {t("Domanda {{i}} di {{n}}", { i: step + 1, n: QS.length })}
         </span>
         <div className="mat-quiz-bar">
-          <i style={{ width: `${((step + (answered ? 1 : 0)) / QUIZ.length) * 100}%` }} />
+          <i style={{ width: `${((step + (answered ? 1 : 0)) / QS.length) * 100}%` }} />
         </div>
       </div>
       <p className="mat-quiz-q">{t(q.q)}</p>
@@ -587,7 +685,7 @@ function MaterialsQuiz({ onReview }: { onReview: (id: string) => void }) {
           {t("Esci")}
         </button>
         <button className="btn btn-primary" disabled={!answered} onClick={next}>
-          {step + 1 === QUIZ.length ? t("Vedi il risultato") : t("Avanti")} →
+          {step + 1 === QS.length ? t("Vedi il risultato") : t("Avanti")} →
         </button>
       </div>
     </div>

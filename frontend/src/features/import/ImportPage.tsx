@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { MachineProfile, Preview, Process, SupportsMode } from "../../types";
 import JobCard from "../../components/JobCard";
-import { useIncomingFile } from "../../components/Guided";
+import { Step, useIncomingFile } from "../../components/Guided";
 import SupportsToggle from "../../components/SupportsToggle";
 import type { ImportJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
@@ -24,6 +24,8 @@ function jobStatusClass(status: string): string {
   if (status === "running" || status === "sent") return "badge-warn";
   return "badge-muted";
 }
+
+const PROC_LABEL: Record<string, string> = { fdm: "Stampa 3D", cnc: "CNC", laser: "Laser" };
 
 export default function ImportPage() {
   const { t } = useTranslation();
@@ -195,9 +197,85 @@ export default function ImportPage() {
         </div>
       )}
 
-      {/* ---------------- FORM (nessun job pronto) ---------------- */}
-      <div className="panel">
-        <h3>{t("Fonte progetto (Makerables)")}</h3>
+      {/* ---------------- FORM a passi (2026-11-21) ---------------- */}
+      <Step
+        n={1}
+        title={t("Il file del progetto")}
+        help={t("Il file scaricato dal sito: G-code o .nc già pronti, un disegno 2D (DXF) per CNC e laser, un modello 3D (STL, 3MF, OBJ, PLY) per la stampa. Puoi aggiungere anche il PDF delle istruzioni.")}
+      >
+        <input
+          type="file"
+          multiple
+          accept=".nc,.gcode,.tap,.mpg,.dxf,.stl,.obj,.3mf,.ply,.pdf"
+          aria-label={t("File del progetto")}
+          onChange={(e) => setFiles(e.target.files ? Array.from(e.target.files) : [])}
+        />
+        <div className="muted small">{t("Formati: .nc .gcode .tap .mpg .dxf .stl .obj .3mf .ply .pdf")}</div>
+        {files.length > 0 && (
+          <ul className="filelist">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${i}`}>
+                <span className="file-name" title={f.name}>
+                  {f.name}
+                </span>
+                <span className="file-meta">{fmtSize(f.size)}</span>
+                <button
+                  className="mini"
+                  type="button"
+                  onClick={() => setFiles(files.filter((_, idx) => idx !== i))}
+                >
+                  {t("rimuovi")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="muted small">
+          {t("Non hai ancora il file?")} <Link to="/cerca">{t("Cercalo nei portali")}</Link>
+        </div>
+      </Step>
+
+      <Step n={2} title={t("La macchina")}>
+        <select value={machineId} onChange={(e) => setMachineId(e.target.value)} aria-label={t("Macchina")}>
+          {machines.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name} · {t(PROC_LABEL[m.process] ?? m.process)}
+            </option>
+          ))}
+        </select>
+        {machine && (
+          <div className="machine-line">
+            <span className={`badge badge-${machine.process}`}>{t(PROC_LABEL[machine.process] ?? machine.process)}</span>
+            <span className="muted">
+              {t("Area di lavoro {{x}} × {{y}} × {{z}} mm", { x: machine.bed.x, y: machine.bed.y, z: machine.bed.z })}
+            </span>
+          </div>
+        )}
+        {machine?.process === "fdm" && <SupportsToggle value={supports} onChange={setSupports} />}
+        {machine && machine.process !== "fdm" && (
+          <details className="guided-why">
+            <summary>{t("Opzioni avanzate (solo per i disegni DXF)")}</summary>
+            <label>
+              {t("Operazioni (separate da virgola)")}
+              <input
+                value={operations}
+                onChange={(e) => setOperations(e.target.value)}
+                placeholder={t("default: profile (cnc) / engrave_2d,profile (laser) — usato solo per DXF")}
+              />
+            </label>
+          </details>
+        )}
+      </Step>
+
+      <Step
+        n={3}
+        title={
+          <>
+            {t("Da dove viene")} <span className="muted small">({t("facoltativo")})</span>
+          </>
+        }
+        help={t("Link, autore e licenza restano associati al lavoro: utile per ritrovarlo e per rispettare la licenza. Se arrivi da Cerca sono già compilati.")}
+      >
         <div className="form-grid">
           <label>
             {t("URL del progetto")}
@@ -209,136 +287,41 @@ export default function ImportPage() {
           </label>
           <label>
             {t("Titolo")}
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t("es. Portamonete in legno")}
-            />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("es. Portamonete in legno")} />
           </label>
           <label>
             {t("Autore")}
-            <input
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder={t("es. GabrielMaker")}
-            />
+            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder={t("es. GabrielMaker")} />
           </label>
           <label>
             {t("Licenza")}
-            <input
-              value={license}
-              onChange={(e) => setLicense(e.target.value)}
-              placeholder="es. CC BY-NC-ND 4.0"
-            />
-          </label>
-          <label className="span2">
-            {t("Tag")}
-            <input
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder="es. multiple-tools, finishing-required"
-            />
+            <input value={license} onChange={(e) => setLicense(e.target.value)} placeholder="es. CC BY-NC-ND 4.0" />
           </label>
         </div>
-
-        <div className="form-section">
-          <h3>{t("Istruzioni e finitura")}</h3>
+        <details className="guided-why" open={!!(instructions || finishing || tags)}>
+          <summary>{t("Istruzioni, finitura e tag")}</summary>
           <div className="form-grid">
             <label>
               {t("Istruzioni (dal progetto o PDF)")}
-              <textarea
-                rows={4}
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-              />
+              <textarea rows={4} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
             </label>
             <label>
               {t("Finitura / post-elaborazione")}
-              <textarea
-                rows={4}
-                value={finishing}
-                onChange={(e) => setFinishing(e.target.value)}
+              <textarea rows={4} value={finishing} onChange={(e) => setFinishing(e.target.value)} />
+            </label>
+            <label className="span2">
+              {t("Tag")}
+              <input
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder="es. multiple-tools, finishing-required"
               />
             </label>
           </div>
-        </div>
+        </details>
+      </Step>
 
-        <div className="form-section">
-          <h3>{t("File del progetto")}</h3>
-          <label>
-            {t("File (.nc / .gcode / .tap / .mpg / .dxf / .stl / .obj / .3mf / .ply / .pdf)")}
-            <input
-              type="file"
-              multiple
-              accept=".nc,.gcode,.tap,.mpg,.dxf,.stl,.obj,.3mf,.ply,.pdf"
-              onChange={(e) =>
-                setFiles(e.target.files ? Array.from(e.target.files) : [])
-              }
-            />
-          </label>
-          {files.length > 0 && (
-            <ul className="filelist">
-              {files.map((f, i) => (
-                <li key={`${f.name}-${i}`}>
-                  <span className="file-name" title={f.name}>
-                    {f.name}
-                  </span>
-                  <span className="file-meta">{fmtSize(f.size)}</span>
-                  <button
-                    className="mini"
-                    type="button"
-                    onClick={() => setFiles(files.filter((_, idx) => idx !== i))}
-                  >
-                    {t("rimuovi")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="form-section">
-          <h3>{t("Macchina")}</h3>
-          <label>
-            {t("Macchina (tutti i processi)")}
-            <select
-              value={machineId}
-              onChange={(e) => setMachineId(e.target.value)}
-            >
-              {machines.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} · {m.process} · bed {m.bed.x}×{m.bed.y}×{m.bed.z}
-                </option>
-              ))}
-            </select>
-          </label>
-          {machine && (
-            <div className="machine-line">
-              <span className={`badge badge-${machine.process}`}>
-                {machine.process}
-              </span>
-              <span className="muted">
-                {machine.brand} {machine.model} · bed {machine.bed.x}×
-                {machine.bed.y}×{machine.bed.z} mm
-              </span>
-            </div>
-          )}
-          {machine?.process === "fdm" && (
-            <SupportsToggle
-              value={supports}
-              onChange={setSupports}
-            />
-          )}
-          <label>
-            {t("Operazioni (opzionale, virgola-separate)")}
-            <input
-              value={operations}
-              onChange={(e) => setOperations(e.target.value)}
-              placeholder={t("default: profile (cnc) / engrave_2d,profile (laser) — usato solo per DXF")}
-            />
-          </label>
-        </div>
-
+      <div className="panel import-go">
         <button
           className="btn btn-primary"
           onClick={prepare}
@@ -350,6 +333,7 @@ export default function ImportPage() {
               : t("Preparazione…")
             : t("Prepara il lavoro")}
         </button>
+        {!busy && files.length === 0 && <span className="muted small">{t("Scegli prima il file (passo 1).")}</span>}
         {error && (
           <div className="import-err">
             <div className="status-err">{error}</div>

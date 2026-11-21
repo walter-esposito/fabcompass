@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
+import ToolTabs from "../../components/ToolTabs";
 import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import "./cnc.css";
 import type {
@@ -783,29 +784,20 @@ export default function CncPage() {
                 : t("Ricava un pezzo da una lastra (legno, MDF, plexiglass…) partendo da un disegno 2D. Segui i passi: i valori consigliati sono già compilati e spiegati.")}
           </p>
         </div>
-        <div className="actions">
-          <div className="tabs">
-            <button type="button" className={tab === "guida" ? "tab tab-active" : "tab"} onClick={() => setTab("guida")}>
-              {t("Guidata")}
-            </button>
-            <button type="button" className={tab === "idee" ? "tab tab-active" : "tab"} onClick={() => setTab("idee")}>
-              {t("Idee")}
-            </button>
-            <button type="button" className={tab === "velocita" ? "tab tab-active" : "tab"} onClick={() => setTab("velocita")}>
-              {t("Velocità")}
-            </button>
-            <button type="button" className={tab === "pcb" ? "tab tab-active" : "tab"} onClick={() => setTab("pcb")}>
-              {t("PCB")}
-            </button>
-            <button type="button" className={tab === "spianatura" ? "tab tab-active" : "tab"} onClick={() => setTab("spianatura")}>
-              {t("Spianatura")}
-            </button>
-            <button type="button" className={tab === "macchina" ? "tab tab-active" : "tab"} onClick={() => setTab("macchina")}>
-              {t("Macchina")}
-            </button>
-          </div>
-        </div>
       </div>
+      <ToolTabs
+        label={t("Strumenti CNC")}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "guida", label: "Dal tuo disegno", thumb: "tool-cnc-disegno" },
+          { id: "idee", label: "Idee", thumb: "cnc-insegna" },
+          { id: "pcb", label: "PCB", thumb: "tool-pcb" },
+          { id: "spianatura", label: "Spianatura", thumb: "tool-spianatura" },
+          { id: "velocita", label: "Velocità", thumb: "cnc-velocita" },
+          { id: "macchina", label: "Macchina", icon: "🎛️" },
+        ]}
+      />
 
       {/* PcbTab resta sempre montato (solo nascosto): misure, fori e SVG
           sopravvivono al cambio tab; la tab guidata non subisce effetti

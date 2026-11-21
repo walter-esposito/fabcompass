@@ -2212,3 +2212,109 @@ li {
 .academy-lesson {
   margin-bottom: 10px;
 }
+
+/* ---------- Coerenza moduli (2026-11-21) ---------- */
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: #0b0e13;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 7px 9px;
+  resize: vertical;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* scelta file: pulsante come gli altri, non quello bianco del browser */
+input[type="file"] {
+  cursor: pointer;
+  color: var(--muted);
+  border-style: dashed;
+  border-color: var(--border-strong);
+  padding: 8px;
+}
+
+input[type="file"]:hover {
+  border-color: var(--accent);
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.page a:not(.btn):not([class*="tab"]) {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+/* ---------- Schede con miniature (ToolTabs) ---------- */
+.tool-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  margin: 0 0 14px;
+  scrollbar-width: thin;
+}
+
+.tool-tab {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 112px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.tool-tab:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.tool-tab.is-active {
+  color: var(--text);
+  font-weight: 700;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+  background: var(--accent-soft);
+}
+
+.tool-tab-img {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border-radius: var(--radius-s);
+  background: var(--panel-2);
+  overflow: hidden;
+  font-size: 28px;
+}
+
+.tool-tab-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
