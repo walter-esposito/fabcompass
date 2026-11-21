@@ -29,13 +29,15 @@ function fmt(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-export default function PhotoGenerator() {
+export default function PhotoGenerator({ initialKind }: { initialKind?: string } = {}) {
   const { t } = useTranslation();
   const [imageB64, setImageB64] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [imageName, setImageName] = useState("");
   const [fileError, setFileError] = useState("");
-  const [mode, setMode] = useState<PhotoMode>("litofania");
+  const [mode, setMode] = useState<PhotoMode>(
+    initialKind === "colori" || initialKind === "strati" ? initialKind : "litofania",
+  );
   const [size, setSize] = useState("100");
   const [negative, setNegative] = useState(false);
   // litofania

@@ -225,7 +225,7 @@ export default function FdmPage() {
         </div>
       </div>
 
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
         <>
           <div className="fdm-workspace">
             <div className="fdm-controls">

@@ -89,7 +89,8 @@ def hexrgb(h: str) -> tuple:
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def render3d(parts: list, az: float = -32, el: float = 34, glow: bool = False) -> Image.Image:
+def render3d(parts: list, az: float = -32, el: float = 34, glow: bool = False,
+             out_size: tuple = (W, H)) -> Image.Image:
     """parts: [(triangoli (n,3,3), (r,g,b))] -> immagine RGBA (sfondo
     trasparente). Proiezione ortografica, luce di Lambert, z-buffer per
     pixel. glow: lampada accesa (parete sottile = chiara, come la
@@ -140,7 +141,7 @@ def render3d(parts: list, az: float = -32, el: float = 34, glow: bool = False) -
     if glow:                     # la luce viene da dentro: niente ombre sulla parete
         nglow = len(parts[0][0])
         shade[:nglow] = np.where(np.abs(n[:nglow, 2]) > 0.7, shade[:nglow], 1.0)
-    size = (W * SS, H * SS)
+    size = (out_size[0] * SS, out_size[1] * SS)
     k = min((size[0] * 0.9) / max(np.ptp(sx), 1e-6), (size[1] * 0.9) / max(np.ptp(sy), 1e-6))
     X = (sx - (sx.min() + sx.max()) / 2) * k + size[0] / 2
     Y = size[1] / 2 - (sy - (sy.min() + sy.max()) / 2) * k
@@ -169,7 +170,7 @@ def render3d(parts: list, az: float = -32, el: float = 34, glow: bool = False) -
         win = inside & (zz < sub)
         sub[win] = zz[win]
         img[y0:y1 + 1, x0:x1 + 1][win] = (*col[i], 255)
-    out = Image.fromarray(img, "RGBA").resize((W, H), Image.LANCZOS)
+    out = Image.fromarray(img, "RGBA").resize(out_size, Image.LANCZOS)
     bb = out.getbbox()
     return out.crop(bb) if bb else out
 
@@ -230,6 +231,14 @@ def tools_png() -> str:
     d.rounded_rectangle([640, 440, 900, 550], 40, fill=(180, 40, 40))
     d.ellipse([960, 420, 1080, 720], fill=(40, 40, 45))             # metro
     return png_b64(im)
+
+
+def flat_png(b64: str) -> str:
+    """Il gatto su sfondo chiaro (per le foto in 3D, che non usano la trasparenza)."""
+    im = b64img(b64).convert("RGBA")
+    bg = Image.new("RGBA", (im.width + 120, im.height + 80), (200, 225, 240, 255))
+    bg.alpha_composite(im, (60, 40))
+    return png_b64(bg.convert("RGB"))
 
 
 def png_b64(im: Image.Image) -> str:
@@ -337,9 +346,39 @@ def endmill() -> Image.Image:
     return im
 
 
+def photo_card(mode: str, image: str, base: str = "#f2efe8") -> Image.Image:
+    """Foto in 3D: il pannello stampato (render) e, accanto, come appare
+    (controluce o a colori)."""
+    body = {"image_b64": image, "mode": mode, "width": 100}
+    r = client.post("/api/fdm/photo/preview", json=body)
+    r.raise_for_status()
+    j = r.json()
+    if mode == "colori" and j.get("parts_stl_b64"):
+        cols = ["#f4f4f0", "#18b4d8", "#d8248c", "#f0d020"]
+        parts = [(load_stl(b), hexrgb(cols[i % 4])) for i, b in enumerate(j["parts_stl_b64"])]
+    else:
+        parts = [(load_stl(j["stl_b64"]), hexrgb(base))]
+    model = render3d(parts, az=-28, el=38, out_size=(620, 560))
+    sim = b64img(j["sim_png_b64"]).convert("RGB")
+    canvas = Image.new("RGBA", (1000, 620), (0, 0, 0, 0))
+    m = model.copy()
+    m.thumbnail((620, 560), Image.LANCZOS)
+    canvas.alpha_composite(m, (0, (620 - m.height) // 2))
+    sim.thumbnail((430, 430), Image.LANCZOS)
+    glow = Image.new("RGBA", (sim.width + 60, sim.height + 60), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).rounded_rectangle([0, 0, glow.width - 1, glow.height - 1], 30,
+                                           fill=(255, 210, 140, 150) if mode == "litofania" else (255, 255, 255, 90))
+    glow = glow.filter(ImageFilter.GaussianBlur(14))
+    x, y = 1000 - sim.width - 40, (620 - sim.height) // 2
+    canvas.alpha_composite(glow, (x - 30, y - 30))
+    canvas.alpha_composite(rounded(sim, 12), (x, y))
+    return canvas
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     cat, land, tools = cat_png(), landscape_png(), tools_png()
+    cat_flat = flat_png(cat)
     jobs = {
         "fdm-portachiavi": lambda: place(fdm_two("coaster", {"text": "LUCA", "color": True, "fill": True,
                                                               "hole_auto": True, "text_pos": "sopra"},
@@ -350,6 +389,9 @@ def main() -> None:
         "fdm-neon": lambda: place(fdm_retro("neon", {"text": "Ciao"}, el=40), "fdm"),
         "fdm-sagoma": lambda: place(fdm_retro("sagoma", {"image": cat}, az=-22, el=18), "fdm"),
         "fdm-lampada": lambda: place(fdm_retro("lampada", {"image": land}, az=-165, el=12, glow=True), "fdm"),
+        "fdm-foto-litofania": lambda: place(photo_card("litofania", cat_flat), "fdm", shadow=False),
+        "fdm-foto-colori": lambda: place(photo_card("colori", land), "fdm", shadow=False),
+        "fdm-foto-strati": lambda: place(photo_card("strati", cat_flat), "fdm", shadow=False),
         "fdm-formine": lambda: place(fdm_retro("formina", {}, el=45), "fdm"),
         "fdm-vaso": lambda: place(fdm_retro("vaso", {}, az=-25, el=22), "fdm"),
         "laser-prova": lambda: place(laser("prova", {}), "laser"),
@@ -357,9 +399,16 @@ def main() -> None:
                                                     "width": 70}), "laser"),
         "laser-portachiavi": lambda: place(laser("portachiavi", {"text": "Luca"}, copies=6, nesting=True,
                                                  sheet_w=150, sheet_h=95), "laser"),
+        "laser-targhetta": lambda: place(laser("targhetta", {"text": "Studio Rossi"}), "laser"),
+        "laser-sottobicchiere": lambda: place(laser("sottobicchiere", {}, copies=4, nesting=True,
+                                                    sheet_w=210, sheet_h=210), "laser"),
+        "laser-segnalibro": lambda: place(laser("segnalibro", {"text": "Giulia"}, copies=3,
+                                                sheet_w=150, sheet_h=200), "laser"),
         "laser-scatola": lambda: place(laser_box(), "laser"),
         "cnc-velocita": lambda: place(endmill(), "cnc", shadow=False),
         "cnc-insegna": lambda: place(cnc("scritta", {"text": "Casa"}), "cnc"),
+        "cnc-portachiavi": lambda: place(cnc("portachiavi", {"text": "Luca", "shape": "scudo"}), "cnc"),
+        "cnc-sottobicchiere": lambda: place(cnc("sottobicchiere", {"shape": "esagono", "chamfer": "si"}), "cnc"),
         "cnc-tagliere": lambda: place(cnc("tagliere", {}), "cnc"),
         "cnc-vassoio": lambda: place(cnc("vassoio", {"cols": 3, "rows": 2, "width": 170, "height": 110}), "cnc"),
         "cnc-scatola": lambda: place(cnc("scatola", {}), "cnc"),
