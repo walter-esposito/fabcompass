@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
+import ImageToLines from "../../components/ImageToLines";
 import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import "./cnc.css";
 import type {
@@ -879,6 +880,12 @@ export default function CncPage() {
         </div>
         {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
         {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
+        <ImageToLines
+          onUse={(f) => {
+            setFile(f);
+            setSourceMeta(null);
+          }}
+        />
         <Why>
           <Trans
             i18nKey="cnc.whyDesign"

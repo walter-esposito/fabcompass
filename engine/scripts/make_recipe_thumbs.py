@@ -422,6 +422,24 @@ def bracket() -> Image.Image:
     return render3d([(tris, hexrgb("#f28c28"))], -35, 28)
 
 
+def calib_tower() -> Image.Image:
+    """Torre delle temperature vera (calibration.build_model), un colore per piano."""
+    from app.services.fdm import calibration as cal
+    sp = cal.spec("temperatura")
+    m = cal.build_model(sp)
+    tris = np.asarray(m.triangles)
+    zc = tris[:, :, 2].mean(axis=1)
+    cols = ["#e53935", "#fb8c00", "#fdd835", "#7cb342", "#26a69a", "#1e88e5", "#5e35b1", "#8e24aa", "#d81b60"]
+    parts = []
+    for i in range(len(sp["values"])):
+        z0 = cal.BASE_H + i * cal.SEG_H
+        sel = (zc >= z0 - 1e-6) & (zc < z0 + cal.SEG_H)
+        if sel.any():
+            parts.append((tris[sel], hexrgb(cols[i % len(cols)])))
+    parts.append((tris[zc < cal.BASE_H], hexrgb("#9e9e9e")))
+    return render3d(parts, -35, 22)
+
+
 def textured() -> Image.Image:
     import trimesh
     buf = io.BytesIO()
@@ -550,6 +568,7 @@ def tool_jobs() -> dict:
         "tool-scatola": retro("scatola", {"text": "Viti"}, az=-30, el=30),
         "tool-medaglietta": retro("medaglietta", {"name": "Fido"}, el=45),
         "tool-texture": lambda: place(textured(), "fdm"),
+        "tool-calibra": lambda: place(calib_tower(), "fdm"),
         "tool-gcodegen": lambda: place(spiral_lines(), "fdm", shadow=False),
         "tool-colori": lambda: place(spools(), "fdm"),
         "tool-laser-scritta": lambda: place(laser("scritta", {"text": "Ciao"}), "laser"),

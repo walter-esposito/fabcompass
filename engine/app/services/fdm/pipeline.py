@@ -96,6 +96,12 @@ def generate(design_path: Union[str, Path], machine,
     design_path = _upgrade_legacy_design(Path(design_path), job_dir)
     res = run_slicer(machine, design_path, job_dir,
                      process_overrides=process_overrides)
+    calib = (process_overrides or {}).get("calib")
+    if calib:
+        # prova di calibrazione: valori diversi a ogni segmento/blocco
+        from .calibration import postprocess
+        dialect = getattr(machine, "gcode_dialect", None) or             (machine.get("gcode_dialect") if isinstance(machine, dict) else "") or ""
+        postprocess(res["gcode_path"], calib, str(dialect))
     preview = parse_gcode(res["gcode_path"], machine_id=_machine_id(machine))
     return {"gcode_path": res["gcode_path"], "preview": preview}
 

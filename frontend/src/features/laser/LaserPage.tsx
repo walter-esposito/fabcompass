@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useDeepLink } from "../../components/deepLink";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
+import ImageToLines from "../../components/ImageToLines";
 import { api } from "../../api/client";
 import type {
   Job,
@@ -291,6 +292,12 @@ export default function LaserPage() {
           />
           {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
           {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
+          <ImageToLines
+            onUse={(f) => {
+              setFile(f);
+              setSourceMeta(null);
+            }}
+          />
         </Step>
 
         <Step n={3} title={t("Materiale")}>

@@ -54,6 +54,8 @@ from .services.fdm import pipeline as fdm_pipeline
 from .services.fdm import presets as fdm_presets
 from .services.fdm import catalog as fdm_catalog
 from .services.fdm import mixcolor
+from .services.fdm import calibration as fdm_calib
+from .services import trace as img_trace
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1766,6 +1768,153 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ da foto a linee (2026-11-21)
+
+
+class _TraceBody(BaseModel):
+    image_b64: str
+    mode: str = "contorno"
+    width_mm: float = 100.0
+    threshold: int = -1
+    invert: bool = False
+    detail: float = 0.5
+
+
+@app.post("/api/trace")
+async def trace_image(body: _TraceBody) -> dict:
+    """Foto o disegno -> SVG in mm (contorno o linea centrale), per laser e CNC."""
+    if len(body.image_b64) > 30_000_000:
+        raise HTTPException(status_code=413, detail="immagine troppo grande (max ~20 MB)")
+    try:
+        return await asyncio.to_thread(img_trace.trace, body.image_b64, body.mode, body.width_mm,
+                                       body.threshold, body.invert, body.detail)
+    except img_trace.TraceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# ------------------------------------------------ calibrazioni guidate (2026-11-21)
+
+
+def _calib_machine(machine_id: str):
+    if machine_id not in MACHINES or MACHINES[machine_id].process != Process.FDM:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+    if _machine_system(machine) is None:
+        raise HTTPException(status_code=422, detail=(
+            "Le calibrazioni guidate servono le stampanti con il profilo ufficiale di "
+            "OrcaSlicer: aggiungi la tua dal catalogo in Profili."))
+    return machine
+
+
+def _calib_filament(machine, filament_preset: Optional[str]) -> str:
+    system = _machine_system(machine) or {}
+    return (filament_preset or "").strip() or str(system.get("filament") or "")
+
+
+def _calib_current(machine, filament: str) -> dict:
+    """Valori del profilo filamento, con sopra quelli gia' calibrati."""
+    system = _machine_system(machine)
+    root = fdm_presets.resources_dir(fdm_slicer.find_slicer(machine))
+    base: dict = {}
+    if system and root:
+        try:
+            _, _, f = fdm_presets.build_system_presets(root, system, None, filament or None)
+            base = fdm_calib.current_values(f)
+        except fdm_presets.PresetError:
+            base = {}
+    saved = fdm_calib.get_saved(machine.id, filament)
+    return {"profile": base, "saved": saved,
+            "effective": {**base, **{k: v for k, v in saved.items() if k != "updated"}}}
+
+
+@app.get("/api/fdm/calibration/{machine_id}")
+async def fdm_calibration_info(machine_id: str, filament_preset: Optional[str] = Query(None)) -> dict:
+    """Stato delle calibrazioni guidate per stampante e filamento."""
+    machine = _calib_machine(machine_id)
+    filament = _calib_filament(machine, filament_preset)
+    cur = await asyncio.to_thread(_calib_current, machine, filament)
+    return {"machine_id": machine_id, "filament": filament,
+            "dialect": machine.gcode_dialect, **cur}
+
+
+class _CalibJobBody(BaseModel):
+    machine_id: str
+    test: str
+    material: str = "PLA"
+    bowden: bool = False
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/calibration/spec")
+def fdm_calibration_spec(body: _CalibJobBody) -> dict:
+    """Valori della prova (per disegnare la torre con i valori)."""
+    try:
+        return fdm_calib.spec(body.test, body.material, body.bowden)
+    except fdm_calib.CalibrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/fdm/calibration/job", status_code=202)
+async def fdm_calibration_job(body: _CalibJobBody) -> dict:
+    """Prepara la stampa di prova (stesso contratto di /api/fdm/jobs)."""
+    machine = _calib_machine(body.machine_id)
+    try:
+        sp = fdm_calib.spec(body.test, body.material, body.bowden)
+        stl = await asyncio.to_thread(fdm_calib.model_stl, sp)
+    except fdm_calib.CalibrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    overrides = {"calib": sp, "process_set": fdm_calib.process_set(sp),
+                 "filament_set": fdm_calib.filament_set(sp)}
+    overrides = await asyncio.to_thread(_with_presets, machine, overrides, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    design_name = f"fdm_{job_id}_prova_{sp['test']}.stl"
+    dest = DESIGNS_DIR / design_name
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(stl)
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now(),
+              process_overrides=overrides)
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+class _CalibSaveBody(BaseModel):
+    machine_id: str
+    test: str
+    choice: float
+    material: str = "PLA"
+    bowden: bool = False
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/calibration/save")
+async def fdm_calibration_save(body: _CalibSaveBody) -> dict:
+    """Salva il valore scelto: segmento/blocco (indice da 0) o, per il PA,
+    l'altezza misurata in mm."""
+    machine = _calib_machine(body.machine_id)
+    filament = _calib_filament(machine, body.filament_preset)
+    try:
+        sp = fdm_calib.spec(body.test, body.material, body.bowden)
+        cur = await asyncio.to_thread(_calib_current, machine, filament)
+        values = fdm_calib.result_value(sp, body.choice, cur["effective"])
+    except fdm_calib.CalibrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    saved = fdm_calib.save(machine.id, filament, values)
+    return {"machine_id": machine.id, "filament": filament, "saved": saved, "value": values}
+
+
+@app.delete("/api/fdm/calibration/{machine_id}")
+def fdm_calibration_reset(machine_id: str, filament_preset: Optional[str] = Query(None)) -> dict:
+    """Torna ai valori del profilo ufficiale."""
+    machine = _calib_machine(machine_id)
+    fdm_calib.reset(machine.id, _calib_filament(machine, filament_preset))
+    return {"ok": True}
 
 
 # ------------------------------------------------ catalogo stampanti (2026-11-21)

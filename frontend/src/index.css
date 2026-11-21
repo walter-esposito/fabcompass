@@ -2318,3 +2318,23 @@ input[type="file"]::file-selector-button {
   height: 100%;
   object-fit: cover;
 }
+
+/* Da foto a linee (ImageToLines) */
+.img2lines {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.img2lines > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.img2lines[open] { display: flex; flex-direction: column; gap: 8px; }
+.img2lines-mode { align-self: flex-start; }
+.img2lines-row { flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.img2lines-check { flex-direction: row !important; align-items: center; gap: 8px; }
+.img2lines-result img {
+  max-width: 100%; max-height: 360px; border-radius: var(--radius-s);
+  border: 1px solid var(--border); background: #fff;
+}
+
+input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; background: transparent; }

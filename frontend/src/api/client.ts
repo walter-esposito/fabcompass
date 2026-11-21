@@ -53,6 +53,60 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Da foto a linee
+export interface TraceRequest {
+  image_b64: string;
+  mode: "contorno" | "centro";
+  width_mm: number;
+  threshold?: number;
+  invert?: boolean;
+  detail?: number;
+}
+export interface TraceResult {
+  svg: string;
+  width_mm: number;
+  height_mm: number;
+  paths: number;
+  length_mm: number;
+  threshold: number;
+  preview_png: string;
+}
+
+// Calibrazioni guidate FDM
+export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione";
+export interface CalibValues {
+  temperature?: number | null;
+  flow_ratio?: number | null;
+  pressure_advance?: number | null;
+  retraction_length?: number | null;
+  updated?: string;
+}
+export interface CalibInfo {
+  machine_id: string;
+  filament: string;
+  dialect: string;
+  profile: CalibValues;
+  saved: CalibValues;
+  effective: CalibValues;
+}
+export interface CalibRequest {
+  machine_id: string;
+  test: CalibTest;
+  material?: string;
+  bowden?: boolean;
+  filament_preset?: string;
+}
+export interface CalibSpec {
+  test: CalibTest;
+  values?: number[];
+  unit: string;
+  start?: number;
+  end?: number;
+  height?: number;
+  per_mm?: number;
+  seg_h?: number;
+}
+
 // Stampante trovata nella rete (GET /api/network/discover)
 export interface NetworkDevice {
   ip: string;
@@ -499,6 +553,30 @@ export const api = {
       default_filament: string | null;
       detail?: string;
     }>(`/api/fdm/machines/${encodeURIComponent(machineId)}/presets`),
+
+  // Da foto o disegno a linee (laser e CNC)
+  traceImage: (body: TraceRequest) =>
+    http<TraceResult>("/api/trace", { method: "POST", body: JSON.stringify(body) }),
+
+  // Calibrazioni guidate (2026-11-21)
+  calibInfo: (machineId: string, filament?: string) =>
+    http<CalibInfo>(
+      `/api/fdm/calibration/${encodeURIComponent(machineId)}${filament ? `?filament_preset=${encodeURIComponent(filament)}` : ""}`,
+    ),
+  calibSpec: (body: CalibRequest) =>
+    http<CalibSpec>("/api/fdm/calibration/spec", { method: "POST", body: JSON.stringify(body) }),
+  calibJob: (body: CalibRequest) =>
+    http<FdmJob>("/api/fdm/calibration/job", { method: "POST", body: JSON.stringify(body) }),
+  calibSave: (body: CalibRequest & { choice: number }) =>
+    http<{ saved: CalibValues; value: CalibValues }>("/api/fdm/calibration/save", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  calibReset: (machineId: string, filament?: string) =>
+    http<{ ok: boolean }>(
+      `/api/fdm/calibration/${encodeURIComponent(machineId)}${filament ? `?filament_preset=${encodeURIComponent(filament)}` : ""}`,
+      { method: "DELETE" },
+    ),
 
   sendFdm: (machineId: string, jobId: string, dryRun = true) =>
     http<Record<string, unknown>>(

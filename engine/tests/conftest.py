@@ -12,6 +12,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     # i job dei test non finiscono fra i lavori salvati dell'utente
     monkeypatch.setattr(config, "JOBS_DIR", tmp_path / "jobs")
     monkeypatch.setattr(config, "USER_MACHINES_DIR", tmp_path / "machines")
+    monkeypatch.setattr(config, "CALIBRATIONS_PATH", tmp_path / "calibrations.json")
 
 
 @pytest.fixture(autouse=True)

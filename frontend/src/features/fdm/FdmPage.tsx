@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
+import CalibrationPanel from "./CalibrationPanel";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
@@ -34,8 +35,8 @@ export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "gcodegen" | "texture" | "colori">("stampa");
-  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "gcodegen", "texture", "colori"] as const, setTab);
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "gcodegen" | "texture" | "colori" | "calibra">("stampa");
+  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "gcodegen", "texture", "colori", "calibra"] as const, setTab);
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -224,7 +225,9 @@ export default function FdmPage() {
                 ? t("Crea un QR code 3D stampabile da un testo o un URL e scaricalo.")
                 : tab === "gcodegen"
                   ? t("Genera un file G-code per una forma semplice (cubo o cilindro) e scaricalo.")
-                : tab === "colori"
+                : tab === "calibra"
+                  ? t("Trova temperatura, flusso, pressure advance e retrazione giusti per il tuo filamento con 4 piccole stampe di prova: i valori restano salvati.")
+              : tab === "colori"
                   ? t("Cerca colori di filamento reali (nome, marca, tonalità) e confronta la tinta prima di stampare.")
                   : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e OrcaForge prepara il file pronto per la stampa.")}
           </p>
@@ -243,11 +246,12 @@ export default function FdmPage() {
           { id: "card", label: "Biglietto", thumb: "fdm-biglietto" },
           { id: "texture", label: "Texture", thumb: "tool-texture" },
           { id: "colori", label: "Colori filamento", thumb: "tool-colori" },
+          { id: "calibra", label: "Calibra", thumb: "tool-calibra" },
           { id: "gcodegen", label: "G-code (forme semplici)", thumb: "tool-gcodegen" },
         ]}
       />
 
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel /> : (
         <>
           <div className="fdm-workspace">
             <div className="fdm-controls">

@@ -601,3 +601,37 @@
 .mix-tools > span {
   flex-basis: 100%;
 }
+
+/* Calibrazioni guidate (2026-11-21) */
+.calib-row { flex-wrap: wrap; gap: 12px; }
+.calib-check { flex-direction: row !important; align-items: center; gap: 8px; }
+.calib-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.calib-chip {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 8px 12px; border-radius: var(--radius);
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text); font-weight: 500;
+}
+.calib-chip > span:last-child { display: flex; flex-direction: column; }
+.calib-chip.is-open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.calib-chip.is-done .small { color: var(--ok); }
+.calib-chip-n {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px;
+}
+.calib-chip.is-done .calib-chip-n { background: rgba(52, 211, 153, 0.15); color: var(--ok); }
+.calib-svg { width: 100%; max-width: 420px; display: block; margin: 8px 0; }
+.calib-svg text { fill: var(--text); font-size: 11px; }
+.calib-svg .calib-dim { fill: var(--muted); }
+.calib-block { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; }
+.calib-hollow { fill: none; stroke-width: 4; }
+.calib-base { fill: var(--border-strong); }
+.calib-nub { fill: var(--accent); }
+.calib-tick { stroke: var(--muted); }
+.calib-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.calib-choice {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px;
+  padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: var(--radius); color: var(--text); font-weight: 500;
+}
+.calib-choice.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.calib-mm { max-width: 340px; }

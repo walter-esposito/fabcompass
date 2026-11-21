@@ -27,6 +27,8 @@ export default function GeneratorPrint({
   colorLabels,
   colorNote,
   step = 3,
+  fixedMachineId,
+  title,
 }: {
   ready: boolean;
   notReadyHint: string;
@@ -37,6 +39,9 @@ export default function GeneratorPrint({
   colorLabels?: string[];
   colorNote?: string;
   step?: number;
+  // macchina gia' scelta dalla pagina (niente scelta qui)
+  fixedMachineId?: string;
+  title?: string;
 }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -65,13 +70,21 @@ export default function GeneratorPrint({
         const fdm = m.filter((x) => x.process === "fdm") as FdmMachine[];
         if (!alive.current) return;
         setMachines(fdm);
-        setMachineId((cur) => cur || fdm[0]?.id || "");
+        setMachineId((cur) => fixedMachineId || cur || fdm[0]?.id || "");
       })
       .catch(() => {
         if (alive.current) setEngineError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (fixedMachineId) {
+      setMachineId(fixedMachineId);
+      setJob(null);
+      setPreview(null);
+    }
+  }, [fixedMachineId]);
 
   async function prepare() {
     if (!ready || !machineId) return;
@@ -114,9 +127,9 @@ export default function GeneratorPrint({
 
   return (
     <div className="gen-print">
-      <Step n={step} title={t("Stampalo")}>
+      <Step n={step} title={title ?? t("Stampalo")}>
         {engineError && <div className="status-err">{engineError}</div>}
-        <div className="guided-row">
+        {!fixedMachineId && <div className="guided-row">
           <label>
             {t("Stampante")}
             <select
@@ -134,8 +147,8 @@ export default function GeneratorPrint({
               ))}
             </select>
           </label>
-        </div>
-        {machine && (
+        </div>}
+        {machine && !fixedMachineId && (
           <div className="muted">
             {t("Area di stampa {{x}} × {{y}} × {{z}} mm · ugello {{nozzle}} mm", {
               x: machine.bed.x,

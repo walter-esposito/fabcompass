@@ -16,6 +16,9 @@ JOBS_DIR = DATA_DIR / "jobs"
 # Macchine aggiunte dall'utente (catalogo OrcaSlicer, CNC/laser Grbl a
 # mano): un JSON per macchina, caricate dopo quelle di engine/profiles.
 USER_MACHINES_DIR = DATA_DIR / "machines"
+# Calibrazioni guidate FDM salvate (services/fdm/calibration.py):
+# {machine_id: {profilo filamento: {temperature, flow_ratio, ...}}}
+CALIBRATIONS_PATH = DATA_DIR / "calibrations.json"
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
 # produttore): cartella visibile all'utente in Documenti.
 EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"

@@ -1,0 +1,514 @@
+"""Calibrazioni guidate della stampa 3D (2026-11-21).
+
+Quattro prove, nell'ordine consigliato da OrcaSlicer (temperatura, flusso,
+pressure advance, retrazione). La CLI di OrcaSlicer non genera le stampe
+di prova (si fanno dal menu dell'app), quindi:
+
+1. OrcaForge crea il modello di prova (STL di soli parallelepipedi che si
+   toccano, niente booleane: torre a segmenti, blocchi, torre cava,
+   colonnine);
+2. lo affetta con il profilo normale della stampante;
+3. riscrive il G-code: a ogni segmento cambia la temperatura (M104), il
+   pressure advance (SET_PRESSURE_ADVANCE su Klipper, M900 K altrove) o la
+   lunghezza della retrazione; nella prova del flusso scala
+   l'estrusione di ogni blocco.
+
+L'utente sceglie il segmento/blocco migliore e il valore viene salvato per
+quella stampante e quel filamento (calibrations.json), poi applicato a
+tutte le stampe successive (slicer.run_slicer).
+
+Codice originale; procedure e intervalli ispirati alla guida calibrazioni
+di OrcaSlicer (AGPL-3.0, solo idee).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+import trimesh
+
+from ... import config
+
+TESTS = ("temperatura", "flusso", "pa", "retrazione")
+
+# intervalli per materiale (temperatura): (inizio, fine) in gradi, passo 5
+TEMP_RANGES = {
+    "PLA": (230, 190),
+    "PETG": (260, 220),
+    "ABS": (270, 230),
+    "ASA": (270, 230),
+    "TPU": (240, 200),
+}
+TEMP_STEP = 5
+SEG_H = 8.0          # altezza di un segmento della torre delle temperature
+BASE_H = 1.0         # piastra di base
+FLOW_FACTORS = (0.90, 0.95, 1.00, 1.05, 1.10)
+PA_HEIGHT = 40.0
+RETR_SEG_H = 4.0
+FLOW_BASE_H = 0.6
+FLOW_BLOCK_H = 3.0
+
+
+class CalibrationError(ValueError):
+    pass
+
+
+# ---------------------------------------------------------------- modelli
+
+
+def _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float) -> trimesh.Trimesh:
+    b = trimesh.creation.box(extents=(x1 - x0, y1 - y0, z1 - z0))
+    b.apply_translation(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+    return b
+
+
+def _concat(parts: List[trimesh.Trimesh]) -> trimesh.Trimesh:
+    return trimesh.util.concatenate(parts)
+
+
+def spec(test: str, material: str = "PLA", bowden: bool = False) -> Dict[str, Any]:
+    """Valori della prova: elenco dei segmenti (dal basso) o dei blocchi
+    (da sinistra), con le altezze dove cambia il valore."""
+    material = (material or "PLA").upper()
+    if test == "temperatura":
+        a, b = TEMP_RANGES.get(material, TEMP_RANGES["PLA"])
+        step = -TEMP_STEP if b < a else TEMP_STEP
+        values = list(range(a, b + step, step))
+        return {"test": test, "material": material, "values": values, "unit": "°C",
+                "seg_h": SEG_H, "base_h": BASE_H}
+    if test == "flusso":
+        return {"test": test, "material": material, "values": list(FLOW_FACTORS), "unit": "×"}
+    if test == "pa":
+        end = 1.0 if bowden else 0.1
+        return {"test": test, "material": material, "bowden": bool(bowden),
+                "start": 0.0, "end": end, "height": PA_HEIGHT, "base_h": BASE_H,
+                "unit": "", "per_mm": end / PA_HEIGHT}
+    if test == "retrazione":
+        values = ([round(1.0 + 0.5 * i, 2) for i in range(11)] if bowden
+                  else [round(0.2 + 0.2 * i, 2) for i in range(10)])
+        return {"test": test, "material": material, "bowden": bool(bowden), "values": values,
+                "unit": "mm", "seg_h": RETR_SEG_H, "base_h": BASE_H}
+    raise CalibrationError(f"prova sconosciuta: {test}")
+
+
+def build_model(sp: Dict[str, Any]) -> trimesh.Trimesh:
+    """Modello di prova (mm, base sul piano z=0)."""
+    test = sp["test"]
+    parts: List[trimesh.Trimesh] = []
+    if test == "temperatura":
+        n = len(sp["values"])
+        parts.append(_box(0, 0, 0, 40, 14, BASE_H))
+        for i in range(n):
+            z0 = BASE_H + i * SEG_H
+            z1 = z0 + SEG_H
+            # due colonne con un ponte in cima + un blocco con spigoli vivi
+            parts.append(_box(5, 2, z0, 10, 12, z1 - 2))
+            parts.append(_box(20, 2, z0, 25, 12, z1 - 2))
+            parts.append(_box(5, 2, z1 - 2, 25, 12, z1))
+            parts.append(_box(25, 2, z0, 35, 12, z1))
+    elif test == "flusso":
+        # base sottile comune: i blocchi restano in fila (da soli lo slicer
+        # li sparpaglia sul piatto) e si leggono da sinistra a destra
+        n = len(sp["values"])
+        parts.append(_box(0, 0, 0, n * 25.0 - 5, 20, FLOW_BASE_H))
+        for i in range(n):
+            x0 = i * 25.0
+            parts.append(_box(x0, 0, FLOW_BASE_H, x0 + 20, 20, FLOW_BASE_H + FLOW_BLOCK_H))
+        # dentino sul blocco 1: lo riconosce chi guarda e anche il G-code
+        # (alcune stampanti girano la fila: lato lungo lungo Y)
+        top = FLOW_BASE_H + FLOW_BLOCK_H
+        parts.append(_box(2, 2, top, 6, 6, top + 1.2))
+    elif test == "pa":
+        w, s, h = 1.6, 40.0, BASE_H + PA_HEIGHT
+        parts.append(_box(-2, -2, 0, s + 2, s + 2, BASE_H))
+        parts.append(_box(0, 0, BASE_H, s, w, h))
+        parts.append(_box(0, s - w, BASE_H, s, s, h))
+        parts.append(_box(0, w, BASE_H, w, s - w, h))
+        parts.append(_box(s - w, w, BASE_H, s, s - w, h))
+    elif test == "retrazione":
+        h = BASE_H + len(sp["values"]) * RETR_SEG_H
+        parts.append(_box(0, 0, 0, 56, 10, BASE_H))
+        parts.append(_box(1, 1, BASE_H, 9, 9, h))
+        parts.append(_box(47, 1, BASE_H, 55, 9, h))
+    else:
+        raise CalibrationError(f"prova sconosciuta: {test}")
+    return _concat(parts)
+
+
+def model_stl(sp: Dict[str, Any]) -> bytes:
+    return build_model(sp).export(file_type="stl")
+
+
+def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
+    """Impostazioni di processo per la prova: niente skirt/brim (i blocchi
+    del flusso si riconoscono dalla posizione), torre cava del PA a pareti
+    sottili senza riempimento."""
+    out = {"skirt_loops": "0", "brim_type": "no_brim"}
+    if sp["test"] == "pa":
+        out.update({"wall_loops": "2", "sparse_infill_density": "0%",
+                    "top_shell_layers": "0", "bottom_shell_layers": "3"})
+    if sp["test"] == "flusso":
+        out.update({"top_shell_layers": "5", "sparse_infill_density": "20%"})
+    return out
+
+
+def filament_set(sp: Dict[str, Any]) -> Dict[str, Any]:
+    """Impostazioni del filamento per la prova."""
+    if sp["test"] == "temperatura":
+        t = str(sp["values"][0])
+        return {"nozzle_temperature": [t], "nozzle_temperature_initial_layer": [t]}
+    if sp["test"] == "pa":
+        return {"adaptive_pressure_advance": ["0"], "enable_pressure_advance": ["1"]}
+    return {}
+
+
+# ---------------------------------------------------------------- G-code
+
+_NUM = r"[-+]?\d*\.?\d+"
+# altezza dello strato: ";Z:0.4" (OrcaSlicer) o "; Z_HEIGHT: 0.4" (Bambu)
+_Z_TAG = re.compile(r"^;\s*(?:Z|Z_HEIGHT):\s*(" + _NUM + ")")
+_LAYER = ("; CHANGE_LAYER", ";LAYER_CHANGE")
+
+
+_SKIP_TYPES = ("custom", "prime tower", "wipe tower", "skirt", "brim")
+
+
+def _is_layer(line: str) -> bool:
+    return line.startswith(_LAYER)
+
+
+def _feature(line: str) -> Optional[str]:
+    """Tipo di linea: ";TYPE:Outer wall" o "; FEATURE: Outer wall"."""
+    if line.startswith(";TYPE:"):
+        return line[6:].strip().lower()
+    if line.startswith("; FEATURE:"):
+        return line[10:].strip().lower()
+    return None
+_WORD = re.compile(r"([A-Z])(" + _NUM + ")")
+
+
+def _fmt(v: float) -> str:
+    s = f"{v:.5f}".rstrip("0").rstrip(".")
+    return s if s not in ("", "-0") else "0"
+
+
+def _pa_cmd(dialect: str, value: float) -> str:
+    if dialect == "klipper":
+        return f"SET_PRESSURE_ADVANCE ADVANCE={value:.4f} ; OrcaForge prova PA"
+    return f"M900 K{value:.4f} ; OrcaForge prova PA"
+
+
+def _retr_cmd(dialect: str, length: float) -> str:
+    if dialect == "klipper":
+        return f"SET_RETRACTION RETRACT_LENGTH={length:.2f} ; OrcaForge prova retrazione"
+    return f"M207 S{length:.2f} ; OrcaForge prova retrazione"
+
+
+def segment_index(z: float, base_h: float, seg_h: float, n: int) -> int:
+    if z <= base_h:
+        return 0
+    return max(0, min(n - 1, int(math.floor((z - base_h - 1e-6) / seg_h))))
+
+
+def _config_value(lines: List[str], key: str) -> Optional[str]:
+    pat = re.compile(r"^;\s*" + re.escape(key) + r"\s*=\s*(.*)$")
+    for line in reversed(lines):
+        m = pat.match(line)
+        if m:
+            return m.group(1).strip()
+    return None
+
+
+def _first_float(v: Optional[str], default: float) -> float:
+    if not v:
+        return default
+    try:
+        return float(v.split(",")[0].strip().strip('"'))
+    except ValueError:
+        return default
+
+
+def flow_clusters(xs: List[float], n: int) -> List[Tuple[float, float]]:
+    """Intervalli X dei blocchi del flusso: i punti di estrusione si
+    raggruppano attorno a n blocchi separati da spazi vuoti."""
+    if not xs:
+        return []
+    arr = np.sort(np.asarray(xs, dtype=float))
+    gaps = np.diff(arr)
+    if len(gaps) < n - 1:
+        return []
+    cut = np.sort(np.argsort(gaps)[-(n - 1):]) if n > 1 else np.array([], dtype=int)
+    out = []
+    start = 0
+    for c in list(cut) + [len(arr) - 1]:
+        out.append((float(arr[start]), float(arr[c])))
+        start = c + 1
+    return out
+
+
+def postprocess(gcode_path: str, sp: Dict[str, Any], dialect: str) -> Dict[str, Any]:
+    """Riscrive il G-code della prova (in place). Ritorna un riassunto."""
+    path = Path(gcode_path)
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    test = sp["test"]
+    if test == "flusso":
+        new, info = _rewrite_flow(lines, sp)
+    else:
+        new, info = _insert_per_height(lines, sp, dialect)
+    path.write_text("\n".join(new) + "\n", encoding="utf-8")
+    return info
+
+
+def _insert_per_height(lines: List[str], sp: Dict[str, Any], dialect: str) -> Tuple[List[str], Dict[str, Any]]:
+    test = sp["test"]
+    out: List[str] = []
+    current = None
+    changes = 0
+    firmware_retract = any(ln.startswith("G10") for ln in lines)
+    fil = _config_value(lines, "filament_retraction_length")
+    retr_profile = _first_float(fil if fil and "nil" not in fil else _config_value(lines, "retraction_length"), 0.8)
+    retr_now = retr_profile
+    rel_e = True
+    for raw in lines:
+        line = raw.rstrip()
+        m = _Z_TAG.match(line)
+        if m:
+            out.append(line)
+            z = float(m.group(1))
+            if test == "temperatura":
+                i = segment_index(z, sp["base_h"], sp["seg_h"], len(sp["values"]))
+                val = sp["values"][i]
+                if val != current:
+                    out.append(f"M104 S{val} ; OrcaForge prova temperatura")
+                    current = val
+                    changes += 1
+            elif test == "pa":
+                h = max(0.0, z - sp["base_h"])
+                val = round(min(sp["end"], sp["start"] + sp["per_mm"] * h), 4)
+                if val != current:
+                    out.append(_pa_cmd(dialect, val))
+                    current = val
+                    changes += 1
+            elif test == "retrazione":
+                i = segment_index(z, sp["base_h"], sp["seg_h"], len(sp["values"]))
+                val = sp["values"][i]
+                if val != current:
+                    current = val
+                    retr_now = val
+                    changes += 1
+                    if firmware_retract:
+                        out.append(_retr_cmd(dialect, val))
+                    else:
+                        out.append(f"; OrcaForge prova retrazione {val:.2f} mm")
+            continue
+        if test == "retrazione" and not firmware_retract:
+            up = line.upper()
+            if up.startswith("M83"):
+                rel_e = True
+            elif up.startswith("M82"):
+                rel_e = False
+            if rel_e and (up.startswith("G1 ") or up.startswith("G0 ")) and current is not None:
+                words = dict(_WORD.findall(line.split(";")[0].upper()))
+                if "E" in words:
+                    e = float(words["E"])
+                    has_xy = "X" in words or "Y" in words
+                    # retrazione (anche durante il wipe) e ritorno del filo
+                    if e < 0 or (e > 0 and not has_xy):
+                        f = retr_now / retr_profile if retr_profile > 0 else 1.0
+                        line = re.sub(r"E" + _NUM, "E" + _fmt(e * f), line.split(";")[0]).rstrip() + \
+                            (" ;" + line.split(";", 1)[1] if ";" in line else "")
+        out.append(line)
+    if test == "retrazione" and not firmware_retract and not rel_e:
+        raise CalibrationError("la prova della retrazione richiede l'estrusione relativa (M83)")
+    return out, {"changes": changes}
+
+
+def _rewrite_flow(lines: List[str], sp: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any]]:
+    n = len(sp["values"])
+    top = FLOW_BASE_H + FLOW_BLOCK_H
+    # 1) dove sono i blocchi: punti di estrusione sopra la base
+    pts: List[Tuple[float, float, float]] = []
+    in_layers = False
+    typ = ""
+    x = y = z = 0.0
+    for line in lines:
+        if _is_layer(line):
+            in_layers = True
+        mz = _Z_TAG.match(line)
+        if mz:
+            z = float(mz.group(1))
+        ft = _feature(line)
+        if ft is not None:
+            typ = ft
+        if line.startswith("G1 ") or line.startswith("G0 "):
+            w = dict(_WORD.findall(line.split(";")[0].upper()))
+            x = float(w.get("X", x))
+            y = float(w.get("Y", y))
+            if (in_layers and z > FLOW_BASE_H + 0.05 and typ not in _SKIP_TYPES
+                    and "E" in w and float(w["E"]) > 0 and ("X" in w or "Y" in w)):
+                pts.append((x, y, z))
+    if not pts:
+        raise CalibrationError("non trovo i blocchi della prova del flusso nel G-code")
+    arr = np.asarray(pts)
+    axis = 0 if np.ptp(arr[:, 0]) >= np.ptp(arr[:, 1]) else 1
+    ranges = flow_clusters(list(arr[:, axis]), n)
+    if len(ranges) != n:
+        raise CalibrationError("non trovo i blocchi della prova del flusso nel G-code")
+    nub = arr[arr[:, 2] > top + 0.05]
+    if len(nub):
+        c = float(np.median(nub[:, axis]))
+        first = min(range(n), key=lambda i: 0 if ranges[i][0] - 0.5 <= c <= ranges[i][1] + 0.5
+                    else min(abs(c - ranges[i][0]), abs(c - ranges[i][1])))
+        if first == n - 1:
+            ranges = ranges[::-1]
+    # 2) scala l'estrusione dentro ciascun blocco (E relativo o assoluto)
+    out: List[str] = []
+    rel_e = True
+    e_old = e_new = 0.0
+    x = y = z = 0.0
+    in_layers = False
+    for raw in lines:
+        line = raw.rstrip()
+        up = line.upper()
+        if _is_layer(line):
+            in_layers = True
+        mz = _Z_TAG.match(line)
+        if mz:
+            z = float(mz.group(1))
+        if up.startswith("M83"):
+            rel_e = True
+        elif up.startswith("M82"):
+            rel_e = False
+        elif up.startswith("G92") and "E" in up:
+            w = dict(_WORD.findall(up.split(";")[0]))
+            e_old = e_new = float(w.get("E", 0.0))
+        if up.startswith("G1 ") or up.startswith("G0 "):
+            code = line.split(";")[0]
+            w = dict(_WORD.findall(code.upper()))
+            x = float(w.get("X", x))
+            y = float(w.get("Y", y))
+            if "E" in w:
+                e = float(w["E"])
+                delta = e if rel_e else e - e_old
+                f = 1.0
+                if (in_layers and z > FLOW_BASE_H + 0.05 and delta > 0
+                        and ("X" in w or "Y" in w)):
+                    pos = x if axis == 0 else y
+                    for (a, b), fac in zip(ranges, sp["values"]):
+                        if a - 0.5 <= pos <= b + 0.5:
+                            f = fac
+                            break
+                nd = delta * f
+                if rel_e:
+                    newe = nd
+                else:
+                    e_old = e
+                    e_new += nd
+                    newe = e_new
+                comment = (" ;" + line.split(";", 1)[1]) if ";" in line else ""
+                line = re.sub(r"E" + _NUM, "E" + _fmt(newe), code).rstrip() + comment
+        out.append(line)
+    return out, {"axis": "XY"[axis], "blocks": [[round(a, 2), round(b, 2)] for a, b in ranges]}
+
+
+# ---------------------------------------------------------------- risultato
+
+
+def result_value(sp: Dict[str, Any], choice: float, current: Dict[str, float]) -> Dict[str, float]:
+    """Valore da salvare dalla scelta dell'utente:
+    temperatura/retrazione/flusso -> indice del segmento o blocco (0 = primo);
+    pa -> altezza misurata in mm dalla base."""
+    test = sp["test"]
+    if test == "pa":
+        h = max(0.0, min(float(sp["height"]), float(choice)))
+        return {"pressure_advance": round(sp["start"] + sp["per_mm"] * h, 4)}
+    i = int(choice)
+    if not 0 <= i < len(sp["values"]):
+        raise CalibrationError("scelta fuori dall'intervallo della prova")
+    v = sp["values"][i]
+    if test == "temperatura":
+        return {"temperature": float(v)}
+    if test == "retrazione":
+        return {"retraction_length": float(v)}
+    base = float(current.get("flow_ratio") or 1.0)
+    return {"flow_ratio": round(base * float(v), 4)}
+
+
+# ---------------------------------------------------------------- archivio
+
+
+def _store_path() -> Path:
+    return config.CALIBRATIONS_PATH
+
+
+def load_all() -> Dict[str, Any]:
+    try:
+        data = json.loads(_store_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def get_saved(machine_id: str, filament: str) -> Dict[str, Any]:
+    return dict(((load_all().get(machine_id) or {}).get(filament or "") or {}))
+
+
+def save(machine_id: str, filament: str, values: Dict[str, float]) -> Dict[str, Any]:
+    data = load_all()
+    m = data.setdefault(machine_id, {})
+    cur = m.setdefault(filament or "", {})
+    cur.update(values)
+    cur["updated"] = time.strftime("%Y-%m-%d")
+    p = _store_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+    return dict(cur)
+
+
+def reset(machine_id: str, filament: str) -> None:
+    data = load_all()
+    if machine_id in data and (filament or "") in data[machine_id]:
+        del data[machine_id][filament or ""]
+        p = _store_path()
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def filament_overrides(saved: Dict[str, Any]) -> Dict[str, Any]:
+    """Valori salvati -> chiavi del profilo filamento di OrcaSlicer."""
+    out: Dict[str, Any] = {}
+    if saved.get("temperature"):
+        t = _fmt(float(saved["temperature"]))
+        out["nozzle_temperature"] = [t]
+        out["nozzle_temperature_initial_layer"] = [t]
+    if saved.get("flow_ratio"):
+        out["filament_flow_ratio"] = [_fmt(float(saved["flow_ratio"]))]
+    if saved.get("pressure_advance") is not None and "pressure_advance" in saved:
+        out["enable_pressure_advance"] = ["1"]
+        out["pressure_advance"] = [_fmt(float(saved["pressure_advance"]))]
+    if saved.get("retraction_length"):
+        out["filament_retraction_length"] = [_fmt(float(saved["retraction_length"]))]
+    return out
+
+
+def current_values(f_preset: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    """Valori del profilo filamento (prima colonna) per mostrarli."""
+    def first(key):
+        v = f_preset.get(key)
+        if isinstance(v, list):
+            v = v[0] if v else None
+        try:
+            return float(v) if v not in (None, "", "nil") else None
+        except (TypeError, ValueError):
+            return None
+    return {"temperature": first("nozzle_temperature"),
+            "flow_ratio": first("filament_flow_ratio"),
+            "pressure_advance": first("pressure_advance"),
+            "retraction_length": first("filament_retraction_length")}

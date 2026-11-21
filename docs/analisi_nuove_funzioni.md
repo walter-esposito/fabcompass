@@ -5,6 +5,30 @@ commerciali) offrono e che OrcaForge non ha ancora. Per ognuna sono
 indicati il progetto di riferimento, la sua licenza e la compatibilità con
 la licenza di OrcaForge.
 
+## Stato dei lavori («fai tutto», dal 2026-11-21)
+
+| # | Funzione | Stato |
+|---|---|---|
+| F1 | Calibrazioni guidate | **fatto** (scheda «Calibra» in Stampa 3D) |
+| L1 | Da foto o disegno a linee | **fatto** (Laser e CNC, passo «Carica il disegno») |
+| F2 | Dividere i modelli grandi | da fare |
+| C1 | Mappa del piano (autolevel) | da fare |
+| C2 | Simulazione del pezzo finito | da fare |
+| F6 | Costo della stampa | da fare |
+| L2 | Incastro vero sul foglio | da fare |
+| L3 | Rotativa | da fare |
+| F4 | Timelapse | da fare |
+| C4 | V-carve a profondità variabile | da fare |
+| F3 | Controllo errori con fotocamera | da fare |
+| C3 | Rilievo 3D | da fare |
+| F5 | Coda di stampa | da fare |
+| L5 | Invio diretto al laser Grbl | da fare |
+| C6 | PCB da Gerber | da fare |
+| F7 | Oggetti parametrici | da fare |
+| C5 | Sgrossatura adattiva | da fare |
+| L4 | Fotocamera sul laser | da fare |
+| C7 | Quarto asse | da fare |
+
 ## Regole di licenza (OrcaForge resta AGPL-3.0 e gratuito)
 
 | Licenza del componente | Si può usare il codice? | Nota |

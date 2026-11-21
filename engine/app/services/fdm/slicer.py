@@ -663,6 +663,21 @@ def run_slicer(
             raise FdmSlicerError(str(exc)) from exc
         _apply_support_overrides(p_preset, process_overrides)
         _apply_process_set(p_preset, process_overrides)
+        # Calibrazioni salvate per questa stampante e questo filamento
+        # (calibration.py), poi le impostazioni imposte dal job (prove).
+        from . import calibration
+        fname = ov.get("filament_preset") or system.get("filament") or ""
+        mid = getattr(machine, "id", None) or (machine.get("id") if isinstance(machine, dict) else None)
+        if mid:
+            saved = calibration.get_saved(mid, fname)
+            # in una prova il valore che si sta provando non conta (il
+            # flusso invece si moltiplica sul valore gia' calibrato)
+            skip = {"temperatura": "temperature", "pa": "pressure_advance",
+                    "retrazione": "retraction_length"}.get((ov.get("calib") or {}).get("test"))
+            saved.pop(skip, None)
+            f_preset.update(calibration.filament_overrides(saved))
+        for k, v in (ov.get("filament_set") or {}).items():
+            f_preset[str(k)] = v
         # Progetto multicolore: la CLI vuole un profilo filamento per ogni
         # filamento del progetto ("filament_is_support's count 1 not equal
         # to filament_colour's size 2", exit -5): stesso profilo scelto,
