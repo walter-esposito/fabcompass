@@ -3711,5 +3711,15 @@
   "{{n}} parti si staccano del tutto (per esempio il ritaglio dentro un foro): tienile ferme o aggiungi i ponticelli.": "{{n}} parts come loose completely (for example the offcut inside a hole): hold them down or add tabs.",
   "La fresa scende sotto il materiale: usa un piano di sacrificio sotto il pezzo.": "The bit goes below the material: use a spoilboard under the part.",
   "{{g}} g · circa {{c}} €": "{{g}} g · about {{c}} €",
-  "bobina a {{p}} €/kg (cambia)": "spool at {{p}} €/kg (change)"
+  "bobina a {{p}} €/kg (cambia)": "spool at {{p}} €/kg (change)",
+  "Più pezzi nel disegno? Incastrali per usare meno materiale": "Several parts in the drawing? Nest them to use less material",
+  "Foglio largo (mm)": "Sheet width (mm)",
+  "Foglio alto (mm)": "Sheet height (mm)",
+  "Anche ruotati": "Also rotated",
+  "Incastro i pezzi…": "Nesting the parts…",
+  "Incastra i pezzi": "Nest the parts",
+  "Pezzi incastrati": "Nested parts",
+  "{{n}} pezzi: occupano {{w}} × {{h}} mm (prima {{bw}} × {{bh}} mm).": "{{n}} parts: they take {{w}} × {{h}} mm (before {{bw}} × {{bh}} mm).",
+  "{{n}} pezzi non stanno nel foglio: falli su un secondo foglio.": "{{n}} parts don't fit on the sheet: do them on a second sheet.",
+  "Usa questa disposizione": "Use this layout"
 }

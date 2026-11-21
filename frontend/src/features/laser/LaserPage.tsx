@@ -4,6 +4,7 @@ import { useDeepLink } from "../../components/deepLink";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import ImageToLines from "../../components/ImageToLines";
+import NestShapes from "../../components/NestShapes";
 import { api } from "../../api/client";
 import type {
   Job,
@@ -292,6 +293,15 @@ export default function LaserPage() {
           />
           {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
           {file && !sourceMeta && <div className="muted">{t("File scelto: {{name}}", { name: file.name })}</div>}
+          <NestShapes
+            file={file}
+            sheet={machine?.bed ? { x: Number(machine.bed.x), y: Number(machine.bed.y) } : undefined}
+            defaultSpacing={3}
+            onUse={(f) => {
+              setFile(f);
+              setSourceMeta(null);
+            }}
+          />
           <ImageToLines
             onUse={(f) => {
               setFile(f);

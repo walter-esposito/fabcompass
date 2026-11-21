@@ -15,7 +15,7 @@ la licenza di OrcaForge.
 | C1 | Mappa del piano (autolevel) | **fatto** (scheda PCB, pannello «Mappa del piano»; da provare con la sonda vera) |
 | C2 | Simulazione del pezzo finito | **fatto** (pannello «Il pezzo finito» in Dal tuo disegno, Idee e PCB) |
 | F6 | Costo della stampa | **fatto** (riga «Filamento» nel risultato di ogni stampa) |
-| L2 | Incastro vero sul foglio | da fare |
+| L2 | Incastro vero sul foglio | **fatto** (pezzi diversi di un disegno, laser e CNC; le copie erano già incastrate) |
 | L3 | Rotativa | da fare |
 | F4 | Timelapse | da fare |
 | C4 | V-carve a profondità variabile | da fare |

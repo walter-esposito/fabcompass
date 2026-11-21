@@ -2351,3 +2351,17 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .sim-result { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-top: 8px; }
 .sim-result img { max-width: min(100%, 520px); border-radius: var(--radius-s); border: 1px solid var(--border); }
 .sim-result ul { margin: 0; padding-left: 18px; line-height: 1.6; flex: 1; min-width: 220px; }
+
+/* Incastro dei pezzi (NestShapes) */
+.nest-shapes {
+  margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--border-strong);
+  border-radius: var(--radius); background: var(--panel-2);
+}
+.nest-shapes > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.nest-shapes[open] { display: flex; flex-direction: column; gap: 8px; }
+.nest-shapes > .btn { align-self: flex-start; }
+.nest-row { flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.nest-row input[type="number"] { width: 100px; }
+.nest-check { flex-direction: row !important; align-items: center; gap: 8px; }
+.nest-result { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.nest-result img { max-width: min(100%, 560px); border-radius: var(--radius-s); border: 1px solid var(--border); }

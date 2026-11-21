@@ -53,6 +53,19 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Incastro dei pezzi
+export interface NestResult {
+  svg: string;
+  filename: string;
+  pieces: number;
+  placed: number;
+  left: number;
+  used_w: number;
+  used_h: number;
+  before_w: number;
+  before_h: number;
+}
+
 // Simulazione del pezzo CNC
 export interface SimResult {
   png_b64: string;
@@ -540,6 +553,19 @@ export const api = {
     const res = await fetch(`${BASE}/api/fdm/jobs/${id}/gcode`);
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
+  },
+
+  // Incastro dei pezzi di un disegno (laser e CNC)
+  nestDrawing: async (file: File, sheetW: number, sheetH: number, spacing: number, rotate: boolean): Promise<NestResult> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("sheet_w", String(sheetW));
+    form.append("sheet_h", String(sheetH));
+    form.append("spacing", String(spacing));
+    form.append("rotate", String(rotate));
+    const res = await fetch(`${BASE}/api/nest`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as NestResult;
   },
 
   // Simulazione del pezzo finito CNC

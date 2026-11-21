@@ -59,6 +59,7 @@ from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
+from .services import nest_shapes
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -1771,6 +1772,25 @@ async def fdm_machine_presets(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     return await asyncio.to_thread(_fdm_presets, MACHINES[machine_id])
+
+
+# ------------------------------------------------ incastro dei pezzi di un disegno (2026-11-21)
+
+
+@app.post("/api/nest")
+async def nest_drawing(file: UploadFile = File(...), sheet_w: float = Form(...), sheet_h: float = Form(...),
+                       spacing: float = Form(3.0), rotate: bool = Form(True)) -> dict:
+    """Ridispone i pezzi di un SVG/DXF sul foglio per usare meno materiale."""
+    if not (10 <= sheet_w <= 3000 and 10 <= sheet_h <= 3000) or not 0 <= spacing <= 50:
+        raise HTTPException(status_code=422, detail="misure del foglio o distanza fuori dai limiti")
+    data = await file.read()
+    try:
+        shapes = await asyncio.to_thread(nest_shapes.load, data, file.filename or "disegno.svg")
+        res = await asyncio.to_thread(nest_shapes.nest, shapes, sheet_w, sheet_h, spacing, 2.0, rotate)
+    except nest_shapes.NestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    res["filename"] = Path(file.filename or "disegno").stem + "_incastrato.svg"
+    return res
 
 
 # ------------------------------------------------ simulazione del pezzo CNC (2026-11-21)
