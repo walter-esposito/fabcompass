@@ -1272,10 +1272,25 @@ class BoxParamsIn(BaseModel):
     lid: bool = False
     dividers: Optional[int] = None
     dividers_horiz: int = 0
+    # con la macchina i pannelli si incastrano sul suo piano (anche girati)
+    # e, se non ci stanno tutti, si dividono in piu' fogli
+    machine_id: Optional[str] = None
 
 
 class BoxJobParamsIn(BoxParamsIn):
     machine_id: str
+
+
+def _box_sheets(p: boxgen.BoxParams, machine_id: Optional[str]) -> Optional[list]:
+    if not machine_id:
+        return None
+    m = MACHINES.get(machine_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="machine not found")
+    bx, by = float(m.bed.get("x") or 0), float(m.bed.get("y") or 0)
+    if bx <= 0 or by <= 0:
+        return None
+    return boxgen.layout_sheets(p, bx, by)
 
 
 def _box_params(body: BoxParamsIn) -> boxgen.BoxParams:
@@ -1340,16 +1355,21 @@ def laser_box_preview(body: BoxParamsIn) -> dict:
     valide) -> 422 col motivo (mai 500)."""
     try:
         p = _box_params(body)
-        svg = boxgen.build_box(p)
+        sheets = _box_sheets(p, body.machine_id)
+        svg = sheets[0]["svg"] if sheets else boxgen.build_box(p)
         w_mm, h_mm = _box_flat_size(svg)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
+    out = {
         "svg": svg,
         "width_mm": round(w_mm, 3),
         "height_mm": round(h_mm, 3),
         "filename": _box_name((p.width, p.depth, p.height), p.lid) + ".svg",
     }
+    if sheets:
+        out["sheets"] = [{**sh, "labels": [boxgen.panel_label(n) for n in sh["panels"]]}
+                         for sh in sheets]
+    return out
 
 
 @app.post("/api/laser/box/job", status_code=201)
@@ -1367,25 +1387,34 @@ def create_laser_box_job(body: BoxJobParamsIn) -> dict:
     machine = MACHINES[body.machine_id]
     try:
         p = _box_params(body)
-        svg = boxgen.build_box(p)
+        sheets = _box_sheets(p, body.machine_id)
+        svgs = [sh["svg"] for sh in sheets] if sheets else [boxgen.build_box(p)]
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    base = _box_name((p.width, p.depth, p.height), p.lid)
+    ids = [_box_sheet_job(machine, body.machine_id, p, svg,
+                          base if len(svgs) == 1 else f"{base}_foglio{i + 1}di{len(svgs)}")
+           for i, svg in enumerate(svgs)]
+    return {"job_id": ids[0], "job_ids": ids}
 
+
+def _box_sheet_job(machine: MachineProfile, machine_id: str, p: boxgen.BoxParams,
+                   svg: str, name: str) -> str:
     tool = _box_laser_tool(machine, p.kerf)
     ops = [Operation(type=OperationType.PROFILE, tool_id=tool.id)]
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: prefisso box_<job_id> anti-sovrascrittura,
     # suffisso leggibile (stesso pattern di fdm_<id>_ / imp_<id>/).
-    design_name = f"box_{job_id}_{_box_name((p.width, p.depth, p.height), p.lid)}.svg"
+    design_name = f"box_{job_id}_{name}.svg"
     dest = DESIGNS_DIR / design_name
     dest.write_text(svg, encoding="utf-8")
 
     job = Job(
         id=job_id,
-        name=_box_name((p.width, p.depth, p.height), p.lid),
+        name=name,
         process=Process.LASER,
         design_file=str(dest),
-        machine_id=body.machine_id,
+        machine_id=machine_id,
         operations=ops,
         status=JobStatus.DRAFT,
         created=_now(),
@@ -1404,7 +1433,7 @@ def create_laser_box_job(body: BoxJobParamsIn) -> dict:
     job.gcode_path = str(gcode_file)
     job.preview = result["preview"]
     job.status = JobStatus.READY
-    return {"job_id": job_id}
+    return job_id
 
 
 # ---------------------------------------------------------------------------

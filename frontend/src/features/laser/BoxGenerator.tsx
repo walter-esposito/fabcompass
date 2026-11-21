@@ -45,7 +45,11 @@ export default function BoxGenerator() {
   const [previewError, setPreviewError] = useState("");
   const reqRef = useRef(0);
 
-  const [job, setJob] = useState<Job | null>(null);
+  const [sheetIdx, setSheetIdx] = useState(0);
+  // un lavoro per foglio (la cassa non sta tutta sul piano)
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobIdx, setJobIdx] = useState(0);
+  const job: Job | null = jobs[jobIdx] ?? null;
   const [jobGcode, setJobGcode] = useState("");
   const [showGcode, setShowGcode] = useState(false);
   const [jobBusy, setJobBusy] = useState(false);
@@ -103,10 +107,11 @@ export default function BoxGenerator() {
     const id = ++reqRef.current;
     const timer = setTimeout(() => {
       api
-        .laserBox(params)
+        .laserBox(params, machineId)
         .then((r) => {
           if (id !== reqRef.current) return;
           setPreview(r);
+          setSheetIdx((i) => Math.min(i, Math.max(0, (r.sheets?.length ?? 1) - 1)));
           setPreviewError("");
         })
         .catch((e) => {
@@ -118,7 +123,7 @@ export default function BoxGenerator() {
         });
     }, 400);
     return () => clearTimeout(timer);
-  }, [params]);
+  }, [params, machineId]);
 
   // 202: il job e' creato in background; si aspetta fino a ready/failed.
   async function waitForReady(jobId: string, tries = 20, waitMs = 900): Promise<Job> {
@@ -135,14 +140,17 @@ export default function BoxGenerator() {
     if (!params || !machineId) return;
     setJobBusy(true);
     setJobError("");
-    setJob(null);
+    setJobs([]);
+    setJobIdx(0);
     setJobGcode("");
     setShowGcode(false);
     try {
       const created = await api.laserBoxJob(params, machineId);
-      const j = await waitForReady(created.job_id);
-      setJob(j);
-      setJobGcode(await api.laserGcode(j.id));
+      const ids = created.job_ids?.length ? created.job_ids : [created.job_id];
+      const all: Job[] = [];
+      for (const id of ids) all.push(await waitForReady(id));
+      setJobs(all);
+      setJobGcode(await api.laserGcode(all[0].id));
     } catch (e) {
       setJobError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -167,6 +175,20 @@ export default function BoxGenerator() {
   );
 
   const ready = params && machineId;
+  const sheets = preview?.sheets ?? [];
+  const shownIdx = Math.min(sheetIdx, Math.max(0, sheets.length - 1));
+  const shown = sheets[shownIdx];
+
+  async function pickJob(i: number) {
+    setJobIdx(i);
+    setShowGcode(false);
+    setJobGcode("");
+    try {
+      setJobGcode(await api.laserGcode(jobs[i].id));
+    } catch (e) {
+      setJobError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   return (
     <>
@@ -330,11 +352,32 @@ export default function BoxGenerator() {
 
         <div className="panel">
           <h3>{t("Anteprima")}</h3>
+          {preview && sheets.length > 1 && (
+            <>
+              <div className="status-warn">
+                {t("I pezzi non stanno tutti sul piano del laser: li ho divisi in {{n}} fogli. Taglia un foglio alla volta.", { n: sheets.length })}
+              </div>
+              <div className="seg" role="group" aria-label={t("Fogli")}>
+                {sheets.map((_s, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`seg-btn${i === shownIdx ? " seg-btn-on" : ""}`}
+                    onClick={() => setSheetIdx(i)}
+                  >
+                    {t("Foglio {{n}}", { n: i + 1 })}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {preview && (
             <div className="muted">
-              {t("Piattina {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })} · {preview.filename}
+              {t("Piattina {{w}} × {{h}} mm", { w: shown?.width_mm ?? preview.width_mm, h: shown?.height_mm ?? preview.height_mm })}
+              {machine && sheets.length > 0 && ` · ${t("piano {{x}} × {{y}} mm", { x: machine.bed.x, y: machine.bed.y })}`}
             </div>
           )}
+          {shown && <div className="small muted">{t("Pezzi: {{list}}", { list: shown.labels.map((l) => t(l)).join(", ") })}</div>}
           <div className="laser-box-preview">
             {previewLoading && !preview && <div className="muted">{t("Calcolo della piattina…")}</div>}
             {!preview && !previewLoading && previewError === "" && (
@@ -352,7 +395,7 @@ export default function BoxGenerator() {
             )}
             {preview && (
               <img
-                src={`data:image/svg+xml;utf8,${encodeURIComponent(preview.svg)}`}
+                src={`data:image/svg+xml;utf8,${encodeURIComponent(shown?.svg ?? preview.svg)}`}
                 alt={preview.filename}
                 className="laser-box-img"
               />
@@ -367,6 +410,25 @@ export default function BoxGenerator() {
           <div className="panel">
             <h3>{t("Risultato")}</h3>
             <div className="status-ok">{t("Lavoro pronto: {{name}}", { name: baseName(job.name) })}</div>
+            {jobs.length > 1 && (
+              <>
+                <div className="muted">
+                  {t("Un file per foglio: metti il materiale, taglia, poi passa al foglio dopo.")}
+                </div>
+                <div className="seg" role="group" aria-label={t("Fogli")}>
+                  {jobs.map((j, i) => (
+                    <button
+                      key={j.id}
+                      type="button"
+                      className={`seg-btn${i === jobIdx ? " seg-btn-on" : ""}`}
+                      onClick={() => pickJob(i)}
+                    >
+                      {t("Foglio {{n}}", { n: i + 1 })}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="muted">
               {job.preview.bounds &&
                 t("Percorso {{w}} × {{h}} mm · ", { w: job.preview.bounds.width, h: job.preview.bounds.height })}

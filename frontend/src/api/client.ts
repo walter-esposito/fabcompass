@@ -302,10 +302,12 @@ export const api = {
     ),
 
   // Generatore di casse (laser): piattina 2D da misure + job laser.
-  laserBox: (p: BoxParams) =>
+  // con machineId i pannelli si incastrano sul piano della macchina
+  // (anche girati) e, se non ci stanno, si dividono in piu' fogli (sheets)
+  laserBox: (p: BoxParams, machineId?: string) =>
     http<BoxFlatPreview>("/api/laser/box", {
       method: "POST",
-      body: JSON.stringify({ ...p, dividers_horiz: p.dividers_horiz ?? 0 }),
+      body: JSON.stringify({ ...p, dividers_horiz: p.dividers_horiz ?? 0, machine_id: machineId || null }),
     }),
 
   // Laser: idee, foto, griglia di prova, copie/incastro, prova del riquadro (2026-11-21)
@@ -322,7 +324,7 @@ export const api = {
       { method: "POST" },
     ),
   laserBoxJob: (p: BoxParams, machineId: string) =>
-    http<{ job_id: string }>("/api/laser/box/job", {
+    http<{ job_id: string; job_ids?: string[] }>("/api/laser/box/job", {
       method: "POST",
       body: JSON.stringify({ ...p, dividers_horiz: p.dividers_horiz ?? 0, machine_id: machineId }),
     }),
@@ -951,11 +953,20 @@ export interface BoxParams {
   dividers_horiz?: number;
 }
 
+export interface BoxSheet {
+  svg: string;
+  width_mm: number;
+  height_mm: number;
+  panels: string[];
+  labels: string[];
+}
+
 export interface BoxFlatPreview {
   svg: string;
   width_mm: number;
   height_mm: number;
   filename: string;
+  sheets?: BoxSheet[];
 }
 
 // Basette PCB (CNC, 2026-11-07): parametri per POST /api/cnc/pcb (anteprima)

@@ -184,7 +184,9 @@ def mask_to_rows(mask: np.ndarray, cell: float, x_left: float, y_top: float,
                           power, power, feed)
     # dal piano ruotato a quello del pezzo: rotazione inversa attorno al centro
     cx, cy = x_left + w * cell / 2, y_top - h * cell / 2
-    t = math.radians(angle)
+    # Pillow ha girato la maschera di +angle (antiorario): si torna con -angle
+    # (con +angle il pezzo usciva girato di 2*angle: a 45 gradi di traverso)
+    t = math.radians(-angle)
     c, s = math.cos(t), math.sin(t)
     out = []
     for row in rows:
@@ -433,6 +435,105 @@ def program_preview(prog: Program, machine_id: str, max_segs: int = 40000) -> di
             "simplified": step > 1}
 
 
+def _row_pitch(t: np.ndarray) -> float:
+    """Distanza fra le righe: la differenza piu' frequente fra le quote
+    (con le copie le righe di pezzi diversi non stanno sulla stessa griglia)."""
+    u = np.unique(np.round(t, 4))
+    if len(u) < 2:
+        return 0.1
+    dd = np.round(np.diff(u), 4)
+    dd = dd[dd > 1e-4]
+    if not len(dd):
+        return 0.1
+    vals, cnt = np.unique(dd, return_counts=True)
+    return float(min(1.0, vals[int(np.argmax(cnt))]))
+
+
+def _strips(A: np.ndarray, segs: np.ndarray, s_left: float, t_top: float, k: float, h: float) -> None:
+    """Disegna in A (potenza max per pixel) ogni segmento come la striscia
+    che brucia davvero: alta h attorno alla sua riga. Un pixel appartiene a
+    una striscia se il suo CENTRO ci cade dentro (intervalli semiaperti),
+    cosi' strisce vicine non lasciano buchi ne' si sovrappongono (prima le
+    righe larghe 1 pixel davano righine chiare a intervalli regolari).
+    segs: colonne s0 s1 t potenza, in un riferimento dove le righe sono
+    orizzontali (s verso destra, t verso l'alto)."""
+    Hn, Wn = A.shape
+    eps = 1e-6
+    r_lo = np.ceil(np.round((t_top - segs[:, 2] - h / 2) * k - 0.5, 6) - eps).astype(int)
+    r_hi = np.ceil(np.round((t_top - segs[:, 2] + h / 2) * k - 0.5, 6) - eps).astype(int)
+    c_lo = np.ceil(np.round((segs[:, 0] - s_left) * k - 0.5, 6) - eps).astype(int)
+    c_hi = np.ceil(np.round((segs[:, 1] - s_left) * k - 0.5, 6) - eps).astype(int)
+    r_lo, r_hi = np.clip(r_lo, 0, Hn), np.clip(r_hi, 0, Hn)
+    c_lo, c_hi = np.clip(c_lo, 0, Wn), np.clip(c_hi, 0, Wn)
+    ok = (r_hi > r_lo) & (c_hi > c_lo)
+    segs, r_lo, r_hi, c_lo, c_hi = segs[ok], r_lo[ok], r_hi[ok], c_lo[ok], c_hi[ok]
+    # stesse righe di pixel -> un profilo per gruppo (somme a differenze)
+    key = r_lo * (Hn + 1) + r_hi
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    starts = np.flatnonzero(np.concatenate([[True], key[1:] != key[:-1]]))
+    ends = np.concatenate([starts[1:], [len(key)]])
+    for a, b in zip(starts, ends):
+        idx = order[a:b]
+        diff = np.zeros(Wn + 1, np.float32)
+        p = segs[idx, 3].astype(np.float32)
+        np.add.at(diff, c_lo[idx], p)
+        np.add.at(diff, c_hi[idx], -p)
+        prof = np.cumsum(diff)[:Wn]
+        ra, rb = r_lo[idx[0]], r_hi[idx[0]]
+        np.maximum(A[ra:rb], prof[None, :], out=A[ra:rb])
+
+
+def _raster_power(prog: Program, x0: float, y1: float, Wn: int, Hn: int, k: float) -> np.ndarray:
+    """Potenza (0..100) per pixel della vista dall'alto, centri dei pixel a
+    x0 + (c+0,5)/k, y1 - (r+0,5)/k."""
+    A = np.zeros((Hn, Wn), np.float32)
+    for op in prog.ops:
+        if not isinstance(op, RasterOp):
+            continue
+        segs = np.array([s for row in op.rows for s in row], np.float64).reshape(-1, 6)
+        if not len(segs):
+            continue
+        L = np.hypot(segs[:, 2] - segs[:, 0], segs[:, 3] - segs[:, 1])
+        if not (L > 1e-9).any():
+            continue
+        i = int(np.argmax(L))
+        dx, dy = (segs[i, 2] - segs[i, 0]) / L[i], (segs[i, 3] - segs[i, 1]) / L[i]
+        if dx < -1e-9 or (abs(dx) <= 1e-9 and dy < 0):
+            dx, dy = -dx, -dy
+        nx, ny = -dy, dx
+        sa = segs[:, 0] * dx + segs[:, 1] * dy
+        sb = segs[:, 2] * dx + segs[:, 3] * dy
+        t = segs[:, 0] * nx + segs[:, 1] * ny
+        st = np.stack([np.minimum(sa, sb), np.maximum(sa, sb), t, segs[:, 4]], 1)
+        h = _row_pitch(t)
+        if abs(dy) < 1e-9:                       # righe orizzontali: direttamente
+            _strips(A, st, x0, y1, k, h)
+            continue
+        # righe inclinate: disegno nel riferimento delle righe e riporto
+        smin, smax = st[:, 0].min() - h, st[:, 1].max() + h
+        tmin, tmax = t.min() - h, t.max() + h
+        Tw, Th = int((smax - smin) * k) + 2, int((tmax - tmin) * k) + 2
+        Tm = np.zeros((Th, Tw), np.float32)
+        _strips(Tm, st, smin, tmax, k, h)
+        bx0, by0, bx1, by1 = (min(segs[:, 0].min(), segs[:, 2].min()) - h, min(segs[:, 1].min(), segs[:, 3].min()) - h,
+                              max(segs[:, 0].max(), segs[:, 2].max()) + h, max(segs[:, 1].max(), segs[:, 3].max()) + h)
+        c0 = max(0, int((bx0 - x0) * k)); c1 = min(Wn, int((bx1 - x0) * k) + 2)
+        r0 = max(0, int((y1 - by1) * k)); r1 = min(Hn, int((y1 - by0) * k) + 2)
+        if c1 <= c0 or r1 <= r0:
+            continue
+        X = (x0 + (np.arange(c0, c1, dtype=np.float32) + 0.5) / k)[None, :]
+        Y = (y1 - (np.arange(r0, r1, dtype=np.float32) + 0.5) / k)[:, None]
+        S, T = X * dx + Y * dy, X * nx + Y * ny
+        ci = np.floor((S - smin) * k).astype(int)
+        ri = np.floor((tmax - T) * k).astype(int)
+        inside = (ci >= 0) & (ci < Tw) & (ri >= 0) & (ri < Th)
+        v = np.zeros(inside.shape, np.float32)
+        v[inside] = Tm[ri[inside], ci[inside]]
+        np.maximum(A[r0:r1, c0:c1], v, out=A[r0:r1, c0:c1])
+    return A
+
+
 def program_png(prog: Program, sheet: Optional[Tuple[float, float]] = None, max_px: int = 900) -> bytes:
     """Vista dall'alto: incisioni color legno bruciato (disegnate fini e poi
     ridotte, cosi' puntini e righe diventano toni come sul pezzo), linee
@@ -442,19 +543,29 @@ def program_png(prog: Program, sheet: Optional[Tuple[float, float]] = None, max_
         x0, y0, x1, y1 = min(x0, 0), min(y0, 0), max(x1, sheet[0]), max(y1, sheet[1])
     W, H = max(1e-3, x1 - x0), max(1e-3, y1 - y0)
     k_out = max_px / max(W, H)
-    k = min(10.0, 2600 / max(W, H))           # ~0,1 mm per pixel quando si puo'
-    big = Image.new("RGB", (max(1, int(W * k) + 4), max(1, int(H * k) + 4)), (245, 238, 225))
-    d = ImageDraw.Draw(big)
+    k = min(12.0, max(k_out, 3000 / max(W, H)))   # fine: ~0,1 mm per pixel o meglio
+    Wn, Hn = max(1, int(round(W * k))), max(1, int(round(H * k)))
+    A = _raster_power(prog, x0, y1, Wn, Hn, k)
+    burn = np.clip(A / 100.0, 0, 1)
+    on = (A > 0).astype(np.float32)
+    g = 200 - 170 * burn
+    bg = np.array([245, 238, 225], np.float32)
+    rgb = np.empty((Hn, Wn, 3), np.float32)
+    for ch, f in enumerate((0.75, 0.55, 0.35)):
+        rgb[..., ch] = on * g * f + (1 - on) * bg[ch]
+    big = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    # puntini e retino da 0,1 mm sono grandi quasi come un pixel della vista:
+    # senza sfocare un po' (come il punto del laser sul legno) danno il moire'
+    sigma = float(max(0.06 * k, 0.6 * k / k_out))
+    if sigma >= 0.5 and on.any():
+        from PIL import ImageFilter
+        big = big.filter(ImageFilter.GaussianBlur(sigma))
+    small = big.resize((max(1, int(W * k_out)), max(1, int(H * k_out))), Image.BOX)
+    img = Image.new("RGB", (small.width + 4, small.height + 4), (245, 238, 225))
+    img.paste(small, (2, 2))
 
-    def P(x, y, kk=k):
+    def P(x, y, kk=k_out):
         return (2 + (x - x0) * kk, 2 + (y1 - y) * kk)
-    for op in prog.ops:
-        if isinstance(op, RasterOp):
-            for row in op.rows:
-                for s in row:
-                    g = int(200 - 170 * min(1.0, s[4] / 100.0))
-                    d.line([P(s[0], s[1]), P(s[2], s[3])], fill=(int(g * 0.75), int(g * 0.55), int(g * 0.35)))
-    img = big.resize((max(1, int(W * k_out) + 4), max(1, int(H * k_out) + 4)), Image.LANCZOS)
     d = ImageDraw.Draw(img)
     if sheet:
         d.rectangle([2, 2, img.width - 3, img.height - 3], outline=(180, 170, 150))

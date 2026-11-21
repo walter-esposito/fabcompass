@@ -78,8 +78,16 @@ def client(tmp_path, monkeypatch):
 
 
 def _job(client, machine_id):
-    return client.post("/api/fdm/jobs", data={"machine_id": machine_id},
-                       files={"file": ("cubo.stl", b"solid x\nendsolid x\n", "model/stl")}).json()
+    job = client.post("/api/fdm/jobs", data={"machine_id": machine_id},
+                      files={"file": ("cubo.stl", b"solid x\nendsolid x\n", "model/stl")}).json()
+    # la preparazione gira in background (202): con la suite lenta l'handoff
+    # partiva prima del G-code e rispondeva 404 (test intermittente)
+    import time
+    for _ in range(100):
+        if client.get(f"/api/fdm/jobs/{job['id']}").json().get("status") != "draft":
+            break
+        time.sleep(0.05)
+    return job
 
 
 def test_apri_in_anycubic_slicer_next(client, tmp_path):
