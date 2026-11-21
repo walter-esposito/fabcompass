@@ -62,6 +62,7 @@ from .services.cnc import simulate as cnc_simulate
 from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
 from .services import timelapse as tl
+from .services import failure_watch as fwatch
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -6045,6 +6046,46 @@ def timelapse_delete(name: str) -> dict:
     if not tl.delete(name):
         raise HTTPException(status_code=404, detail="timelapse non trovato")
     return {"ok": True}
+
+
+class _WatchBody(BaseModel):
+    interval: float = 30.0
+    auto_pause: bool = False
+
+
+@app.get("/api/printers/{machine_id}/watch")
+def printer_watch(machine_id: str) -> dict:
+    """Controllo errori con la fotocamera: stato e modello."""
+    _effective_machine(machine_id)
+    w = fwatch.current(machine_id)
+    return {"watch": w.info() if w else None, "model": fwatch.download_state()}
+
+
+@app.post("/api/watch/model/download")
+async def watch_model_download() -> dict:
+    """Scarica (una volta) il modello di Obico, ~200 MB, verificato con SHA-256."""
+    if not fwatch.model_ready() and not fwatch.download_state()["running"]:
+        asyncio.get_running_loop().run_in_executor(None, fwatch.download)
+    return fwatch.download_state()
+
+
+@app.post("/api/printers/{machine_id}/watch/start")
+async def printer_watch_start(machine_id: str, body: _WatchBody) -> dict:
+    if not 10 <= body.interval <= 600:
+        raise HTTPException(status_code=422, detail="intervallo fra 10 e 600 secondi")
+    client = _require_client(machine_id)
+    try:
+        w = fwatch.start(machine_id, body.interval, body.auto_pause, client.get_status,
+                         client.camera_snapshot, client.pause)
+    except fwatch.WatchError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"watch": w.info()}
+
+
+@app.post("/api/printers/{machine_id}/watch/stop")
+def printer_watch_stop(machine_id: str) -> dict:
+    w = fwatch.stop(machine_id)
+    return {"watch": w.info() if w else None}
 
 
 @app.get("/api/printers/{machine_id}/camera/stream")

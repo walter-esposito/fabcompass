@@ -11,6 +11,7 @@ import ConnectionBadge from "./ConnectionBadge";
 import { ConnectionCheck, RemoteAccessGuide } from "./RemoteAccess";
 import NetworkScan, { CONNECTIONS_CHANGED } from "./NetworkScan";
 import TimelapsePanel from "./TimelapsePanel";
+import WatchPanel from "./WatchPanel";
 import "./connections.css";
 
 // Stato live stampanti (wave 6-2): per ogni macchina configurata
@@ -128,6 +129,7 @@ function ConnectionRow({
   const [formOpen, setFormOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [tlOpen, setTlOpen] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
   const [light, setLight] = useState<{ supported: boolean; on: boolean | null } | null>(null);
   const [lightBusy, setLightBusy] = useState(false);
   const alive = useRef(true);
@@ -269,6 +271,13 @@ function ConnectionRow({
             >
               {t("Timelapse")}
             </button>
+            <button
+              className={watchOpen ? "btn btn-ghost is-on" : "btn btn-ghost"}
+              onClick={() => setWatchOpen((v) => !v)}
+              title={t("Avvisa se la stampa si rovina (spaghetti, pezzo staccato)")}
+            >
+              {t("Controllo errori")}
+            </button>
             {light?.supported && (
               <button
                 className={light.on ? "btn btn-ghost is-on" : "btn btn-ghost"}
@@ -294,6 +303,7 @@ function ConnectionRow({
         />
       )}
       {conn.configured && tlOpen && <TimelapsePanel machineId={conn.machine_id} />}
+      {conn.configured && watchOpen && <WatchPanel machineId={conn.machine_id} />}
       {conn.detail && <div className="conn-detail">{conn.detail}</div>}
       {statusErr && <div className="error">{statusErr}</div>}
       {conn.configured && (statusErr || status?.online === false) && (

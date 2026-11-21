@@ -53,6 +53,12 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Controllo errori
+export interface WatchInfo {
+  watch: { state: string; score: number; last: number; checks: number; auto_pause: boolean; interval: number; alert_at: string | null; error: string | null } | null;
+  model: { ready: boolean; running: boolean; done: number; total: number; error: string | null };
+}
+
 // Timelapse
 export interface TimelapseInfo {
   recording: { name: string; frames: number; state: string; interval: number; started: string; error: string | null } | null;
@@ -560,6 +566,17 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
   },
+
+  // Controllo errori con la fotocamera
+  watch: (machineId: string) => http<WatchInfo>(`/api/printers/${encodeURIComponent(machineId)}/watch`),
+  watchDownload: () => http<WatchInfo["model"]>("/api/watch/model/download", { method: "POST" }),
+  watchStart: (machineId: string, interval: number, autoPause: boolean) =>
+    http<{ watch: WatchInfo["watch"] }>(`/api/printers/${encodeURIComponent(machineId)}/watch/start`, {
+      method: "POST",
+      body: JSON.stringify({ interval, auto_pause: autoPause }),
+    }),
+  watchStop: (machineId: string) =>
+    http<{ watch: WatchInfo["watch"] }>(`/api/printers/${encodeURIComponent(machineId)}/watch/stop`, { method: "POST" }),
 
   // Timelapse delle stampe
   timelapse: (machineId: string) => http<TimelapseInfo>(`/api/printers/${encodeURIComponent(machineId)}/timelapse`),

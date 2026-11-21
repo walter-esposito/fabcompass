@@ -61,6 +61,13 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 - **Idee della scheda "Idee da stampare":** generi comuni (insegne neon,
   targhe, formine, timbri...), ispirati a cataloghi di generatori online
   come printaro-tools.com: codice e disegni originali, niente copiato.
+- **Controllo errori con la fotocamera:** rete neurale del progetto
+  [Obico](https://github.com/TheSpaghettiDetective/obico-server) (AGPL-3.0),
+  file `model-weights-5a6b1be1fa.onnx` scaricato su richiesta dell'utente da
+  obico.io e verificato con lo SHA-256 pubblicato nel repository (gira sul
+  PC con onnxruntime). Il repository non indica una licenza separata per i
+  pesi del modello: da verificare prima di distribuirli insieme all'app.
+  Decodifica dell'uscita scritta seguendo `ml_api/lib/onnx.py`.
 - **Dividere i modelli grandi (fori per i perni):** manifold3d — licenza
   Apache-2.0.
 - **Font delle scritte (Biglietto/Portachiavi):** Lilita One, Archivo Black,

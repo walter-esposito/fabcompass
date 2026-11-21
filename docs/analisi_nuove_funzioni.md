@@ -19,7 +19,7 @@ la licenza di OrcaForge.
 | L3 | Rotativa | **fatto** (pannello «Rullo rotativo» nei risultati laser; da provare con un rotativo vero) |
 | F4 | Timelapse | **fatto** (pulsante «Timelapse» nella riga della stampante in Connessioni) |
 | C4 | V-carve a profondità variabile | **già presente** (la fresa a V segue la linea mediana; gli intarsi a V restano un possibile sviluppo) |
-| F3 | Controllo errori con fotocamera | da fare |
+| F3 | Controllo errori con fotocamera | **fatto** (pulsante «Controllo errori» in Connessioni; modello Obico scaricato su richiesta; licenza dei pesi da verificare) |
 | C3 | Rilievo 3D | **fatto** (idea CNC «Rilievo da foto») |
 | F5 | Coda di stampa | da fare |
 | L5 | Invio diretto al laser Grbl | da fare |
