@@ -1785,7 +1785,7 @@ class _AutolevelBody(BaseModel):
     safe_z: float = 2.0
 
 
-def _cnc_machine(machine_id: str):
+def _cnc_machine_eff(machine_id: str):
     if machine_id not in MACHINES or MACHINES[machine_id].process != Process.CNC:
         raise HTTPException(status_code=404, detail="machine not found")
     return _effective_machine(machine_id)
@@ -1794,7 +1794,7 @@ def _cnc_machine(machine_id: str):
 @app.get("/api/cnc/machines/{machine_id}/autolevel")
 def cnc_autolevel_get(machine_id: str) -> dict:
     """Ultima mappa del piano misurata (null se nessuna)."""
-    _cnc_machine(machine_id)
+    _cnc_machine_eff(machine_id)
     data = cnc_autolevel.load(machine_id)
     if not data:
         return {"map": None}
@@ -1805,7 +1805,7 @@ def cnc_autolevel_get(machine_id: str) -> dict:
 async def cnc_autolevel_probe(machine_id: str, body: _AutolevelBody) -> dict:
     """Sonda il piano sulla macchina vera (zero X/Y nell'angolo in basso a
     sinistra della basetta, zero Z sulla superficie, sonda collegata)."""
-    machine = _cnc_machine(machine_id)
+    machine = _cnc_machine_eff(machine_id)
     try:
         xs, ys = cnc_autolevel.grid_points(body.width, body.height, body.nx, body.ny)
     except cnc_autolevel.AutolevelError as exc:
