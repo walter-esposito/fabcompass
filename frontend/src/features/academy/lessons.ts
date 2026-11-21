@@ -12,21 +12,27 @@ export interface QuizQuestion {
   explain: string;
 }
 
+// "base" = percorso «Prima di iniziare» (sicurezza, scelta della macchina)
+export type TrackId = Process | "base";
+
 export interface Lesson {
   id: string;
-  track: Process;
+  track: TrackId;
   title: string;
   minutes: number;
   goal: string;
   learn: string[];
-  sample: string;
+  // file di prova da aprire nella pagina guidata (facoltativo)
+  sample?: string;
+  // strumento da aprire (link diretto con scheda e idea gia' scelte)
+  tool?: { to: string; label: string };
   steps: string[];
   quiz: QuizQuestion[];
   make: string; // cosa realizzare davvero sulla macchina (bonus)
 }
 
 export interface Track {
-  id: Process;
+  id: TrackId;
   title: string;
   route: string;
   intro: string;
@@ -35,24 +41,31 @@ export interface Track {
 
 export const TRACKS: Track[] = [
   {
+    id: "base",
+    title: "Prima di iniziare",
+    route: "/guida",
+    intro: "Sicurezza in officina e come scegliere la macchina giusta per ogni idea.",
+    badge: "Officina sicura",
+  },
+  {
     id: "cnc",
     title: "CNC",
     route: "/cnc",
-    intro: "Dal primo quadrato al portachiavi: zero, fresa, profondità, fori e incisioni.",
+    intro: "Dal primo quadrato al tagliere: zero, fresa, velocità, tasche, fresa a V, ponticelli e incastri.",
     badge: "Fresatore",
   },
   {
     id: "laser",
     title: "Laser",
     route: "/laser",
-    intro: "Incidere e tagliare in sicurezza: messa a fuoco, potenza, velocità e kerf.",
+    intro: "Incidere e tagliare in sicurezza: messa a fuoco, potenza, velocità, kerf, foto e scatole a incastro.",
     badge: "Laserista",
   },
   {
     id: "fdm",
     title: "Stampa 3D",
     route: "/fdm",
-    intro: "Calibrazione, primo strato, sbalzi e supporti, orientamento del pezzo.",
+    intro: "Calibrazione, primo strato, sbalzi e supporti, più colori, foto e gestione delle bobine.",
     badge: "Stampatore",
   },
 ];
@@ -881,5 +894,525 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Stampa un oggetto tuo con il profilo finale: nessun filo tra le parti distanti, ponti netti e misure giuste.",
+  },
+  // ------------------------------------------------- Prima di iniziare (2026-11-21)
+  {
+    id: "base-1",
+    track: "base",
+    title: "Sicurezza in officina",
+    minutes: 10,
+    goal: "Sapere cosa può fare male con ogni macchina e come evitarlo, prima di accenderla.",
+    learn: [
+      "Laser: il raggio (anche riflesso) brucia la vista in un attimo. Servono occhiali certificati per la sua lunghezza d'onda (per i laser a diodo blu 445 nm, OD 4 o più): gli occhiali da sole o quelli trasparenti non proteggono.",
+      "Laser: non lasciarlo mai acceso da solo. Il legno e il cartone possono prendere fuoco: tieni vicino un estintore e aspira i fumi verso l'esterno.",
+      "Mai tagliare con il laser PVC, finta pelle o vinile (liberano gas di cloro, corrosivi e tossici), né policarbonato o ABS (fumi tossici e fiamme). Nel dubbio, controlla la pagina Materiali.",
+      "CNC: occhiali di protezione, niente guanti, sciarpe, maniche larghe o capelli sciolti vicino alla fresa che gira. Il pezzo va bloccato bene: se si stacca, la fresa lo può lanciare.",
+      "CNC: la polvere di MDF e di legno fa male ai polmoni. Usa l'aspirazione e, per lavori lunghi, una mascherina FFP2.",
+      "Stampa 3D: l'ugello supera i 200 °C e il piatto i 60 °C. ABS e ASA fanno fumi: stampali in un locale aerato o con la stampante chiusa e filtrata.",
+      "Su ogni macchina: sai dov'è lo STOP prima di partire. In OrcaForge il pulsante di stop è sempre visibile mentre la macchina lavora.",
+    ],
+    tool: { to: "/materiali", label: "Apri la guida ai materiali" },
+    steps: [
+      "Apri la guida ai materiali e cerca quelli segnati come non sicuri per il laser.",
+      "Controlla i tuoi occhiali per il laser: sull'etichetta devono esserci la lunghezza d'onda del tuo laser e la densità ottica (OD).",
+      "Prepara l'angolo di lavoro: aspirazione o finestra, estintore, niente carta o stracci vicino al laser.",
+      "Prova il pulsante di STOP di ogni macchina, a vuoto, prima del primo lavoro vero.",
+    ],
+    quiz: [
+      {
+        q: "Quali occhiali servono con un laser a diodo blu?",
+        options: ["Occhiali da sole scuri", "Occhiali certificati per 445 nm con OD 4 o più", "Occhiali trasparenti da lavoro"],
+        correct: 1,
+        explain: "Solo un filtro certificato per quella lunghezza d'onda ferma il raggio: gli occhiali scuri qualsiasi lasciano passare il blu del laser.",
+      },
+      {
+        q: "Un amico ti porta un foglio di PVC da tagliare al laser. Cosa fai?",
+        options: ["Lo taglio con poca potenza", "Lo taglio con l'aspirazione al massimo", "Non lo taglio: libera cloro, tossico e corrosivo per la macchina"],
+        correct: 2,
+        explain: "Il PVC bruciando libera acido cloridrico: fa male a te e corrode le parti metalliche del laser. Per l'acrilico usa il PMMA (plexiglas).",
+      },
+      {
+        q: "Cosa NON va indossato vicino alla fresa che gira?",
+        options: ["Occhiali di protezione", "Guanti e maniche larghe", "Scarpe chiuse"],
+        correct: 1,
+        explain: "Un guanto o una manica possono essere presi dalla fresa e tirare dentro la mano. Le mani stanno lontane: per togliere i trucioli si ferma la macchina.",
+      },
+    ],
+    make: "Prepara il tuo angolo di lavoro sicuro: occhiali giusti, aspirazione, estintore e un foglio con le regole attaccato vicino alle macchine.",
+  },
+  {
+    id: "base-2",
+    track: "base",
+    title: "Quale macchina per la mia idea?",
+    minutes: 8,
+    goal: "Scegliere fra stampa 3D, laser e CNC guardando materiale, forma e tempo.",
+    learn: [
+      "Stampa 3D: costruisce strato dopo strato. Forme in 3D, incastri e più colori; in plastica, lenta per pezzi grandi.",
+      "Laser: incide e taglia fogli sottili (legno 3-6 mm, cartone, acrilico, pelle). Velocissimo per pezzi piatti e incisioni di foto; il bordo del legno resta bruciato.",
+      "CNC: toglie materiale con una fresa. Legno massello, materiali spessi, alluminio, incisioni profonde e a V; più rumorosa e lenta, ma i pezzi sono robusti.",
+      "La stessa idea si fa in tutti e tre i modi: un portachiavi stampato a colori, inciso al laser in compensato o fresato in legno massello.",
+    ],
+    tool: { to: "/guida", label: "Apri «Cosa vuoi realizzare?» nella Guida" },
+    steps: [
+      "Apri la Guida e scorri le schede «Cosa vuoi realizzare?».",
+      "Filtra per macchina: confronta le schede del portachiavi (stampa 3D, laser e CNC).",
+      "Per ognuna guarda tempo, difficoltà e «Ti serve».",
+      "Scegli quella che fa al caso tuo e premi «Inizia».",
+    ],
+    quiz: [
+      {
+        q: "Vuoi 20 sottobicchieri in compensato con un logo inciso, in un pomeriggio. Quale macchina?",
+        options: ["Laser", "Stampa 3D", "CNC"],
+        correct: 0,
+        explain: "Pezzi piatti in foglio sottile con incisione: il laser li fa in pochi minuti l'uno e incide e taglia nello stesso lavoro.",
+      },
+      {
+        q: "Un tagliere in legno massello da 20 mm con il nome inciso a V?",
+        options: ["Laser", "CNC", "Stampa 3D"],
+        correct: 1,
+        explain: "Uno spessore di 20 mm di legno duro è troppo per un laser da hobby; la CNC lo ritaglia e incide la scritta con la fresa a V.",
+      },
+      {
+        q: "Un vaso o una scatola con il coperchio a incastro?",
+        options: ["Laser", "CNC", "Stampa 3D"],
+        correct: 2,
+        explain: "Forme cave e chiuse, in 3D: è il lavoro della stampa 3D, che costruisce anche le pareti sottili in un pezzo solo.",
+      },
+    ],
+    make: "Scegli un'idea e realizzala con due macchine diverse: confronta tempo, costo e risultato.",
+  },
+  // ------------------------------------------------- CNC (2026-11-21)
+  {
+    id: "cnc-9",
+    track: "cnc",
+    title: "Velocità e avanzamenti",
+    minutes: 12,
+    goal: "Capire giri, avanzamento e passata, e riconoscere dal truciolo se vanno bene.",
+    learn: [
+      "Ogni tagliente della fresa, a ogni giro, stacca un truciolo: avanzamento = giri × taglienti × spessore del truciolo. Se avanzi troppo piano per i giri che hai, la fresa sfrega invece di tagliare.",
+      "Polvere fine o legno bruciato: la fresa gira troppo veloce per quanto avanza. Alza l'avanzamento o abbassa i giri.",
+      "Fischi, vibrazioni o fresa che si piega: passata troppo profonda o avanzamento troppo alto per la macchina. Le CNC da hobby sono meno rigide di quelle grandi: valori più prudenti.",
+      "La scheda «Velocità» calcola giri, avanzamento, discesa e passata per la tua macchina, il materiale e la fresa.",
+    ],
+    tool: { to: "/cnc?tab=velocita", label: "Apri la scheda «Velocità»" },
+    steps: [
+      "Apri la scheda «Velocità»: scegli la tua CNC, MDF e la fresa piatta da 3 mm a 2 taglienti.",
+      "Leggi i valori consigliati e la spiegazione sotto.",
+      "Cambia materiale in alluminio: guarda come scendono avanzamento e passata.",
+      "Cambia fresa in una da 6 mm: la passata cresce con il diametro.",
+    ],
+    quiz: [
+      {
+        q: "Dal taglio esce polvere fine e il legno è annerito. Cosa cambi?",
+        options: ["Abbasso l'avanzamento", "Alzo l'avanzamento o abbasso i giri", "Faccio passate più profonde"],
+        correct: 1,
+        explain: "Il truciolo è troppo sottile: la fresa sfrega e scalda. Più avanzamento (o meno giri) fa trucioli più spessi, che portano via il calore.",
+      },
+      {
+        q: "Come si calcola l'avanzamento?",
+        options: ["Giri × taglienti × spessore del truciolo", "Diametro × profondità", "È sempre 1000 mm/min"],
+        correct: 0,
+        explain: "Ogni tagliente stacca un truciolo a ogni giro: moltiplicando giri, taglienti e spessore del truciolo ottieni di quanto deve avanzare la fresa in un minuto.",
+      },
+      {
+        q: "La macchina fischia e vibra durante il taglio. Prima cosa da provare?",
+        options: ["Passate meno profonde", "Più giri", "Togliere l'aspirazione"],
+        correct: 0,
+        explain: "Le vibrazioni vengono da troppa forza sulla fresa: con passate meno profonde lo sforzo scende e la macchina torna stabile.",
+      },
+    ],
+    make: "Taglia due volte la stessa linea in MDF: con l'avanzamento consigliato e con la metà. Confronta trucioli, rumore e bordo.",
+  },
+  {
+    id: "cnc-10",
+    track: "cnc",
+    title: "Tasche e fresa a V",
+    minutes: 15,
+    goal: "Svuotare un incavo a fondo piatto e capire come lavora la fresa a V.",
+    learn: [
+      "Tasca: la fresa scava l'interno di una forma chiusa girando ad anelli dall'interno verso il bordo, e scende a rampa invece di piantarsi nel materiale.",
+      "Con il ritaglio attivo, il contorno esterno è il bordo del pezzo: si svuotano solo le forme che stanno dentro.",
+      "Fresa a V: più la forma è larga, più scende. Con una V da 60° scende di circa 1,7 volte la metà della larghezza. Gli spigoli restano vivi, come intagliati a mano.",
+      "Frese diverse = file diversi: la macchina non si ferma da sola per il cambio. Fra un file e l'altro cambi fresa e rifai SOLO lo zero Z: X e Y restano quelli.",
+    ],
+    sample: "cnc_tasca",
+    tool: { to: "/cnc?tab=idee&idea=scritta", label: "Prova la fresa a V: «Scritte e insegne»" },
+    steps: [
+      "Apri il file di prova: una piastra 60 × 40 mm con un incavo rettangolare e uno tondo.",
+      "Scegli «Svuota un'area (tasca)» con la fresa da 3 mm, profondità 1,5 mm, e «Ritaglia la forma».",
+      "Genera e guarda l'anteprima 3D: gli anelli della tasca stanno dentro i due incavi, il ritaglio viene per ultimo.",
+      "Poi apri «Scritte e insegne» con la fresa a V: guarda come le lettere larghe scendono più in profondità di quelle sottili.",
+    ],
+    quiz: [
+      {
+        q: "Con una fresa a V da 60°, in un tratto largo 2 mm, quanto scende?",
+        options: ["1 mm", "Circa 1,7 mm", "2 mm"],
+        correct: 1,
+        explain: "La V da 60° ha i fianchi a 30° dall'asse: per aprire 1 mm per lato deve scendere 1 / tan 30° ≈ 1,7 mm.",
+      },
+      {
+        q: "Perché la tasca scende a rampa?",
+        options: ["Per fare prima", "Perché una fresa piatta che si pianta dritta nel materiale scalda e si rovina", "Per lasciare una scritta"],
+        correct: 1,
+        explain: "Le frese piatte tagliano soprattutto di lato: entrando inclinata la fresa lavora come deve, senza bruciare il fondo.",
+      },
+      {
+        q: "Hai due file: V per la scritta e fresa piatta per il ritaglio. Cosa fai fra i due?",
+        options: ["Rifaccio lo zero X, Y e Z", "Cambio fresa e rifaccio solo lo zero Z", "Niente: la macchina cambia fresa da sola"],
+        correct: 1,
+        explain: "Il pezzo non si è mosso, quindi X e Y restano giusti; la fresa nuova è lunga diversa, quindi va rifatta l'altezza (Z) sulla superficie.",
+      },
+    ],
+    make: "Fresa la piastra con le tasche in MDF e controlla con il calibro che il fondo sia piatto e alla profondità giusta.",
+  },
+  {
+    id: "cnc-11",
+    track: "cnc",
+    title: "Ponticelli e incastri",
+    minutes: 12,
+    goal: "Tenere fermo il pezzo fino alla fine e fare incastri che entrano davvero.",
+    learn: [
+      "Quando il ritaglio sta per finire il pezzo si stacca: può muoversi, essere colpito dalla fresa o lanciato. I ponticelli sono linguette lasciate apposta che lo tengono attaccato.",
+      "A fine lavoro tagli i ponticelli con un cutter e passi la carta vetrata.",
+      "Una fresa tonda non fa angoli interni vivi: lascia un raggio pari al suo raggio. Un quadrato non entra in un foro quadrato fresato.",
+      "Le tacche negli angoli (dette «osso di cane») scavano un po' oltre l'angolo: così gli incastri entrano fino in fondo.",
+    ],
+    sample: "cnc_incastro",
+    steps: [
+      "Apri il file di prova: una piastra 50 × 50 mm con un foro quadrato da 20 mm.",
+      "Scegli «Ritaglia la forma» con la fresa da 3 mm e attiva «Ponticelli» e «Angoli interni per incastri».",
+      "Genera e guarda l'anteprima: i ponticelli stanno solo sul contorno esterno, nelle ultime passate.",
+      "Ingrandisci gli angoli del foro quadrato: vedi le piccole tacche tonde.",
+    ],
+    quiz: [
+      {
+        q: "Perché si lasciano i ponticelli?",
+        options: ["Per risparmiare tempo", "Per tenere fermo il pezzo fino alla fine del taglio", "Per decorare il bordo"],
+        correct: 1,
+        explain: "Un pezzo libero si muove sotto la fresa: rovina il bordo o viene lanciato. Le linguette si tagliano a mano dopo.",
+      },
+      {
+        q: "Hai fresato un foro quadrato da 20 mm con una fresa da 3 mm, senza tacche. Un cubetto da 20 mm…",
+        options: ["Entra perfettamente", "Non entra: gli angoli del foro sono arrotondati", "Entra e balla"],
+        correct: 1,
+        explain: "Negli angoli resta un raggio di 1,5 mm (metà fresa) che blocca gli spigoli del cubetto. Con le tacche l'angolo è libero.",
+      },
+      {
+        q: "Dove servono le tacche «osso di cane»?",
+        options: ["Negli angoli interni dove entra un altro pezzo", "Sugli angoli esterni del pezzo", "Sui fori tondi"],
+        correct: 0,
+        explain: "Solo gli angoli interni restano arrotondati dalla fresa; gli angoli esterni e i fori tondi vengono già giusti.",
+      },
+    ],
+    make: "Fresa la piastra con le tacche e un quadrato da 20 mm nello stesso materiale: il quadrato deve entrare nel foro.",
+  },
+  {
+    id: "cnc-12",
+    track: "cnc",
+    title: "Progetto: tagliere con il nome",
+    minutes: 20,
+    goal: "Fare un tagliere vero dall'inizio alla fine: spianatura, zero, tre file e finitura.",
+    learn: [
+      "Legno giusto: duro e a poro chiuso (acero, faggio, ciliegio, noce). Niente MDF o compensato: le colle non vanno a contatto con il cibo.",
+      "Se il grezzo non è piano, prima lo spiani con la scheda «Spianatura»: la scritta a V avrà la stessa profondità ovunque.",
+      "L'ordine dei file: prima la scritta con la V, poi il canale con la fresa piatta, il ritaglio per ultimo. Lo zero X/Y è l'angolo in basso a sinistra del grezzo.",
+      "Finitura: carta vetrata fino a grana 240, poi olio minerale per alimenti o cera d'api. Niente vernici.",
+    ],
+    tool: { to: "/cnc?tab=idee&idea=tagliere", label: "Apri l'idea «Tagliere»" },
+    steps: [
+      "Apri l'idea «Tagliere»: scrivi il nome e misura il tuo grezzo.",
+      "Scegli la macchina e il legno, guarda l'anteprima e i passi: un file per fresa.",
+      "Fissa bene il grezzo, fai lo zero sull'angolo in basso a sinistra e sulla superficie.",
+      "Lancia i file in ordine; fra un file e l'altro cambi fresa e rifai solo lo zero Z.",
+    ],
+    quiz: [
+      {
+        q: "Quale legno per un tagliere?",
+        options: ["MDF, perché è liscio", "Faggio o acero", "Compensato di pioppo"],
+        correct: 1,
+        explain: "Il legno duro a poro chiuso resiste ai coltelli e si pulisce bene; MDF e compensato contengono colle che non vanno a contatto con il cibo.",
+      },
+      {
+        q: "In che ordine si lanciano i file?",
+        options: ["Ritaglio, poi scritta", "Scritta e canale, ritaglio per ultimo", "Non importa"],
+        correct: 1,
+        explain: "Finché il pezzo è attaccato al grezzo resta fermo: se lo ritagli prima, le lavorazioni dopo lo trovano libero di muoversi.",
+      },
+      {
+        q: "Come si rifinisce un tagliere?",
+        options: ["Vernice trasparente", "Olio minerale per alimenti o cera d'api", "Niente, mai"],
+        correct: 1,
+        explain: "L'olio per alimenti entra nel legno e lo protegge dall'acqua; la vernice si scheggia sotto il coltello e finisce nel cibo.",
+      },
+    ],
+    make: "Realizza il tagliere con il nome e regalalo (dopo l'olio!).",
+  },
+  // ------------------------------------------------- Laser (2026-11-21)
+  {
+    id: "laser-7",
+    track: "laser",
+    title: "Incidere una foto",
+    minutes: 12,
+    goal: "Scegliere la retinatura giusta e ottenere una foto incisa con i toni giusti.",
+    learn: [
+      "Il laser incide a righe: i grigi della foto si ottengono con tanti puntini (più fitti = più scuro) o variando la potenza.",
+      "«Puntini» va bene quasi sempre, soprattutto per volti e foto. «Retino» fa un disegno regolare, da fumetto. «Sfumature» varia la potenza: rende bene solo su legni chiari e uniformi.",
+      "Sui materiali scuri (ardesia, alluminio anodizzato) il laser incide chiaro: la foto va al negativo. OrcaForge lo fa da solo per i materiali scuri.",
+      "Prima fai la prova materiale: un riquadro di potenze e velocità ti dice quale combinazione dà il nero pieno senza bruciare.",
+    ],
+    tool: { to: "/laser?tab=foto", label: "Apri la scheda «Foto» del laser" },
+    steps: [
+      "Apri la scheda «Foto» e carica un ritratto con il viso ben illuminato.",
+      "Larghezza 60 mm, materiale compensato chiaro, retinatura «Puntini».",
+      "Guarda l'anteprima dall'alto, poi prova «Retino» e «Sfumature» e confronta.",
+      "Cambia il materiale in ardesia: guarda la foto che passa al negativo.",
+    ],
+    quiz: [
+      {
+        q: "Quale retinatura va bene per un ritratto su compensato?",
+        options: ["Puntini", "Soglia (bianco e nero)", "Nessuna"],
+        correct: 0,
+        explain: "I puntini sparsi riproducono i toni morbidi della pelle; la soglia lascia solo bianco e nero e perde i dettagli del viso.",
+      },
+      {
+        q: "Perché sull'ardesia la foto va al negativo?",
+        options: ["Per risparmiare tempo", "Perché il laser schiarisce l'ardesia: dove incide diventa chiaro", "Non serve"],
+        correct: 1,
+        explain: "Sul legno il laser scurisce, sull'ardesia schiarisce: per vedere la foto giusta bisogna incidere le parti chiare, cioè il negativo.",
+      },
+      {
+        q: "Quando conviene «Sfumature» (potenza variabile)?",
+        options: ["Su legni chiari e uniformi", "Sull'acrilico trasparente", "Sempre"],
+        correct: 0,
+        explain: "Le sfumature funzionano se il materiale scurisce in modo regolare con la potenza: legno chiaro sì, molti altri materiali no.",
+      },
+    ],
+    make: "Incidi la stessa foto da 60 mm con «Puntini» e con «Sfumature» sullo stesso legno e tieni quella che preferisci.",
+  },
+  {
+    id: "laser-8",
+    track: "laser",
+    title: "Prova del riquadro e copie",
+    minutes: 10,
+    goal: "Controllare dove cadrà il lavoro prima di accendere il laser, e mettere più pezzi su un foglio.",
+    learn: [
+      "La prova del riquadro fa percorrere alla testina il rettangolo che contiene il lavoro, spenta o con una lucina debole: vedi subito se sta dentro il materiale.",
+      "Le copie si possono incastrare: OrcaForge cerca i posti liberi e gira i pezzi per sprecare meno materiale.",
+      "Prima si incidono tutte le copie, poi si tagliano: un pezzo già staccato potrebbe spostarsi e rovinare l'incisione.",
+    ],
+    tool: { to: "/laser?tab=idee&idea=portachiavi", label: "Apri l'idea «Portachiavi» del laser" },
+    steps: [
+      "Apri l'idea «Portachiavi» e scrivi un nome.",
+      "Imposta 6 copie e attiva l'incastro: guarda come si sistemano i pezzi nell'anteprima.",
+      "Prepara il lavoro, poi premi la prova del riquadro con la macchina collegata.",
+      "Se il riquadro esce dal materiale, sposta il materiale o l'origine e rifai la prova.",
+    ],
+    quiz: [
+      {
+        q: "A cosa serve la prova del riquadro?",
+        options: ["A pulire la lente", "A vedere dove cadrà il lavoro, prima di accendere il laser", "A misurare il kerf"],
+        correct: 1,
+        explain: "La testina disegna il contorno del lavoro senza bruciare: se esce dal foglio te ne accorgi prima di sprecare materiale.",
+      },
+      {
+        q: "Perché si incidono tutte le copie prima di tagliarle?",
+        options: ["Perché un pezzo già tagliato può spostarsi", "Perché il taglio è più lento", "Non c'è un motivo"],
+        correct: 0,
+        explain: "Un pezzo staccato può muoversi di un niente o cadere: l'incisione fatta dopo verrebbe storta.",
+      },
+    ],
+    make: "Fai 6 portachiavi con nomi diversi incastrati nello stesso foglio, dopo la prova del riquadro.",
+  },
+  {
+    id: "laser-9",
+    track: "laser",
+    title: "Progetto: scatola a incastro",
+    minutes: 20,
+    goal: "Fare una scatola con i giunti a pettine che si chiudono stretti, anche su più fogli.",
+    learn: [
+      "Il kerf (la larghezza del taglio) misurato nella lezione 3 decide se i giunti vengono stretti: se lo metti più piccolo del vero, i denti escono più piccoli e la scatola balla.",
+      "Se i pezzi non stanno sull'area di lavoro, OrcaForge li divide in più fogli: un lavoro per foglio, con l'elenco dei pezzi.",
+      "Lo spessore vero del materiale conta: un compensato «da 3 mm» spesso è 2,8 o 3,2. Misuralo con il calibro.",
+    ],
+    tool: { to: "/laser?tab=casse", label: "Apri il generatore di scatole" },
+    steps: [
+      "Apri la scheda «Casse»: misure 120 × 90 × 50 mm, spessore misurato, kerf della lezione 3.",
+      "Aggiungi il coperchio e i divisori, e scegli la tua macchina.",
+      "Se servono più fogli, guarda ogni foglio nell'anteprima e l'elenco dei pezzi.",
+      "Taglia un foglio alla volta e monta la scatola senza colla per provare i giunti.",
+    ],
+    quiz: [
+      {
+        q: "I giunti della scatola ballano. Cosa correggi?",
+        options: ["Aumento il kerf impostato (ero sotto il valore vero)", "Diminuisco il kerf", "Aumento la potenza"],
+        correct: 0,
+        explain: "Il laser porta via materiale: se il kerf impostato è troppo piccolo la compensazione non basta e i denti escono sottili. Con il kerf giusto si incastrano stretti.",
+      },
+      {
+        q: "I pezzi non stanno tutti sull'area di lavoro. Cosa succede?",
+        options: ["Il lavoro fallisce", "OrcaForge li divide su più fogli, un lavoro per foglio", "Vengono rimpiccioliti"],
+        correct: 1,
+        explain: "I pezzi vengono sistemati foglio per foglio (anche girati) e ogni foglio diventa un lavoro, con l'elenco dei pezzi che contiene.",
+      },
+    ],
+    make: "Taglia e monta la scatola con coperchio: deve stare insieme anche senza colla.",
+  },
+  // ------------------------------------------------- Stampa 3D (2026-11-21)
+  {
+    id: "fdm-7",
+    track: "fdm",
+    title: "Stampare a più colori",
+    minutes: 12,
+    goal: "Capire parti, filamenti e cambi colore, e scegliere tra scritte in rilievo e a filo.",
+    learn: [
+      "Ogni colore è una parte del modello assegnata a un filamento (uno slot dell'AMS o dell'ACE, o una testina della U1).",
+      "Con un solo ugello, a ogni cambio colore il vecchio filamento va spurgato: la torre di spurgo e i grammi sprecati crescono con i cambi. Con più testine (come la U1) si spreca molto meno.",
+      "Scritte in rilievo: sporgono e si vedono anche con un colore solo. Scritte a filo: la faccia resta liscia e i colori sono negli stessi strati.",
+      "Faccia sul piatto: la parte con le scritte nasce sul piatto, viene liscia e lucida, e i cambi colore restano nei primi strati.",
+    ],
+    tool: { to: "/fdm?tab=coaster", label: "Apri il generatore «Portachiavi»" },
+    steps: [
+      "Apri «Portachiavi», scrivi un nome e scegli 2 colori.",
+      "Prova «In rilievo» e «A filo», poi lato da leggere «Sul piatto».",
+      "Prepara la stampa: guarda nell'anteprima i colori e, se c'è, la torre di spurgo.",
+      "Controlla in quali strati cambia il colore: con la faccia sul piatto solo nei primi.",
+    ],
+    quiz: [
+      {
+        q: "A cosa serve la torre di spurgo?",
+        options: ["A raffreddare l'ugello", "A buttare il filamento vecchio a ogni cambio colore", "A tenere fermo il pezzo"],
+        correct: 1,
+        explain: "Dopo un cambio nell'ugello resta un po' del colore prima: lo si stampa sulla torre finché il colore è pulito.",
+      },
+      {
+        q: "Perché la faccia sul piatto riduce i cambi colore?",
+        options: ["Perché le scritte stanno tutte nei primi strati", "Perché stampa più lento", "Non li riduce"],
+        correct: 0,
+        explain: "Le scritte a filo sono profonde pochi decimi: con la faccia sul piatto finiscono nei primi strati, poi stampa un colore solo fino in cima.",
+      },
+      {
+        q: "Hai una stampante con un solo filamento. Quale scritta si legge comunque?",
+        options: ["In rilievo", "A filo", "Nessuna"],
+        correct: 0,
+        explain: "Con un colore solo si vede solo l'ombra del rilievo; una scritta a filo dello stesso colore sparisce.",
+      },
+    ],
+    make: "Stampa un portachiavi a 2 colori con la faccia sul piatto e confrontalo con uno in rilievo.",
+  },
+  {
+    id: "fdm-8",
+    track: "fdm",
+    title: "Dalla foto all'oggetto",
+    minutes: 12,
+    goal: "Scegliere il modo giusto di stampare una foto: litofania, a strati, mosaico o a colori.",
+    learn: [
+      "Litofania: una lastra bianca più spessa dove la foto è scura. Si guarda in controluce (finestra, lampada). Un filamento solo.",
+      "Foto a strati: rilievo in scala di grigi con 2-4 filamenti, cambiati a certe altezze. Va bene anche con un solo ugello, con una pausa per il cambio a mano.",
+      "Mosaico a colori: la foto ridotta ai colori delle tue bobine, piatta come un poster. Bello per disegni, loghi e paesaggi.",
+      "Foto a colori (luce normale): strati sottili di ciano, magenta e giallo su una base bianca si mescolano come su carta. Servono 4 filamenti e la misura della trasparenza.",
+    ],
+    tool: { to: "/fdm?tab=foto", label: "Apri la scheda «Foto»" },
+    steps: [
+      "Apri la scheda «Foto» e carica una foto.",
+      "Passa da una modalità all'altra e guarda l'immagine simulata di ognuna.",
+      "In «Mosaico» guarda il giudizio sulla fedeltà dei colori: aggiungi un colore e vedi come cambia.",
+      "Scegli la modalità che sta meglio con la tua foto e con la tua stampante.",
+    ],
+    quiz: [
+      {
+        q: "Una foto da appendere davanti alla finestra?",
+        options: ["Litofania", "Mosaico", "Foto a colori (luce normale)"],
+        correct: 0,
+        explain: "La litofania si vede con la luce che passa attraverso: davanti a una finestra o in una lampada è perfetta.",
+      },
+      {
+        q: "Un logo con 3 colori netti?",
+        options: ["Litofania", "Mosaico a colori", "Foto a strati"],
+        correct: 1,
+        explain: "Il mosaico usa colori pieni presi dalle tue bobine: un logo a 3 colori viene fedele e a filo.",
+      },
+      {
+        q: "Hai una stampante con un solo filamento. Quale foto puoi fare comunque?",
+        options: ["Solo il mosaico", "Litofania, o foto a strati con pausa per il cambio a mano", "Foto a colori CMY"],
+        correct: 1,
+        explain: "La litofania usa un filamento solo; la foto a strati cambia colore solo a certe altezze, quindi basta fermarsi e cambiarlo a mano.",
+      },
+    ],
+    make: "Stampa una litofania da 100 mm di una foto a cui tieni e guardala davanti alla finestra.",
+  },
+  {
+    id: "fdm-9",
+    track: "fdm",
+    title: "Misurare la trasparenza (TD)",
+    minutes: 15,
+    goal: "Misurare quanto sono trasparenti i tuoi filamenti per avere i colori giusti nella foto a colori.",
+    learn: [
+      "TD (trasparenza) = lo spessore oltre il quale non si vede più il colore che c'è sotto. Ogni marca e ogni colore ha il suo.",
+      "La stampa di prova ha tre file di 12 gradini (ciano, magenta, giallo) da 0,08 mm l'uno, e a destra un blocco pieno.",
+      "Il primo gradino che ha lo stesso colore del blocco dà il TD: TD = gradino × 0,08 mm.",
+      "I valori restano salvati; con Spoolman vanno anche sulle bobine e la volta dopo arrivano da soli.",
+    ],
+    tool: { to: "/fdm?tab=foto&idea=cmy", label: "Apri «Foto a colori (luce normale)»" },
+    steps: [
+      "Apri «Foto a colori (luce normale)» e premi «Misurala con la stampa di prova».",
+      "Se usi Spoolman, prima «Proponi le bobine da Spoolman» e «Usa questi colori».",
+      "Stampa la prova, guardala alla luce normale e conta in ogni fila il primo gradino uguale al blocco.",
+      "Scrivi i tre numeri e salva: l'anteprima della foto ora usa i tuoi filamenti veri.",
+    ],
+    quiz: [
+      {
+        q: "Nella fila del ciano il primo gradino uguale al blocco è il 9. Qual è il TD?",
+        options: ["0,9 mm", "0,72 mm", "9 mm"],
+        correct: 1,
+        explain: "Ogni gradino è 0,08 mm: 9 × 0,08 = 0,72 mm.",
+      },
+      {
+        q: "Perché va misurato per ogni bobina?",
+        options: ["Perché ogni marca e colore ha una trasparenza diversa", "Perché cambia con la stampante", "Non serve"],
+        correct: 0,
+        explain: "Pigmenti e plastica cambiano da filamento a filamento: con il TD giusto il programma sa quanti strati servono per ogni tinta.",
+      },
+      {
+        q: "Anche il gradino 12 è più chiaro del blocco. Cosa scrivi?",
+        options: ["1", "12: il filamento è molto trasparente", "0"],
+        correct: 1,
+        explain: "Il colore pieno arriva oltre i 12 gradini: 12 è il massimo che la prova misura e va bene per un filamento molto trasparente.",
+      },
+    ],
+    make: "Stampa la prova, salva i tre TD e stampa una foto a colori piccola (60 mm) con i valori misurati.",
+  },
+  {
+    id: "fdm-10",
+    track: "fdm",
+    title: "Bobine e Spoolman",
+    minutes: 8,
+    goal: "Sapere sempre quanto filamento ti resta e quali bobine usare.",
+    learn: [
+      "Spoolman è un programma libero che gira in casa (sul PC o su un Raspberry) e tiene l'elenco delle bobine con il peso che resta.",
+      "OrcaForge lo legge: ti propone le bobine giuste per le foto e i mosaici, e ti avvisa se una bobina potrebbe non bastare.",
+      "Dopo una stampa scali i grammi usati dalla bobina: la volta dopo il peso è giusto.",
+    ],
+    tool: { to: "/magazzino", label: "Apri il Magazzino" },
+    steps: [
+      "Apri il Magazzino e scrivi l'indirizzo del tuo Spoolman (di solito http://indirizzo:7912).",
+      "Aggiungi una bobina: materiale, peso e colore.",
+      "Dopo una stampa, scala i grammi usati dalla bobina.",
+      "In «Foto», premi «Proponi le bobine da Spoolman» e guarda quali sceglie.",
+    ],
+    quiz: [
+      {
+        q: "Dove stanno i dati delle bobine?",
+        options: ["Nel tuo Spoolman, a casa tua", "Su un server di OrcaForge", "Nella stampante"],
+        correct: 0,
+        explain: "Spoolman gira sulla tua rete: OrcaForge legge e aggiorna i dati, ma restano tuoi.",
+      },
+      {
+        q: "Perché scalare i grammi dopo ogni stampa?",
+        options: ["Per sapere quanto filamento resta davvero", "Per stampare più veloce", "Non serve"],
+        correct: 0,
+        explain: "Con il peso aggiornato OrcaForge ti avvisa prima di iniziare una stampa che la bobina non finirebbe.",
+      },
+    ],
+    make: "Registra le tue bobine in Spoolman e scala i grammi dopo la prossima stampa.",
   },
 ];

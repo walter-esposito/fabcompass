@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { Process } from "../../types";
 import {
   LESSONS,
   LEVELS,
@@ -11,6 +10,7 @@ import {
   XP_MADE,
   XP_QUIZ,
   type Lesson,
+  type TrackId,
 } from "./lessons";
 import "./academy.css";
 
@@ -93,7 +93,7 @@ function levelOf(xp: number) {
 export default function AcademyPage() {
   const { t } = useTranslation();
   const [progress, setProgress] = useState<Progress>(loadProgress);
-  const [track, setTrack] = useState<Process>("cnc");
+  const [track, setTrack] = useState<TrackId>("base");
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -129,7 +129,7 @@ export default function AcademyPage() {
           <div className="overline">{t("Inizio")}</div>
           <h1>{t("Accademia")}</h1>
           <p className="sub">
-            {t("Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file già pronto nella pagina guidata e finisce con un quiz. Guadagni punti, sblocchi la lezione successiva e, se realizzi davvero il pezzo, ottieni un bonus.")}
+            {t("Impara le basi con piccoli progetti di prova: ogni lezione spiega un concetto, apre il file già pronto o lo strumento giusto e finisce con un quiz. Guadagni punti, sblocchi la lezione successiva e, se realizzi davvero il pezzo, ottieni un bonus.")}
           </p>
         </div>
       </header>
@@ -170,7 +170,7 @@ export default function AcademyPage() {
         </div>
       </div>
 
-      <div className="grid3 academy-track-cards">
+      <div className="academy-track-cards">
         {TRACKS.map((tr) => {
           const ls = LESSONS.filter((l) => l.track === tr.id);
           const done = ls.filter((l) => progress[l.id]?.done).length;
@@ -275,6 +275,7 @@ function LessonCard({
   const maxXp = lesson.quiz.length * XP_QUIZ + XP_DONE + XP_MADE;
 
   async function openSample() {
+    if (!lesson.sample) return;
     setOpening(true);
     setError("");
     try {
@@ -336,9 +337,16 @@ function LessonCard({
             ))}
           </ol>
           <div className="conn-actions">
-            <button className="btn btn-secondary" onClick={() => void openSample()} disabled={opening}>
-              {opening ? t("Apro il file…") : t("Apri il file di prova nella pagina guidata")}
-            </button>
+            {lesson.sample && (
+              <button className="btn btn-secondary" onClick={() => void openSample()} disabled={opening}>
+                {opening ? t("Apro il file…") : t("Apri il file di prova nella pagina guidata")}
+              </button>
+            )}
+            {lesson.tool && (
+              <button className="btn btn-secondary" onClick={() => navigate(lesson.tool!.to)}>
+                {t(lesson.tool.label)} →
+              </button>
+            )}
           </div>
           {error && <div className="status-err">{error}</div>}
 

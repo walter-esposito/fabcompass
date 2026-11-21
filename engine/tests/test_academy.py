@@ -52,6 +52,8 @@ def test_endpoint(tmp_path):
     ("cnc_portachiavi", (60, 30), 3),
     ("cnc_taglio_materiale", (40, 28), 3),
     ("cnc_test_corrivo", (36, 22), 8),
+    ("cnc_tasca", (60, 40), 3),
+    ("cnc_incastro", (50, 50), 2),
     ("laser_cerchio", (30, 30), 1),
     ("laser_quadrato", (30, 30), 1),
     ("laser_kerf", (30, 30), 2),
@@ -110,6 +112,25 @@ def test_lezioni_cnc(tmp_path):
     res = _cnc(tmp_path, "cnc_test_corrivo", [prof])
     assert res["preview"]["warnings"] == []
     assert len(_work(res, "profile")) == 32   # 8 forme x 4 passate
+
+
+def test_lezioni_cnc_tasca_ponticelli_tacche(tmp_path):
+    prof = Operation(type=OperationType.PROFILE, tool_id="tool_endmill_3", depth=3.3, stepdown=1)
+    # 10. tasche: con il ritaglio attivo si svuotano solo le forme interne,
+    # il ritaglio viene per ultimo
+    pocket = Operation(type=OperationType.POCKET, tool_id="tool_endmill_3", depth=1.5, stepdown=0.75)
+    res = _cnc(tmp_path, "cnc_tasca", [pocket, prof])
+    assert res["preview"]["warnings"] == []
+    kinds = [p["type"] for p in res["preview"]["paths"] if p.get("rapid") is False]
+    assert kinds[0] == "pocket" and kinds[-1] == "profile"
+    pts = [q for path in _work(res, "pocket") for q in path]
+    xs = [q[0] for q in pts]
+    assert max(xs) - min(xs) < 45                   # solo le due tasche (il pezzo e' 60)
+    # 11. ponticelli + tacche: piu' percorso del ritaglio semplice
+    plain = _cnc(tmp_path, "cnc_incastro", [prof])
+    both = _cnc(tmp_path, "cnc_incastro", [prof.model_copy(update={"tabs": True, "dogbone": True})])
+    assert both["preview"]["warnings"] == [] or all("ponticell" in w.lower() for w in both["preview"]["warnings"])
+    assert both["gcode"] != plain["gcode"]
 
 
 def test_lezioni_laser(tmp_path):

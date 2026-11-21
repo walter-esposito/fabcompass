@@ -18,6 +18,14 @@
 .academy-track-card.academy-track-fdm {
   border-top-color: var(--fdm);
 }
+.academy-track-card.academy-track-base {
+  border-top-color: var(--ok);
+}
+.academy-track-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
 
 .academy-track-card.academy-track-on {
   border-color: var(--accent);

@@ -118,6 +118,14 @@ SAMPLES: Dict[str, Tuple[str, Callable[[], str]]] = {
         (_rect(6, 4, 0.5, 12), CUT), (_rect(14, 4, 10, 10), CUT),
         (_circle(21, 23, 3), CUT),
         ("M 28 14 L 38 14 L 38 18 L 33 18 L 33 26 L 28 26 Z", CUT)])),
+    # tasca (2026-11-21): piastra con un incavo rettangolare e uno tondo da
+    # svuotare, poi il ritaglio del contorno
+    "cnc_tasca": ("piastra_con_tasche.svg", lambda: _svg(60, 40, [
+        _rounded_rect(0, 0, 60, 40, 4), _rounded_rect(8, 8, 28, 24, 3), _circle(47, 20, 6)])),
+    # ponticelli + tacche negli angoli: piastra con un foro quadrato da 20 mm
+    # in cui deve entrare un quadratino da 20 mm
+    "cnc_incastro": ("piastra_incastro.svg", lambda: _svg(50, 50, [
+        _rect(0, 0, 50, 50), _rect(15, 15, 20, 20)])),
     # --- Laser
     "laser_cerchio": ("cerchio_30mm.svg", lambda: _svg(30, 30, [_circle(15, 15, 15)])),
     "laser_quadrato": ("quadrato_30mm.svg", lambda: _svg(30, 30, [_rect(0, 0, 30, 30)])),
