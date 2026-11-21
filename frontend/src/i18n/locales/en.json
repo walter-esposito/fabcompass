@@ -3777,5 +3777,13 @@
   "Avvia il controllo": "Start watching",
   "È un aiuto, non una garanzia: non lasciare la stampante da sola per ore. Tieni OrcaForge aperto.": "It's a help, not a guarantee: don't leave the printer alone for hours. Keep OrcaForge open.",
   "Avvisa se la stampa si rovina (spaghetti, pezzo staccato)": "Warns if the print fails (spaghetti, part come loose)",
-  "Controllo errori": "Failure check"
+  "Controllo errori": "Failure check",
+  "Stampa avviata.": "Print started.",
+  "In coda: {{n}}": "Queued: {{n}}",
+  "Più su": "Move up",
+  "Ho tolto il pezzo di prima: il piatto è libero e pulito": "I removed the previous part: the bed is clear and clean",
+  "Avvia la prossima": "Start the next one",
+  "Quando la stampante ha finito potrai avviare la prossima da qui.": "When the printer has finished you can start the next one from here.",
+  "In coda per {{p}}: la avvii da Profili → Connessioni quando la stampante è libera.": "Queued for {{p}}: start it from Profiles → Connections when the printer is free.",
+  "+ Aggiungi alla coda di stampa": "+ Add to the print queue"
 }

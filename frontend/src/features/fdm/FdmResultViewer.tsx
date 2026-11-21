@@ -107,6 +107,7 @@ export default function FdmResultViewer({
           </div>
         )}
       </div>
+      <QueueButton jobId={jobId} machineName={machine?.name} />
       <ToolpathViewer
         mode="fdm"
         preview={preview}
@@ -210,6 +211,45 @@ function FilamentCost({ grams }: { grams: number[] }) {
           {t("bobina a {{p}} €/kg (cambia)", { p: price })}
         </button>
       )}
+    </div>
+  );
+}
+
+
+// "Aggiungi alla coda" (2026-11-21): la stampa aspetta il suo turno nella
+// riga della stampante in Connessioni.
+function QueueButton({ jobId, machineName }: { jobId: string; machineName?: string }) {
+  const { t } = useTranslation();
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    setDone(false);
+    setErr("");
+  }, [jobId]);
+  return (
+    <div className="fdm-queue">
+      {done ? (
+        <span className="status-ok small">
+          ✓ {t("In coda per {{p}}: la avvii da Profili → Connessioni quando la stampante è libera.", { p: machineName ?? "" })}
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="fdm-price-link"
+          onClick={() =>
+            void api
+              .queueAdd(jobId)
+              .then(() => {
+                setDone(true);
+                window.dispatchEvent(new Event("orcaforge:queue"));
+              })
+              .catch((e) => setErr(e instanceof Error ? e.message : String(e)))
+          }
+        >
+          {t("+ Aggiungi alla coda di stampa")}
+        </button>
+      )}
+      {err && <span className="status-err small"> {err}</span>}
     </div>
   );
 }

@@ -53,6 +53,15 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // altre macchine restituiscono 502 ("host non configurato") e
 // `parseError` mette gia' il dettaglio in Error.message.
 // ------------------------------------------------------------------
+// Coda di stampa
+export interface QueueItem {
+  job_id: string;
+  name: string;
+  added: string;
+  est_time_min: number | null;
+  filament_g: number[] | null;
+}
+
 // Controllo errori
 export interface WatchInfo {
   watch: { state: string; score: number; last: number; checks: number; auto_pause: boolean; interval: number; alert_at: string | null; error: string | null } | null;
@@ -566,6 +575,18 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.text();
   },
+
+  // Coda di stampa
+  queue: () => http<{ queues: Record<string, QueueItem[]> }>("/api/queue"),
+  queueAdd: (jobId: string) =>
+    http<{ queues: Record<string, QueueItem[]> }>("/api/queue", { method: "POST", body: JSON.stringify({ job_id: jobId }) }),
+  queueRemove: (jobId: string) => http<{ queues: Record<string, QueueItem[]> }>(`/api/queue/${encodeURIComponent(jobId)}`, { method: "DELETE" }),
+  queueMove: (machineId: string, jobId: string, delta: number) =>
+    http<{ queues: Record<string, QueueItem[]> }>(
+      `/api/queue/${encodeURIComponent(machineId)}/move?job_id=${encodeURIComponent(jobId)}&delta=${delta}`,
+      { method: "POST" },
+    ),
+  queueNext: (machineId: string) => http<{ started: string }>(`/api/queue/${encodeURIComponent(machineId)}/next`, { method: "POST" }),
 
   // Controllo errori con la fotocamera
   watch: (machineId: string) => http<WatchInfo>(`/api/printers/${encodeURIComponent(machineId)}/watch`),

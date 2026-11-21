@@ -12,6 +12,7 @@ import { ConnectionCheck, RemoteAccessGuide } from "./RemoteAccess";
 import NetworkScan, { CONNECTIONS_CHANGED } from "./NetworkScan";
 import TimelapsePanel from "./TimelapsePanel";
 import WatchPanel from "./WatchPanel";
+import QueuePanel from "./QueuePanel";
 import "./connections.css";
 
 // Stato live stampanti (wave 6-2): per ogni macchina configurata
@@ -302,6 +303,7 @@ function ConnectionRow({
           onClose={() => setCameraOpen(false)}
         />
       )}
+      {conn.configured && <QueuePanel machineId={conn.machine_id} idle={status?.state === "idle"} />}
       {conn.configured && tlOpen && <TimelapsePanel machineId={conn.machine_id} />}
       {conn.configured && watchOpen && <WatchPanel machineId={conn.machine_id} />}
       {conn.detail && <div className="conn-detail">{conn.detail}</div>}

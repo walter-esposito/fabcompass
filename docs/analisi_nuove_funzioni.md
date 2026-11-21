@@ -21,7 +21,7 @@ la licenza di OrcaForge.
 | C4 | V-carve a profondità variabile | **già presente** (la fresa a V segue la linea mediana; gli intarsi a V restano un possibile sviluppo) |
 | F3 | Controllo errori con fotocamera | **fatto** (pulsante «Controllo errori» in Connessioni; modello Obico scaricato su richiesta; licenza dei pesi da verificare) |
 | C3 | Rilievo 3D | **fatto** (idea CNC «Rilievo da foto») |
-| F5 | Coda di stampa | da fare |
+| F5 | Coda di stampa | **fatto** («Aggiungi alla coda» nel risultato, coda nella riga della stampante; la prossima parte solo su conferma) |
 | L5 | Invio diretto al laser Grbl | da fare |
 | C6 | PCB da Gerber | da fare |
 | F7 | Oggetti parametrici | da fare |

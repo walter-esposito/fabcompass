@@ -63,6 +63,7 @@ from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
 from .services import timelapse as tl
 from .services import failure_watch as fwatch
+from .services import print_queue as pqueue
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
 from .services.fdm import card3d
@@ -5871,6 +5872,88 @@ async def printer_upload(machine_id: str, body: _JobIdBody) -> dict:
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     return {"machine_id": machine_id, "remote_name": remote}
+
+
+# ------------------------------------------------ coda di stampa (2026-11-21)
+
+
+def _queue_payload() -> dict:
+    pqueue.prune(set(_JOBS.keys()))
+    out = {}
+    for mid, items in pqueue.all_queues().items():
+        rows = []
+        for it in items:
+            job = _JOBS.get(it["job_id"])
+            if not job:
+                continue
+            pv = job.preview or {}
+            rows.append({"job_id": job.id, "name": job.name, "added": it["added"],
+                         "est_time_min": pv.get("est_time_min"), "filament_g": pv.get("filament_g")})
+        if rows:
+            out[mid] = rows
+    return {"queues": out}
+
+
+class _QueueAdd(BaseModel):
+    job_id: str
+
+
+@app.get("/api/queue")
+def queue_list() -> dict:
+    return _queue_payload()
+
+
+@app.post("/api/queue")
+def queue_add(body: _QueueAdd) -> dict:
+    job = _JOBS.get(body.job_id)
+    if not job or job.process != Process.FDM or job.status not in (JobStatus.READY, JobStatus.SENT):
+        raise HTTPException(status_code=404, detail="stampa pronta non trovata")
+    pqueue.add(job.machine_id, job.id)
+    return _queue_payload()
+
+
+@app.delete("/api/queue/{job_id}")
+def queue_remove(job_id: str) -> dict:
+    pqueue.remove(job_id)
+    return _queue_payload()
+
+
+@app.post("/api/queue/{machine_id}/move")
+def queue_move(machine_id: str, job_id: str, delta: int = -1) -> dict:
+    pqueue.move(machine_id, job_id, max(-1, min(1, delta)))
+    return _queue_payload()
+
+
+@app.post("/api/queue/{machine_id}/next")
+async def queue_next(machine_id: str) -> dict:
+    """Carica e avvia la prima stampa in coda (dopo la conferma
+    dell'utente che il piatto e' libero). Solo a stampante ferma."""
+    items = pqueue.all_queues().get(machine_id) or []
+    if not items:
+        raise HTTPException(status_code=404, detail="coda vuota")
+    client = _require_client(machine_id)
+    try:
+        st = await client.get_status()
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    if st.get("state") not in ("idle", "complete", "standby"):
+        raise HTTPException(status_code=409, detail="La stampante non è libera: aspetta che finisca.")
+    job_id = items[0]["job_id"]
+    job = _JOBS.get(job_id)
+    if job and len((job.preview or {}).get("filament_g") or []) > 1:
+        raise HTTPException(status_code=409, detail=(
+            "È una stampa a più colori: aprila e avviala dalla pagina Stampa 3D per scegliere "
+            "le bobine."))
+    sent = await send_fdm_machine(machine_id, job_id=job_id, dry_run=False)
+    remote = sent.get("remote_name")
+    if not remote:
+        raise HTTPException(status_code=409, detail="Questa stampante non si avvia via rete: usa la chiavetta.")
+    try:
+        await client.start(remote)
+    except Exception as exc:
+        raise _conn_http_error(exc) from exc
+    pqueue.remove(job_id)
+    return {"started": job_id, **_queue_payload()}
 
 
 @app.post("/api/printers/{machine_id}/start")

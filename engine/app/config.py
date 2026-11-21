@@ -24,6 +24,8 @@ CALIBRATIONS_PATH = DATA_DIR / "calibrations.json"
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto
 TIMELAPSE_DIR = DATA_DIR / "timelapse"
+# Coda di stampa (services/print_queue.py)
+QUEUE_PATH = DATA_DIR / "queue.json"
 # Modelli scaricati su richiesta (ritaglio foto, controllo errori di stampa)
 MODELS_DIR = Path(os.environ.get("ORCAFORGE_MODELS_DIR", DATA_DIR / "models"))
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
