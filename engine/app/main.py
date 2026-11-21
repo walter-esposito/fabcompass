@@ -345,6 +345,10 @@ def _parse_plan(plan: str, default_tool: str, laser: bool = False):
                 power=(float(raw["power"]) if (laser and raw.get("power")) else None),
                 tabs=bool(raw.get("tabs")) and not laser,
                 dogbone=bool(raw.get("dogbone")) and not laser,
+                # tasca: passo laterale (sgrossatura leggera), 5..90% della fresa
+                stepover=(min(max(float(raw["stepover"]), 0.05 * TOOLS[tool_id].diameter),
+                              0.9 * TOOLS[tool_id].diameter)
+                          if raw.get("stepover") and not laser else None),
             ))
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=f"valori non validi nel plan: {exc}") from exc

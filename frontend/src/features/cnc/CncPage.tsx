@@ -49,6 +49,8 @@ interface OpState extends OpSettings {
   enabled: boolean;
   tabs?: boolean;
   dogbone?: boolean;
+  // tasca: sgrossatura leggera (passo stretto, passate profonde)
+  light?: boolean;
   custom: boolean; // true = l'utente ha modificato i valori consigliati
 }
 
@@ -674,6 +676,17 @@ export default function CncPage() {
       pocket: { ...blank, enabled: false },
     };
   });
+  // Sgrossatura leggera (stile adattivo, 2026-11-21): passo laterale 15% del
+  // diametro e passate fino a un diametro: la fresa lavora sul fianco con
+  // poco impegno, meno sforzo per le macchine leggere (3018, Z1).
+  function lightPocket(st: OpState): { stepover: number; stepdown: number } {
+    const d = tools.find((tl) => tl.id === st.toolId)?.diameter ?? 3.175;
+    return {
+      stepover: Math.round(d * 0.15 * 100) / 100,
+      stepdown: Math.min(d, Math.max(st.stepdown * 2.5, st.stepdown || d)),
+    };
+  }
+
   // un file per fresa: le operazioni con utensili diversi diventano passi
   // separati (la macchina non si ferma da sola per il cambio utensile)
   const [jobs, setJobs] = useState<{ job: Job; ops: CncOp[] }[]>([]);
@@ -794,6 +807,7 @@ export default function CncPage() {
             stepdown: ops[op].stepdown,
             feed: ops[op].feed,
             ...(op === "profile" ? { tabs: !!ops[op].tabs, dogbone: !!ops[op].dogbone } : {}),
+            ...(op === "pocket" && ops[op].light ? lightPocket(ops[op]) : {}),
           })),
           material_id: materialId || undefined,
           origin,
@@ -1066,6 +1080,12 @@ export default function CncPage() {
                       rec.why
                     )}
                   </div>
+                  {op === "pocket" && (
+                    <label className="laser-check-row">
+                      <input type="checkbox" checked={!!st.light} onChange={(e) => patchOp(op, { light: e.target.checked }, false)} />
+                      <span>{t("Sgrossatura leggera: passate profonde ma strette (15% della fresa). La fresa lavora sul fianco con poco sforzo: meglio per le macchine leggere e i materiali duri.")}</span>
+                    </label>
+                  )}
                   {op === "profile" && (
                     <>
                       <label className="laser-check-row">

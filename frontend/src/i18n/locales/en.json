@@ -3829,5 +3829,6 @@
   "Si stampa così com'è (braccio lungo sul piatto). Per carichi pesanti: 4 pareti, riempimento 50% e PETG.": "Print it as it is (long arm on the bed). For heavy loads: 4 walls, 50% infill and PETG.",
   "Un barattolo con il tappo che si avvita davvero, su misura.": "A jar with a lid that really screws on, made to measure.",
   "Viti esagonali con dado da M8 a M20, con il filetto facile da stampare.": "Hex bolts with nuts from M8 to M20, with an easy-to-print thread.",
-  "Staffa ad angolo su misura con raccordo, rinforzo e fori per le viti.": "Made-to-measure corner bracket with fillet, gusset and screw holes."
+  "Staffa ad angolo su misura con raccordo, rinforzo e fori per le viti.": "Made-to-measure corner bracket with fillet, gusset and screw holes.",
+  "Sgrossatura leggera: passate profonde ma strette (15% della fresa). La fresa lavora sul fianco con poco sforzo: meglio per le macchine leggere e i materiali duri.": "Light roughing: deep but narrow passes (15% of the bit). The bit cuts with its side under little load: better for light machines and hard materials."
 }

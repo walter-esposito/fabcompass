@@ -112,6 +112,8 @@ export interface PlanOperation {
   power?: number;
   tabs?: boolean;
   dogbone?: boolean;
+  // tasca: passo laterale in mm (sgrossatura leggera)
+  stepover?: number;
 }
 
 export interface JobPlan {
