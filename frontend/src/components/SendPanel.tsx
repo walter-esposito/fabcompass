@@ -6,6 +6,7 @@ import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
 import { CameraView } from "../features/connections/ConnectionsPanel";
 import SpoolDeduct from "./SpoolDeduct";
+import TimelapsePanel from "../features/connections/TimelapsePanel";
 import SpoolMapping, {
   assignmentProblems,
   suggestAssignment,
@@ -24,6 +25,13 @@ function extractLines(data: Record<string, unknown>): number | null {
   }
   return null;
 }
+
+const TL_KEY = "orcaforge.fdm.timelapse";
+const TL_CHOICES: [number, string][] = [
+  [0, "No"],
+  [10, "Una foto ogni 10 s"],
+  [30, "Ogni 30 s"],
+];
 
 // Pannello "Invio alla macchina" (condiviso dalla card job di
 // ImportPage/SitesPage): checkbox dry run (default on) + invio +
@@ -57,6 +65,23 @@ export default function SendPanel({
   const [fileFilaments, setFileFilaments] = useState<FileFilament[]>([]);
   const [assign, setAssign] = useState<Assignment>({});
   const [cameraOpen, setCameraOpen] = useState(false);
+  // Timelapse a richiesta all'avvio (2026-11-23): scelta ricordata.
+  const [timelapse, setTimelapse] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem(TL_KEY) ?? "0") || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [tlMsg, setTlMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  function chooseTimelapse(v: number) {
+    setTimelapse(v);
+    try {
+      localStorage.setItem(TL_KEY, String(v));
+    } catch {
+      /* archivio del browser non disponibile */
+    }
+  }
 
   // Guardia unmount: blocca gli update di stato dopo che il pannello
   // e' stato abbandonato (la card cambia/rimonta).
@@ -132,6 +157,18 @@ export default function SendPanel({
       if (alive.current) {
         setStartMsg({ ok: true, text: t("Stampa avviata: la stampante si scalda e prepara il piatto (qualche minuto), poi parte. Guarda il primo strato qui sotto.") });
         setCameraOpen(true);
+      }
+      if (timelapse > 0) {
+        try {
+          await api.timelapseStart(machineId, timelapse);
+          if (alive.current) setTlMsg({ ok: true, text: "" });
+        } catch (e) {
+          if (alive.current)
+            setTlMsg({
+              ok: false,
+              text: t("Stampa avviata, ma il timelapse non parte: {{e}}", { e: e instanceof Error ? e.message : String(e) }),
+            });
+        }
       }
     } catch (e) {
       if (alive.current) setStartMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -235,6 +272,21 @@ export default function SendPanel({
                   name={`spool-${jobId}`}
                 />
               )}
+              <div className="send-row send-timelapse">
+                <span className="small">{t("Timelapse")}</span>
+                <div className="seg">
+                  {TL_CHOICES.map(([v, label]) => (
+                    <button key={v} type="button" className={timelapse === v ? "active" : ""} onClick={() => chooseTimelapse(v)}>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
+                <span className="muted small">
+                  {timelapse > 0
+                    ? t("OrcaForge scatta una foto ogni {{s}} s con la fotocamera della stampante e a fine stampa monta il video. Tieni OrcaForge aperto.", { s: timelapse })
+                    : t("Facoltativo: un video accelerato della stampa.")}
+                </span>
+              </div>
               <div className="send-row">
                 <button
                   className="btn btn-secondary"
@@ -260,6 +312,8 @@ export default function SendPanel({
               {startMsg.text}
             </div>
           )}
+          {process === "fdm" && startMsg?.ok && tlMsg && !tlMsg.ok && <div className="status-warn">{tlMsg.text}</div>}
+          {process === "fdm" && startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} />}
           {process === "fdm" && startMsg?.ok && (
             <SpoolDeduct filaments={fileFilaments} printerStatus={printerStatus} />
           )}
