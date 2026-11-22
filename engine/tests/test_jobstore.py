@@ -71,6 +71,9 @@ def test_pop_cancella_il_file(tmp_path):
 
 
 def test_api_riavvio_elenco_e_elimina(tmp_path):
+    # i lavori in memoria lasciati dagli altri test (massimo 50 tenuti)
+    # farebbero scartare questo come il piu' vecchio
+    dict.clear(main_mod._JOBS)
     job = _job(tmp_path, "zz9", JobStatus.READY)
     job.preview = {"paths": [], "layers": [0.2]}
     s = JobStore(lambda: config.JOBS_DIR)
