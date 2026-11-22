@@ -3961,5 +3961,12 @@
   "spools.smIntro": "Not needed to use spools. If you already use <b>Spoolman</b> (a separate open-source program, often with Klipper), connect it: OrcaForge imports its spools and deducts grams there too. It installs with Docker: <c>github.com/Donkie/Spoolman</c>.",
   "inv.intro2": "Keep track of your stock and get a warning when something is running low: materials for CNC and laser, tools and <b>filament spools</b>. To learn how to work a material, see the <mat>Materials guide</mat>.",
   "La libreria è in inglese: ho cercato «{{q}}».": "The library is in English: I searched for «{{q}}».",
-  "Colore o marca (es. nero opaco, Prusament)…": "Color or brand (e.g. matte black, Prusament)…"
+  "Colore o marca (es. nero opaco, Prusament)…": "Color or brand (e.g. matte black, Prusament)…",
+  "Telecamera": "Camera",
+  "Mostra la telecamera": "Show camera",
+  "Nascondi la telecamera": "Hide camera",
+  "Salva una foto": "Save a photo",
+  "Telecamera della macchina": "Machine camera",
+  "La telecamera non risponde. Se Makera Studio la sta mostrando, chiudi lì la vista della telecamera (ne regge una sola) e riprova.": "The camera is not responding. If Makera Studio is showing it, close the camera view there (it supports only one viewer) and try again.",
+  "Mentre la guardi qui, la vista della telecamera in Makera Studio può fermarsi: la Z1 ne regge una alla volta.": "While you watch it here, the camera view in Makera Studio may stop: the Z1 supports one viewer at a time."
 }

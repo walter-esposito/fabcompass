@@ -19,6 +19,9 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     # bobine e Spoolman: mai quelli reali dell'utente
     monkeypatch.setattr(config, "SPOOLS_PATH", tmp_path / "spools.json")
     monkeypatch.setattr(config, "SPOOLMAN_CONFIG_PATH", tmp_path / "spoolman.json")
+    # connessioni: mai le macchine vere dell'utente (2026-11-22: un test
+    # raggiungeva la Z1 reale con l'IP salvato)
+    monkeypatch.setattr(config, "CONNECTIONS_CONFIG_PATH", tmp_path / "connections.json")
 
 
 @pytest.fixture(autouse=True)

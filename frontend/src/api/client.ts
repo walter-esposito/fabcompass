@@ -423,6 +423,9 @@ export const api = {
 
   cncConnection: (machineId: string) =>
     http<{ host: string | null; port: number }>(`/api/cnc/machines/${machineId}/connection`),
+  // telecamera integrata Makera Z1: URL diretti (per <img> e download)
+  cncCameraUrl: (machineId: string, kind: "stream" | "snapshot") =>
+    `${BASE}/api/cnc/machines/${encodeURIComponent(machineId)}/camera/${kind}`,
   cncSetConnection: (machineId: string, host: string, port = 2222) =>
     http<{ host: string; port: number }>(`/api/cnc/machines/${machineId}/connection`, {
       method: "POST",

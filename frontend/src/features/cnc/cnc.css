@@ -319,3 +319,19 @@
 .cnc-feeds td:first-child {
   color: var(--muted);
 }
+
+/* Telecamera Makera Z1 (2026-11-22) */
+.z1-camera h3 {
+  margin: 0;
+}
+
+.z1-camera-view {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin-top: 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: #000;
+  aspect-ratio: 4 / 3;
+}

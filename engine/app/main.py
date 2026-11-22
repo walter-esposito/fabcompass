@@ -492,6 +492,41 @@ def cnc_machine_status(machine_id: str) -> dict:
         raise HTTPException(status_code=502, detail=f"comando macchina fallito: {exc}") from exc
 
 
+def _z1_camera_host(machine_id: str) -> str:
+    machine = _effective_machine(machine_id)
+    if (machine.get("gcode_dialect") or "") != "smoothieware":
+        raise HTTPException(status_code=422, detail="telecamera disponibile solo sulle Makera Z1")
+    host = ((machine.get("connection") or {}).get("host") or "").strip()
+    if not host:
+        raise HTTPException(status_code=409, detail="collega prima la macchina (indirizzo IP)")
+    return host
+
+
+@app.get("/api/cnc/machines/{machine_id}/camera/snapshot")
+async def cnc_camera_snapshot(machine_id: str) -> Response:
+    """Una foto dalla telecamera integrata della Z1 (JPEG)."""
+    from .services.cnc import z1_camera
+
+    try:
+        jpg = await z1_camera.snapshot(_z1_camera_host(machine_id))
+    except z1_camera.CameraError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return Response(content=jpg, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/cnc/machines/{machine_id}/camera/stream")
+async def cnc_camera_stream(machine_id: str, fps: float = 10.0) -> StreamingResponse:
+    """Video dal vivo (MJPEG, per un <img>): un solo collegamento alla
+    telecamera condiviso da tutte le finestre (services/cnc/z1_camera)."""
+    from .services.cnc import z1_camera
+
+    host = _z1_camera_host(machine_id)
+    return StreamingResponse(z1_camera.mjpeg(host, fps),
+                             media_type="multipart/x-mixed-replace; boundary=frame",
+                             headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/cnc/machines/{machine_id}/pause")
 def cnc_machine_pause(machine_id: str) -> dict:
     """Mette in pausa il G-code in esecuzione."""

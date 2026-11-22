@@ -39,6 +39,7 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 | --- | --- | --- |
 | [OpenSpindle](https://github.com/openspindle/openspindle) | reference concettuale per framing/protocollo Makera Z1 (z1proto.py, makera_link.py, z1_sim.py) | MIT |
 | [makera-z1-pendant](https://github.com/jimmyvegas29/makera-z1-pendant) | reference concettuale per il controllo manuale della Z1 (jog a passi con limiti di corsa, G10 L20 con annulla, G53 G0 Z-2, luce/aspirazione, comandi di shell senza "ok", annunci UDP 3333): makera_link.py, machine.py, MachineControl.tsx. Nessun codice copiato | MIT |
+| [ha-makera-z1](https://github.com/Kannix2005/ha-makera-z1) | reference concettuale per la telecamera integrata della Z1 (WebSocket :82/ws_video, messaggio "start_stream", un solo spettatore): services/cnc/z1_camera.py. Nessun codice copiato | MIT |
 | [z1-macros](https://github.com/blackveilprecision/z1-macros) | reference documentale (firmware-reference: righe da 63 caratteri, M3 senza utensile, limiti M223) per makera_post.py e machine.py. Nessun codice copiato | MIT |
 | [cnc-facing](https://github.com/nilsan/cnc-facing) e face-to-thickness di [z1-macros](https://github.com/blackveilprecision/z1-macros) | idee per la spianatura (passate uguali, discese fuori dal pezzo, avviso morsetti): cnc/facing.py e FacingTab.tsx. Nessun codice copiato | MPL-2.0 / MIT |
 | [OrcaSlicer — guida alle calibrazioni](https://www.orcaslicer.com/wiki/guides/calibration_guide) | ordine e intervalli delle prove di calibrazione (fdm/calibration.py). Nessun codice copiato | AGPL-3.0 |
