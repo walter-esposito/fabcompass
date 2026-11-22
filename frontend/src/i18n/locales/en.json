@@ -3959,5 +3959,7 @@
   "deduct.none": "Want to know how much filament you have left? Add your spools in <mag>Inventory</mag>: after each print OrcaForge deducts the grams.",
   "deduct.hint2": "Match each color to the real spool, check the grams and press &quot;Deduct&quot;: they are taken off your <mag>spools</mag>. Optional, confirmed by you.",
   "spools.smIntro": "Not needed to use spools. If you already use <b>Spoolman</b> (a separate open-source program, often with Klipper), connect it: OrcaForge imports its spools and deducts grams there too. It installs with Docker: <c>github.com/Donkie/Spoolman</c>.",
-  "inv.intro2": "Keep track of your stock and get a warning when something is running low: materials for CNC and laser, tools and <b>filament spools</b>. To learn how to work a material, see the <mat>Materials guide</mat>."
+  "inv.intro2": "Keep track of your stock and get a warning when something is running low: materials for CNC and laser, tools and <b>filament spools</b>. To learn how to work a material, see the <mat>Materials guide</mat>.",
+  "La libreria è in inglese: ho cercato «{{q}}».": "The library is in English: I searched for «{{q}}».",
+  "Colore o marca (es. nero opaco, Prusament)…": "Color or brand (e.g. matte black, Prusament)…"
 }

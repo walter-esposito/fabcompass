@@ -584,6 +584,7 @@ function FilamentColorsPanel() {
   const [colors, setColors] = useState<FilamentColor[]>([]);
   const [meta, setMeta] = useState<Pick<FilamentColorsResponse, "from_cache" | "stale" | "fetched_at"> | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [translated, setTranslated] = useState("");
 
   // Guardia unmount: blocca gli update di stato dopo l'abbandono della pagina.
   const alive = useRef(true);
@@ -602,6 +603,7 @@ function FilamentColorsPanel() {
       if (!alive.current) return;
       setColors(r.colors);
       setMeta({ from_cache: r.from_cache, stale: r.stale, fetched_at: r.fetched_at });
+      setTranslated(r.searched && r.searched.toLowerCase() !== query.trim().toLowerCase() ? r.searched : "");
       setSearched(true);
     } catch (e) {
       // 502 con detail leggibile (sito irraggiungibile, nessuna cache):
@@ -668,7 +670,7 @@ function FilamentColorsPanel() {
           onKeyDown={(e) => {
             if (e.key === "Enter") void search();
           }}
-          placeholder={t("Cerca colore / brand…")}
+          placeholder={t("Colore o marca (es. nero opaco, Prusament)…")}
           aria-label={t("Cerca colore / brand…")}
         />
         <button className="btn btn-primary" onClick={() => void search()} disabled={busy}>
@@ -676,6 +678,9 @@ function FilamentColorsPanel() {
         </button>
       </div>
       {error && <div className="status-err">{error}</div>}
+      {!busy && !error && translated && (
+        <div className="muted small">{t("La libreria è in inglese: ho cercato «{{q}}».", { q: translated })}</div>
+      )}
       {!busy && !error && meta && (meta.from_cache || meta.stale) && (
         <div className="muted">
           {meta.stale

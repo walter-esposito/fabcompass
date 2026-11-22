@@ -294,3 +294,15 @@ def test_limit_respected(client):
         results = client.search("red", limit=2, client=http)
     assert len(results) == 2
     assert [r["id"] for r in results] == ["4790", "3069"]
+
+# 2026-11-22: ricerca in italiano tradotta (la libreria e' in inglese)
+def test_query_italiana_tradotta():
+    from app.services.sites.filamentcolors import translate_query as tq
+
+    assert tq("nero") == "black"
+    assert tq("Nera") == "black"
+    assert tq("PLA bianco opaco") == "PLA white matte"
+    assert tq("grigia scura") == "grey dark"
+    assert tq("rossi") == "red"
+    assert tq("Prusament Galaxy Black") == "Prusament Galaxy Black"  # gia' inglese: uguale
+    assert tq("") == ""

@@ -86,6 +86,57 @@ class ColorResults(list):
         self.fetched_at = fetched_at
 
 
+
+# Ricerca in italiano (2026-11-22): la libreria e' in inglese ("nero" non
+# trova nulla, "black" si'). Le parole di colore/finitura italiane vengono
+# tradotte prima della ricerca; marche e parole sconosciute restano uguali.
+_IT_EN = {
+    "nero": "black", "bianco": "white", "rosso": "red", "verde": "green",
+    "blu": "blue", "azzurro": "blue", "celeste": "light blue", "giallo": "yellow",
+    "arancione": "orange", "arancio": "orange", "viola": "purple", "lilla": "lilac",
+    "rosa": "pink", "fucsia": "magenta", "magenta": "magenta", "grigio": "grey",
+    "marrone": "brown", "beige": "beige", "panna": "cream", "crema": "cream",
+    "oro": "gold", "dorato": "gold", "argento": "silver", "argentato": "silver",
+    "bronzo": "bronze", "rame": "copper", "trasparente": "clear",
+    "turchese": "turquoise", "acquamarina": "aqua", "ciano": "cyan",
+    "bordeaux": "burgundy", "corallo": "coral", "pesca": "peach", "lime": "lime",
+    "oliva": "olive", "militare": "olive", "sabbia": "sand", "legno": "wood",
+    "marmo": "marble", "seta": "silk", "opaco": "matte", "lucido": "glossy",
+    "scuro": "dark", "chiaro": "light", "fluorescente": "neon", "fluo": "neon",
+    "fosforescente": "glow", "glitter": "glitter", "brillantini": "sparkle",
+    "pietra": "stone", "cielo": "sky", "mare": "ocean", "notte": "night",
+    "neve": "snow", "fuoco": "fire", "cioccolato": "chocolate", "caffe": "coffee",
+    "caffè": "coffee", "carbonio": "carbon", "galassia": "galaxy",
+}
+# femminili e plurali: nera/neri/nere, bianca/bianchi/bianche, grigia/grigi...
+_IRREG = {"bianca": "bianco", "bianchi": "bianco", "bianche": "bianco",
+          "grigia": "grigio", "grigi": "grigio", "grigie": "grigio",
+          "lucida": "lucido", "lucidi": "lucido", "lucide": "lucido",
+          "arancioni": "arancione", "marroni": "marrone", "trasparenti": "trasparente",
+          "fluorescenti": "fluorescente", "fosforescenti": "fosforescente",
+          "celesti": "celeste", "turchesi": "turchese", "argentata": "argentato",
+          "dorata": "dorato", "dorati": "dorato", "dorate": "dorato"}
+
+
+def _it_word(w: str) -> str | None:
+    w = _IRREG.get(w, w)
+    if w in _IT_EN:
+        return _IT_EN[w]
+    for end in ("a", "i", "e"):  # nera -> nero, rossi -> rosso
+        if w.endswith(end) and w[:-1] + "o" in _IT_EN:
+            return _IT_EN[w[:-1] + "o"]
+    return None
+
+
+def translate_query(query: str) -> str:
+    """'PLA nero opaco' -> 'PLA black matte'. Senza parole italiane la
+    query resta identica."""
+    out = []
+    for word in (query or "").split():
+        en = _it_word(word.lower())
+        out.append(en if en else word)
+    return " ".join(out)
+
 def normalize_hex(value: object) -> str | None:
     """Hex -> #rrggbb minuscolo; None se non e' un hex valido.
 

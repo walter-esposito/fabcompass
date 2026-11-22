@@ -1823,6 +1823,8 @@ export type FilamentColorsResponse = {
   stale: boolean;
   fetched_at: string | null;
   source: string;
+  // query davvero cercata (italiano tradotto: "nero" -> "black")
+  searched?: string;
 };
 
 // Insegne e retro' (engine fdm/signs3d): il modulo si costruisce dai campi

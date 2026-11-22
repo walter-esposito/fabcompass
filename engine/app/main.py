@@ -5324,8 +5324,10 @@ def get_filamentcolors(
     ~/.orcaforge/cache/ con TTL 24h (stale ok al fallimento rete)."""
     limit = min(max(1, limit), 100)
     client = sites_filamentcolors.FilamentcolorsClient()
+    # la libreria e' in inglese: "nero opaco" -> "black matte"
+    searched = sites_filamentcolors.translate_query(query.strip())
     try:
-        results = client.search(query=query, limit=limit)
+        results = client.search(query=searched, limit=limit)
     except SiteError as exc:
         raise HTTPException(
             status_code=502,
@@ -5341,6 +5343,7 @@ def get_filamentcolors(
         "stale": results.stale,
         "fetched_at": results.fetched_at,
         "source": "filamentcolors.xyz",
+        "searched": searched,
     }
 
 
