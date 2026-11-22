@@ -254,7 +254,11 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       ? kind.colors.map((c, i) => t("filamento {{n}}: {{what}}", { n: i + 1, what: t(c.label).toLowerCase() }))
       : [t("filamento 1: tutto il pezzo")]
     : undefined;
-  const note = kind
+  // oggetti di un solo colore (formina, timbro...): niente scelta ne' nota
+  const single = (kind?.colors.length ?? 0) <= 1;
+  const note = kind && single
+    ? ""
+    : kind
     ? multicolor
       ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: kind.colors.length })
       : t("Un solo filamento: le scritte e i disegni restano in rilievo, si vedono per l'ombra.")
@@ -290,7 +294,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           <Step n={2} title={t("Cosa scrivere e aspetto")}>
             {basic.map(renderField)}
 
-            <label>
+            {!single && <label>
               {t("Colori")}
               <div className="seg">
                 <button type="button" className={multicolor ? "active" : ""} onClick={() => setMulticolor(true)}>
@@ -300,7 +304,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                   {t("Un colore")}
                 </button>
               </div>
-            </label>
+            </label>}
             <div className="retro-colors">
               {(multicolor ? kind.colors : kind.colors.slice(0, 1)).map((c, i) => (
                 <label key={c.label} className="retro-color">
@@ -409,7 +413,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           colors={printColors}
           colorLabels={labels}
           colorNote={note}
-          createJob={(machineId) => api.retroJob(request!, machineId)}
+          createJob={(machineId, fp) => api.retroJob(request!, machineId, fp)}
         />
       </div>
     </div>

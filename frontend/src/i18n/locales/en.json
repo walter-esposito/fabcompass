@@ -3985,5 +3985,11 @@
   "Dopo l'invio OrcaForge rilegge tutto il file dalla macchina e lo confronta con l'originale: se una sola lettera è diversa, te lo dice. Circa 30 secondi per ogni MB.": "After sending, OrcaForge reads the whole file back from the machine and compares it with the original: if even one letter differs, it tells you. About 30 seconds per MB.",
   "Programmi": "Programs",
   "Cartella vuota.": "Empty folder.",
-  "«{{name}}» non è stato mandato da OrcaForge: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?": "«{{name}}» was not sent by OrcaForge: the machine or Makera Studio may need it (examples, positions). Delete it anyway?"
+  "«{{name}}» non è stato mandato da OrcaForge: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?": "«{{name}}» was not sent by OrcaForge: the machine or Makera Studio may need it (examples, positions). Delete it anyway?",
+  "Materiale del filamento": "Filament material",
+  "Marca e tipo": "Brand and type",
+  "Scegli quello che caricherai: PLA e PETG (e gli altri) si stampano con temperature, ventola e velocità diverse. Se non conosci la marca, lascia «Generic». Se cambi materiale dopo aver preparato, rifai la preparazione.": "Choose what you will load: PLA and PETG (and the others) print with different temperatures, fan and speeds. If you don't know the brand, keep «Generic». If you change material after preparing, prepare again.",
+  "Hai cambiato filamento: premi «Rifai la preparazione», il file sotto è ancora per {{f}}.": "You changed filament: press «Prepare again», the file below is still for {{f}}.",
+  "il filamento predefinito": "the default filament",
+  "Questa bobina è {{s}}, ma il file è preparato per {{f}}: scegli {{s}} in «Materiale del filamento» e rifai la preparazione.": "This spool is {{s}}, but the file is prepared for {{f}}: choose {{s}} in «Filament material» and prepare again."
 }

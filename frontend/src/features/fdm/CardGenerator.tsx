@@ -451,7 +451,7 @@ export default function CardGenerator() {
           ready={ready}
           notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima il nome o un QR (passo 1).")}
           colors={twoColors && !flat ? [baseColor, featureColor] : null}
-          createJob={(machineId) => api.cardJob({ ...params!, ...colorFields }, machineId)}
+          createJob={(machineId, fp) => api.cardJob({ ...params!, ...colorFields }, machineId, fp)}
         />
       </div>
     </div>

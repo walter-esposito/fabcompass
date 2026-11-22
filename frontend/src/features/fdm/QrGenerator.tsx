@@ -262,7 +262,7 @@ export default function QrGenerator() {
           ready={ready}
           notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima un link o un testo (passo 1).")}
           colors={twoColors ? [baseColor, featureColor] : null}
-          createJob={(machineId) => api.qrJob({ ...params!, ...colorFields }, machineId)}
+          createJob={(machineId, fp) => api.qrJob({ ...params!, ...colorFields }, machineId, fp)}
         />
       </div>
     </div>

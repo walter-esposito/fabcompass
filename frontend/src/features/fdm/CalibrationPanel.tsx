@@ -267,6 +267,7 @@ function CalibTestCard({
         title={t("Stampa la prova")}
         ready={!!req.machine_id}
         notReadyHint={t("Scegli la stampante.")}
+        filamentChoice={false}
         createJob={() => api.calibJob({ ...req, test: ts.id })}
         colors={null}
         fixedMachineId={req.machine_id}

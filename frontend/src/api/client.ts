@@ -1073,10 +1073,10 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
-  qrJob: (p: QrParams & Partial<FdmPreviewColor>, machineId: string) =>
+  qrJob: (p: QrParams & Partial<FdmPreviewColor>, machineId: string, filamentPreset?: string) =>
     http<FdmJob>("/api/fdm/qr/job", {
       method: "POST",
-      body: JSON.stringify({ ...p, machine_id: machineId }),
+      body: JSON.stringify({ ...p, machine_id: machineId, filament_preset: filamentPreset }),
     }),
 
   // Generatore biglietto da visita 3D (FDM): STL in codice (engine card3d:
@@ -1092,10 +1092,10 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
-  cardJob: (p: CardParams & Partial<FdmPreviewColor>, machineId: string) =>
+  cardJob: (p: CardParams & Partial<FdmPreviewColor>, machineId: string, filamentPreset?: string) =>
     http<FdmJob>("/api/fdm/card/job", {
       method: "POST",
-      body: JSON.stringify({ ...p, machine_id: machineId }),
+      body: JSON.stringify({ ...p, machine_id: machineId, filament_preset: filamentPreset }),
     }),
 
   // Generatore portachiavi/coaster 3D (FDM): disco base (opz. foro di
@@ -1112,10 +1112,10 @@ export const api = {
       body: JSON.stringify(p),
     }),
 
-  coasterJob: (p: CoasterParams & Partial<FdmPreviewColor>, machineId: string) =>
+  coasterJob: (p: CoasterParams & Partial<FdmPreviewColor>, machineId: string, filamentPreset?: string) =>
     http<FdmJob>("/api/fdm/coaster/job", {
       method: "POST",
-      body: JSON.stringify({ ...p, machine_id: machineId }),
+      body: JSON.stringify({ ...p, machine_id: machineId, filament_preset: filamentPreset }),
     }),
 
   // Font delle scritte di Biglietto e Portachiavi (con anteprima PNG).
@@ -1144,10 +1144,10 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.blob();
   },
-  retroJob: (r: RetroRequest, machineId: string) =>
+  retroJob: (r: RetroRequest, machineId: string, filamentPreset?: string) =>
     http<FdmJob>("/api/fdm/retro/job", {
       method: "POST",
-      body: JSON.stringify({ ...r, machine_id: machineId }),
+      body: JSON.stringify({ ...r, machine_id: machineId, filament_preset: filamentPreset }),
     }),
   photoModel: async (p: PhotoParams): Promise<Blob> => {
     const res = await fetch(`${BASE}/api/fdm/photo/model`, {
@@ -1158,10 +1158,10 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.blob();
   },
-  photoJob: (p: PhotoParams, machineId: string) =>
+  photoJob: (p: PhotoParams, machineId: string, filamentPreset?: string) =>
     http<FdmJob>("/api/fdm/photo/job", {
       method: "POST",
-      body: JSON.stringify({ ...p, machine_id: machineId }),
+      body: JSON.stringify({ ...p, machine_id: machineId, filament_preset: filamentPreset }),
     }),
   photoPalette: (imageB64: string, colors: number, spoolman = false) =>
     http<PhotoPalette>("/api/fdm/photo/palette", {

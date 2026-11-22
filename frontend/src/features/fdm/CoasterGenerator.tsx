@@ -498,7 +498,7 @@ export default function CoasterGenerator() {
           ready={ready}
           notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima un testo o un QR (passo 1), oppure carica un logo.")}
           colors={twoColors && !flat ? [baseColor, featureColor] : null}
-          createJob={(machineId) => api.coasterJob({ ...params!, ...colorFields }, machineId)}
+          createJob={(machineId, fp) => api.coasterJob({ ...params!, ...colorFields }, machineId, fp)}
         />
       </div>
     </div>

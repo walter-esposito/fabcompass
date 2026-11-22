@@ -7,6 +7,7 @@ import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } 
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import FdmResultViewer from "./FdmResultViewer";
+import FilamentPicker from "./FilamentPicker";
 import { RunPanel, SourceBanner, Step, baseName, useIncomingFile } from "../../components/Guided";
 import "./fdm.css";
 import type { FdmJob, FdmMachine } from "./types";
@@ -108,7 +109,6 @@ export default function FdmPage() {
         if (!p.available) return;
         setPresets({ process: p.process, filament: p.filament });
         setProcessPreset(p.default_process ?? p.process[0] ?? "");
-        setFilamentPreset(p.default_filament ?? p.filament[0] ?? "");
       })
       .catch(() => {
         /* niente profili: si usa la configurazione base della stampante */
@@ -344,21 +344,9 @@ export default function FdmPage() {
                       <div className="muted">
                         {t("Il numero è l'altezza dello strato: 0.20 \"Standard\" va bene quasi sempre; valori più piccoli = più dettagli ma più lento, più grandi (\"Draft\") = più veloce e grezzo. \"Strength\" fa pezzi più robusti.")}
                       </div>
-                      <label>
-                        {t("Filamento")}
-                        <select value={filamentPreset} onChange={(e) => setFilamentPreset(e.target.value)}>
-                          {presets.filament.map((f) => (
-                            <option key={f} value={f}>
-                              {f}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="muted">
-                        {t("Scegli il materiale che caricherai (PLA, PETG, TPU…): imposta temperature e velocità giuste. Se non conosci la marca, usa \"Generic\" del materiale. Non sai quale materiale? Vedi la sezione Materiali.")}
-                      </div>
                     </div>
                   )}
+                  <FilamentPicker machineId={machineId} value={filamentPreset} onChange={setFilamentPreset} />
                   <MixColor machineId={machineId} fileName={file?.name ?? null} onChange={setMix} />
                 </Step>
               </div>

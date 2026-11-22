@@ -953,7 +953,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
           colors={printColors}
           colorLabels={labels}
           colorNote={note}
-          createJob={(machineId) => api.photoJob(params!, machineId)}
+          createJob={(machineId, fp) => api.photoJob(params!, machineId, fp)}
         />
       </div>
     </div>

@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { RunPanel, Step, baseName } from "../../components/Guided";
 import type { Preview } from "../../types";
 import FdmResultViewer from "./FdmResultViewer";
+import FilamentPicker from "./FilamentPicker";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
 
@@ -29,10 +30,12 @@ export default function GeneratorPrint({
   step = 3,
   fixedMachineId,
   title,
+  filamentChoice = true,
 }: {
   ready: boolean;
   notReadyHint: string;
-  createJob: (machineId: string) => Promise<FdmJob>;
+  // filamentPreset: profilo filamento scelto (undefined = predefinito)
+  createJob: (machineId: string, filamentPreset?: string) => Promise<FdmJob>;
   // Colori scelti (base, scritte) se la stampa e' a 2 colori; null = 1 colore.
   colors: string[] | null;
   // Etichette e nota per i filamenti (default: base + scritte/QR, 2 colori)
@@ -42,6 +45,8 @@ export default function GeneratorPrint({
   // macchina gia' scelta dalla pagina (niente scelta qui)
   fixedMachineId?: string;
   title?: string;
+  // false = il filamento lo sceglie gia' la pagina (es. calibrazioni)
+  filamentChoice?: boolean;
 }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -53,6 +58,9 @@ export default function GeneratorPrint({
   const [showGcode, setShowGcode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [filament, setFilament] = useState("");
+  // filamento con cui e' stato preparato il risultato mostrato
+  const [preparedWith, setPreparedWith] = useState<string | null>(null);
   const { poll, elapsed, resetElapsed } = useFdmPolling();
 
   const alive = useRef(true);
@@ -96,7 +104,9 @@ export default function GeneratorPrint({
     setShowGcode(false);
     resetElapsed();
     try {
-      const j = await createJob(machineId);
+      const fp = filamentChoice && filament ? filament : undefined;
+      const j = await createJob(machineId, fp);
+      setPreparedWith(fp ?? "");
       if (!alive.current) return;
       setJob(j);
       await poll(j.id, {
@@ -166,10 +176,13 @@ export default function GeneratorPrint({
                 {colorLabels?.[i] ?? (i === 0 ? t("filamento 1: base") : t("filamento 2: scritte e QR"))}
               </span>
             ))}
-            <div className="muted small">
+            {colorNote !== "" && <div className="muted small">
               {colorNote ?? t("Stampa a 2 colori: carica i due filamenti negli slot 1 e 2 (o tieni pronto il cambio colore se la stampante ne ha uno solo).")}
-            </div>
+            </div>}
           </div>
+        )}
+        {filamentChoice && machineId && (
+          <FilamentPicker machineId={machineId} value={filament} onChange={setFilament} />
         )}
         <div className="gen-print-actions">
           <button className="btn btn-primary" onClick={() => void prepare()} disabled={!ready || !machineId || busy}>
@@ -183,6 +196,11 @@ export default function GeneratorPrint({
           </div>
         )}
         {error && <div className="status-err">{error}</div>}
+        {done && filamentChoice && preparedWith !== null && filament && preparedWith !== filament && (
+          <div className="status-warn">
+            {t("Hai cambiato filamento: premi «Rifai la preparazione», il file sotto è ancora per {{f}}.", { f: preparedWith || t("il filamento predefinito") })}
+          </div>
+        )}
       </Step>
 
       {done && job && preview && (

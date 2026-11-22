@@ -4,6 +4,7 @@ import { api, type FilamentSpool } from "../../api/client";
 import type { Preview } from "../../types";
 import ToolpathViewer, { FDM_TOOL_PALETTE } from "../cnc/ToolpathViewer";
 import type { FdmMachine } from "./types";
+import { materialOf } from "./FilamentPicker";
 
 // Risultato della preparazione FDM (condiviso da Stampa 3D e generatori):
 // statistiche oneste + anteprima 3D del percorso + legenda per filamento.
@@ -41,6 +42,8 @@ export default function FdmResultViewer({
   const { t } = useTranslation();
   const [showTravel, setShowTravel] = useState(false);
   const [fileColors, setFileColors] = useState<Record<number, string>>({});
+  // materiale per cui e' stato preparato il file (profilo filamento)
+  const [fileType, setFileType] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -52,6 +55,7 @@ export default function FdmResultViewer({
         const c: Record<number, string> = {};
         for (const x of f.filaments) if (x.color) c[x.index] = x.color;
         setFileColors(c);
+        setFileType(f.filaments[0]?.type ?? "");
       })
       .catch(() => undefined);
     return () => {
@@ -99,7 +103,7 @@ export default function FdmResultViewer({
           </span>
           <strong>{dims ? t("{{w}} × {{h}} mm", { w: round1(dims.width), h: round1(dims.height) }) : "—"}</strong>
         </div>
-        {preview.filament_g && preview.filament_g.length > 0 && <FilamentCost grams={preview.filament_g} />}
+        {preview.filament_g && preview.filament_g.length > 0 && <FilamentCost grams={preview.filament_g} fileType={fileType} />}
         {tools.length > 1 && (
           <div className="fdm-stat">
             <span className="muted">{t("Colori")}</span>
@@ -166,7 +170,7 @@ function readPrice(): number {
 
 const SPOOL_KEY = "orcaforge.filament.spool";
 
-function FilamentCost({ grams }: { grams: number[] }) {
+function FilamentCost({ grams, fileType = "" }: { grams: number[]; fileType?: string }) {
   const { t } = useTranslation();
   const [generic, setPrice] = useState(readPrice);
   const [edit, setEdit] = useState(false);
@@ -229,6 +233,11 @@ function FilamentCost({ grams }: { grams: number[] }) {
       {spool && spool.remaining_g != null && spool.remaining_g < g && (
         <span className="status-warn small">
           {t("Sulla bobina restano {{r}} g: non basta, preparane un'altra.", { r: Math.round(spool.remaining_g) })}
+        </span>
+      )}
+      {spool && fileType && materialOf(spool.material) !== "altro" && materialOf(fileType) !== "altro" && materialOf(spool.material) !== materialOf(fileType) && (
+        <span className="status-warn small">
+          {t("Questa bobina è {{s}}, ma il file è preparato per {{f}}: scegli {{s}} in «Materiale del filamento» e rifai la preparazione.", { s: materialOf(spool.material), f: materialOf(fileType) })}
         </span>
       )}
       {spool && !spool.price_per_kg && <span className="muted small">{t("(questa bobina non ha il prezzo: uso quello generico)")}</span>}

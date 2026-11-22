@@ -187,11 +187,11 @@ export default function BumpGenerator() {
         ready={preview !== null}
         notReadyHint={t("Prima carica un modello e premi «Applica texture».")}
         colors={null}
-        createJob={(machineId) => {
+        createJob={(machineId, fp) => {
           const bin = atob(preview!.stl_b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          return api.createFdmJob(new File([bytes], preview!.filename), machineId);
+          return api.createFdmJob(new File([bytes], preview!.filename), machineId, undefined, undefined, fp ? { filament: fp } : undefined);
         }}
       />
     </>

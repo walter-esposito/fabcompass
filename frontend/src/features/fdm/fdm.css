@@ -655,3 +655,27 @@
 .fdm-price input { width: 64px; padding: 2px 6px; }
 
 .fdm-queue { margin: 4px 0 8px; }
+
+/* Scelta del filamento prima di preparare (FilamentPicker, 2026-11-23) */
+.filament-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-end;
+  margin: 10px 0;
+}
+.filament-picker > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.filament-picker > label:nth-child(2) {
+  flex: 1;
+  min-width: 220px;
+}
+.filament-picker > .muted {
+  flex-basis: 100%;
+}
+.filament-picker-mats {
+  flex-wrap: wrap;
+}

@@ -3000,6 +3000,8 @@ class QrPreviewParamsIn(QrParamsIn, PreviewColorIn):
 
 class QrJobParamsIn(QrParamsIn, PreviewColorIn):
     machine_id: str
+    # profilo filamento OrcaSlicer (PLA, PETG...) scelto prima di preparare
+    filament_preset: Optional[str] = None
 
 
 def _qr_params(body: QrParamsIn) -> qr3d.QrParams:
@@ -3099,6 +3101,8 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, None, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
@@ -3120,10 +3124,11 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
         status=JobStatus.DRAFT,
         created=_now(),
     )
+    job.process_overrides = overrides
     _JOBS[job_id] = job
     _prune_jobs()
     # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
 
     payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
@@ -3204,6 +3209,8 @@ class CardPreviewParamsIn(CardParamsIn, PreviewColorIn):
 
 class CardJobParamsIn(CardParamsIn, PreviewColorIn):
     machine_id: str
+    # profilo filamento OrcaSlicer (PLA, PETG...) scelto prima di preparare
+    filament_preset: Optional[str] = None
 
 
 def _card_icon_grid(icon_b64: Optional[str]) -> Optional[List[List[bool]]]:
@@ -3438,6 +3445,8 @@ async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
         raise HTTPException(status_code=422, detail=_fit_hint(
             exc, p, card3d.build_card_stl, "card") if p else str(exc)) from exc
 
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, None, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
@@ -3459,10 +3468,11 @@ async def create_fdm_card_job(body: CardJobParamsIn) -> dict:
         status=JobStatus.DRAFT,
         created=_now(),
     )
+    job.process_overrides = overrides
     _JOBS[job_id] = job
     _prune_jobs()
     # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
 
     payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
@@ -3529,6 +3539,8 @@ class CoasterPreviewParamsIn(CoasterParamsIn, PreviewColorIn):
 
 class CoasterJobParamsIn(CoasterParamsIn, PreviewColorIn):
     machine_id: str
+    # profilo filamento OrcaSlicer (PLA, PETG...) scelto prima di preparare
+    filament_preset: Optional[str] = None
 
 
 def _coaster_params(body: CoasterParamsIn) -> coaster3d.CoasterParams:
@@ -3768,6 +3780,8 @@ async def create_fdm_coaster_job(body: CoasterJobParamsIn) -> dict:
         raise HTTPException(status_code=422, detail=_fit_hint(
             exc, p, coaster3d.build_coaster_stl, "coaster") if p else str(exc)) from exc
 
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, None, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
     # evita sovrascritture tra job (stesso pattern degli upload).
@@ -3789,10 +3803,11 @@ async def create_fdm_coaster_job(body: CoasterJobParamsIn) -> dict:
         status=JobStatus.DRAFT,
         created=_now(),
     )
+    job.process_overrides = overrides
     _JOBS[job_id] = job
     _prune_jobs()
     # Task orfana accettata nello scaffold: allo shutdown il job resta DRAFT.
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine, None))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
 
     payload = _job_payload(job)
     payload.pop("error", None)  # draft: nessun campo error/preview nel body 202
@@ -4072,6 +4087,8 @@ class PhotoParamsIn(BaseModel):
 
 class PhotoJobParamsIn(PhotoParamsIn):
     machine_id: str
+    # profilo filamento OrcaSlicer (PLA, PETG...) scelto prima di preparare
+    filament_preset: Optional[str] = None
 
 
 def _photo_image(body: PhotoParamsIn) -> bytes:
@@ -4256,6 +4273,8 @@ async def create_fdm_photo_job(body: PhotoJobParamsIn) -> dict:
                    else photo_color.mosaic_process(p) if body.mode == "mosaico"
                    else photo_color.cmy_process(p) if body.mode == "cmy"
                    else photo3d.layered_process(p))
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, {"process_set": process_set}, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{_photo_filename(body)}"
     dest = DESIGNS_DIR / design_name
@@ -4263,10 +4282,10 @@ async def create_fdm_photo_job(body: PhotoJobParamsIn) -> dict:
     job = Job(id=job_id, name=design_name, process=Process.FDM,
               design_file=str(dest), machine_id=body.machine_id,
               status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
     _JOBS[job_id] = job
     _prune_jobs()
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine,
-                                     {"process_set": process_set}))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
     payload = _job_payload(job)
     payload.pop("error", None)
     return payload
@@ -4292,6 +4311,8 @@ class RetroIn(BaseModel):
 
 class RetroJobIn(RetroIn):
     machine_id: str
+    # profilo filamento OrcaSlicer (PLA, PETG...) scelto prima di preparare
+    filament_preset: Optional[str] = None
 
 
 def _retro_build(body: RetroIn, preview: bool) -> "signs3d.Model":
@@ -4363,6 +4384,8 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
         data = await asyncio.to_thread(_retro_3mf, body, m)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, ({"process_set": m.process_set} if m.process_set else None), None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{signs3d.filename(body.kind, body.params)}"
     dest = DESIGNS_DIR / design_name
@@ -4370,10 +4393,10 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
     job = Job(id=job_id, name=design_name, process=Process.FDM,
               design_file=str(dest), machine_id=body.machine_id,
               status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
     _JOBS[job_id] = job
     _prune_jobs()
-    asyncio.create_task(_run_fdm_job(job_id, dest, machine,
-                                     {"process_set": m.process_set} if m.process_set else None))
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
     payload = _job_payload(job)
     payload.pop("error", None)
     return payload
