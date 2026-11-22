@@ -13,6 +13,7 @@ import { RunPanel, Step, WarningList, baseName } from "../../components/Guided";
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
+import LaserCamera from "./LaserCamera";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import "../fdm/fdm.css";
 
@@ -526,6 +527,19 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                 )}
               </div>
               <FrameButton jobId={job.id} machineId={machineId} />
+              {machine?.bed && (
+                <LaserCamera
+                  machineId={machineId}
+                  bed={{ x: Number(machine.bed.x), y: Number(machine.bed.y) }}
+                  jobId={job.id}
+                  preview={job.preview}
+                  onJob={async (id) => {
+                    const j = await api.laserJob(id);
+                    setJob(j);
+                    setGcode(await api.laserGcode(id));
+                  }}
+                />
+              )}
               <RotaryPanel
                 jobId={job.id}
                 machineId={machineId}

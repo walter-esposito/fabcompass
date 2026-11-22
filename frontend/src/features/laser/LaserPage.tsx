@@ -28,6 +28,7 @@ import ToolpathViewer from "../cnc/ToolpathViewer";
 import BoxGenerator from "./BoxGenerator";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
+import LaserCamera from "./LaserCamera";
 import LaserIdeas from "./LaserIdeas";
 import "./laser.css";
 import MissingMachineLink from "../profiles/MissingMachineLink";
@@ -476,6 +477,19 @@ export default function LaserPage() {
                 </div>
               </div>
               <FrameButton jobId={job.id} machineId={machineId} />
+              {machine?.bed && (
+                <LaserCamera
+                  machineId={machineId}
+                  bed={{ x: Number(machine.bed.x), y: Number(machine.bed.y) }}
+                  jobId={job.id}
+                  preview={preview}
+                  onJob={async (id) => {
+                    const j = await api.laserJob(id);
+                    setJob(j);
+                    setGcode(await api.laserGcode(id));
+                  }}
+                />
+              )}
               <RotaryPanel
                 jobId={job.id}
                 machineId={machineId}

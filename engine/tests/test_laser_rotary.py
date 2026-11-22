@@ -54,3 +54,23 @@ def test_api():
         assert "rullo rotativo" in g
         t = c.post("/api/laser/rotary/turn", json={"machine_id": "mecpow_x5pro", "mm_per_rotation": 40})
         assert t.status_code == 200 and t.json()["dry_run"] is True
+
+
+def test_offset_moves_absolute_xy_only():
+    g = "G90\nG0 X10 Y20\nG1 X30 Y40 S500 F1000 ; riga\nG91\nG1 X5\nG90\nM5\n"
+    out = R.offset(g, 2.5, -5).splitlines()
+    assert "G0 X12.5 Y15" in out
+    assert "G1 X32.5 Y35 S500 F1000 ; riga" in out
+    assert "G1 X5" in out            # relativo: non si sposta
+
+
+def test_offset_api_shifts_bounds():
+    with TestClient(main.app) as c:
+        j = c.post("/api/laser/ideas/job", json={"kind": "scritta", "params": {"text": "Ciao"},
+                                                 "machine_id": "mecpow_x5pro"}).json()
+        jid = j.get("id") or j.get("job_id")
+        b0 = c.get(f"/api/laser/jobs/{jid}").json()["preview"]["bounds"]
+        r = c.post(f"/api/laser/jobs/{jid}/offset", json={"dx": 10, "dy": 5})
+        assert r.status_code == 201
+        b1 = c.get(f"/api/laser/jobs/{r.json()['job_id']}").json()["preview"]["bounds"]
+        assert b1["min_x"] == pytest.approx(b0["min_x"] + 10) and b1["min_y"] == pytest.approx(b0["min_y"] + 5)

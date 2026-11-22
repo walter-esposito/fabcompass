@@ -652,6 +652,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  laserOffset: (jobId: string, dx: number, dy: number) =>
+    http<{ job_id: string }>(`/api/laser/jobs/${encodeURIComponent(jobId)}/offset`, {
+      method: "POST",
+      body: JSON.stringify({ dx, dy }),
+    }),
   laserRotaryTurn: (machineId: string, mmPerRotation: number, dryRun: boolean) =>
     http<Record<string, unknown>>("/api/laser/rotary/turn", {
       method: "POST",

@@ -1891,6 +1891,38 @@ def laser_job_rotary(job_id: str, body: _RotaryBody) -> dict:
     return {"job_id": new_id, "scale": round(k, 5), "notes": notes, **info}
 
 
+class _OffsetBody(BaseModel):
+    dx: float
+    dy: float
+
+
+@app.post("/api/laser/jobs/{job_id}/offset", status_code=201)
+def laser_job_offset(job_id: str, body: _OffsetBody) -> dict:
+    """Nuovo lavoro spostato di (dx, dy) mm (posizionato con la fotocamera)."""
+    job = _get_laser_job(job_id)
+    if not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="gcode not available")
+    if abs(body.dx) > 2000 or abs(body.dy) > 2000:
+        raise HTTPException(status_code=422, detail="spostamento fuori misura")
+    text = laser_rotary.offset(Path(job.gcode_path).read_text(encoding="utf-8"), body.dx, body.dy)
+    new_id = uuid.uuid4().hex[:8]
+    out = Path(job.gcode_path).with_name(Path(job.gcode_path).stem + f"_spostato_{new_id}.nc")
+    out.write_text(text, encoding="utf-8")
+    pv = dict(job.preview or {})
+    b = dict(pv.get("bounds") or {})
+    if b.get("min_x") is not None:
+        for k, d in (("min_x", body.dx), ("max_x", body.dx), ("min_y", body.dy), ("max_y", body.dy)):
+            b[k] = round(b[k] + d, 3)
+        pv["bounds"] = b
+    pv["paths"] = [dict(p, points=[[x + body.dx, y + body.dy, z] for x, y, z in p.get("points", [])])
+                   for p in pv.get("paths", [])]
+    new = job.model_copy(update={"id": new_id, "name": job.name + " (spostato)", "gcode_path": str(out),
+                                 "status": JobStatus.READY, "created": _now(), "preview": pv})
+    _JOBS[new_id] = new
+    _prune_jobs()
+    return {"job_id": new_id}
+
+
 class _TurnBody(BaseModel):
     machine_id: str
     mm_per_rotation: float

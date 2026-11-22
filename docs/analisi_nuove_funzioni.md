@@ -26,7 +26,7 @@ la licenza di OrcaForge.
 | C6 | PCB da Gerber | **fatto** (scheda PCB, «Hai i file Gerber?»: isolamento attorno al rame, fori, contorno) |
 | F7 | Oggetti parametrici | **fatto** (Idee da stampare: barattolo con tappo a vite, vite e dado, staffa a L; con manifold3d invece di build123d) |
 | C5 | Sgrossatura adattiva | **fatto in versione semplificata** (tasca «Sgrossatura leggera»: passo 15% e passate profonde; non è l'algoritmo adattivo completo di FreeCAD) |
-| L4 | Fotocamera sul laser | da fare |
+| L4 | Fotocamera sul laser | **fatto** (pannello «Fotocamera sopra il piano» nei risultati laser: webcam del browser, calibrazione 4 clic, trascina e sposta; niente stampa-e-taglia con segni) |
 | C7 | Quarto asse | da fare |
 
 ## Regole di licenza (OrcaForge resta AGPL-3.0 e gratuito)

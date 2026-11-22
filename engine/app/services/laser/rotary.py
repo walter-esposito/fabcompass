@@ -103,3 +103,29 @@ def turn_test(mm_per_rotation: float, feed: float = 1500.0) -> str:
         f"G1 Y{_fmt(mm_per_rotation)} F{feed:.0f} S0",
         "G90", "M5", "",
     ])
+
+
+def offset(gcode: str, dx: float, dy: float) -> str:
+    """Sposta il lavoro di (dx, dy) mm: solo le X/Y assolute (G90)."""
+    out: List[str] = [f"; OrcaForge: lavoro spostato di X{dx:+.2f} Y{dy:+.2f} mm"]
+    absolute = True
+    for raw in gcode.splitlines():
+        code = raw.split(";")[0]
+        up = code.upper()
+        for kk, v in _WORD.findall(up):
+            if kk == "G":
+                g = float(v)
+                if g == 90:
+                    absolute = True
+                elif g == 91:
+                    absolute = False
+        if absolute and re.match(r"\s*G0?[0-3](\D|$)", up) and ("X" in up or "Y" in up) and "G53" not in up:
+            def sh(m):
+                ax, val = m.group(1).upper(), float(m.group(2))
+                return ax + _fmt(val + (dx if ax == "X" else dy))
+            code = re.sub(r"([XYxy])([-+]?\d*\.?\d+)", sh, code)
+            comment = (" ;" + raw.split(";", 1)[1]) if ";" in raw else ""
+            out.append(code.rstrip() + comment)
+        else:
+            out.append(raw)
+    return chr(10).join(out) + chr(10)
