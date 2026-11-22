@@ -223,6 +223,92 @@ def _with_link(machine, fn):
         link.close()
 
 
+# --- Memoria della Z1 (2026-11-22): elenco, invio in sottofondo, elimina --
+# Nessun movimento. Invio ed eliminazione rifiutati mentre la macchina
+# lavora (il lettore dei file usa la stessa scheda SD).
+
+_BUSY_STATES = ("run", "hold", "pause", "home", "jog", "tool")
+_TRANSFERS: dict = {}
+
+
+def _require_not_working(link) -> None:
+    st = link.status()
+    if (st.get("state") or "").lower() in _BUSY_STATES:
+        raise RuntimeError("la macchina sta lavorando: aspetta che finisca prima di cambiare i file")
+
+
+def _require_no_transfer(mid: str) -> None:
+    """Durante un invio la Z1 tiene il file aperto: un "rm" o un "ls" in
+    mezzo le fanno annullare il trasferimento (visto sulla Z1 Pro)."""
+    cur = _TRANSFERS.get(mid)
+    if cur and cur.get("phase") in ("start", "upload", "verify"):
+        raise RuntimeError("c'è un invio in corso verso questa macchina: aspetta che finisca")
+
+
+def machine_files_list(machine, rel: str = "", mid: str = "") -> dict:
+    from . import makera_files
+
+    _require_no_transfer(mid)
+    return _with_link(machine, lambda link: makera_files.list_dir(link, rel))
+
+
+def machine_files_delete(machine, rel: str, mid: str = "") -> dict:
+    from . import makera_files
+
+    _require_no_transfer(mid)
+
+    def go(link):
+        _require_not_working(link)
+        return makera_files.delete(link, rel)
+
+    return _with_link(machine, go)
+
+
+def transfer_state(mid: str) -> dict:
+    return dict(_TRANSFERS.get(mid) or {"phase": "none"})
+
+
+def start_upload(machine, mid: str, name: str, data: bytes) -> dict:
+    """Invio in sottofondo (1 MB ~ 30 s con la rilettura): stato in
+    transfer_state(mid). Un solo invio per macchina alla volta."""
+    import threading
+
+    from . import makera_files
+
+    _require_no_transfer(mid)
+    path = makera_files.safe_path(makera_files.upload_name(name))
+    state = {"phase": "start", "path": path, "done": 0, "total": len(data),
+             "error": None, "result": None, "started": time.time()}
+    _TRANSFERS[mid] = state
+    # controlli prima di partire, nella richiesta: errori subito visibili
+    try:
+        link = _open_makera(machine)
+    except Exception:
+        _TRANSFERS.pop(mid, None)
+        raise
+    try:
+        _require_not_working(link)
+    except Exception:
+        link.close()
+        _TRANSFERS.pop(mid, None)
+        raise
+
+    def progress(phase, done, total):
+        state.update(phase=phase, done=done, total=total)
+
+    def work():
+        try:
+            state["result"] = makera_files.upload(link, name, data, progress)
+            state["phase"] = "done"
+        except Exception as exc:
+            state.update(phase="error", error=str(exc))
+        finally:
+            link.close()
+
+    threading.Thread(target=work, name=f"z1-upload-{mid}", daemon=True).start()
+    return dict(state)
+
+
 def machine_jog(machine, deltas: dict, feed: float) -> dict:
     return _with_link(machine, lambda l: l.jog(deltas, feed))
 

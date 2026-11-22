@@ -335,3 +335,65 @@
   background: #000;
   aspect-ratio: 4 / 3;
 }
+
+/* Memoria della Z1: programmi nella scheda SD */
+.z1-files h3 {
+  margin: 0;
+}
+.z1-files-send {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.z1-files-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.z1-files-progress progress {
+  flex: 1;
+  max-width: 360px;
+}
+.z1-files-path {
+  margin-bottom: 6px;
+}
+.z1-files-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.z1-files-table td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  vertical-align: middle;
+}
+.z1-files-table td:last-child {
+  text-align: right;
+}
+.z1-files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.z1-files-actions label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+}
+.z1-files .btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+.z1-files .btn-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.z1-files .btn-link:disabled {
+  color: var(--text, inherit);
+  cursor: default;
+}

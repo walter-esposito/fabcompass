@@ -140,6 +140,51 @@ class MakeraLink:
             if frames:
                 return frames
 
+    # -- frame grezzi (trasferimento file, makera_files) ---------------------
+
+    def send_frame(self, type_u8: int, payload: bytes) -> None:
+        self._sock_or_raise().sendall(z1proto.encode_frame(type_u8, payload))
+
+    def read_frames(self, timeout: float) -> list:
+        """Frame arrivati entro timeout, status/diagnostica esclusi; [] se
+        non arriva nulla (il link resta aperto: il trasferimento file
+        decide se richiedere). I byte di un frame a meta' restano nel
+        buffer per la lettura successiva (i blocchi file sono da 8 KB).
+        Socket chiuso o dati corrotti -> link chiuso ed eccezione."""
+        deadline = time.monotonic() + timeout
+        buf = getattr(self, "_rx", b"")
+        while True:
+            frames, buf = z1proto.decode_stream(buf) if buf else ([], b"")
+            out = []
+            for frame in frames:
+                if frame.type == z1proto.FRAME_TYPES["status"]:
+                    continue
+                if frame.type == z1proto.FRAME_TYPES["diagnostics"]:
+                    self.last_diag = frame.payload.decode("utf-8", "replace")
+                    continue
+                out.append(frame)
+            if out:
+                self._rx = buf
+                return out
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self._rx = buf
+                return []
+            sock = self._sock_or_raise()
+            sock.settimeout(remaining)
+            try:
+                chunk = sock.recv(65536)
+            except socket.timeout:
+                self._rx = buf
+                return []
+            except OSError:
+                self._break_link()
+                raise self.LinkTimeout("collegamento con la macchina interrotto")
+            if not chunk:
+                self._break_link()
+                raise self.LinkTimeout("la macchina ha chiuso il collegamento")
+            buf += chunk
+
     # -- comandi ---------------------------------------------------------------
 
     def command(self, text: str, timeout: Optional[float] = None, ack: bool = True,

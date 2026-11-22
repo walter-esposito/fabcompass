@@ -527,6 +527,74 @@ async def cnc_camera_stream(machine_id: str, fps: float = 10.0) -> StreamingResp
                              headers={"Cache-Control": "no-store"})
 
 
+# --- Memoria della Z1 (2026-11-22): file nella scheda SD -------------------
+# Solo dentro /sd/gcodes; nessun movimento. Invio in sottofondo con
+# rilettura completa (services/cnc/makera_files); stato in /files/transfer.
+# 422 macchina non Makera o nome/percorso non valido, 409 senza IP o invio
+# gia' in corso / macchina al lavoro, 502 macchina non raggiungibile.
+
+
+def _z1_files_call(machine_id: str, fn):
+    from .services.cnc import makera_files
+
+    _z1_camera_host(machine_id)  # stessi controlli: Makera + IP salvato
+    machine = _effective_machine(machine_id)
+    try:
+        return fn(machine)
+    except makera_files.PathError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        msg = str(exc)
+        code = 409 if ("in corso" in msg or "sta lavorando" in msg) else 502
+        raise HTTPException(status_code=code, detail=msg) from None
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"memoria della macchina: {exc}") from None
+
+
+@app.get("/api/cnc/machines/{machine_id}/files")
+def cnc_files_list(machine_id: str, path: str = "") -> dict:
+    """Programmi nella memoria della Z1 (cartelle prima, nascosti esclusi)."""
+    return _z1_files_call(machine_id, lambda m: cnc_machine.machine_files_list(m, path, machine_id))
+
+
+@app.delete("/api/cnc/machines/{machine_id}/files")
+def cnc_files_delete(machine_id: str, path: str) -> dict:
+    return _z1_files_call(machine_id, lambda m: cnc_machine.machine_files_delete(m, path, machine_id))
+
+
+class CncUploadJobIn(BaseModel):
+    job_id: str
+    name: Optional[str] = None
+
+
+@app.post("/api/cnc/machines/{machine_id}/files/upload-job")
+def cnc_files_upload_job(machine_id: str, body: CncUploadJobIn) -> dict:
+    """Manda il G-code di un lavoro OrcaForge (CNC o laser) alla Z1."""
+    job = _JOBS.get(body.job_id)
+    if not job or not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="G-code del lavoro non disponibile")
+    data = Path(job.gcode_path).read_bytes()
+    name = body.name or f"orcaforge-{job.name or job.id}"
+    return _z1_files_call(machine_id, lambda m: cnc_machine.start_upload(m, machine_id, name, data))
+
+
+@app.post("/api/cnc/machines/{machine_id}/files/upload")
+async def cnc_files_upload(machine_id: str, file: UploadFile = File(...)) -> dict:
+    """Manda un file G-code dal PC alla Z1."""
+    from .services.cnc import makera_files
+
+    data = await file.read(makera_files.MAX_BYTES + 1)
+    name = file.filename or "lavoro.nc"
+    return await asyncio.to_thread(
+        _z1_files_call, machine_id, lambda m: cnc_machine.start_upload(m, machine_id, name, data))
+
+
+@app.get("/api/cnc/machines/{machine_id}/files/transfer")
+def cnc_files_transfer(machine_id: str) -> dict:
+    """Stato dell'ultimo invio: phase none|start|upload|verify|done|error."""
+    return cnc_machine.transfer_state(machine_id)
+
+
 @app.post("/api/cnc/machines/{machine_id}/pause")
 def cnc_machine_pause(machine_id: str) -> dict:
     """Mette in pausa il G-code in esecuzione."""

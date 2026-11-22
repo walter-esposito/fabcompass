@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Z1Camera from "./Z1Camera";
+import Z1Files from "./Z1Files";
 import { useTranslation } from "react-i18next";
 import { api, type CncMachineStatus } from "../../api/client";
 import type { MachineProfile } from "../../types";
@@ -357,6 +358,8 @@ export default function MachineControl({
       </div>
 
       <Z1Camera machineId={machineId} />
+
+      <Z1Files machineId={machineId} />
 
       <div className="cnc-control-grid">
         <div className="panel">

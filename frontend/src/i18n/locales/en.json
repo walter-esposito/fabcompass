@@ -3968,5 +3968,22 @@
   "Salva una foto": "Save a photo",
   "Telecamera della macchina": "Machine camera",
   "La telecamera non risponde. Se Makera Studio la sta mostrando, chiudi lì la vista della telecamera (ne regge una sola) e riprova.": "The camera is not responding. If Makera Studio is showing it, close the camera view there (it supports only one viewer) and try again.",
-  "Mentre la guardi qui, la vista della telecamera in Makera Studio può fermarsi: la Z1 ne regge una alla volta.": "While you watch it here, the camera view in Makera Studio may stop: the Z1 supports one viewer at a time."
+  "Mentre la guardi qui, la vista della telecamera in Makera Studio può fermarsi: la Z1 ne regge una alla volta.": "While you watch it here, the camera view in Makera Studio may stop: the Z1 supports one viewer at a time.",
+  "Inviato e ricontrollato: {{name}} è nella memoria della macchina.": "Sent and double-checked: {{name}} is in the machine's memory.",
+  "Nella macchina c'è già «{{name}}». Sostituirlo?": "The machine already has «{{name}}». Replace it?",
+  "Eliminare «{{name}}» dalla memoria della macchina?": "Delete «{{name}}» from the machine's memory?",
+  "Programmi nella macchina": "Programs on the machine",
+  "Mostra i programmi": "Show programs",
+  "I file salvati nella memoria della Z1: puoi mandarne di nuovi ed eliminare quelli che non servono.": "The files saved in the Z1's memory: you can send new ones and delete the ones you don't need.",
+  "Manda alla macchina": "Send to the machine",
+  "Lavoro preparato in OrcaForge": "Job prepared in OrcaForge",
+  "Manda il lavoro": "Send the job",
+  "Manda un file dal PC": "Send a file from the PC",
+  "Ricontrollo il file sulla macchina… {{p}}%": "Double-checking the file on the machine… {{p}}%",
+  "Invio… {{p}}%": "Sending… {{p}}%",
+  "Invio non riuscito: {{e}}": "Sending failed: {{e}}",
+  "Dopo l'invio OrcaForge rilegge tutto il file dalla macchina e lo confronta con l'originale: se una sola lettera è diversa, te lo dice. Circa 30 secondi per ogni MB.": "After sending, OrcaForge reads the whole file back from the machine and compares it with the original: if even one letter differs, it tells you. About 30 seconds per MB.",
+  "Programmi": "Programs",
+  "Cartella vuota.": "Empty folder.",
+  "«{{name}}» non è stato mandato da OrcaForge: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?": "«{{name}}» was not sent by OrcaForge: the machine or Makera Studio may need it (examples, positions). Delete it anyway?"
 }

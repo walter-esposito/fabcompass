@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, type Z1FileEntry, type Z1Transfer } from "../../api/client";
+import type { Job } from "../../types";
+
+// Memoria della Makera Z1 (2026-11-22): i programmi nella scheda SD della
+// macchina. Vedere, mandare (dal lavoro preparato o dal PC, con rilettura
+// completa del file) ed eliminare. Nessun movimento: avviare un programma
+// e' un passo separato.
+
+const ACTIVE: Z1Transfer["phase"][] = ["start", "upload", "verify"];
+
+function kb(n: number): string {
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+export default function Z1Files({ machineId }: { machineId: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [folder, setFolder] = useState("");
+  const [entries, setEntries] = useState<Z1FileEntry[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobId, setJobId] = useState("");
+  const [transfer, setTransfer] = useState<Z1Transfer | null>(null);
+  const [notice, setNotice] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function load(path = folder) {
+    setLoading(true);
+    setError("");
+    try {
+      const r = await api.cncFiles(machineId, path);
+      setEntries(r.entries);
+      setFolder(path);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setOpen(false);
+    setEntries(null);
+    setFolder("");
+    setTransfer(null);
+    setNotice("");
+  }, [machineId]);
+
+  useEffect(() => {
+    if (!open) return;
+    void load("");
+    api
+      .jobs()
+      .then((js) => {
+        const ready = js.filter((j) => !!j.gcode_path).reverse();
+        setJobs(ready);
+        setJobId((cur) => cur || ready[0]?.id || "");
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // avanzamento dell'invio (gira nell'engine: la pagina si puo' chiudere)
+  const sending = transfer !== null && ACTIVE.includes(transfer.phase);
+  useEffect(() => {
+    if (!sending) return;
+    const h = window.setInterval(() => {
+      api
+        .cncFileTransfer(machineId)
+        .then((tr) => {
+          setTransfer(tr);
+          if (tr.phase === "done") {
+            setNotice(t("Inviato e ricontrollato: {{name}} è nella memoria della macchina.", { name: (tr.path ?? "").split("/").pop() }));
+            void load("");
+          }
+        })
+        .catch(() => undefined);
+    }, 700);
+    return () => window.clearInterval(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sending, machineId]);
+
+  function existing(name: string): boolean {
+    return folder === "" && (entries ?? []).some((e) => !e.dir && e.name.toLowerCase() === name.toLowerCase());
+  }
+
+  async function start(fn: () => Promise<Z1Transfer>, name: string) {
+    if (existing(name) && !window.confirm(t("Nella macchina c'è già «{{name}}». Sostituirlo?", { name }))) return;
+    setError("");
+    setNotice("");
+    try {
+      setTransfer(await fn());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function sanitized(name: string): string {
+    let base = name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+|[._]+$/g, "") || "lavoro";
+    if (!/\.(nc|gcode|cnc|ngc|tap|txt)$/i.test(base)) base += ".nc";
+    return base;
+  }
+
+  async function remove(e: Z1FileEntry) {
+    const ours = folder === "" && e.name.toLowerCase().startsWith("orcaforge");
+    const msg = ours
+      ? t("Eliminare «{{name}}» dalla memoria della macchina?", { name: e.name })
+      : t("«{{name}}» non è stato mandato da OrcaForge: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?", { name: e.name });
+    if (!window.confirm(msg)) return;
+    setError("");
+    setNotice("");
+    try {
+      await api.cncFileDelete(machineId, folder ? `${folder}/${e.name}` : e.name);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const job = jobs.find((j) => j.id === jobId);
+  const pct = transfer?.total ? Math.round(((transfer.done ?? 0) / transfer.total) * 100) : 0;
+
+  return (
+    <div className="panel z1-files">
+      <div className="conn-actions">
+        <h3>{t("Programmi nella macchina")}</h3>
+        <button className={"btn " + (open ? "btn-secondary" : "btn-primary")} onClick={() => setOpen((o) => !o)}>
+          {open ? t("Chiudi") : t("Mostra i programmi")}
+        </button>
+        {open && (
+          <button className="btn btn-ghost" disabled={loading || sending} onClick={() => void load()}>
+            {loading ? t("Leggo…") : t("Rileggi")}
+          </button>
+        )}
+      </div>
+      {!open && (
+        <div className="muted small">
+          {t("I file salvati nella memoria della Z1: puoi mandarne di nuovi ed eliminare quelli che non servono.")}
+        </div>
+      )}
+
+      {open && (
+        <>
+          <div className="z1-files-send">
+            <div className="small">{t("Manda alla macchina")}</div>
+            <div className="z1-files-actions">
+              {jobs.length > 0 && (
+                <>
+                  <label>
+                    {t("Lavoro preparato in OrcaForge")}
+                    <select value={jobId} onChange={(e) => setJobId(e.target.value)} disabled={sending}>
+                      {jobs.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.name} · {j.process.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    className="btn btn-primary"
+                    disabled={sending || !job}
+                    onClick={() => job && void start(() => api.cncFileUploadJob(machineId, job.id), sanitized(`orcaforge-${job.name}`))}
+                  >
+                    {t("Manda il lavoro")}
+                  </button>
+                </>
+              )}
+              <button className="btn btn-secondary" disabled={sending} onClick={() => fileInput.current?.click()}>
+                {t("Manda un file dal PC")}
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".nc,.gcode,.cnc,.ngc,.tap,.txt"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void start(() => api.cncFileUpload(machineId, f), sanitized(f.name));
+                }}
+              />
+            </div>
+            {sending && (
+              <div className="z1-files-progress">
+                <progress max={100} value={pct} />
+                <span className="small">
+                  {transfer?.phase === "verify" ? t("Ricontrollo il file sulla macchina… {{p}}%", { p: pct }) : t("Invio… {{p}}%", { p: pct })}
+                </span>
+              </div>
+            )}
+            {transfer?.phase === "error" && <div className="status-err">{t("Invio non riuscito: {{e}}", { e: transfer.error ?? "" })}</div>}
+            {notice !== "" && <div className="status-ok">{notice}</div>}
+            <div className="muted small">
+              {t("Dopo l'invio OrcaForge rilegge tutto il file dalla macchina e lo confronta con l'originale: se una sola lettera è diversa, te lo dice. Circa 30 secondi per ogni MB.")}
+            </div>
+          </div>
+
+          {error !== "" && <div className="status-err">{error}</div>}
+
+          <div className="z1-files-path small">
+            <button className="btn-link" disabled={folder === ""} onClick={() => void load("")}>
+              {t("Programmi")}
+            </button>
+            {folder
+              .split("/")
+              .filter(Boolean)
+              .map((p, i, all) => (
+                <span key={i}>
+                  {" / "}
+                  <button className="btn-link" onClick={() => void load(all.slice(0, i + 1).join("/"))}>
+                    {p}
+                  </button>
+                </span>
+              ))}
+          </div>
+
+          {entries !== null && entries.length === 0 && <div className="muted small">{t("Cartella vuota.")}</div>}
+          {entries !== null && entries.length > 0 && (
+            <table className="z1-files-table">
+              <tbody>
+                {entries.map((e) => (
+                  <tr key={(e.dir ? "d:" : "f:") + e.name}>
+                    <td>
+                      {e.dir ? (
+                        <button className="btn-link" onClick={() => void load(folder ? `${folder}/${e.name}` : e.name)}>
+                          📁 {e.name}
+                        </button>
+                      ) : (
+                        <span>{e.name}</span>
+                      )}
+                    </td>
+                    <td className="muted small">{e.dir ? "" : kb(e.size)}</td>
+                    <td className="muted small">{e.modified ? new Date(e.modified).toLocaleString() : ""}</td>
+                    <td>
+                      {!e.dir && (
+                        <button className="btn btn-ghost" disabled={sending} onClick={() => void remove(e)}>
+                          {t("Elimina")}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

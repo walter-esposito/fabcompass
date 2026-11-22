@@ -104,7 +104,7 @@ def decode_stream(buf: bytes) -> tuple[list[Frame], bytes]:
         if n - m < 4:
             break
         (flen,) = struct.unpack_from(">H", buf, m + 2)
-        if flen < 4 or flen > 8202:
+        if flen < 3 or flen > 8202:  # 3 = frame senza payload (es. B1 vuoto)
             raise FrameError(f"lunghezza frame non valida: {flen}")
         total = flen + 6
         if n - m < total:

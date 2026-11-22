@@ -214,6 +214,21 @@ export interface NetworkDiscovery {
   took_ms: number;
 }
 
+export interface Z1FileEntry {
+  name: string;
+  dir: boolean;
+  size: number;
+  modified: string | null;
+}
+
+export interface Z1Transfer {
+  phase: "none" | "start" | "upload" | "verify" | "done" | "error";
+  path?: string;
+  done?: number;
+  total?: number;
+  error?: string | null;
+}
+
 export interface CncMachineStatus {
   state: string;
   mpos: number[];
@@ -426,6 +441,33 @@ export const api = {
   // telecamera integrata Makera Z1: URL diretti (per <img> e download)
   cncCameraUrl: (machineId: string, kind: "stream" | "snapshot") =>
     `${BASE}/api/cnc/machines/${encodeURIComponent(machineId)}/camera/${kind}`,
+  // memoria (scheda SD) della Makera Z1: elenco, invio in sottofondo, elimina
+  cncFiles: (machineId: string, path = "") =>
+    http<{ path: string; entries: Z1FileEntry[] }>(
+      `/api/cnc/machines/${encodeURIComponent(machineId)}/files?path=${encodeURIComponent(path)}`,
+    ),
+  cncFileDelete: (machineId: string, path: string) =>
+    http<{ deleted: boolean }>(
+      `/api/cnc/machines/${encodeURIComponent(machineId)}/files?path=${encodeURIComponent(path)}`,
+      { method: "DELETE" },
+    ),
+  cncFileUploadJob: (machineId: string, jobId: string, name?: string) =>
+    http<Z1Transfer>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/upload-job`, {
+      method: "POST",
+      body: JSON.stringify({ job_id: jobId, name }),
+    }),
+  cncFileUpload: async (machineId: string, file: File): Promise<Z1Transfer> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/cnc/machines/${encodeURIComponent(machineId)}/files/upload`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as Z1Transfer;
+  },
+  cncFileTransfer: (machineId: string) =>
+    http<Z1Transfer>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/transfer`),
   cncSetConnection: (machineId: string, host: string, port = 2222) =>
     http<{ host: string; port: number }>(`/api/cnc/machines/${machineId}/connection`, {
       method: "POST",
