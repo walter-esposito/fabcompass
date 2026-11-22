@@ -1,0 +1,87 @@
+.about {
+  max-width: 920px;
+}
+
+.about h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.about p {
+  line-height: 1.6;
+}
+
+.about-hero {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.about-avatar {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--accent);
+}
+
+.about-quote {
+  border-left: 3px solid var(--accent);
+  padding-left: 12px;
+  font-weight: 600;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.about-grid .panel {
+  margin-bottom: 16px;
+}
+
+.about-promise {
+  border-color: var(--ok);
+}
+
+.about-ask {
+  border-color: var(--accent);
+}
+
+.about-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.about-actions a.btn {
+  text-decoration: none;
+}
+
+.free-link {
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.free-link:hover,
+.free-link.active {
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .about-grid {
+    grid-template-columns: 1fr;
+  }
+  .about-hero {
+    flex-direction: column;
+  }
+}

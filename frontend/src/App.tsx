@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import AcademyPage from "./features/academy/AcademyPage";
+import AboutPage from "./features/about/AboutPage";
 import AccountPage from "./features/account/AccountPage";
 import MaterialsPage from "./features/materials/MaterialsPage";
 import CncPage from "./features/cnc/CncPage";
@@ -51,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/profiles", label: "Profili" },
       { to: "/compatibilita", label: "Compatibilità" },
       { to: "/account", label: "Account portali" },
+      { to: "/il-progetto", label: "Il progetto" },
     ],
   },
 ];
@@ -146,6 +148,9 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <EngineStatus />
+          <NavLink to="/il-progetto" className={({ isActive }) => (isActive ? "free-link active" : "free-link")}>
+            ♥ {t("Gratis, per sempre")}
+          </NavLink>
           <LanguageSwitcher />
         </div>
       </aside>
@@ -164,6 +169,7 @@ export default function App() {
           <Route path="/profiles" element={<ProfilesPage />} />
           <Route path="/compatibilita" element={<CompatibilityPage />} />
           <Route path="/account" element={<AccountPage />} />
+          <Route path="/il-progetto" element={<AboutPage />} />
         </Routes>
       </main>
     </div>
