@@ -656,12 +656,30 @@ function PcbTab({
 }
 
 // Tab Macchina: MachineControl.tsx (controllo manuale Makera Z1).
+const CNC_MACHINE_KEY = "orcaforge.cnc.machine";
+
 export default function CncPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<MachineProfile[]>([]);
   const [tools, setTools] = useState<Tool[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
-  const [machineId, setMachineId] = useState("");
+  // macchina scelta: ricordata in questo browser (2026-11-22), cosi' chi ha
+  // una Z1 non si ritrova ogni volta la prima della lista
+  const [machineId, setMachineIdRaw] = useState(() => {
+    try {
+      return localStorage.getItem(CNC_MACHINE_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const setMachineId = (id: string) => {
+    setMachineIdRaw(id);
+    try {
+      localStorage.setItem(CNC_MACHINE_KEY, id);
+    } catch {
+      /* archivio del browser non disponibile */
+    }
+  };
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [materialId, setMaterialId] = useState("");
@@ -719,7 +737,22 @@ export default function CncPage() {
       .then((m) => {
         const cnc = m.filter((x) => x.process === "cnc");
         setMachines(cnc);
-        setMachineId((cur) => cur || cnc[0]?.id || "");
+        setMachineIdRaw((cur) => (cnc.some((x) => x.id === cur) ? cur : cnc[0]?.id || ""));
+        // prima volta: se una Makera e' gia' collegata (IP salvato), parte da quella
+        let saved = "";
+        try {
+          saved = localStorage.getItem(CNC_MACHINE_KEY) ?? "";
+        } catch {
+          /* niente */
+        }
+        if (!saved) {
+          const makera = cnc.filter((x) => x.gcode_dialect === "smoothieware");
+          void Promise.all(makera.map((x) => api.cncConnection(x.id).then((c) => (c.host ? x.id : "")).catch(() => "")))
+            .then((ids) => {
+              const hit = ids.find(Boolean);
+              if (hit) setMachineIdRaw(hit);
+            });
+        }
       })
       .catch(() => setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
     api.tools().then((tl) => setTools(tl.filter((x) => x.type !== "laser"))).catch(() => undefined);
