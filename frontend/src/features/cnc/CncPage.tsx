@@ -6,6 +6,7 @@ import ImageToLines from "../../components/ImageToLines";
 import NestShapes from "../../components/NestShapes";
 import AutolevelPanel from "./AutolevelPanel";
 import SimulatePanel from "./SimulatePanel";
+import WrapPanel from "./WrapPanel";
 import { api, type PcbParams, type PcbPreviewResponse } from "../../api/client";
 import "./cnc.css";
 import type {
@@ -1218,6 +1219,16 @@ export default function CncPage() {
             <WarningList warnings={preview.warnings} />
           </div>
           <SimulatePanel steps={jobs.length ? jobs.map((j) => ({ jobId: j.job.id })) : job ? [{ jobId: job.id }] : []} thickness={thickness || undefined} />
+          {job && (
+            <WrapPanel
+              jobId={job.id}
+              onJob={async (id) => {
+                const j = await api.job(id);
+                setJobs((js) => js.map((x, i) => (i === jobIdx ? { ...x, job: j } : x)));
+                setGcode(await api.gcode(id));
+              }}
+            />
+          )}
           <div className="grid2">
             <div className="panel">
               <h3>{t("Anteprima 3D")}</h3>

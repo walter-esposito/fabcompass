@@ -2394,3 +2394,6 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .laser-cam > summary { cursor: pointer; }
 .laser-cam[open] { display: flex; flex-direction: column; gap: 8px; }
 .laser-cam-view { max-width: 100%; border-radius: var(--radius-s); border: 1px solid var(--border); cursor: crosshair; }
+
+.wrap-panel > summary { cursor: pointer; }
+.wrap-panel[open] { display: flex; flex-direction: column; gap: 8px; }

@@ -3848,5 +3848,13 @@
   "Clicca nella foto l'angolo del piano {{c}}.": "Click the bed corner {{c}} in the picture.",
   "Prima calibra: clicca i 4 angoli dell'area di lavoro, nell'ordine che ti chiedo.": "First calibrate: click the 4 corners of the work area, in the order I ask.",
   "Trascina il contorno arancione sul materiale, poi premi «Sposta qui il lavoro».": "Drag the orange outline onto the material, then press \"Move the job here\".",
-  "Con la fotocamera lo zero del laser è l'angolo del piano (0, 0), non quello del materiale: fai il ritorno a casa prima di iniziare.": "With the camera the laser zero is the bed corner (0, 0), not the material's: home the machine before starting."
+  "Con la fotocamera lo zero del laser è l'angolo del piano (0, 0), non quello del materiale: fai il ritorno a casa prima di iniziare.": "With the camera the laser zero is the bed corner (0, 0), not the material's: home the machine before starting.",
+  "Lavoro pronto per il quarto asse: il disegno fa {{g}} gradi di giro.": "Job ready for the 4th axis: the design covers {{g}} degrees.",
+  "Quarto asse": "4th axis",
+  "avvolgi il disegno su un pezzo cilindrico (manici, matterelli, penne)": "wrap the design around a cylindrical part (handles, rolling pins, pens)",
+  "Serve un asse rotativo A e un controller a 4 assi (grblHAL, FluidNC…): il Grbl normale ne ha 3.": "You need a rotary A axis and a 4-axis controller (grblHAL, FluidNC…): standard Grbl has 3.",
+  "Fissa il pezzo nel rotativo, porta la fresa sopra l'asse (zero Y) e fai lo zero Z sulla cima del pezzo.": "Clamp the part in the rotary, bring the bit above the axis (Y zero) and set Z zero on top of the part.",
+  "L'altezza del disegno si avvolge attorno al pezzo: deve essere meno del giro.": "The design height wraps around the part: it must be less than the circumference.",
+  "Diametro del pezzo (mm)": "Part diameter (mm)",
+  "Prepara per il quarto asse": "Prepare for the 4th axis"
 }

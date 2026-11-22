@@ -676,6 +676,13 @@ export const api = {
     return (await res.json()) as NestResult;
   },
 
+  // Quarto asse CNC
+  cncWrap: (jobId: string, diameter: number) =>
+    http<{ job_id: string; notes: string[]; degrees: number }>(`/api/cnc/jobs/${encodeURIComponent(jobId)}/wrap`, {
+      method: "POST",
+      body: JSON.stringify({ diameter }),
+    }),
+
   // Simulazione del pezzo finito CNC
   cncSimulate: (body: { steps: { job_id: string; tool_d?: number; angle?: number }[]; thickness?: number }) =>
     http<SimResult>("/api/cnc/simulate", { method: "POST", body: JSON.stringify(body) }),

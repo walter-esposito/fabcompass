@@ -60,6 +60,7 @@ from .services.fdm import split as fdm_split
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
 from .services.cnc import gerber_import
+from .services.cnc import wrap as cnc_wrap
 from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
 from .services import timelapse as tl
@@ -1962,6 +1963,37 @@ async def nest_drawing(file: UploadFile = File(...), sheet_w: float = Form(...),
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     res["filename"] = Path(file.filename or "disegno").stem + "_incastrato.svg"
     return res
+
+
+# ------------------------------------------------ quarto asse CNC (2026-11-21)
+
+
+class _WrapBody(BaseModel):
+    diameter: float
+
+
+@app.post("/api/cnc/jobs/{job_id}/wrap", status_code=201)
+def cnc_job_wrap(job_id: str, body: _WrapBody) -> dict:
+    """Nuovo lavoro con la Y avvolta sul quarto asse (A in gradi)."""
+    job = _JOBS.get(job_id)
+    if not job or job.process != Process.CNC or not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="job not found")
+    try:
+        text, info = cnc_wrap.wrap(Path(job.gcode_path).read_text(encoding="utf-8"), body.diameter)
+    except cnc_wrap.WrapError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    notes = []
+    if info["design_height"] > info["circumference"]:
+        notes.append(f"Il disegno è alto {info['design_height']:.0f} mm ma il giro del pezzo è "
+                     f"{info['circumference']:.0f} mm: si sovrappone.")
+    new_id = uuid.uuid4().hex[:8]
+    out = Path(job.gcode_path).with_name(Path(job.gcode_path).stem + f"_4asse_{new_id}.nc")
+    out.write_text(text, encoding="utf-8")
+    new = job.model_copy(update={"id": new_id, "name": job.name + " (quarto asse)", "gcode_path": str(out),
+                                 "status": JobStatus.READY, "created": _now()})
+    _JOBS[new_id] = new
+    _prune_jobs()
+    return {"job_id": new_id, "notes": notes, **info}
 
 
 # ------------------------------------------------ simulazione del pezzo CNC (2026-11-21)
