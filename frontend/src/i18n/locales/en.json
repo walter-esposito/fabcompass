@@ -3856,5 +3856,7 @@
   "Fissa il pezzo nel rotativo, porta la fresa sopra l'asse (zero Y) e fai lo zero Z sulla cima del pezzo.": "Clamp the part in the rotary, bring the bit above the axis (Y zero) and set Z zero on top of the part.",
   "L'altezza del disegno si avvolge attorno al pezzo: deve essere meno del giro.": "The design height wraps around the part: it must be less than the circumference.",
   "Diametro del pezzo (mm)": "Part diameter (mm)",
-  "Prepara per il quarto asse": "Prepare for the 4th axis"
+  "Prepara per il quarto asse": "Prepare for the 4th axis",
+  "Configurato, ma ora non risponde.": "Set up, but not answering right now.",
+  "Spento": "Off"
 }

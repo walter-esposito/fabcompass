@@ -63,6 +63,7 @@ export default function SpoolmanSection() {
       <SpoolmanConfig
         url={url}
         configured={configured}
+        offline={error.startsWith("Spoolman non risponde")}
         editing={editing}
         onEdit={() => setEditing(true)}
         onSaved={(u, ok) => {
@@ -84,7 +85,9 @@ export default function SpoolmanSection() {
           {error && (
             <div className="inv-err">
               <div className="status-err">{error}</div>
-              <div className="inv-hint">{t("Controlla che il server Spoolman sia acceso e che l'indirizzo sia corretto.")}</div>
+              {!error.startsWith("Spoolman non risponde") && (
+                <div className="inv-hint">{t("Controlla che il server Spoolman sia acceso e che l'indirizzo sia corretto.")}</div>
+              )}
             </div>
           )}
           {spools && <SpoolTable spools={spools} onUsed={loadSpools} />}
@@ -97,12 +100,14 @@ export default function SpoolmanSection() {
 function SpoolmanConfig({
   url,
   configured,
+  offline,
   editing,
   onEdit,
   onSaved,
 }: {
   url: string;
   configured: boolean;
+  offline: boolean;
   editing: boolean;
   onEdit: () => void;
   onSaved: (url: string, ok: boolean) => void;
@@ -138,9 +143,14 @@ function SpoolmanConfig({
 
   if (configured && !editing) {
     return (
-      <Step n={1} title={t("Server Spoolman")} help={t("Collegato.")}>
+      <Step n={1} title={t("Server Spoolman")} help={offline ? t("Configurato, ma ora non risponde.") : t("Collegato.")}>
         <div className="account-state">
-          <span className="badge badge-ok">{t("Collegato")}</span> <code>{url}</code>
+          {offline ? (
+            <span className="badge badge-warn">{t("Spento")}</span>
+          ) : (
+            <span className="badge badge-ok">{t("Collegato")}</span>
+          )}{" "}
+          <code>{url}</code>
         </div>
         <div className="conn-actions">
           <button className="btn btn-ghost" onClick={onEdit}>

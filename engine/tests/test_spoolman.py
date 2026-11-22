@@ -208,3 +208,17 @@ def test_densita_per_materiale():
     assert sp._density_for("PETG") == 1.27
     assert sp._density_for("Generic ABS") == 1.04
     assert sp._density_for("sconosciuto") == 1.24
+
+
+# 2026-11-22: Spoolman spento -> messaggio guidato (non "All connection attempts failed").
+def test_unreachable_hint_local_and_lan():
+    import httpx
+    from app.services.spoolman import _unreachable_hint
+
+    exc = httpx.ConnectError("All connection attempts failed")
+    local = _unreachable_hint("http://127.0.0.1:7912", exc)
+    assert local.startswith("Spoolman non risponde") and "Docker Desktop" in local
+    lan = _unreachable_hint("http://192.168.1.50:7912", exc)
+    assert "stessa rete" in lan and "Docker" not in lan
+    other = _unreachable_hint("http://127.0.0.1:7912", httpx.ReadTimeout("lento"))
+    assert "lento" in other

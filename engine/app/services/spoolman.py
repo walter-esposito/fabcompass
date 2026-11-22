@@ -28,12 +28,27 @@ from __future__ import annotations
 
 import json
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 
 from .. import config
 
 TIMEOUT_S = 5.0
+
+
+def _unreachable_hint(base: str, exc: Exception) -> str:
+    """Messaggio guidato quando Spoolman non risponde (2026-11-22): il caso
+    tipico e' Spoolman in Docker su questo PC con Docker Desktop spento."""
+    host = (urlparse(base).hostname or "").lower()
+    msg = f"Spoolman non risponde ({base})."
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
+        if host in ("127.0.0.1", "localhost", "::1"):
+            return msg + (" Spoolman è spento su questo PC: se lo usi con Docker, apri Docker"
+                          " Desktop e avvia il container di Spoolman, poi riprova.")
+        return msg + (" Controlla che il computer o la stampante dove gira Spoolman sia acceso"
+                      " e nella stessa rete, e che l'indirizzo e la porta (di solito 7912) siano giusti.")
+    return f"{msg} {exc or exc.__class__.__name__}"
 
 
 class SpoolmanError(Exception):
@@ -89,9 +104,7 @@ class SpoolmanClient:
             async with httpx.AsyncClient(timeout=TIMEOUT_S) as http:
                 return await http.request(method, self._api(path), **kw)
         except httpx.HTTPError as exc:
-            raise SpoolmanError(
-                f"Spoolman non raggiungibile ({self._base}): "
-                f"{exc or exc.__class__.__name__}") from exc
+            raise SpoolmanError(_unreachable_hint(self._base, exc)) from exc
 
     async def health(self) -> bool:
         try:
