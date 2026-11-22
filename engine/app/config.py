@@ -48,6 +48,11 @@ SPOOLMAN_CONFIG_PATH = Path.home() / ".orcaforge" / "spoolman.json"
 # (services/inventory.py).
 INVENTORY_PATH = Path.home() / ".orcaforge" / "inventory.json"
 
+# Bobine di filamento gestite da OrcaForge (2026-11-22, services/spools.py):
+# {"spools": [...]}. Spoolman e' facoltativo: se collegato le bobine si
+# sincronizzano (campo spoolman_id).
+SPOOLS_PATH = Path.home() / ".orcaforge" / "spools.json"
+
 # Retention job: massimo job tenuti in _JOBS (oltre soglia i piu' vecchi
 # vengono evitti, con pulizia di cartella G-code e design file).
 MAX_JOBS = 50

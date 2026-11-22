@@ -1971,7 +1971,7 @@ li {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   margin-right: 6px;
   vertical-align: middle;
 }

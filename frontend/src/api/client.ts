@@ -1261,6 +1261,36 @@ export const api = {
       { method: "POST", body: JSON.stringify({ grams }) },
     ),
 
+  // Bobine gestite da OrcaForge (2026-11-22), Spoolman facoltativo.
+  spools: (sync = true, archived = false) =>
+    http<{ spools: FilamentSpool[]; spoolman: SpoolmanSync }>(
+      `/api/spools?sync=${sync}&archived=${archived}`,
+    ),
+  spoolAdd: (body: Partial<FilamentSpool> & { to_spoolman?: boolean }) =>
+    http<{ spool: FilamentSpool; warning: string | null }>(`/api/spools`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  spoolUpdate: (id: string, body: Partial<FilamentSpool>) =>
+    http<{ spool: FilamentSpool }>(`/api/spools/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  spoolUse: (id: string, grams: number) =>
+    http<{ spool: FilamentSpool }>(`/api/spools/${encodeURIComponent(id)}/use`, {
+      method: "POST",
+      body: JSON.stringify({ grams }),
+    }),
+  spoolSetTd: (id: string, td: number) =>
+    http<{ spool: FilamentSpool }>(`/api/spools/${encodeURIComponent(id)}/td`, {
+      method: "POST",
+      body: JSON.stringify({ td }),
+    }),
+  spoolDelete: (id: string) =>
+    http<{ ok: boolean }>(`/api/spools/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  spoolSlots: (machineId: string) =>
+    http<{ machine_id: string; slots: PrinterSlot[] }>(`/api/spools/slots/${encodeURIComponent(machineId)}`),
+
   // Magazzino: scorte dell'utente (materiali, utensili) con quantità.
   inventory: () => http<Record<InventoryCategory, InventoryItem[]>>(`/api/inventory`),
 
@@ -1447,7 +1477,7 @@ export interface PhotoPreview {
   steps?: number;
 }
 export interface PhotoSuggestSpool {
-  id: number;
+  id: string;
   name: string | null;
   material: string | null;
   vendor: string | null;
@@ -1726,6 +1756,44 @@ export type Spool = {
   comment: string | null;
   filament_id?: number | null;
   td?: number | null;
+};
+
+// Bobina gestita da OrcaForge (collegata a Spoolman se spoolman_id).
+export type FilamentSpool = {
+  id: string;
+  name: string | null;
+  material: string;
+  color: string | null;
+  vendor: string | null;
+  remaining_g: number | null;
+  used_g: number | null;
+  initial_g: number | null;
+  price_eur: number | null;
+  price_per_kg?: number | null;
+  diameter?: number | null;
+  location: string | null;
+  comment: string | null;
+  archived: boolean;
+  td?: number | null;
+  spoolman_id?: number | null;
+};
+export type SpoolmanSync = {
+  configured: boolean;
+  ok?: boolean;
+  error?: string;
+  added?: number;
+  updated?: number;
+};
+export type PrinterSlot = {
+  slot: number | null;
+  label: string;
+  type: string | null;
+  color: string | null;
+  external?: boolean;
+  remain_pct?: number | null;
+  spool_id: string | null;
+  spool_name: string | null;
+  match: "sicura" | "probabile" | null;
 };
 
 export type InventoryCategory = "materials" | "tools";

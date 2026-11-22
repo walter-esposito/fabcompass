@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../api/client";
+import { api, type FilamentSpool } from "../../api/client";
 import type { Preview } from "../../types";
 import ToolpathViewer, { FDM_TOOL_PALETTE } from "../cnc/ToolpathViewer";
 import type { FdmMachine } from "./types";
@@ -164,12 +164,39 @@ function readPrice(): number {
   }
 }
 
+const SPOOL_KEY = "orcaforge.filament.spool";
+
 function FilamentCost({ grams }: { grams: number[] }) {
   const { t } = useTranslation();
-  const [price, setPrice] = useState(readPrice);
+  const [generic, setPrice] = useState(readPrice);
   const [edit, setEdit] = useState(false);
+  // bobine di OrcaForge (2026-11-22): prezzo vero e "basta il filamento?"
+  const [spools, setSpools] = useState<FilamentSpool[]>([]);
+  const [spoolId, setSpoolId] = useState(() => {
+    try {
+      return localStorage.getItem(SPOOL_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    api
+      .spools(false)
+      .then((r) => setSpools(r.spools))
+      .catch(() => undefined);
+  }, []);
+  const spool = grams.length === 1 ? spools.find((s) => s.id === spoolId) : undefined;
+  const price = spool?.price_per_kg ?? generic;
   const g = grams.reduce((a, b) => a + b, 0);
   const cost = (g / 1000) * price;
+  function pick(id: string) {
+    setSpoolId(id);
+    try {
+      localStorage.setItem(SPOOL_KEY, id);
+    } catch {
+      /* archivio del browser non disponibile */
+    }
+  }
   function save(v: number) {
     if (v > 0) {
       setPrice(v);
@@ -188,7 +215,24 @@ function FilamentCost({ grams }: { grams: number[] }) {
       <strong>
         {t("{{g}} g · circa {{c}} €", { g: g < 10 ? g.toFixed(1) : Math.round(g), c: cost < 1 ? cost.toFixed(2) : cost.toFixed(1) })}
       </strong>
-      {edit ? (
+      {grams.length === 1 && spools.length > 0 && (
+        <select className="fdm-spool" value={spool ? spoolId : ""} onChange={(e) => pick(e.target.value)}>
+          <option value="">{t("Bobina: prezzo generico")}</option>
+          {spools.map((s) => (
+            <option key={s.id} value={s.id}>
+              {[s.material, s.name, s.vendor].filter(Boolean).join(" · ")}
+              {s.remaining_g != null ? ` (${Math.round(s.remaining_g)} g)` : ""}
+            </option>
+          ))}
+        </select>
+      )}
+      {spool && spool.remaining_g != null && spool.remaining_g < g && (
+        <span className="status-warn small">
+          {t("Sulla bobina restano {{r}} g: non basta, preparane un'altra.", { r: Math.round(spool.remaining_g) })}
+        </span>
+      )}
+      {spool && !spool.price_per_kg && <span className="muted small">{t("(questa bobina non ha il prezzo: uso quello generico)")}</span>}
+      {spool ? null : edit ? (
         <label className="small fdm-price">
           <input
             type="number"

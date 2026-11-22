@@ -199,6 +199,14 @@ def _deep_merge(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
             dst[key] = value
 
 
+
+def _remain(v) -> Optional[int]:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    return n if 0 <= n <= 100 else None
+
 class _ImplicitFTPS(ftplib.FTP_TLS):
     """FTPS con TLS implicito (Bambu porta 990, docs/ftp.md): il socket di
     controllo e' cifrato appena aperto, e la connessione dati riusa la
@@ -530,6 +538,8 @@ class BambuLanClient(PrinterConnection):
                     "type": tray.get("tray_type"),
                     "color": "#" + str(tray.get("tray_color") or "")[:6] if tray.get("tray_color") else None,
                     "external": False,
+                    # % rimasta: solo bobine Bambu con chip (-1 = sconosciuta)
+                    "remain_pct": _remain(tray.get("remain")),
                 })
         vt = self._report.get("vt_tray")
         if isinstance(vt, dict) and vt.get("tray_type"):

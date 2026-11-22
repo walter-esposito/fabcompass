@@ -195,22 +195,22 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
       .map((s, i) => ({ s, i }))
       .filter(({ i }) => Number.isFinite(measured[i]) && measured[i] > 0);
     if (jobs.length === 0) return;
-    const res = await Promise.allSettled(jobs.map(({ s, i }) => api.spoolmanSetTd(s.id, next[i])));
+    const res = await Promise.allSettled(jobs.map(({ s, i }) => api.spoolSetTd(s.id, next[i])));
     if (!alive.current) return;
     const bad = res.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
     if (bad.length === 0) {
       setCmySpools((cur) => cur.map((s, i) => (jobs.some((j) => j.i === i) ? { ...s, td: next[i] } : s)));
       setTdSaveMsg({
         ok: true,
-        text: t("Salvato anche in Spoolman sulle bobine {{ids}}: la prossima volta i TD arrivano da soli.", {
-          ids: jobs.map(({ s }) => `#${s.id}`).join(", "),
+        text: t("Salvato anche sulle bobine {{ids}}: la prossima volta i TD arrivano da soli.", {
+          ids: jobs.map(({ s }) => s.name || s.material || "").join(", "),
         }),
       });
     } else {
       const reason = bad[0].reason instanceof Error ? bad[0].reason.message : String(bad[0].reason);
       setTdSaveMsg({
         ok: false,
-        text: t("Salvato in OrcaForge, ma non in Spoolman: {{e}}", { e: reason }),
+        text: t("Salvato in OrcaForge, ma non sulle bobine: {{e}}", { e: reason }),
       });
     }
   }
@@ -537,11 +537,11 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
               </div>
               <div className="photo-spool">
                 <button className="btn btn-secondary" type="button" onClick={() => void paletteFromSpools()} disabled={paletteBusy || !imageB64}>
-                  {t("Scegli fra le mie bobine (Spoolman)")}
+                  {t("Scegli fra le mie bobine")}
                 </button>
                 {palette?.configured === false && (
                   <div className="muted small">
-                    {t("Spoolman non è collegato: impostalo nella pagina")} <Link to="/magazzino">{t("Magazzino")}</Link>.
+                    {t("Non hai ancora bobine con il colore: aggiungile nella pagina")} <Link to="/magazzino">{t("Magazzino")}</Link>.
                   </div>
                 )}
                 {palette?.error_spoolman && <div className="status-err small">{palette.error_spoolman}</div>}
@@ -551,7 +551,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                       {palette.suggestion.map((s, i) => (
                         <li key={s.id}>
                           <span className="legend-swatch" style={{ background: s.color }} /> <strong>{t("Slot {{n}}", { n: i + 1 })}</strong>:{" "}
-                          {[s.vendor, s.material, s.name].filter(Boolean).join(" · ")} (#{s.id})
+                          {[s.vendor, s.material, s.name].filter(Boolean).join(" · ")}
                         </li>
                       ))}
                     </ul>
@@ -605,8 +605,8 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                 {tdFromSpools && (
                   <div className="status-ok small">
                     {cmySpools.every((s) => s.td != null)
-                      ? t("Presi dalle tue bobine in Spoolman.")
-                      : t("In parte presi da Spoolman: le bobine senza TD vanno misurate con la stampa di prova.")}
+                      ? t("Presi dalle tue bobine.")
+                      : t("In parte presi dalle tue bobine: quelle senza TD vanno misurate con la stampa di prova.")}
                   </div>
                 )}
                 {tdSaveMsg && <div className={`${tdSaveMsg.ok ? "status-ok" : "status-warn"} small`}>{tdSaveMsg.text}</div>}
@@ -646,10 +646,10 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                     <div className="muted small">{t("Se anche il gradino 12 è più chiaro del blocco, scrivi 12: il filamento è molto trasparente.")}</div>
                     <div className="muted small">
                       {cmySpools.length === 3
-                        ? t("I valori verranno salvati anche in Spoolman sulle bobine {{ids}}.", {
-                            ids: cmySpools.map((s) => `#${s.id}`).join(", "),
+                        ? t("I valori verranno salvati anche sulle bobine {{ids}}.", {
+                            ids: cmySpools.map((s) => s.name || s.material || "").join(", "),
                           })
-                        : t("Usi Spoolman? Prima premi «Proponi le bobine da Spoolman» e «Usa questi colori»: così i valori vengono salvati anche sulle bobine.")}
+                        : t("Prima premi «Proponi le mie bobine» e «Usa questi colori»: così i valori vengono salvati anche sulle bobine.")}
                     </div>
                   </>
                 )}
@@ -724,11 +724,11 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
           {mode !== "mosaico" && (
           <div className="photo-spool">
             <button className="btn btn-secondary" type="button" onClick={() => void askSpoolman()} disabled={suggestBusy || !preview}>
-              {suggestBusy ? t("Cerco…") : t("Proponi le bobine da Spoolman")}
+              {suggestBusy ? t("Cerco…") : t("Proponi le mie bobine")}
             </button>
             {suggest && !suggest.configured && (
               <div className="muted small">
-                {t("Spoolman non è collegato: impostalo nella pagina")} <Link to="/magazzino">{t("Magazzino")}</Link>.{" "}
+                {t("Non hai ancora bobine con il colore: aggiungile nella pagina")} <Link to="/magazzino">{t("Magazzino")}</Link>.{" "}
                 {mode === "litofania"
                   ? t("Intanto: usa PLA bianco.")
                   : t("Intanto: usa nero, grigio e bianco dello stesso materiale.")}
@@ -747,8 +747,8 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                     <li key={s.id}>
                       <span className="legend-swatch" style={{ background: s.color }} />{" "}
                       <strong>{mode === "litofania" ? t("Slot 1") : t("Slot {{n}}", { n: i + 1 })}</strong>:{" "}
-                      {[s.vendor, s.material, s.name].filter(Boolean).join(" · ")} (#{s.id}
-                      {s.remaining_g != null ? `, ${t("restano {{g}} g", { g: Math.round(s.remaining_g) })}` : ""})
+                      {[s.vendor, s.material, s.name].filter(Boolean).join(" · ")}
+                      {s.remaining_g != null ? ` (${t("restano {{g}} g", { g: Math.round(s.remaining_g) })})` : ""}
                       {s.location ? ` · ${s.location}` : ""}
                       {s.enough === false && <span className="status-warn"> ⚠ {t("potrebbe non bastare")}</span>}
                     </li>

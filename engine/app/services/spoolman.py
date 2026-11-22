@@ -204,6 +204,24 @@ class SpoolmanClient:
             raise SpoolmanError("Spoolman: risposta /use non valida") from exc
 
 
+    async def patch(self, spool_id: int, **fields: Any) -> Dict[str, Any]:
+        """Aggiorna una bobina (2026-11-22): remaining_g, location, comment,
+        archived, price (prezzo della bobina). Solo i campi passati."""
+        names = {"remaining_g": "remaining_weight", "location": "location",
+                 "comment": "comment", "archived": "archived", "price": "price"}
+        body = {names[k]: v for k, v in fields.items() if k in names}
+        if not body:
+            raise SpoolmanError("niente da aggiornare")
+        r = await self._request("PATCH", f"/spool/{int(spool_id)}", json=body)
+        if r.status_code == 404:
+            raise SpoolmanError(f"bobina {spool_id} non trovata su Spoolman")
+        if r.status_code >= 400:
+            raise SpoolmanError(f"Spoolman: aggiornamento bobina fallito (HTTP {r.status_code})")
+        try:
+            return _normalize_spool(r.json() or {})
+        except ValueError as exc:
+            raise SpoolmanError("Spoolman: risposta non valida") from exc
+
     async def _ensure_td_field(self) -> None:
         """Crea su Spoolman il campo aggiuntivo del filamento "td" se manca."""
         r = await self._request("GET", "/field/filament")
@@ -303,4 +321,6 @@ def _normalize_spool(s: Dict[str, Any]) -> Dict[str, Any]:
         "comment": s.get("comment"),
         "filament_id": fil.get("id"),
         "td": _td_of(fil),
+        "initial_g": _f(s.get("initial_weight")) or _f(fil.get("weight")),
+        "price_eur": _f(s.get("price")) if s.get("price") is not None else _f(fil.get("price")),
     }

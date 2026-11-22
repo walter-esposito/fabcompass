@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
 import { CameraView } from "../features/connections/ConnectionsPanel";
-import SpoolmanDeduct from "./SpoolmanDeduct";
+import SpoolDeduct from "./SpoolDeduct";
 import SpoolMapping, {
   assignmentProblems,
   suggestAssignment,
@@ -261,7 +261,7 @@ export default function SendPanel({
             </div>
           )}
           {process === "fdm" && startMsg?.ok && (
-            <SpoolmanDeduct filaments={fileFilaments} printerStatus={printerStatus} />
+            <SpoolDeduct filaments={fileFilaments} printerStatus={printerStatus} />
           )}
         </div>
       )}

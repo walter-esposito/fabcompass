@@ -50,3 +50,70 @@
   padding: 3px 8px;
   font-size: 12px;
 }
+/* Bobine gestite da OrcaForge (2026-11-22) */
+.spools-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.spools-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spools-title {
+  margin: 0 0 4px;
+}
+
+.spool-bar {
+  width: 90px;
+  height: 5px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.spool-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+.spool-low .spool-bar span {
+  background: var(--warn, #e0a100);
+}
+
+.spool-sm {
+  margin-left: 6px;
+  font-size: 10px;
+}
+
+.spool-edit {
+  padding: 8px 0;
+}
+
+.slot-printer {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.spoolman-box summary {
+  cursor: pointer;
+}
+
+.spoolman-config .acct-input {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.spoolman-config .acct-input input {
+  flex: 1;
+  min-width: 0;
+}

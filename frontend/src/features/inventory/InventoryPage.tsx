@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api, type InventoryCategory, type InventoryItem } from "../../api/client";
-import SpoolmanSection from "./SpoolmanSection";
+import SpoolsSection from "./SpoolsSection";
 import { MATERIALS, type Family, type MaterialGuide } from "../materials/materials";
 import "./inventory.css";
 
@@ -12,7 +12,7 @@ type TabKey = InventoryCategory | "spools";
 
 // Magazzino: le TUE scorte (quante lastre, barre, frese, punte hai) con
 // avviso quando stanno per finire. Diverso dalla pagina Materiali (guida) e
-// dai profili di taglio. Il filamento si gestisce in Bobine (Spoolman).
+// dai profili di taglio. Il filamento si gestisce in Bobine (SpoolsSection).
 
 type FieldSpec = {
   key: string;
@@ -176,8 +176,8 @@ export default function InventoryPage() {
           <h1>{t("Magazzino")}</h1>
           <p className="sub">
             <Trans
-              i18nKey="inv.intro"
-              defaults="Tieni il conto delle tue scorte e ricevi un avviso quando qualcosa sta per finire. Le <b>bobine di filamento</b> stanno nella scheda Bobine (gestite da Spoolman); per sapere come si lavora un materiale, la <mat>guida Materiali</mat>."
+              i18nKey="inv.intro2"
+              defaults="Tieni il conto delle tue scorte e ricevi un avviso quando qualcosa sta per finire: materiali per CNC e laser, utensili e <b>bobine di filamento</b>. Per sapere come si lavora un materiale, la <mat>guida Materiali</mat>."
               components={{ b: <strong />, mat: <Link to="/materiali" /> }}
             />
           </p>
@@ -198,7 +198,7 @@ export default function InventoryPage() {
           className={tab === "spools" ? "tab tab-active" : "tab"}
           onClick={() => setTab("spools")}
         >
-          {t("Bobine (Spoolman)")}
+          {t("Bobine di filamento")}
         </button>
       </div>
 
@@ -210,7 +210,7 @@ export default function InventoryPage() {
       )}
 
       {tab === "spools" ? (
-        <SpoolmanSection />
+        <SpoolsSection />
       ) : (
         spec && (
           <div className="panel">

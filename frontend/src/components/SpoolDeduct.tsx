@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import { api, type Spool } from "../api/client";
+import { api, type FilamentSpool } from "../api/client";
 import type { PrinterStatus } from "../types";
 import type { FileFilament } from "../features/fdm/SpoolMapping";
 
-// Scala il filamento usato dalle bobine Spoolman. È SEMPRE un passo
+// Scala il filamento usato dalle bobine (di OrcaForge; se una bobina è
+// collegata a Spoolman, l'engine scala anche lì). È SEMPRE un passo
 // CONFERMATO (mai automatico): quando la stampa finisce compare l'avviso,
 // tu controlli i grammi (modificabili, perché una stampa potrebbe essersi
 // fermata prima) e premi "Scala". I grammi partono dalla stima dello
-// slicer (purge inclusa). Compare solo se Spoolman è configurato.
+// slicer (purge inclusa). Senza bobine: solo un invito ad aggiungerle.
 
 function hexDist(a: string | null, b: string | null): number {
   if (!a || !b) return 1e9;
@@ -22,7 +23,12 @@ function hexDist(a: string | null, b: string | null): number {
   return (r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2;
 }
 
-export default function SpoolmanDeduct({
+// "PLA Silk" / "PLA+" -> "PLA" (stessa regola dell'engine)
+function family(m: string | null | undefined): string {
+  return ((m ?? "").trim().toUpperCase().match(/^[A-Z]+/) ?? [""])[0];
+}
+
+export default function SpoolDeduct({
   filaments,
   printerStatus,
 }: {
@@ -35,7 +41,7 @@ export default function SpoolmanDeduct({
     [filaments],
   );
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [spools, setSpools] = useState<Spool[]>([]);
+  const [spools, setSpools] = useState<FilamentSpool[]>([]);
   const [assign, setAssign] = useState<Record<number, string>>({});
   // Grammi da scalare per colore (modificabili): stringa per l'input.
   const [grams, setGrams] = useState<Record<number, string>>({});
@@ -63,29 +69,27 @@ export default function SpoolmanDeduct({
   }, [printerStatus]);
 
   async function loadSpools() {
-    const { spools } = await api.spoolmanSpools();
+    const { spools } = await api.spools();
     setSpools(spools);
     return spools;
   }
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .spoolmanConfig()
-      .then(async (c) => {
+    loadSpools()
+      .then((list) => {
         if (cancelled) return;
-        setConfigured(c.configured);
-        if (!c.configured) return;
-        const list = await loadSpools();
-        if (cancelled) return;
-        // pre-abbina per colore più vicino tra le bobine attive
         const active = list.filter((s) => !s.archived);
+        setConfigured(active.length > 0);
+        // pre-abbina: stesso materiale (se noto) e colore più vicino
         const pre: Record<number, string> = {};
         for (const f of used) {
-          const best = active
+          const fam = family(f.type);
+          const pool = fam ? active.filter((s) => family(s.material) === fam) : active;
+          const best = (pool.length ? pool : active)
             .map((s) => ({ s, d: hexDist(f.color, s.color) }))
             .sort((a, b) => a.d - b.d)[0];
-          if (best) pre[f.index] = String(best.s.id);
+          if (best) pre[f.index] = best.s.id;
         }
         setAssign(pre);
       })
@@ -109,7 +113,18 @@ export default function SpoolmanDeduct({
     });
   }, [used]);
 
-  if (configured === null || !configured || used.length === 0) return null;
+  if (configured === null || used.length === 0) return null;
+  if (!configured) {
+    return (
+      <p className="muted small">
+        <Trans
+          i18nKey="deduct.none"
+          defaults="Vuoi sapere quanto filamento ti resta? Aggiungi le tue bobine nel <mag>Magazzino</mag>: a fine stampa OrcaForge scala i grammi."
+          components={{ mag: <Link to="/magazzino" /> }}
+        />
+      </p>
+    );
+  }
 
   // Scala tutti i grammi alla percentuale completata (per stampe fermate
   // prima): utile solo se conosciamo la percentuale.
@@ -134,10 +149,10 @@ export default function SpoolmanDeduct({
         const id = assign[f.index];
         const g = Number(grams[f.index]);
         if (!id || !Number.isFinite(g) || g <= 0) continue;
-        const spool = await api.spoolmanUse(Number(id), Math.round(g * 100) / 100);
+        const spool = await api.spoolUse(id, Math.round(g * 100) / 100);
         lines.push(
           t("{{name}}: restano {{g}} g", {
-            name: spool.spool.name ?? t("bobina {{id}}", { id: spool.spool.id }),
+            name: spool.spool.name ?? spool.spool.material,
             g: Math.round(spool.spool.remaining_g ?? 0),
           }),
         );
@@ -165,7 +180,7 @@ export default function SpoolmanDeduct({
 
   return (
     <div className={`panel spoolman-deduct${finished ? " spoolman-deduct-ready" : ""}`}>
-      <h4>{t("Scala il filamento usato (Spoolman)")}</h4>
+      <h4>{t("Scala il filamento usato")}</h4>
       {finished ? (
         <p className="deduct-banner">
           {t("✅ La stampa è finita. Controlla i grammi e premi \"Scala\" per aggiornare le bobine.")}
@@ -177,8 +192,8 @@ export default function SpoolmanDeduct({
       ) : (
         <p className="muted">
           <Trans
-            i18nKey="deduct.hint"
-            defaults="Abbina ogni colore alla bobina reale, controlla i grammi e premi &quot;Scala&quot;: vengono tolti da <mag>Spoolman</mag>. Facoltativo, confermato da te."
+            i18nKey="deduct.hint2"
+            defaults="Abbina ogni colore alla bobina reale, controlla i grammi e premi &quot;Scala&quot;: vengono tolti dalle tue <mag>bobine</mag>. Facoltativo, confermato da te."
             components={{ mag: <Link to="/magazzino" /> }}
           />
         </p>
@@ -222,7 +237,7 @@ export default function SpoolmanDeduct({
             <option value="">{t("— non scalare —")}</option>
             {active.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name ?? t("Bobina {{id}}", { id: s.id })}
+                {[s.vendor, s.name ?? s.material].filter(Boolean).join(" · ")}
                 {s.remaining_g != null ? ` (${Math.round(s.remaining_g)} g)` : ""}
               </option>
             ))}

@@ -16,6 +16,9 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HEIGHTMAPS_DIR", tmp_path / "heightmaps")
     monkeypatch.setattr(config, "TIMELAPSE_DIR", tmp_path / "timelapse")
     monkeypatch.setattr(config, "QUEUE_PATH", tmp_path / "queue.json")
+    # bobine e Spoolman: mai quelli reali dell'utente
+    monkeypatch.setattr(config, "SPOOLS_PATH", tmp_path / "spools.json")
+    monkeypatch.setattr(config, "SPOOLMAN_CONFIG_PATH", tmp_path / "spoolman.json")
 
 
 @pytest.fixture(autouse=True)

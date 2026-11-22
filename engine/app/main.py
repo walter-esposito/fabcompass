@@ -94,6 +94,7 @@ from . import config as _config
 from .services import credentials as creds
 from .services.jobstore import JobStore
 from .services import inventory as inventory_svc
+from .services import spools as spools_svc
 from .services import spoolman as spoolman_svc
 from .services import academy
 from .services.sites.search import SOURCE_NAMES
@@ -4297,13 +4298,11 @@ async def fdm_photo_palette(body: PhotoPaletteIn) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not body.spoolman:
         return out
-    url = spoolman_svc.get_url()
-    if not url:
+    # bobine di OrcaForge (2026-11-22; Spoolman, se collegato, sincronizzato prima)
+    await spools_svc.sync()
+    spools = [s for s in spools_svc.list_spools() if s.get("color")]
+    if not spools:
         return {**out, "configured": False, "suggestion": []}
-    try:
-        spools = await spoolman_svc.SpoolmanClient(url).spools()
-    except spoolman_svc.SpoolmanError as exc:
-        return {**out, "configured": True, "error_spoolman": str(exc), "suggestion": []}
     sug, err = await asyncio.to_thread(photo_color.suggest_mosaic, img, spools, body.colors)
     return {**out, "configured": True, "suggestion": sug, "suggestion_error": err}
 
@@ -4326,13 +4325,10 @@ async def fdm_photo_suggest(mode: str = "litofania", colors: int = 2,
             need.append(float(g))
         except ValueError:
             pass
-    url = spoolman_svc.get_url()
-    if not url:
+    await spools_svc.sync()
+    spools = [s for s in spools_svc.list_spools() if s.get("color")]
+    if not spools:
         return {"configured": False, "suggestion": []}
-    try:
-        spools = await spoolman_svc.SpoolmanClient(url).spools()
-    except spoolman_svc.SpoolmanError as exc:
-        return {"configured": True, "error": str(exc), "suggestion": []}
     if mode == "litofania":
         sug = photo3d.suggest_litho(spools, need[0] if need else None)
     elif mode in ("colori", "cmy"):
@@ -5133,6 +5129,85 @@ async def set_spool_td(spool_id: int, body: _SpoolTdBody) -> dict:
     except spoolman_svc.SpoolmanError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return {"spool": spool}
+
+
+# ---------------------------------------------------------------------------
+# Bobine di filamento (2026-11-22): gestite da OrcaForge (services/spools.py),
+# Spoolman facoltativo (sincronizzato se collegato). Errori 404/422/502.
+
+
+def _spools_http(exc: "spools_svc.SpoolsError") -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=str(exc))
+
+
+def _spool_out(s: dict) -> dict:
+    return {**s, "price_per_kg": spools_svc.price_per_kg(s)}
+
+
+@app.get("/api/spools")
+async def spools_list(sync: bool = True, archived: bool = False) -> dict:
+    """Bobine di OrcaForge; con sync (default) e Spoolman collegato, prima
+    le allinea a Spoolman. spoolman = stato della sincronizzazione."""
+    status = await spools_svc.sync() if sync else {"configured": bool(spoolman_svc.get_url())}
+    return {"spools": [_spool_out(s) for s in spools_svc.list_spools(include_archived=archived)],
+            "spoolman": status}
+
+
+@app.post("/api/spools")
+async def add_spool_local(body: Dict[str, Any]) -> dict:
+    try:
+        r = await spools_svc.add(body or {})
+    except spools_svc.SpoolsError as exc:
+        raise _spools_http(exc) from None
+    return {"spool": _spool_out(r["spool"]), "warning": r["warning"]}
+
+
+@app.patch("/api/spools/{spool_id}")
+async def update_spool_local(spool_id: str, body: Dict[str, Any]) -> dict:
+    try:
+        return {"spool": _spool_out(await spools_svc.update(spool_id, body or {}))}
+    except spools_svc.SpoolsError as exc:
+        raise _spools_http(exc) from None
+
+
+class _SpoolUseBody(BaseModel):
+    grams: float
+
+
+@app.post("/api/spools/{spool_id}/use")
+async def use_spool_local(spool_id: str, body: _SpoolUseBody) -> dict:
+    try:
+        return {"spool": _spool_out(await spools_svc.use(spool_id, body.grams))}
+    except spools_svc.SpoolsError as exc:
+        raise _spools_http(exc) from None
+
+
+@app.post("/api/spools/{spool_id}/td")
+async def set_spool_td_local(spool_id: str, body: _SpoolTdBody) -> dict:
+    if not 0.05 <= body.td <= 50:
+        raise HTTPException(status_code=422, detail="TD da 0,05 a 50 mm")
+    try:
+        return {"spool": _spool_out(await spools_svc.set_td(spool_id, body.td))}
+    except spools_svc.SpoolsError as exc:
+        raise _spools_http(exc) from None
+
+
+@app.delete("/api/spools/{spool_id}")
+async def delete_spool_local(spool_id: str) -> dict:
+    try:
+        await spools_svc.delete(spool_id)
+    except spools_svc.SpoolsError as exc:
+        raise _spools_http(exc) from None
+    return {"ok": True}
+
+
+@app.get("/api/spools/slots/{machine_id}")
+async def spool_slots(machine_id: str) -> dict:
+    """Cosa c'e' caricato nella stampante (AMS, testine U1...) e, per ogni
+    slot, la bobina di OrcaForge piu' probabile."""
+    r = await printer_filaments(machine_id)
+    return {"machine_id": machine_id,
+            "slots": spools_svc.match_slots(r["filaments"], spools_svc.list_spools())}
 
 
 # ---------------------------------------------------------------------------

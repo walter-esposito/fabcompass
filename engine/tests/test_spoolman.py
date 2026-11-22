@@ -47,6 +47,7 @@ def test_spools_normalizzate():
         "vendor": "Prusament", "remaining_g": 742.5, "used_g": 257.5,
         "remaining_mm": 245000.0, "location": "Scaffale A", "archived": False,
         "comment": "", "filament_id": None, "td": None,
+        "initial_g": None, "price_eur": None,
     }]
 
 
