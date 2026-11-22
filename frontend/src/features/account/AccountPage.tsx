@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { CredentialStatus } from "../../types";
-import { Step } from "../../components/Guided";
 import "./account.css";
 
 // Componenti inline usati nei testi tradotti (Trans).
 const INLINE = { s: <strong />, em: <em />, c: <code /> };
 
-// Account portali (2026-11-01): ogni utente recupera e inserisce le
+// Account portali (2026-11-01; UI rifatta 2026-11-22: schede per portale,
+// compatte se gia' collegate, un solo pulsante "Verifica e salva"): ogni utente recupera e inserisce le
 // PROPRIE credenziali per scaricare dai portali direttamente dall'app.
 // Le credenziali restano sul suo PC (~/.orcaforge/credentials.json) e
 // non vengono mai mostrate in chiaro.
@@ -21,6 +21,7 @@ interface TransText {
 interface PortalGuide {
   name: string;
   title: string;
+  kind: string;
   what: string;
   link: { href: string; label: string };
   steps: TransText[];
@@ -108,7 +109,8 @@ function Expiry({ status }: { status?: CredentialStatus }) {
 const PORTALS: PortalGuide[] = [
   {
     name: "thingiverse_key",
-    title: "Thingiverse: chiave API (gratuita)",
+    title: "Thingiverse",
+    kind: "chiave API gratuita",
     what:
       "Sblocca ricerca e download da Thingiverse, la raccolta più ampia di modelli 3D e di disegni SVG/DXF per CNC e laser.",
     link: { href: "https://www.thingiverse.com/developers", label: "Apri Thingiverse Developers" },
@@ -117,14 +119,15 @@ const PORTALS: PortalGuide[] = [
       { k: "acct.tv2", d: "Apri la pagina per sviluppatori (pulsante qui sotto) e scegli <s>Create an App</s> (crea un'app)." },
       { k: "acct.tv3", d: "Dai un nome qualsiasi (es. \"OrcaForge personale\"), una breve descrizione e accetta le condizioni d'uso." },
       { k: "acct.tv4", d: "Nella pagina dell'app copia l'<s>App Token</s>. Attenzione: non il Client ID e non il Client Secret." },
-      { k: "acct.tv5", d: "Incollalo qui sotto, premi <s>Verifica</s> e poi <s>Salva</s>." },
+      { k: "acct.tv5b", d: "Incollalo nel campo qui sotto e premi <s>Verifica e salva</s>." },
     ],
     note: { k: "acct.tvNote", d: "Le voci del sito possono cambiare leggermente nel tempo: cerca sempre \"App Token\"." },
     placeholder: "App Token di Thingiverse",
   },
   {
     name: "makeronline_token",
-    title: "MakerOnline: token del tuo account",
+    title: "MakerOnline",
+    kind: "token del tuo account",
     what:
       "Sblocca il download da MakerOnline (la ricerca funziona anche senza). Ha molti modelli 3D e anche disegni DXF.",
     link: { href: "https://www.makeronline.com", label: "Apri MakerOnline" },
@@ -132,7 +135,7 @@ const PORTALS: PortalGuide[] = [
       { k: "acct.mo1", d: "<s>Solo la prima volta:</s> trascina il pulsante <em>Copia token MakerOnline</em> (qui sotto) nella barra dei preferiti del browser. Se la barra non si vede, premi <s>Ctrl+Maiusc+B</s>." },
       { k: "acct.mo2", d: "Apri makeronline.com e accedi con il tuo account." },
       { k: "acct.mo3", d: "Sulla pagina di MakerOnline premi il preferito <em>Copia token MakerOnline</em>: il token viene copiato negli appunti." },
-      { k: "acct.mo4", d: "Torna qui e premi <s>Incolla e verifica</s>, poi <s>Salva</s>." },
+      { k: "acct.mo4b", d: "Torna qui e premi <s>Incolla e salva</s>." },
     ],
     note: {
       k: "acct.moNote",
@@ -141,6 +144,31 @@ const PORTALS: PortalGuide[] = [
     noteComponents: { details: <details />, summary: <summary />, ol: <ol />, li: <li /> },
     placeholder: "token MakerOnline (senza la parola Bearer)",
     bookmarklet: true,
+  },
+];
+
+// Portali che non hanno bisogno di nulla qui (solo spiegazione).
+const OTHERS: { name: string; badge: string; cls: string; k: string; d: string }[] = [
+  {
+    name: "SVGRepo",
+    badge: "Nessun account",
+    cls: "badge-ok",
+    k: "acct.other1b",
+    d: "Funziona subito. Se dice che sta \"limitando le richieste\", riprova dopo qualche minuto.",
+  },
+  {
+    name: "Snapmaker Space",
+    badge: "Download dal browser",
+    cls: "badge-muted",
+    k: "acct.other2b",
+    d: "La ricerca funziona; il file lo scarichi dal sito e in Cerca premi <s>\"Ho scaricato il file dal sito: sceglilo per continuare\"</s>.",
+  },
+  {
+    name: "Makerables (Makera)",
+    badge: "Download dal browser",
+    cls: "badge-muted",
+    k: "acct.other3b",
+    d: "Makera non permette l'accesso automatico: in Cerca il pannello \"Makerables\" ti guida a scaricare dal sito e scegliere il file.",
   },
 ];
 
@@ -163,47 +191,57 @@ export default function AccountPage() {
     void load();
   }, [load]);
 
+  const ready = PORTALS.filter((p) => status[p.name]?.configured && !status[p.name]?.expired).length;
+
   return (
-    <section className="page">
+    <section className="page acct">
       <div className="page-head">
         <div>
           <p className="overline">{t("Sistema")}</p>
           <h1>{t("Account portali")}</h1>
           <p className="sub">
-            {t("Per scaricare i progetti direttamente dall'app, alcuni portali chiedono una chiave o un token personale. Ognuno usa i propri: segui i passi qui sotto. Le credenziali restano solo su questo computer e non vengono mai mostrate per intero.")}
+            {t("Facoltativo: serve solo per scaricare i file direttamente da Cerca. Senza, puoi sempre scaricarli dal sito e aprirli in OrcaForge.")}
           </p>
         </div>
       </div>
-      {error && <div className="panel"><div className="status-err">{error}</div></div>}
 
-      {PORTALS.map((p, i) => (
-        <PortalCard key={p.name} n={i + 1} guide={p} status={status[p.name]} onSaved={load} />
+      <div className="acct-summary">
+        <span className="acct-lock" aria-hidden="true">🔒</span>
+        <span>
+          {t("Portali collegati: {{n}} su {{tot}}.", { n: ready, tot: PORTALS.length })}{" "}
+          <span className="muted">{t("Le chiavi restano solo su questo computer e non vengono mai mostrate per intero.")}</span>
+        </span>
+      </div>
+      {error && <div className="status-err">{error}</div>}
+
+      <h2 className="acct-section">{t("Da collegare con una chiave")}</h2>
+      {PORTALS.map((p) => (
+        <PortalCard key={p.name} guide={p} status={status[p.name]} onSaved={load} />
       ))}
 
-      <Step n={PORTALS.length + 1} title={t("Gli altri portali")}>
-        <ul>
-          <li>
-            <Trans i18nKey="acct.other1" defaults="<s>SVGRepo</s>: non serve nessun account. Se dice che sta &quot;limitando le richieste&quot;, riprova dopo qualche minuto." components={INLINE} />
-          </li>
-          <li>
-            <Trans i18nKey="acct.other2" defaults="<s>Snapmaker Space</s>: la ricerca funziona, ma il sito consegna i file solo dopo l'accesso dal browser. Apri il progetto, scaricalo dal sito e in Cerca usa <s>&quot;Ho scaricato il file: sceglilo per continuare&quot;</s>." components={INLINE} />
-          </li>
-          <li>
-            <Trans i18nKey="acct.other3" defaults="<s>Makerables (Makera)</s>: nessuna chiave possibile, i termini di Makera non permettono l'accesso automatico. In Cerca trovi il pannello &quot;Makerables&quot; che ti guida: scarichi dal sito e scegli il file." components={INLINE} />
-          </li>
-        </ul>
-      </Step>
+      <h2 className="acct-section">{t("Non serve collegare nulla")}</h2>
+      <div className="acct-others">
+        {OTHERS.map((o) => (
+          <div className="panel acct-other" key={o.name}>
+            <div className="acct-other-head">
+              <strong>{o.name}</strong>
+              <span className={`badge ${o.cls}`}>{t(o.badge)}</span>
+            </div>
+            <p className="small">
+              <Trans i18nKey={o.k} defaults={o.d} components={INLINE} />
+            </p>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
 
 function PortalCard({
-  n,
   guide,
   status,
   onSaved,
 }: {
-  n: number;
   guide: PortalGuide;
   status?: CredentialStatus;
   onSaved: () => Promise<void>;
@@ -212,12 +250,45 @@ function PortalCard({
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState<"test" | "save" | "remove" | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [editing, setEditing] = useState(false);
+  // verifica bloccata dal sito (anti-bot): la chiave non risulta sbagliata
+  const [unverified, setUnverified] = useState("");
+
+  const configured = Boolean(status?.configured);
+  const expired = Boolean(status?.expired);
+  const showGuide = !configured || expired || editing;
 
   // chi incolla "Bearer xxx" per intero: si tiene solo il token
   const clean = value.trim().replace(/^Bearer\s+/i, "");
 
-  // Incolla dagli appunti (dopo il preferito) e verifica subito.
-  async function pasteAndTest() {
+  // Verifica e, se funziona, salva subito: un solo pulsante.
+  async function testAndSave(token: string, force = false) {
+    setBusy("save");
+    setResult(null);
+    setUnverified("");
+    try {
+      if (!force) {
+        const r = await api.testCredential(guide.name, token);
+        if (!r.ok) {
+          setResult({ ok: false, text: r.detail ?? t("Verifica non riuscita: controlla di aver copiato la chiave giusta.") });
+          if (r.unverified) setUnverified(token);
+          return;
+        }
+      }
+      await api.saveCredential(guide.name, token);
+      setValue("");
+      setEditing(false);
+      setResult({ ok: true, text: t("Funziona ed è salvato: ora puoi scaricare da {{name}} in Cerca.", { name: guide.title }) });
+      await onSaved();
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Incolla dagli appunti (dopo il preferito), verifica e salva.
+  async function pasteAndSave() {
     let text = "";
     try {
       text = (await navigator.clipboard.readText()).trim().replace(/^Bearer\s+/i, "");
@@ -230,26 +301,29 @@ function PortalCard({
       return;
     }
     setValue(text);
-    await run("test", text);
+    await testAndSave(text);
   }
 
-  async function run(kind: "test" | "save" | "remove", override?: string) {
-    setBusy(kind);
+  async function testSaved() {
+    setBusy("test");
     setResult(null);
     try {
-      if (kind === "test") {
-        const r = await api.testCredential(guide.name, (override ?? clean) || undefined);
-        setResult(
-          r.ok
-            ? { ok: true, text: t("Funziona! Ora premi Salva.") }
-            : { ok: false, text: r.detail ?? t("Verifica non riuscita.") },
-        );
-      } else {
-        await api.saveCredential(guide.name, kind === "save" ? clean : "");
-        setValue("");
-        setResult({ ok: true, text: kind === "save" ? t("Salvato.") : t("Rimosso.") });
-        await onSaved();
-      }
+      const r = await api.testCredential(guide.name, undefined);
+      setResult(r.ok ? { ok: true, text: t("Funziona.") } : { ok: false, text: r.detail ?? t("Verifica non riuscita.") });
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    setBusy("remove");
+    setResult(null);
+    try {
+      await api.saveCredential(guide.name, "");
+      setResult({ ok: true, text: t("Rimosso.") });
+      await onSaved();
     } catch (e) {
       setResult({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -258,71 +332,120 @@ function PortalCard({
   }
 
   return (
-    <Step n={n} title={t(guide.title)} help={t(guide.what)}>
-      <div className="account-state">
-        {status?.configured ? (
-          <span className="badge badge-ok">
-            {t("Configurato {{masked}}", { masked: status.masked })}
-            {status.source === "env" ? t(" (da variabile d'ambiente)") : ""}
-          </span>
+    <div className={`panel acct-card${configured && !expired ? " acct-ok" : ""}`}>
+      <div className="acct-card-head">
+        <div>
+          <h3>{guide.title}</h3>
+          <span className="muted small">{t(guide.kind)}</span>
+        </div>
+        {configured && !expired ? (
+          <span className="badge badge-ok">✓ {t("Collegato")}</span>
+        ) : expired ? (
+          <span className="badge badge-err">{t("Scaduto")}</span>
         ) : (
-          <span className="badge badge-muted">{t("Non configurato")}</span>
+          <span className="badge badge-muted">{t("Da collegare")}</span>
         )}
-        <Expiry status={status} />
       </div>
-      <ol className="account-steps">
-        {guide.steps.map((s) => (
-          <li key={s.k}>
-            <Trans i18nKey={s.k} defaults={s.d} components={INLINE} />
-          </li>
-        ))}
-      </ol>
-      {guide.bookmarklet && (
+      <p className="small acct-what">{t(guide.what)}</p>
+
+      {configured && (
+        <div className="acct-saved">
+          <code>{status?.masked}</code>
+          {status?.source === "env" && <span className="muted small">{t("(da variabile d'ambiente)")}</span>}
+          <Expiry status={status} />
+        </div>
+      )}
+
+      {configured && !showGuide && (
         <div className="conn-actions">
-          <Bookmarklet />
-          <span className="muted">← {t("trascinami nella barra dei preferiti")}</span>
+          <button className="btn btn-secondary" onClick={() => void testSaved()} disabled={busy !== null}>
+            {busy === "test" ? t("Verifica in corso…") : t("Verifica")}
+          </button>
+          <button className="btn btn-ghost" onClick={() => setEditing(true)} disabled={busy !== null}>
+            {t("Sostituisci")}
+          </button>
+          {status?.source === "app" && (
+            <button className="btn btn-ghost" onClick={() => void remove()} disabled={busy !== null}>
+              {busy === "remove" ? t("Rimozione…") : t("Rimuovi")}
+            </button>
+          )}
         </div>
       )}
-      {guide.note && (
-        <div className="guided-help">
-          <Trans
-            i18nKey={guide.note.k}
-            defaults={guide.note.d}
-            components={{ ...INLINE, ...(guide.noteComponents ?? {}) }}
-          />
+
+      {showGuide && (
+        <div className="acct-guide">
+          <ol className="account-steps">
+            {guide.steps.map((s) => (
+              <li key={s.k}>
+                <Trans i18nKey={s.k} defaults={s.d} components={INLINE} />
+              </li>
+            ))}
+          </ol>
+          <div className="conn-actions">
+            {guide.bookmarklet && (
+              <>
+                <Bookmarklet />
+                <span className="muted small">← {t("trascinami nella barra dei preferiti")}</span>
+              </>
+            )}
+            <a className="btn btn-secondary acct-open" href={guide.link.href} target="_blank" rel="noreferrer">
+              {t(guide.link.label)} ↗
+            </a>
+          </div>
+          <div className="acct-input">
+            <input
+              type="password"
+              autoComplete="off"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && clean && busy === null) void testAndSave(clean);
+              }}
+              placeholder={t(guide.placeholder)}
+            />
+            {guide.bookmarklet && !clean ? (
+              <button className="btn btn-primary" onClick={() => void pasteAndSave()} disabled={busy !== null}>
+                {busy === "save" ? t("Verifica in corso…") : t("Incolla e salva")}
+              </button>
+            ) : (
+              <button className="btn btn-primary" onClick={() => void testAndSave(clean)} disabled={busy !== null || !clean}>
+                {busy === "save" ? t("Verifica in corso…") : t("Verifica e salva")}
+              </button>
+            )}
+            {editing && (
+              <button
+                className="btn btn-ghost"
+                onClick={() => {
+                  setEditing(false);
+                  setValue("");
+                  setResult(null);
+                  setUnverified("");
+                }}
+                disabled={busy !== null}
+              >
+                {t("Annulla")}
+              </button>
+            )}
+          </div>
+          {guide.note && (
+            <div className="guided-help small">
+              <Trans
+                i18nKey={guide.note.k}
+                defaults={guide.note.d}
+                components={{ ...INLINE, ...(guide.noteComponents ?? {}) }}
+              />
+            </div>
+          )}
         </div>
       )}
-      <div className="conn-actions">
-        <a className="account-link" href={guide.link.href} target="_blank" rel="noreferrer">
-          {t(guide.link.label)} ↗
-        </a>
-      </div>
-      <input
-        type="password"
-        autoComplete="off"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={t(guide.placeholder)}
-      />
-      <div className="conn-actions">
-        {guide.bookmarklet && (
-          <button className="btn btn-secondary" onClick={() => void pasteAndTest()} disabled={busy !== null}>
-            {t("Incolla e verifica")}
-          </button>
-        )}
-        <button className="btn btn-secondary" onClick={() => void run("test")} disabled={busy !== null || (!clean && !status?.configured)}>
-          {busy === "test" ? t("Verifica in corso…") : clean ? t("Verifica") : t("Verifica quello salvato")}
-        </button>
-        <button className="btn btn-primary" onClick={() => void run("save")} disabled={busy !== null || !clean}>
-          {busy === "save" ? t("Salvataggio…") : t("Salva")}
-        </button>
-        {status?.source === "app" && (
-          <button className="btn btn-ghost" onClick={() => void run("remove")} disabled={busy !== null}>
-            {t("Rimuovi")}
-          </button>
-        )}
-      </div>
       {result && <div className={result.ok ? "status-ok" : "status-err"}>{result.text}</div>}
-    </Step>
+      {unverified && (
+        <div className="conn-actions">
+          <button className="btn btn-primary" onClick={() => void testAndSave(unverified, true)} disabled={busy !== null}>
+            {t("Salva comunque")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

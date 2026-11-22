@@ -5011,9 +5011,12 @@ async def test_credential(name: str, body: _CredentialBody) -> dict:
     try:
         await asyncio.wait_for(_CRED_VERIFY[name](value), timeout=40)
     except asyncio.TimeoutError:
-        return {"ok": False, "detail": "il servizio non risponde, riprova più tardi"}
+        return {"ok": False, "detail": "il servizio non risponde, riprova più tardi",
+                "unverified": True}
     except SiteError as exc:
-        return {"ok": False, "detail": exc.detail}
+        # unverified: il servizio ha bloccato la verifica (anti-bot), la
+        # chiave non e' sbagliata -> la UI offre "Salva comunque"
+        return {"ok": False, "detail": exc.detail, "unverified": bool(getattr(exc, "blocked", False))}
     except Exception as exc:
         return {"ok": False, "detail": f"verifica non riuscita: {exc}"}
     return {"ok": True, "detail": None}

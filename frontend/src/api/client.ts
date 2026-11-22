@@ -904,7 +904,7 @@ export const api = {
     }),
 
   testCredential: (name: string, value?: string) =>
-    http<{ ok: boolean; detail: string | null }>(
+    http<{ ok: boolean; detail: string | null; unverified?: boolean }>(
       `/api/credentials/${encodeURIComponent(name)}/test`,
       { method: "POST", body: JSON.stringify(value ? { value } : {}) },
     ),

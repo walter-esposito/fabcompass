@@ -1,1 +1,125 @@
-/* Account portali (AccountPage): regole aggiuntive oltre index.css. */
+/* Account portali (2026-11-22) */
+.acct {
+  max-width: 920px;
+}
+
+.acct-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13.5px;
+}
+
+.acct-lock {
+  font-size: 18px;
+}
+
+.acct-section {
+  margin: 22px 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.acct-card {
+  border-left: 3px solid var(--border);
+}
+
+.acct-card.acct-ok {
+  border-left-color: var(--ok);
+}
+
+.acct-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.acct-card-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.acct-what {
+  margin: 6px 0 10px;
+  color: var(--muted);
+}
+
+.acct-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.acct-guide {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.acct-guide .account-steps {
+  margin-top: 0;
+}
+
+.acct-open {
+  text-decoration: none;
+}
+
+.acct-input {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.acct-input input {
+  flex: 1;
+  min-width: 0;
+}
+
+.acct-others {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.acct-other {
+  margin-bottom: 0;
+}
+
+.acct-other-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.acct-other p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.badge-err {
+  color: var(--err);
+  border-color: var(--err);
+}
+
+@media (max-width: 860px) {
+  .acct-others {
+    grid-template-columns: 1fr;
+  }
+  .acct-input {
+    flex-direction: column;
+  }
+}

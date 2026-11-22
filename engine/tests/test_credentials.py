@@ -79,7 +79,15 @@ def test_verifica_endpoint(client, monkeypatch):
 
     monkeypatch.setattr(sites_thingiverse, "verify_key", ko)
     r = client.post("/api/credentials/thingiverse_key/test", json={"value": "X"})
-    assert r.json() == {"ok": False, "detail": "chiave rifiutata"}
+    assert r.json() == {"ok": False, "detail": "chiave rifiutata", "unverified": False}
+
+    # 2026-11-22: verifica bloccata dall'anti-bot -> unverified (la UI offre "Salva comunque")
+    async def blocked(value, client=None):
+        raise SiteError("bloccato da Cloudflare", status=403, blocked=True)
+
+    monkeypatch.setattr(sites_thingiverse, "verify_key", blocked)
+    r = client.post("/api/credentials/thingiverse_key/test", json={"value": "X"})
+    assert r.json()["ok"] is False and r.json()["unverified"] is True
 
     r = client.post("/api/credentials/makeronline_token/test", json={})
     assert r.json()["ok"] is False and "inserisci" in r.json()["detail"]
