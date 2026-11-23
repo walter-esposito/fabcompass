@@ -125,6 +125,13 @@ def test_stop_dell_utente():
     assert st["phase"] == "stopped"
 
 
+def test_arresto_mentre_in_pausa():
+    link = FakePlayer(statuses=[status_text("Run", (3, 10, 1)), status_text("Pause", (5, 70, 6)),
+                                ("Suspend aborted by halt\r\n", status_text("Alarm"))])
+    st = run(link)
+    assert st["phase"] == "stopped"
+
+
 def test_allarme_della_macchina():
     link = FakePlayer(statuses=[status_text("Run", (3, 10, 1)),
                                 ("ALARM: Hard limit +X\r\n", status_text("Alarm"))])

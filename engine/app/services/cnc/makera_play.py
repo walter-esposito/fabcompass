@@ -280,6 +280,11 @@ class Tracker:
         if req is not None and req >= self.st["started"]:
             self._finish("stopped")
             return
+        if self.st["phase"] == "paused" and not self.st["faults"]:
+            # un arresto mentre era in pausa ("Suspend aborted by halt", visto
+            # sulla Z1 Pro col pulsante della macchina): gesto dell'utente
+            self._finish("stopped")
+            return
         detail = (self.st["faults"][0] if self.st["faults"] else None) or self.abort_evidence \
             or (f"la macchina è andata in {state}" + (f" (motivo {halt_reason})" if halt_reason is not None else ""))
         self._finish("failed", f"programma interrotto dalla macchina: {detail}")

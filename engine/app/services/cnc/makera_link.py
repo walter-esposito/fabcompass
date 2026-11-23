@@ -498,7 +498,13 @@ class MakeraLink:
         if st.get("state") != "Alarm":
             raise RuntimeError(f"nessun alarm da liberare (stato {st.get('state')})")
         self.command("$X")
+        # la Z1 Pro aggiorna lo stato con un attimo di ritardo: subito dopo
+        # "$X" puo' ancora dire Alarm anche se lo sblocco e' riuscito
+        deadline = time.monotonic() + 3.0
         st = self.status()
+        while st.get("state") == "Alarm" and time.monotonic() < deadline:
+            time.sleep(_POLL_INTERVAL)
+            st = self.status()
         if st.get("state") == "Alarm":
             raise RuntimeError(f"alarm non liberato (stato {st.get('state')})")
         return st

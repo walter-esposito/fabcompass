@@ -264,7 +264,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
             <div className="z1-files-progress">
               <progress max={100} value={play.percent ?? 0} />
               <span className="small">
-                {Math.round(play.percent ?? 0)}% · {t("riga {{n}}", { n: play.line ?? 0 })} · {clock(play.elapsed ?? 0)}
+                {Math.round(play.percent ?? 0)}%{play.line ? ` · ${t("riga {{n}}", { n: play.line })}` : ""} · {clock(play.elapsed ?? 0)}
               </span>
             </div>
           )}
