@@ -491,43 +491,45 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
         </div>
 
         <div className="gen-stage">
-          <div className="panel gen-preview">
-            <h3>
-              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-            </h3>
-            {previewError && <div className="status-err">{previewError}</div>}
-            {preview ? (
-              <div style={previewError ? { opacity: 0.4 } : undefined}>
-                <img className="laser-idea-view" src={"data:image/png;base64," + preview.png_b64} alt="" />
-                <div className="muted">
-                  {t("Lavoro {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })}
-                  {" · "}
-                  {t("circa {{min}} min", { min: Math.max(1, Math.round(preview.est_time_min)) })}
-                  {preview.copies > 1 ? " · " + t("{{n}} pezzi sul foglio", { n: preview.placed }) : ""}
-                </div>
-                <div className="muted small">{t("Marrone = inciso, rosso = tagliato, blu = linee incise.")}</div>
-                {preview.notes.map((n) => (
-                  <div key={n} className="hint-warn">
-                    {t(n)}
+          <div className="gen-follow">
+            <div className="panel gen-preview">
+              <h3>
+                {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+              </h3>
+              {previewError && <div className="status-err">{previewError}</div>}
+              {preview ? (
+                <div style={previewError ? { opacity: 0.4 } : undefined}>
+                  <img className="laser-idea-view" src={"data:image/png;base64," + preview.png_b64} alt="" />
+                  <div className="muted">
+                    {t("Lavoro {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })}
+                    {" · "}
+                    {t("circa {{min}} min", { min: Math.max(1, Math.round(preview.est_time_min)) })}
+                    {preview.copies > 1 ? " · " + t("{{n}} pezzi sul foglio", { n: preview.placed }) : ""}
                   </div>
-                ))}
-              </div>
-            ) : !previewError ? (
-              <div className="empty">
-                <div className="empty-title">{missingFile ? t("Carica il file") : t("Preparo l'anteprima…")}</div>
-                <div className="empty-sub">
-                  {missingFile
-                    ? t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")
-                    : t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}
+                  <div className="muted small">{t("Marrone = inciso, rosso = tagliato, blu = linee incise.")}</div>
+                  {preview.notes.map((n) => (
+                    <div key={n} className="hint-warn">
+                      {t(n)}
+                    </div>
+                  ))}
                 </div>
+              ) : !previewError ? (
+                <div className="empty">
+                  <div className="empty-title">{missingFile ? t("Carica il file") : t("Preparo l'anteprima…")}</div>
+                  <div className="empty-sub">
+                    {missingFile
+                      ? t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")
+                      : t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}
+                  </div>
+                </div>
+              ) : null}
+              <div className="conn-actions">
+                <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
+                  {jobBusy ? t("Preparo il lavoro…") : t("Prepara il lavoro")}
+                </button>
               </div>
-            ) : null}
-            <div className="conn-actions">
-              <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
-                {jobBusy ? t("Preparo il lavoro…") : t("Prepara il lavoro")}
-              </button>
+              {jobError && <div className="status-err">{jobError}</div>}
             </div>
-            {jobError && <div className="status-err">{jobError}</div>}
           </div>
 
           {job && job.preview && (

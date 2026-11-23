@@ -347,68 +347,70 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       </div>
 
       <div className="gen-stage">
-        <div className="panel gen-preview">
-          <h3>
-            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-          </h3>
-          {previewError ? <div className="status-err">{previewError}</div> : null}
-          {preview ? (
-            <div style={previewError ? { opacity: 0.4 } : undefined}>
-              <div className="photo-preview">
-                <div>
-                  <StlPreview
-                    stlB64={preview.parts[0]?.stl_b64 ?? ""}
-                    parts={preview.parts.map((p) => ({ stlB64: p.stl_b64, colorHex: p.color }))}
-                    height="340px"
-                    zUp={tall}
-                  />
+        <div className="gen-follow">
+          <div className="panel gen-preview">
+            <h3>
+              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+            </h3>
+            {previewError ? <div className="status-err">{previewError}</div> : null}
+            {preview ? (
+              <div style={previewError ? { opacity: 0.4 } : undefined}>
+                <div className="photo-preview">
+                  <div>
+                    <StlPreview
+                      stlB64={preview.parts[0]?.stl_b64 ?? ""}
+                      parts={preview.parts.map((p) => ({ stlB64: p.stl_b64, colorHex: p.color }))}
+                      height="340px"
+                      zUp={tall}
+                    />
+                  </div>
+                  <figure>
+                    <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
+                    <figcaption className="muted small">
+                      {kind?.id === "controller"
+                        ? t("La scritta sul davanti")
+                        : kind?.id === "lampada"
+                          ? t("Come apparirà accesa (simulazione)")
+                          : kind?.id === "vaso"
+                            ? t("La bocca vista dall'alto")
+                            : t("Come apparirà visto dall'alto")}
+                    </figcaption>
+                  </figure>
                 </div>
-                <figure>
-                  <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
-                  <figcaption className="muted small">
-                    {kind?.id === "controller"
-                      ? t("La scritta sul davanti")
-                      : kind?.id === "lampada"
-                        ? t("Come apparirà accesa (simulazione)")
-                        : kind?.id === "vaso"
-                          ? t("La bocca vista dall'alto")
-                          : t("Come apparirà visto dall'alto")}
-                  </figcaption>
-                </figure>
-              </div>
-              <div className="muted">
-                {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
-                {preview.sizes.letter_height
-                  ? " · " + t("lettere alte {{h}} mm", { h: String(preview.sizes.letter_height).replace(".", ",") })
-                  : ""}
-              </div>
-              {preview.notes.map((n) => (
-                <div key={n} className="hint-warn">
-                  {t(n)}
+                <div className="muted">
+                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                  {preview.sizes.letter_height
+                    ? " · " + t("lettere alte {{h}} mm", { h: String(preview.sizes.letter_height).replace(".", ",") })
+                    : ""}
                 </div>
-              ))}
-              <details className="gen-downloads">
-                <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
-                <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
-                  {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
-                </button>
-              </details>
-            </div>
-          ) : !previewError ? (
-            missingImage ? (
-              <div className="empty">
-                <div className="empty-title">{t("Carica un'immagine")}</div>
-                <div className="empty-sub">
-                  {t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")}
+                {preview.notes.map((n) => (
+                  <div key={n} className="hint-warn">
+                    {t(n)}
+                  </div>
+                ))}
+                <details className="gen-downloads">
+                  <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                  <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
+                    {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
+                  </button>
+                </details>
+              </div>
+            ) : !previewError ? (
+              missingImage ? (
+                <div className="empty">
+                  <div className="empty-title">{t("Carica un'immagine")}</div>
+                  <div className="empty-sub">
+                    {t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="empty">
-                <div className="empty-title">{t("Preparo l'anteprima…")}</div>
-                <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
-              </div>
-            )
-          ) : null}
+              ) : (
+                <div className="empty">
+                  <div className="empty-title">{t("Preparo l'anteprima…")}</div>
+                  <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
+                </div>
+              )
+            ) : null}
+          </div>
         </div>
 
         <GeneratorPrint

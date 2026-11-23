@@ -443,55 +443,57 @@ export default function CoasterGenerator() {
       </div>
 
       <div className="gen-stage">
-        <div className="panel gen-preview">
-          <h3>
-            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-          </h3>
-          {previewError ? (
-            <div className="status-err">{previewError}</div>
-          ) : null}
-          {preview ? (
-            <div style={previewError ? { opacity: 0.4 } : undefined}>
-              {preview.base_stl_b64 && preview.features_stl_b64 ? (
-                <StlPreview
-                  stlB64={preview.stl_b64}
-                  parts={[
-                    { stlB64: preview.base_stl_b64, colorHex: baseColor },
-                    { stlB64: preview.features_stl_b64, colorHex: featureColor },
-                  ]}
-                />
-              ) : (
-                <StlPreview stlB64={preview.stl_b64} />
-              )}
-              <div className="muted">
-                {t("Pezzo {{w}} × {{d}} × {{h}} mm", {
-                  w: preview.width_mm,
-                  d: preview.depth_mm,
-                  h: preview.height_mm,
-                })}
-              </div>
-              <details className="gen-downloads">
-                <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
-                <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>
-                  {t("STL a un colore ({{name}})", { name: preview.filename })}
-                </a>
-                {preview.color_3mf_b64 && (
-                  <a
-                    className="btn btn-ghost"
-                    href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
-                    download={colorStem + ".3mf"}
-                  >
-                    {t("3MF a 2 colori ({{name}})", { name: colorStem + ".3mf" })}
-                  </a>
+        <div className="gen-follow">
+          <div className="panel gen-preview">
+            <h3>
+              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+            </h3>
+            {previewError ? (
+              <div className="status-err">{previewError}</div>
+            ) : null}
+            {preview ? (
+              <div style={previewError ? { opacity: 0.4 } : undefined}>
+                {preview.base_stl_b64 && preview.features_stl_b64 ? (
+                  <StlPreview
+                    stlB64={preview.stl_b64}
+                    parts={[
+                      { stlB64: preview.base_stl_b64, colorHex: baseColor },
+                      { stlB64: preview.features_stl_b64, colorHex: featureColor },
+                    ]}
+                  />
+                ) : (
+                  <StlPreview stlB64={preview.stl_b64} />
                 )}
-              </details>
-            </div>
-          ) : !previewError ? (
-            <div className="empty">
-              <div className="empty-title">{t("Scrivi un testo o un QR, oppure carica un logo")}</div>
-              <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
-            </div>
-          ) : null}
+                <div className="muted">
+                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", {
+                    w: preview.width_mm,
+                    d: preview.depth_mm,
+                    h: preview.height_mm,
+                  })}
+                </div>
+                <details className="gen-downloads">
+                  <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                  <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>
+                    {t("STL a un colore ({{name}})", { name: preview.filename })}
+                  </a>
+                  {preview.color_3mf_b64 && (
+                    <a
+                      className="btn btn-ghost"
+                      href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
+                      download={colorStem + ".3mf"}
+                    >
+                      {t("3MF a 2 colori ({{name}})", { name: colorStem + ".3mf" })}
+                    </a>
+                  )}
+                </details>
+              </div>
+            ) : !previewError ? (
+              <div className="empty">
+                <div className="empty-title">{t("Scrivi un testo o un QR, oppure carica un logo")}</div>
+                <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <GeneratorPrint

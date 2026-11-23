@@ -869,82 +869,84 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
       </div>
 
       <div className="gen-stage">
-        <div className="panel gen-preview">
-          <h3>
-            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-          </h3>
-          {previewError ? <div className="status-err">{previewError}</div> : null}
-          {preview ? (
-            <div style={previewError ? { opacity: 0.4 } : undefined}>
-              <div className="photo-preview">
-                <div>
-                  <StlPreview
-                    stlB64={preview.stl_b64}
-                    parts={
-                      (mode === "colori" || mode === "mosaico" || mode === "cmy") && preview.parts_stl_b64
-                        ? preview.parts_stl_b64
-                            .map((b, i) => ({ stlB64: b, colorHex: (mode === "colori" ? cmyw : mode === "mosaico" ? mColors : cmyColors)[i] }))
-                            .filter((x) => x.stlB64 !== "")
-                        : [{ stlB64: preview.stl_b64, colorHex: mode === "litofania" ? lithoColor : "#9aa3b2" }]
-                    }
-                    height="340px"
-                    zUp={mode === "litofania" && (shape !== "piatta" || standing)}
-                  />
+        <div className="gen-follow">
+          <div className="panel gen-preview">
+            <h3>
+              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+            </h3>
+            {previewError ? <div className="status-err">{previewError}</div> : null}
+            {preview ? (
+              <div style={previewError ? { opacity: 0.4 } : undefined}>
+                <div className="photo-preview">
+                  <div>
+                    <StlPreview
+                      stlB64={preview.stl_b64}
+                      parts={
+                        (mode === "colori" || mode === "mosaico" || mode === "cmy") && preview.parts_stl_b64
+                          ? preview.parts_stl_b64
+                              .map((b, i) => ({ stlB64: b, colorHex: (mode === "colori" ? cmyw : mode === "mosaico" ? mColors : cmyColors)[i] }))
+                              .filter((x) => x.stlB64 !== "")
+                          : [{ stlB64: preview.stl_b64, colorHex: mode === "litofania" ? lithoColor : "#9aa3b2" }]
+                      }
+                      height="340px"
+                      zUp={mode === "litofania" && (shape !== "piatta" || standing)}
+                    />
+                  </div>
+                  <figure>
+                    <img src={"data:image/png;base64," + preview.sim_png_b64} alt="" />
+                    <figcaption className="muted small">
+                      {mode === "litofania" || mode === "colori"
+                        ? t("Come apparirà con una luce dietro (simulazione)")
+                        : mode === "cmy" && calib
+                          ? t("La prova come dovrebbe venire con i TD di adesso")
+                          : t("Come apparirà (simulazione approssimata)")}
+                    </figcaption>
+                  </figure>
                 </div>
-                <figure>
-                  <img src={"data:image/png;base64," + preview.sim_png_b64} alt="" />
-                  <figcaption className="muted small">
-                    {mode === "litofania" || mode === "colori"
-                      ? t("Come apparirà con una luce dietro (simulazione)")
-                      : mode === "cmy" && calib
-                        ? t("La prova come dovrebbe venire con i TD di adesso")
-                        : t("Come apparirà (simulazione approssimata)")}
-                  </figcaption>
-                </figure>
-              </div>
-              {mode === "mosaico" && preview.error != null && (
-                <div className={preview.error < 10 ? "status-ok small" : preview.error < 18 ? "muted small" : "hint-warn"}>
-                  {preview.error < 10
-                    ? t("Colori fedeli alla foto (differenza media {{e}}).", { e: preview.error })
-                    : preview.error < 18
-                      ? t("Colori abbastanza fedeli (differenza media {{e}}): con un colore in più migliora.", { e: preview.error })
-                      : t("Colori lontani dalla foto (differenza media {{e}}): aggiungi colori (2-6) o scegli colori più vicini a quelli della foto.", { e: preview.error })}
+                {mode === "mosaico" && preview.error != null && (
+                  <div className={preview.error < 10 ? "status-ok small" : preview.error < 18 ? "muted small" : "hint-warn"}>
+                    {preview.error < 10
+                      ? t("Colori fedeli alla foto (differenza media {{e}}).", { e: preview.error })
+                      : preview.error < 18
+                        ? t("Colori abbastanza fedeli (differenza media {{e}}): con un colore in più migliora.", { e: preview.error })
+                        : t("Colori lontani dalla foto (differenza media {{e}}): aggiungi colori (2-6) o scegli colori più vicini a quelli della foto.", { e: preview.error })}
+                  </div>
+                )}
+                <div className="muted">
+                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                  {" · "}
+                  {mode === "litofania"
+                    ? t("circa {{g}} g di filamento", { g: Math.round(grams[0] ?? 0) })
+                    : grams.map((g, i) => t("filamento {{n}}: {{g}} g", { n: i + 1, g: Math.max(1, Math.round(g)) })).join(" · ")}
                 </div>
-              )}
-              <div className="muted">
-                {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
-                {" · "}
-                {mode === "litofania"
-                  ? t("circa {{g}} g di filamento", { g: Math.round(grams[0] ?? 0) })
-                  : grams.map((g, i) => t("filamento {{n}}: {{g}} g", { n: i + 1, g: Math.max(1, Math.round(g)) })).join(" · ")}
+                {preview.changes && preview.changes.length > 0 && (
+                  <ul className="muted small photo-changes">
+                    {preview.changes.map((c) => (
+                      <li key={c.z}>
+                        {manual
+                          ? t("a {{z}} mm la stampante si ferma: metti il filamento {{n}}", { z: fmt(c.z), n: c.filament })
+                          : t("da {{z}} mm: filamento {{n}}", { z: fmt(c.z), n: c.filament })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <details className="gen-downloads">
+                  <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                  <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
+                    {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
+                  </button>
+                </details>
               </div>
-              {preview.changes && preview.changes.length > 0 && (
-                <ul className="muted small photo-changes">
-                  {preview.changes.map((c) => (
-                    <li key={c.z}>
-                      {manual
-                        ? t("a {{z}} mm la stampante si ferma: metti il filamento {{n}}", { z: fmt(c.z), n: c.filament })
-                        : t("da {{z}} mm: filamento {{n}}", { z: fmt(c.z), n: c.filament })}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <details className="gen-downloads">
-                <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
-                <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
-                  {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
-                </button>
-              </details>
-            </div>
-          ) : !previewError ? (
-            <div className="empty">
-              <div className="empty-title">{t("Carica una foto")}</div>
-              {mode === "cmy" && (
-                <div className="empty-sub">{t("Per la stampa di prova dei filamenti non serve la foto: premi «Misurala con la stampa di prova».")}</div>
-              )}
-              <div className="empty-sub">{t("Funzionano meglio le foto nitide e ben contrastate, con il soggetto grande. L'anteprima si aggiorna da sola.")}</div>
-            </div>
-          ) : null}
+            ) : !previewError ? (
+              <div className="empty">
+                <div className="empty-title">{t("Carica una foto")}</div>
+                {mode === "cmy" && (
+                  <div className="empty-sub">{t("Per la stampa di prova dei filamenti non serve la foto: premi «Misurala con la stampa di prova».")}</div>
+                )}
+                <div className="empty-sub">{t("Funzionano meglio le foto nitide e ben contrastate, con il soggetto grande. L'anteprima si aggiorna da sola.")}</div>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <GeneratorPrint

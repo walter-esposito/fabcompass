@@ -269,6 +269,22 @@
 .gen-layout .panel {
   margin-bottom: 0;
 }
+/* Anteprima che segue lo scorrimento (feedback 2026-11-23): la colonna
+   di destra e' alta quanto quella delle impostazioni; la prima riga
+   (anteprima) prende lo spazio libero e l'anteprima ci resta "attaccata"
+   in alto finche' non arriva il riquadro sotto (Stampalo/Prepara), che
+   cosi' si allinea alla fine delle impostazioni senza sovrapporsi.
+   .gen-follow e' il binario: l'anteprima scorre solo dentro di lui. */
+.gen-layout > .gen-stage {
+  align-self: stretch;
+}
+.gen-follow {
+  flex: 1 0 auto;
+}
+.gen-follow > .gen-preview {
+  position: sticky;
+  top: 12px;
+}
 .gen-advanced {
   margin-top: 12px;
   border-top: 1px solid var(--border);
@@ -322,6 +338,9 @@
 @media (max-width: 900px) {
   .gen-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .gen-follow > .gen-preview {
+    position: static;
   }
 }
 

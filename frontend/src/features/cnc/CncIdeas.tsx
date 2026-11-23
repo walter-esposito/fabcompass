@@ -402,67 +402,69 @@ export default function CncIdeas({
         </div>
 
         <div className="gen-stage">
-          <div className="panel gen-preview">
-            <h3>
-              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-            </h3>
-            {previewError && <div className="status-err">{previewError}</div>}
-            {preview ? (
-              <div style={previewError ? { opacity: 0.4 } : undefined}>
-                {preview.pngs.length > 1 && (
-                  <div className="seg">
-                    {preview.pngs.map((_p, i) => (
-                      <button key={i} type="button" className={i === sheetIdx ? "active" : ""} onClick={() => setSheetIdx(i)}>
-                        {t("Foglio {{n}}", { n: i + 1 })}
-                      </button>
+          <div className="gen-follow">
+            <div className="panel gen-preview">
+              <h3>
+                {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+              </h3>
+              {previewError && <div className="status-err">{previewError}</div>}
+              {preview ? (
+                <div style={previewError ? { opacity: 0.4 } : undefined}>
+                  {preview.pngs.length > 1 && (
+                    <div className="seg">
+                      {preview.pngs.map((_p, i) => (
+                        <button key={i} type="button" className={i === sheetIdx ? "active" : ""} onClick={() => setSheetIdx(i)}>
+                          {t("Foglio {{n}}", { n: i + 1 })}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <img className="laser-idea-view" src={"data:image/png;base64," + (preview.pngs[sheetIdx] ?? preview.pngs[0])} alt="" />
+                  {preview.steps[0] && (
+                    <div className="muted">
+                      {preview.thickness > 0
+                        ? t("Materiale: almeno {{w}} × {{h}} mm, spessore {{th}} mm", {
+                            w: Math.ceil(preview.steps[0].stock[0]),
+                            h: Math.ceil(preview.steps[0].stock[1]),
+                            th: preview.thickness,
+                          })
+                        : t("Zona di lavoro {{w}} × {{h}} mm", { w: Math.ceil(preview.steps[0].stock[0]), h: Math.ceil(preview.steps[0].stock[1]) })}
+                      {" · "}
+                      {t("circa {{min}} min in tutto", { min: Math.max(1, Math.round(preview.total_min)) })}
+                    </div>
+                  )}
+                  <ol className="cnc-steps">
+                    {preview.steps.map((s) => (
+                      <li key={s.index}>
+                        <strong>{t(s.tool_name)}</strong>
+                        {s.title ? ` · ${t(s.title)}` : ""} · {t("circa {{min}} min", { min: Math.max(1, Math.round(s.est_time_min)) })}
+                        <div className="muted small">{s.what.map((w) => t(w)).join(" · ")}</div>
+                      </li>
                     ))}
-                  </div>
-                )}
-                <img className="laser-idea-view" src={"data:image/png;base64," + (preview.pngs[sheetIdx] ?? preview.pngs[0])} alt="" />
-                {preview.steps[0] && (
-                  <div className="muted">
-                    {preview.thickness > 0
-                      ? t("Materiale: almeno {{w}} × {{h}} mm, spessore {{th}} mm", {
-                          w: Math.ceil(preview.steps[0].stock[0]),
-                          h: Math.ceil(preview.steps[0].stock[1]),
-                          th: preview.thickness,
-                        })
-                      : t("Zona di lavoro {{w}} × {{h}} mm", { w: Math.ceil(preview.steps[0].stock[0]), h: Math.ceil(preview.steps[0].stock[1]) })}
-                    {" · "}
-                    {t("circa {{min}} min in tutto", { min: Math.max(1, Math.round(preview.total_min)) })}
-                  </div>
-                )}
-                <ol className="cnc-steps">
-                  {preview.steps.map((s) => (
-                    <li key={s.index}>
-                      <strong>{t(s.tool_name)}</strong>
-                      {s.title ? ` · ${t(s.title)}` : ""} · {t("circa {{min}} min", { min: Math.max(1, Math.round(s.est_time_min)) })}
-                      <div className="muted small">{s.what.map((w) => t(w)).join(" · ")}</div>
-                    </li>
+                  </ol>
+                  {preview.notes.map((n) => (
+                    <div key={n} className="hint-warn">
+                      {t(n)}
+                    </div>
                   ))}
-                </ol>
-                {preview.notes.map((n) => (
-                  <div key={n} className="hint-warn">
-                    {t(n)}
-                  </div>
-                ))}
-              </div>
-            ) : !previewError ? (
-              <div className="empty">
-                <div className="empty-title">{missingFile ? t("Carica la foto") : t("Preparo l'anteprima…")}</div>
-                <div className="empty-sub">
-                  {missingFile
-                    ? t("Al passo 2 scegli la foto dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")
-                    : t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}
                 </div>
+              ) : !previewError ? (
+                <div className="empty">
+                  <div className="empty-title">{missingFile ? t("Carica la foto") : t("Preparo l'anteprima…")}</div>
+                  <div className="empty-sub">
+                    {missingFile
+                      ? t("Al passo 2 scegli la foto dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")
+                      : t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}
+                  </div>
+                </div>
+              ) : null}
+              <div className="conn-actions">
+                <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
+                  {jobBusy ? t("Preparo i file…") : t("Prepara i file per la CNC")}
+                </button>
               </div>
-            ) : null}
-            <div className="conn-actions">
-              <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
-                {jobBusy ? t("Preparo i file…") : t("Prepara i file per la CNC")}
-              </button>
+              {jobError && <div className="status-err">{jobError}</div>}
             </div>
-            {jobError && <div className="status-err">{jobError}</div>}
           </div>
 
           {result && step && (
