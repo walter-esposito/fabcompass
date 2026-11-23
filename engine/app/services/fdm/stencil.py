@@ -343,6 +343,45 @@ def motif(theme: str, mid: str) -> Motif:
     raise ValueError("Motivo non valido.")
 
 
+# ---------------------------------------------------------------- la tua immagine
+
+def image_motif(image_b64: str, invert: bool = False) -> Motif:
+    """Un disegno, un logo o una foto caricati diventano il motivo: le zone
+    scure sono i buchi (stessa lettura di "Da foto a linee", services/trace.py:
+    logo o disegno su carta scelti da soli, puntini tolti)."""
+    from .. import trace
+    from .ideas3d import _mask_to_canvas
+
+    if not image_b64:
+        raise ValueError("Carica la tua immagine (PNG o JPEG).")
+    try:
+        mask, _t, _src = trace.make_mask(trace._decode(image_b64), invert=invert)
+    except trace.TraceError as exc:
+        raise ValueError(str(exc)) from None
+    if mask.sum() < 20:
+        raise ValueError("Nell'immagine non trovo zone scure: prova «Disegno chiaro su fondo scuro».")
+    rows = np.flatnonzero(mask.any(axis=1))
+    cols = np.flatnonzero(mask.any(axis=0))
+    mask = mask[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    h, w = mask.shape
+
+    def draw(d: Pen) -> np.ndarray:
+        s = 2 * d.r
+        k = s / max(h, w)
+        m = _mask_to_canvas(d.cv, mask, w * k, h * k, d.cx, d.cy)
+        # niente filini piu' sottili di ~0,6 mm: non si stampano/tagliano
+        m = dilate(erode(m, 0.3, d.cv.cell), 0.3, d.cv.cell)
+        # ne' briciole (una riga sottile della foto spezzata in trattini)
+        lab, n = ndimage.label(m)
+        if n:
+            sizes = ndimage.sum(m, lab, range(1, n + 1))
+            keep = np.zeros(n + 1, bool)
+            keep[1:] = sizes * d.cv.cell ** 2 >= 4.0
+            m = keep[lab]
+        return m
+    return draw
+
+
 # ================================================================ ponticelli
 
 def bridge(material: np.ndarray, holes: np.ndarray, width_mm: float, cell: float,
@@ -412,16 +451,21 @@ def layout(p: dict, cell: float) -> Tuple[Canvas, np.ndarray, np.ndarray, List[s
         raise ValueError("Il foglio è troppo piccolo per il bordo scelto: ingrandiscilo o riduci il bordo.")
     text_h = 0.0
     if text:
-        text_h = S.fit_height(text, face, min(0.18 * inner_h, 30.0), inner_w)
+        want = min(float(p["text_size"]), 0.6 * inner_h)
+        text_h = S.fit_height(text, face, want, inner_w)
+        if text_h < 0.95 * float(p["text_size"]):
+            notes.append(f"La scritta non ci sta: lettere ridotte a {text_h:.0f} mm. "
+                         "Allarga il foglio o accorcia la scritta per averle più grandi.")
         ty = -H / 2 + m + text_h / 2
         holes |= cv.text(text, face, text_h, 0, ty)
     theme = p["theme"]
-    choice = p["motif_" + theme]
+    own = image_motif(p.get("image") or "", p.get("invert") == "si") if theme == "immagine" else None
+    choice = p.get("motif_" + theme, "")
     area_h = inner_h - (text_h * 1.35 if text else 0)
     area_cy = H / 2 - m - area_h / 2
     if p["layout"] == "singolo":
         s = min(inner_w, area_h)
-        holes |= motif(theme, choice)(Pen(cv, 0, area_cy, s))
+        holes |= (own or motif(theme, choice))(Pen(cv, 0, area_cy, s))
     else:
         s = min(p["size"], inner_w, area_h)
         gap = max(4.0, 0.18 * s)
@@ -433,7 +477,12 @@ def layout(p: dict, cell: float) -> Tuple[Canvas, np.ndarray, np.ndarray, List[s
         cols = max(1, int((inner_w - (step / 2 if stagger else 0) + gap) // step))
         x0 = -(cols - 1) * step / 2
         y0 = area_cy + (rows - 1) * step / 2
-        fns = [fn for _k, _l, fn in THEMES[theme][1]] if p["layout"] == "misti" else [motif(theme, choice)]
+        if own is not None:
+            fns = [own]
+        elif p["layout"] == "misti":
+            fns = [fn for _k, _l, fn in THEMES[theme][1]]
+        else:
+            fns = [motif(theme, choice)]
         i = 0
         for r in range(rows):
             dx = (step / 4 if r % 2 else -step / 4) if stagger else 0.0
@@ -461,9 +510,13 @@ def layout(p: dict, cell: float) -> Tuple[Canvas, np.ndarray, np.ndarray, List[s
 # ================================================================ campi
 
 def fields(laser: bool) -> List[dict]:
-    themes = [(k, v[0]) for k, v in THEMES.items()]
+    themes = [(k, v[0]) for k, v in THEMES.items()] + [("immagine", "La tua immagine")]
     out = [
         _choice("theme", "Tema", "natale", themes),
+        _f("image", "La tua immagine (PNG o JPEG, le parti scure diventano buchi)", "image", "",
+           required=True, show_if={"theme": ["immagine"]}),
+        _choice("invert", "Disegno chiaro su fondo scuro", "no", [("no", "No"), ("si", "Sì")],
+                show_if={"theme": ["immagine"]}, advanced=True),
     ]
     for k, (_name, items) in THEMES.items():
         out.append(_choice("motif_" + k, "Motivo", items[0][0], [(i, lab) for i, lab, _fn in items],
@@ -472,9 +525,11 @@ def fields(laser: bool) -> List[dict]:
         _choice("layout", "Disposizione", "singolo",
                 [("singolo", "Un motivo grande"), ("ripetuto", "Lo stesso motivo ripetuto"),
                  ("misti", "Tutti i motivi del tema, alternati")]),
+        # con la propria immagine "alternati" vale come "ripetuto"
         _f("size", "Grandezza dei motivi (mm)", "number", 30, min=12, max=120, step=1,
            show_if={"layout": ["ripetuto", "misti"]}),
         _f("text", "Scritta (facoltativa)", "text", "", max=24),
+        _f("text_size", "Altezza delle lettere (mm)", "number", 20, min=5, max=120, step=1),
         _f("face", "Carattere", FONT_FIELD, "pieno"),
         _f("width", "Larghezza del foglio (mm)", "number", 150,
            min=50, max=250 if not laser else 600, step=5),
@@ -491,7 +546,7 @@ def fields(laser: bool) -> List[dict]:
 
 
 DESC = ("Mascherina per decorare con spray, spugnetta, zucchero a velo o cacao: motivi di Natale, "
-        "fiori, Pasqua e Halloween, anche ripetuti, con una scritta. Le parti interne restano "
+        "fiori, Pasqua e Halloween o la tua immagine, anche ripetuti, con una scritta. Le parti interne restano "
         "attaccate con dei ponticelli.")
 
 
