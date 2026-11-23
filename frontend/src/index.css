@@ -2426,3 +2426,15 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 
 .wrap-panel > summary { cursor: pointer; }
 .wrap-panel[open] { display: flex; flex-direction: column; gap: 8px; }
+
+/* Foto trasformata in linee: anteprima grande nella colonna di destra
+   (CNC / Laser "Dal tuo disegno", 2026-11-23) */
+.trace-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 8px auto;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--border);
+  background: #fff;
+}

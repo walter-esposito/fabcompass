@@ -145,6 +145,7 @@ export interface TraceRequest {
   threshold?: number;
   invert?: boolean;
   detail?: number;
+  source?: "auto" | "logo" | "carta";
 }
 export interface TraceResult {
   svg: string;
@@ -153,6 +154,7 @@ export interface TraceResult {
   paths: number;
   length_mm: number;
   threshold: number;
+  source?: "logo" | "carta";
   preview_png: string;
 }
 

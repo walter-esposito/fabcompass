@@ -63,10 +63,31 @@ def otsu(gray: np.ndarray) -> int:
     return int(np.argmax(var))
 
 
+SOURCES = ("auto", "logo", "carta")
+
+
+def _edges(mask: np.ndarray) -> int:
+    """Pixel di bordo: tanti = contorni sfrangiati e puntini."""
+    return int((mask[1:, :] != mask[:-1, :]).sum() + (mask[:, 1:] != mask[:, :-1]).sum())
+
+
 def make_mask(img: Image.Image, threshold: int = -1, invert: bool = False,
-              min_area_px: int = 12) -> Tuple[np.ndarray, int]:
-    """Zone "inchiostro" (True). Le foto di fogli hanno luce non uniforme:
-    si sottrae lo sfondo stimato con una sfocatura grande prima della soglia."""
+              min_area_px: int | None = None, source: str = "auto",
+              detail: float = 0.5) -> Tuple[np.ndarray, int, str]:
+    """Zone "inchiostro" (True) e quale lettura e' stata usata.
+
+    - "carta": foto di un disegno a matita/penna su un foglio con luce non
+      uniforme: si sottrae lo sfondo stimato con una sfocatura grande prima
+      della soglia (i tratti sottili restano, le ombre spariscono);
+    - "logo": forme piene (loghi, sagome, scritte stampate): soglia diretta
+      sull'immagine. Con la sottrazione dello sfondo l'interno di una forma
+      grande diventava "carta" e restavano solo bordi sfrangiati (logo
+      fotografato, feedback 2026-11-23);
+    - "auto": si provano tutte e due e si tiene quella con i bordi piu'
+      puliti (molto meno pixel di bordo = niente frange e puntini).
+    """
+    if source not in SOURCES:
+        raise TraceError(f"tipo di immagine sconosciuto: {source}")
     scale = min(1.0, MAX_PX / max(img.size))
     if scale < 1.0:
         img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))), Image.LANCZOS)
@@ -74,10 +95,23 @@ def make_mask(img: Image.Image, threshold: int = -1, invert: bool = False,
     bg = np.asarray(img.filter(ImageFilter.GaussianBlur(radius=max(8, max(img.size) // 25))), dtype=np.float64)
     flat = np.clip(255 - (bg - g), 0, 255)          # carta = 255, tratti scuri
     flat = np.asarray(Image.fromarray(flat.astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8)))
-    t = otsu(flat) if threshold < 0 else int(threshold)
-    mask = flat < t
+    plain = np.asarray(img.filter(ImageFilter.GaussianBlur(0.8)))
+    if source == "auto":
+        m_flat = flat < otsu(flat)
+        m_plain = plain < otsu(plain)
+        # la lettura diretta vince solo se e' nettamente piu' pulita: per i
+        # disegni su carta resta la sottrazione dello sfondo (come prima)
+        source = "logo" if _edges(m_plain) < 0.6 * _edges(m_flat) else "carta"
+    src = plain if source == "logo" else flat
+    t = otsu(src) if threshold < 0 else int(threshold)
+    mask = src < t
     if invert:
         mask = ~mask
+    if min_area_px is None:
+        # puntini (grana della carta, polvere): sotto questa area si tolgono;
+        # piu' dettaglio = si tengono anche le macchioline piu' piccole
+        d = max(0.0, min(1.0, detail))
+        min_area_px = max(12, int(mask.size * (0.00002 + 0.0002 * (1 - d))))
     # via i puntini isolati e i buchetti piccoli
     lab, n = ndimage.label(mask)
     if n:
@@ -92,7 +126,7 @@ def make_mask(img: Image.Image, threshold: int = -1, invert: bool = False,
         small = np.zeros(n + 1, bool)
         small[1:] = sizes < min_area_px
         mask = mask | small[lab]
-    return mask, t
+    return mask, t, source
 
 
 # ---------------------------------------------------------------- linea centrale
@@ -224,7 +258,8 @@ def _preview(mask: np.ndarray, paths_px: List[np.ndarray], scale: float) -> str:
 
 
 def trace(image_b64: str, mode: str = "contorno", width_mm: float = 100.0,
-          threshold: int = -1, invert: bool = False, detail: float = 0.5) -> Dict[str, object]:
+          threshold: int = -1, invert: bool = False, detail: float = 0.5,
+          source: str = "auto") -> Dict[str, object]:
     """Immagine -> SVG in mm. detail 0..1: piu' alto = linee piu' fedeli
     (meno semplificate), piu' basso = linee piu' morbide."""
     if mode not in MODES:
@@ -232,7 +267,7 @@ def trace(image_b64: str, mode: str = "contorno", width_mm: float = 100.0,
     if not 5 <= width_mm <= 2000:
         raise TraceError("Larghezza fuori misura: da 5 a 2000 mm.")
     img = _decode(image_b64)
-    mask, t = make_mask(img, threshold, invert)
+    mask, t, used = make_mask(img, threshold, invert, source=source, detail=detail)
     if mask.sum() < 20:
         raise TraceError("Non trovo linee scure nell'immagine: prova a cambiare la soglia o a invertire.")
     # tutto il disegno occupa la larghezza scelta
@@ -273,6 +308,7 @@ def trace(image_b64: str, mode: str = "contorno", width_mm: float = 100.0,
         "paths": len(paths_mm),
         "length_mm": round(length, 1),
         "threshold": t,
+        "source": used,
         "preview_png": _preview(mask, prev, cell),
     }
 

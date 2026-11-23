@@ -4033,5 +4033,13 @@
   "Scegli il disegno": "Choose the drawing",
   "Carica prima un disegno (passo 1).": "Load a drawing first (step 1).",
   "Disegno caricato: {{name}}. Qui sotto scegli laser, materiale e operazioni, poi premi «Genera il percorso laser»: l'anteprima apparirà qui.": "Drawing loaded: {{name}}. Below, choose laser, material and operations, then press \"Generate the laser path\": the preview will appear here.",
-  "Carica un disegno DXF/SVG (passo 1): l'anteprima del percorso comparirà qui.": "Load a DXF/SVG drawing (step 1): the preview of the path will appear here."
+  "Carica un disegno DXF/SVG (passo 1): l'anteprima del percorso comparirà qui.": "Load a DXF/SVG drawing (step 1): the preview of the path will appear here.",
+  "Che immagine è?": "What kind of image is it?",
+  "Logo o forme piene": "Logo or solid shapes",
+  "Disegno su carta": "Drawing on paper",
+  "Riconosciuto come logo o forme piene. Se le linee non vanno bene prova «Disegno su carta».": "Recognised as a logo or solid shapes. If the lines don't look right, try \"Drawing on paper\".",
+  "Riconosciuto come disegno su carta. Per un logo con zone piene prova «Logo o forme piene».": "Recognised as a drawing on paper. For a logo with solid areas, try \"Logo or solid shapes\".",
+  "le vedi nell'anteprima": "you can see them in the preview",
+  "Anteprima delle linee": "Preview of the lines",
+  "Regola a sinistra finché le linee arancioni seguono bene il disegno, poi premi «Usa queste linee».": "Adjust on the left until the orange lines follow the drawing well, then press \"Use these lines\"."
 }

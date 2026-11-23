@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
-import ImageToLines from "../../components/ImageToLines";
+import ImageToLines, { type TracePreview } from "../../components/ImageToLines";
 import NestShapes from "../../components/NestShapes";
 import AutolevelPanel from "./AutolevelPanel";
 import SimulatePanel from "./SimulatePanel";
@@ -683,6 +683,8 @@ export default function CncPage() {
     }
   };
   const [file, setFile] = useState<File | null>(null);
+  // anteprima della foto trasformata in linee (ImageToLines), nel riquadro grande
+  const [tracePrev, setTracePrev] = useState<TracePreview | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [materialId, setMaterialId] = useState("");
   const [thickness, setThickness] = useState(3);
@@ -1000,6 +1002,7 @@ export default function CncPage() {
               }}
             />
             <ImageToLines
+                onPreview={setTracePrev}
               onUse={(f) => {
                 setFile(f);
                 setSourceMeta(null);
@@ -1017,7 +1020,14 @@ export default function CncPage() {
         </div>
 
         <div className="fdm-stage">
-          {!(job && preview) ? (
+          {!(job && preview) && tracePrev ? (
+            <div className="panel trace-stage">
+              <h3>{t("Anteprima delle linee")}</h3>
+              <img src={`data:image/png;base64,${tracePrev.png}`} alt={t("Linee trovate")} />
+              <div className="muted">{tracePrev.info}</div>
+              <div className="muted small">{t("Regola a sinistra finché le linee arancioni seguono bene il disegno, poi premi «Usa queste linee».")}</div>
+            </div>
+          ) : !(job && preview) ? (
             <div className="fdm-stage-empty">
               <p className="empty-title">{t("Nessun percorso utensile generato")}</p>
               <p className="empty-sub">{file ? t("Disegno caricato: {{name}}. Qui sotto scegli macchina, materiale e operazioni, poi premi «Genera il percorso utensile»: l'anteprima 3D apparirà qui.", { name: file.name }) : t("Carica un disegno DXF/SVG (passo 1): l'anteprima 3D del percorso comparirà qui.")}</p>

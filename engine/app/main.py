@@ -2302,6 +2302,7 @@ class _TraceBody(BaseModel):
     threshold: int = -1
     invert: bool = False
     detail: float = 0.5
+    source: str = "auto"   # auto | logo (forme piene) | carta (disegno su foglio)
 
 
 @app.post("/api/trace")
@@ -2311,7 +2312,7 @@ async def trace_image(body: _TraceBody) -> dict:
         raise HTTPException(status_code=413, detail="immagine troppo grande (max ~20 MB)")
     try:
         return await asyncio.to_thread(img_trace.trace, body.image_b64, body.mode, body.width_mm,
-                                       body.threshold, body.invert, body.detail)
+                                       body.threshold, body.invert, body.detail, body.source)
     except img_trace.TraceError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

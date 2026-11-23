@@ -87,3 +87,33 @@ def test_traced_svg_goes_through_laser_pipeline(tmp_path):
     assert len(shapes) == 5
     xs = [x for pts, _c in shapes for x, _y in pts]
     assert 95 < max(xs) - min(xs) < 101
+
+
+def _logo() -> str:
+    """Logo fotografato: quadrato pieno scuro con una scritta chiara dentro,
+    grana della carta e luce non uniforme (come il logo del feedback
+    2026-11-23)."""
+    img = Image.new("L", (900, 900), 235)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((100, 100, 800, 800), radius=120, fill=70)
+    d.rectangle((300, 380, 600, 520), fill=230)          # "scritta" chiara
+    a = np.asarray(img, float) + np.linspace(-25, 10, 900)[None, :] \
+        + np.random.default_rng(2).normal(0, 14, (900, 900))
+    buf = io.BytesIO()
+    Image.fromarray(np.clip(a, 0, 255).astype("uint8")).save(buf, "JPEG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def test_logo_pieno_da_linee_pulite():
+    r = T.trace(_logo(), "contorno", 100)
+    # bordo del quadrato + bordo della scritta: niente frange ne' puntini
+    assert r["source"] == "logo"
+    assert r["paths"] == 2
+    # forzando la lettura "disegno su carta" l'interno pieno si perde
+    assert T.trace(_logo(), "contorno", 100, source="carta")["paths"] > 2
+
+
+def test_disegno_su_carta_resta_carta():
+    assert T.trace(_drawing(), "centro", 120)["source"] == "carta"
+    with pytest.raises(T.TraceError):
+        T.trace(_drawing(), "centro", 120, source="boh")
