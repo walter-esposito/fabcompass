@@ -776,7 +776,9 @@ def kinds() -> List[dict]:
             fields.append(f)
         out.append({"id": k, "label": d["label"], "group": d["group"], "desc": d["desc"],
                     "colors": [{"label": l, "default": c} for l, c in d["colors"]],
-                    "fields": fields, **({"model": d["model"]} if d.get("model") else {})})
+                    "fields": fields, **({"model": d["model"]} if d.get("model") else {}),
+                    # campo che dice quanti colori si usano (gli altri non si mostrano)
+                    **({"colors_field": d["colors_field"]} if d.get("colors_field") else {})})
     return out
 
 
@@ -1307,6 +1309,8 @@ def build(kind: str, params: Optional[dict], colors: Optional[List[str]] = None,
         if not (isinstance(c, str) and len(c) == 7 and c[0] == "#"
                 and all(ch in "0123456789abcdefABCDEF" for ch in c[1:])):
             raise ValueError(f"colore non valido (aspettato #rrggbb): {c!r}")
+    # un solo filamento: chi divide in zone di colore (oggetto da foto) le salta
+    p["_one_color"] = not multicolor
     model = BUILDERS[kind](p, cols, preview)
     if not model.auto_colors:
         model.colors = cols

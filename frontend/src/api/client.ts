@@ -1994,6 +1994,8 @@ export interface RetroKind {
   fields: RetroField[];
   /** modello facoltativo da scaricare prima (es. "triposr") */
   model?: string;
+  /** campo che dice quanti colori si usano: si mostrano solo i primi N */
+  colors_field?: string;
 }
 
 export interface OptionalModel {

@@ -86,38 +86,50 @@ def triplane(data: bytes) -> Tuple[np.ndarray, bytes, str]:
     return tri, buf.getvalue(), how
 
 
-def density_grid(tri: np.ndarray, n: int) -> np.ndarray:
-    """Densità su una griglia n³ (indici x, y, z) in [-RADIUS, RADIUS]."""
+def fields_grid(tri: np.ndarray, n: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Densità (n³) e colore RGB 0..1 (n³ x 3) su una griglia in
+    [-RADIUS, RADIUS] (indici x, y, z). Il decoder dà tutti e due insieme."""
     key = (hashlib.sha1(tri.tobytes()).hexdigest(), n)
     if key in _GRID:
+        _GRID.move_to_end(key)
         return _GRID[key]
     dec = _sess("dec")
     lin = np.linspace(-RADIUS, RADIUS, n, dtype=np.float32)
     pts = np.stack(np.meshgrid(lin, lin, lin, indexing="ij"), -1).reshape(-1, 3)
     names = [i.name for i in dec.get_inputs()]
-    out = np.empty(len(pts), np.float32)
+    dens = np.empty(len(pts), np.float32)
+    col = np.empty((len(pts), 3), np.float32)
     step = 262144
     for i in range(0, len(pts), step):
-        out[i:i + step] = dec.run(None, {names[0]: tri, names[1]: pts[i:i + step]})[0].reshape(-1)
-    g = out.reshape(n, n, n)
-    _GRID[key] = g
+        out = dec.run(None, {names[0]: tri, names[1]: pts[i:i + step]})
+        dens[i:i + step] = out[0].reshape(-1)
+        col[i:i + step] = out[1].reshape(-1, 3) if len(out) > 1 else 0.5
+    res = (dens.reshape(n, n, n), col.reshape(n, n, n, 3))
+    _GRID[key] = res
     while len(_GRID) > 4:
         _GRID.popitem(last=False)
-    return g
+    return res
 
 
-def surface(grid: np.ndarray, smooth: float = 0.8):
-    """Solido chiuso (manifold3d) dove la densità supera la soglia.
-    Si lavora sul logaritmo della densità (va da 1e-7 a 1e5: interpolata
-    così la superficie viene liscia, non a gradini), un filo sfocato."""
-    import manifold3d as m3
+def density_grid(tri: np.ndarray, n: int) -> np.ndarray:
+    return fields_grid(tri, n)[0]
+
+
+def log_field(grid: np.ndarray, smooth: float = 0.8) -> np.ndarray:
+    """Logaritmo della densità meno quello della soglia: > 0 dentro.
+    (La densità va da 1e-7 a 1e5: interpolata così la superficie viene
+    liscia, non a gradini.) Un filo sfocato."""
     from scipy.ndimage import gaussian_filter
-    n = grid.shape[0]
     lg = np.log(np.maximum(grid, 1e-6)) - math.log(THRESHOLD)
-    if smooth > 0:
-        lg = gaussian_filter(lg, smooth)
-    out = -8.0
-    g = np.pad(lg, 1, constant_values=out)   # chiuso anche ai bordi
+    return gaussian_filter(lg, smooth) if smooth > 0 else lg
+
+
+def _level_set(field: np.ndarray, out: float = -8.0):
+    """Solido chiuso (manifold3d) dove il campo sulla griglia, interpolato
+    in modo trilineare, è > 0."""
+    import manifold3d as m3
+    n = field.shape[0]
+    g = np.pad(field, 1, constant_values=out)   # chiuso anche ai bordi
     h = 2 * RADIUS / (n - 1)
     lo = -RADIUS - h
     gl = g.tolist()
@@ -137,8 +149,12 @@ def surface(grid: np.ndarray, smooth: float = 0.8):
         return (c00 * (1 - dy) + c10 * dy) * (1 - dz) + (c01 * (1 - dy) + c11 * dy) * dz
 
     r = RADIUS + h
-    solid = m3.Manifold.level_set(f, [-r, -r, -r, r, r, r], h)
-    parts = solid.decompose()
+    return m3.Manifold.level_set(f, [-r, -r, -r, r, r, r], h)
+
+
+def surface(grid: np.ndarray, smooth: float = 0.8):
+    """Solido chiuso dove la densità supera la soglia (il pezzo più grande)."""
+    parts = _level_set(log_field(grid, smooth)).decompose()
     if not parts:
         raise ValueError("Il modello non ha riconosciuto un oggetto: prova una foto con il soggetto "
                          "intero, ben illuminato, su uno sfondo semplice.")
@@ -146,11 +162,47 @@ def surface(grid: np.ndarray, smooth: float = 0.8):
     return max(parts, key=lambda p: p.volume())
 
 
+def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
+                  fixed: "np.ndarray | None" = None) -> Tuple[np.ndarray, np.ndarray, List[int]]:
+    """Divide lo spazio in k zone di colore.
+
+    Il colore conta solo vicino alla superficie (fascia |lg| < 1,5): lì
+    ogni punto prende il colore della tavolozza più vicino (k-means sui
+    colori del modello, oppure i colori scelti dall'utente in `fixed`,
+    RGB 0..255). Dentro e fuori il colore è quello del punto della fascia
+    più vicino; poi una sfocatura toglie i puntini.
+    Torna: campi (k, n, n, n) "la zona j vince" (> 0 dove vince j), la
+    tavolozza (k x 3, 0..255) e quanti punti della fascia ha ogni colore."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter
+    band = np.abs(lg) < 1.5
+    if not band.any():
+        band = lg > 0
+    c = col[band] * 255.0
+    pal = np.asarray(fixed, np.float32) if fixed is not None else cutout.palette_of(c, k)
+    lab_b = ((c[:, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+    lab = np.zeros(lg.shape, np.int16)
+    lab[band] = lab_b
+    idx = distance_transform_edt(~band, return_distances=False, return_indices=True)
+    lab = lab[tuple(idx)]
+    ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 1.0) for j in range(len(pal))])
+    wins = np.empty_like(ind)
+    for j in range(len(pal)):
+        others = np.delete(ind, j, axis=0)
+        wins[j] = ind[j] - (others.max(0) if len(others) else 0.0)
+    counts = [int((lab_b == j).sum()) for j in range(len(pal))]
+    return wins, pal, counts
+
+
 def _mesh(solid) -> S.Mesh:
     mm = solid.to_mesh()
     v = np.asarray(mm.vert_properties, np.float64)[:, :3]
     f = np.asarray(mm.tri_verts, np.int64)
     return v, f
+
+
+DEFAULT_COLORS = [("Colore 1", "#f2efe9"), ("Colore 2", "#222222"), ("Colore 3", "#c69c84"),
+                  ("Colore 4", "#2f5d8a")]
+MIN_PIECE_MM3 = 4.0   # zone di colore più piccole di così restano del colore principale
 
 
 def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
@@ -161,43 +213,121 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     if how == "sfondo":
         ctx.notes.append("Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi. "
                          "Se l'oggetto esce strano, usa una foto con lo sfondo uniforme.")
-    solid = surface(density_grid(tri, 72 if preview else int(p["quality"])))
+    grid, col = fields_grid(tri, 72 if preview else int(p["quality"]))
+    lg = log_field(grid)
+    parts = _level_set(lg).decompose()
+    if not parts:
+        raise ValueError("Il modello non ha riconosciuto un oggetto: prova una foto con il soggetto "
+                         "intero, ben illuminato, su uno sfondo semplice.")
+    solid = max(parts, key=lambda q: q.volume())
+
     # TripoSR: z in alto. Misure in mm e piedi sul piatto
     lo, hi = solid.bounding_box()[:3], solid.bounding_box()[3:]
     H = float(p["height"])
     frac = float(p["flat"]) / 100.0
     # dopo il taglio sotto il pezzo resta alto esattamente H
     k = H / max(1e-6, (hi[2] - lo[2]) * (1 - frac))
-    solid = solid.translate((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])).scale((k, k, k))
     cut = (hi[2] - lo[2]) * k * frac
-    if cut > 0:
-        # taglio piano sotto: appoggia bene e non serve la colla
-        solid = solid.trim_by_plane((0, 0, 1), cut).translate((0, 0, -cut))
+    lift = 2.0 - 0.3 if p["base"] == "basetta" else 0.0
+
+    def place(m):
+        m = m.translate((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])).scale((k, k, k))
+        if cut > 0:
+            # taglio piano sotto: appoggia bene e non serve la colla
+            m = m.trim_by_plane((0, 0, 1), cut).translate((0, 0, -cut))
+        return m.translate((0, 0, lift)) if lift else m
+
+    # zone di colore (stesse coordinate del solido, poi spostate come lui)
+    ncol = 1 if p.get("_one_color") else int(p["ncolors"])
+    auto = p["palette"] == "foto"
+    pieces: List[Tuple[int, object]] = []
+    base_c = 0
+    cols = list(colors)
+    if ncol > 1:
+        fixed = None if auto else cutout.parse_hex(colors[:ncol])
+        wins, pal, counts = color_regions(lg, col, ncol, fixed)
+        if auto:
+            # i colori del modello escono spenti (luce e ombra della foto):
+            # da mostrare e da proporre come filamenti uso quelli veri
+            # della foto, abbinati per luminosità (tutte e due le tavolozze
+            # vanno dal più chiaro al più scuro)
+            try:
+                mask, rgb, _how = cutout.subject_mask(_img(p), "oggetto")
+                pal_show = cutout.palette(rgb, mask, len(pal))
+                # di ogni colore la metà più chiara dei pixel: le ombre
+                # della foto non sono il colore dell'oggetto
+                a = np.asarray(rgb.convert("RGB"), np.float32)[mask]
+                lab = ((a[:, None, :] - pal_show[None]) ** 2).sum(-1).argmin(1)
+                lum = a @ np.array([0.299, 0.587, 0.114], np.float32)
+                for j in range(len(pal_show)):
+                    sel = lab == j
+                    if sel.sum() >= 20:
+                        lit = sel & (lum >= np.median(lum[sel]))
+                        pal_show[j] = a[lit].mean(0)
+            except Exception:
+                pal_show = pal
+            cols = cutout.hex_colors(pal_show) + list(colors[ncol:])
+        base_c = int(np.argmax(counts))
+        taken = None
+        for j in range(len(pal)):
+            if j == base_c or counts[j] == 0:
+                continue
+            reg = solid ^ _level_set(wins[j], out=-1.0)
+            if taken is not None:
+                reg = reg - taken
+            keep = [q for q in reg.decompose() if q.volume() * k ** 3 >= MIN_PIECE_MM3]
+            if not keep:
+                continue
+            reg = m3.Manifold.batch_boolean(keep, m3.OpType.Add) if len(keep) > 1 else keep[0]
+            pieces.append((j, reg))
+            taken = reg if taken is None else taken + reg
+        rest = solid - taken if taken is not None else solid
+        pieces.insert(0, (base_c, rest))
+        if len(pieces) < ncol:
+            ctx.notes.append("Alcuni colori della foto coprivano zone troppo piccole per stamparle: "
+                             "le ho lasciate del colore principale.")
+    else:
+        pieces = [(0, solid)]
+
+    out: List[Part] = []
+    for c, m in pieces:
+        m = place(m)
+        if not m.is_empty():
+            out.append(Part(f"Colore {c + 1}", c, _mesh(m)))
+    if not out:
+        raise ValueError("Dopo il taglio sotto non resta niente: riduci «Taglio piano sotto».")
     if p["base"] == "basetta":
-        b = solid.bounding_box()
+        b = place(solid).bounding_box()
         rad = max(b[3] - b[0], b[4] - b[1]) / 2 + 3
         disc = m3.Manifold.cylinder(2.0, rad, rad, 96)
-        solid = solid.translate((0, 0, 2.0 - 0.3)) + disc
-    if solid.is_empty():
-        raise ValueError("Dopo il taglio sotto non resta niente: riduci «Taglio piano sotto».")
-    v, f = _mesh(solid)
-    ctx.notes.append("SPERIMENTALE: il retro dell'oggetto lo immagina il modello. Va bene per "
-                     "soprammobili e figurine, non per pezzi con misure precise.")
+        # la basetta non entra nell'oggetto: il pezzo sopra la tocca e basta
+        disc = disc - m3.Manifold.batch_boolean([place(m) for _c, m in pieces], m3.OpType.Add)
+        out.append(Part("Basetta", base_c, _mesh(disc)))
+    ctx.notes.append("SPERIMENTALE: il retro dell'oggetto (forma e colori) lo immagina il modello. "
+                     "Va bene per soprammobili e figurine, non per pezzi con misure precise.")
+    if ncol > 1:
+        ctx.notes.append("I colori li stima il modello: piccoli dettagli (occhi, naso) possono "
+                         "sparire o uscire un po' spostati.")
     ctx.notes.append("Si stampa con i supporti attivi (li accendo io) e strati da 0,12-0,16 mm.")
-    return _model([Part("Oggetto", 0, (v, f))], colors, ["Oggetto"], ctx.notes,
-                  image_png=shown_png, process_set={"enable_support": "1"})
+    return _model(out, cols, [l for l, _c in DEFAULT_COLORS], ctx.notes,
+                  image_png=shown_png, process_set={"enable_support": "1"}, auto_colors=auto and ncol > 1)
 
 
-DESC = ("SPERIMENTALE e facoltativo: da una foto di un oggetto, un modello 3D intero da stampare "
-        "(il retro lo immagina il modello). Serve scaricare una volta 434 MB; gira sul tuo PC.")
+DESC = ("SPERIMENTALE e facoltativo: da una foto di un oggetto, un modello 3D intero da stampare, "
+        "anche a più colori (il retro lo immagina il modello). Serve scaricare una volta 434 MB; "
+        "gira sul tuo PC.")
 
 S.KINDS["oggetto3d"] = {
     "label": "Oggetto 3D da foto (sperimentale)", "group": "Dalle foto", "desc": DESC,
-    "colors": [("Oggetto", "#d9d4cc")],
+    "colors": DEFAULT_COLORS,
+    "colors_field": "ncolors",
     "model": MODEL,
     "fields": [
         _f("image", "Foto dell'oggetto (intero, sfondo semplice)", "image", "", required=True),
         _f("height", "Altezza (mm)", "number", 60, min=20, max=200, step=5),
+        _choice("ncolors", "Quanti colori", "2", [("2", "2"), ("3", "3"), ("4", "4")]),
+        _choice("palette", "Quali colori", "foto",
+                [("foto", "Presi dalla foto (consigliato)"), ("miei", "Scelti da me")]),
         _choice("base", "Sotto", "piatto", [("piatto", "Solo il taglio piano"),
                                             ("basetta", "Con una basetta tonda")]),
         _f("flat", "Taglio piano sotto (% dell'altezza)", "number", 3, min=0, max=20, step=1,

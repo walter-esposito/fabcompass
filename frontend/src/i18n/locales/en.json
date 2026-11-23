@@ -4119,7 +4119,7 @@
   "Non trovo il soggetto: ho messo in rilievo tutta la foto.": "I can't find the subject: I raised the whole photo.",
   "Quadretto troppo piccolo per la cornice: aumenta la larghezza.": "Plaque too small for the frame: increase the width.",
   "Oggetto 3D da foto (sperimentale)": "3D object from a photo (experimental)",
-  "SPERIMENTALE e facoltativo: da una foto di un oggetto, un modello 3D intero da stampare (il retro lo immagina il modello). Serve scaricare una volta 434 MB; gira sul tuo PC.": "EXPERIMENTAL and optional: from a photo of an object, a whole printable 3D model (the model imagines the back). Needs a one-time 434 MB download; runs on your PC.",
+  "SPERIMENTALE e facoltativo: da una foto di un oggetto, un modello 3D intero da stampare, anche a più colori (il retro lo immagina il modello). Serve scaricare una volta 434 MB; gira sul tuo PC.": "EXPERIMENTAL and optional: from a photo of an object, a whole 3D model to print, even in several colours (the model imagines the back). Needs a one-time 434 MB download; runs on your PC.",
   "Da una foto di un oggetto, un modello 3D intero: il retro lo immagina il PC. Facoltativo, scarica 434 MB.": "From a photo of an object, a whole 3D model: your PC imagines the back. Optional, downloads 434 MB.",
   "Foto dell'oggetto (intero, sfondo semplice)": "Photo of the object (whole, plain background)",
   "Solo il taglio piano": "Flat cut only",
@@ -4145,6 +4145,12 @@
   "Il modello non ha riconosciuto un oggetto: prova una foto con il soggetto intero, ben illuminato, su uno sfondo semplice.": "The model didn't recognise an object: try a photo with the whole subject, well lit, on a plain background.",
   "Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi. Se l'oggetto esce strano, usa una foto con lo sfondo uniforme.": "Automatic cut-out not available: I estimated the background from the edges. If the object looks odd, use a photo with an even background.",
   "Dopo il taglio sotto non resta niente: riduci «Taglio piano sotto».": "Nothing is left after the bottom cut: reduce \"Flat cut at the bottom\".",
-  "SPERIMENTALE: il retro dell'oggetto lo immagina il modello. Va bene per soprammobili e figurine, non per pezzi con misure precise.": "EXPERIMENTAL: the model imagines the back of the object. Good for ornaments and figurines, not for parts with precise dimensions.",
-  "Si stampa con i supporti attivi (li accendo io) e strati da 0,12-0,16 mm.": "Print it with supports on (I turn them on) and 0.12-0.16 mm layers."
+  "SPERIMENTALE: il retro dell'oggetto (forma e colori) lo immagina il modello. Va bene per soprammobili e figurine, non per pezzi con misure precise.": "EXPERIMENTAL: the model imagines the back of the object (shape and colours). Fine for ornaments and figurines, not for parts with precise dimensions.",
+  "Si stampa con i supporti attivi (li accendo io) e strati da 0,12-0,16 mm.": "Print it with supports on (I turn them on) and 0.12-0.16 mm layers.",
+  "Quali colori": "Which colours",
+  "Presi dalla foto (consigliato)": "Taken from the photo (recommended)",
+  "Colore 1": "Colour 1",
+  "Basetta": "Base",
+  "I colori li stima il modello: piccoli dettagli (occhi, naso) possono sparire o uscire un po' spostati.": "The model estimates the colours: small details (eyes, nose) may disappear or come out slightly shifted.",
+  "Alcuni colori della foto coprivano zone troppo piccole per stamparle: le ho lasciate del colore principale.": "Some colours in the photo covered areas too small to print: I left them in the main colour."
 }

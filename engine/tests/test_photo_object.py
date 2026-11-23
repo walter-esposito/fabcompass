@@ -53,7 +53,9 @@ class FakeDec:
     def run(self, _o, feed):
         p = feed["points"]
         r = np.linalg.norm(p - [0, 0, 0.1], axis=1)
-        return [np.where(r < 0.4, 1000.0, 1e-3).astype(np.float32), np.zeros((len(p), 3), np.float32)]
+        # sfera: metà sopra rossa, metà sotto bianca
+        col = np.where(p[:, 2:3] > 0.1, [0.8, 0.1, 0.1], [0.95, 0.95, 0.95]).astype(np.float32)
+        return [np.where(r < 0.4, 1000.0, 1e-3).astype(np.float32), col]
 
 
 @pytest.fixture
@@ -92,9 +94,9 @@ def test_oggetto_chiuso_alto_giusto_e_cache(finto):
     img = _foto()
     for base in ("piatto", "basetta"):
         m = S.build("oggetto3d", {"image": img, "height": 50, "base": base}, preview=True)
-        v, f = m.parts[0].mesh
-        assert signed_volume((v, f)) > 0
-        assert v[:, 2].min() == pytest.approx(0, abs=1e-6)
+        for pt in m.parts:
+            assert signed_volume(pt.mesh) > 0
+        assert min(pt.mesh[0][:, 2].min() for pt in m.parts) == pytest.approx(0, abs=1e-6)
         expect = 50 if base == "piatto" else 50 + 1.7
         assert m.height == pytest.approx(expect, abs=0.3)
         assert m.process_set.get("enable_support") == "1"
@@ -156,3 +158,46 @@ def test_download_rifiuta_file_alterati(monkeypatch):
         ("prova.onnx", "https://example.invalid/prova.onnx", hashlib.sha256(body).hexdigest(), len(body))]})
     OM.download("prova")
     assert OM.state("prova")["ready"]
+
+
+def _closed(mesh) -> bool:
+    f = np.asarray(mesh[1])
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    _u, c = np.unique(e, axis=0, return_counts=True)
+    return bool((c == 2).all())
+
+
+def test_colori_dalla_foto_pezzi_chiusi_che_combaciano(finto):
+    img = _foto()
+    one = S.build("oggetto3d", {"image": img, "height": 50}, multicolor=False, preview=True)
+    two = S.build("oggetto3d", {"image": img, "height": 50, "ncolors": "2"}, preview=True)
+    assert len(one.parts) == 1 and not one.auto_colors
+    assert sorted(pt.color for pt in two.parts) == [0, 1]
+    for pt in two.parts:
+        assert _closed(pt.mesh)
+    # i due pezzi insieme fanno l'oggetto intero (niente buchi né doppioni)
+    vol1 = signed_volume(one.parts[0].mesh)
+    assert sum(signed_volume(pt.mesh) for pt in two.parts) == pytest.approx(vol1, rel=0.01)
+    # il rosso sta sopra, il bianco sotto; colori mostrati presi dalla foto
+    assert two.auto_colors
+    z = {two.colors[pt.color]: pt.mesh[0][:, 2].mean() for pt in two.parts}
+    red = max(z, key=lambda h: int(h[1:3], 16) - int(h[3:5], 16))
+    assert z[red] == max(z.values())
+    assert any("colori" in n.lower() for n in two.notes)
+
+
+def test_colori_scelti_da_me_e_basetta(finto):
+    cols = ["#ffffff", "#ff0000", "#00ff00", "#0000ff"]
+    m = S.build("oggetto3d", {"image": _foto(), "height": 40, "palette": "miei", "base": "basetta"},
+                colors=cols, preview=True)
+    assert m.colors == cols and not m.auto_colors
+    names = [pt.name for pt in m.parts]
+    assert "Basetta" in names and len(m.parts) == 3
+    for pt in m.parts:
+        assert _closed(pt.mesh)
+
+
+def test_kinds_dice_quanti_colori_mostrare():
+    k = {k["id"]: k for k in TestClient(app).get("/api/fdm/retro/kinds").json()["kinds"]}
+    assert k["oggetto3d"]["colors_field"] == "ncolors" and len(k["oggetto3d"]["colors"]) == 4
+    assert "colors_field" not in k["sagoma"]

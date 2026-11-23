@@ -188,7 +188,13 @@ def crop_to(mask: np.ndarray, rgb: Image.Image, pad: int = 2) -> Tuple[np.ndarra
 def palette(rgb: Image.Image, mask: np.ndarray, k: int, seed: int = 3) -> np.ndarray:
     """k colori rappresentativi (k-means) dei pixel del soggetto, dal più
     chiaro al più scuro."""
-    a = np.asarray(rgb.convert("RGB"), np.float32)[mask]
+    return palette_of(np.asarray(rgb.convert("RGB"), np.float32)[mask], k, seed)
+
+
+def palette_of(a: np.ndarray, k: int, seed: int = 3) -> np.ndarray:
+    """k colori rappresentativi (k-means) di un elenco di colori RGB
+    0..255 (N x 3), dal più chiaro al più scuro."""
+    a = np.asarray(a, np.float32)
     if len(a) == 0:
         return np.full((k, 3), 255.0)
     rng = np.random.default_rng(seed)

@@ -253,10 +253,17 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const basic = shown.filter((f) => !f.advanced);
   const advanced = shown.filter((f) => f.advanced);
   const ready = request !== null && preview !== null && !previewError;
-  const printColors = kind ? (multicolor ? colors : [colors[0]]) : null;
+  // colori in uso: tutti, o i primi N se l'idea ha un campo "quanti colori"
+  const nColors = kind
+    ? kind.colors_field
+      ? Math.max(1, Math.min(kind.colors.length, Number(values[kind.colors_field] ?? kind.fields.find((f) => f.key === kind.colors_field)?.default) || kind.colors.length))
+      : kind.colors.length
+    : 0;
+  const kindColors = kind ? kind.colors.slice(0, nColors) : [];
+  const printColors = kind ? (multicolor ? colors.slice(0, nColors) : [colors[0]]) : null;
   const labels = kind
     ? multicolor
-      ? kind.colors.map((c, i) => t("filamento {{n}}: {{what}}", { n: i + 1, what: t(c.label).toLowerCase() }))
+      ? kindColors.map((c, i) => t("filamento {{n}}: {{what}}", { n: i + 1, what: t(c.label).toLowerCase() }))
       : [t("filamento 1: tutto il pezzo")]
     : undefined;
   // oggetti di un solo colore (formina, timbro...): niente scelta ne' nota
@@ -265,7 +272,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     ? ""
     : kind
     ? multicolor
-      ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: kind.colors.length })
+      ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: nColors })
       : t("Un solo filamento: le scritte e i disegni restano in rilievo, si vedono per l'ombra.")
     : undefined;
   const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada" || kind?.id === "oggetto3d";
@@ -312,7 +319,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               {t("Colori")}
               <div className="seg">
                 <button type="button" className={multicolor ? "active" : ""} onClick={() => setMulticolor(true)}>
-                  {t("{{n}} colori", { n: kind.colors.length })}
+                  {t("{{n}} colori", { n: nColors })}
                 </button>
                 <button type="button" className={!multicolor ? "active" : ""} onClick={() => setMulticolor(false)}>
                   {t("Un colore")}
@@ -320,7 +327,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               </div>
             </label>}
             <div className="retro-colors">
-              {(multicolor ? kind.colors : kind.colors.slice(0, 1)).map((c, i) => (
+              {(multicolor ? kindColors : kind.colors.slice(0, 1)).map((c, i) => (
                 <label key={c.label} className="retro-color">
                   <input
                     type="color"
