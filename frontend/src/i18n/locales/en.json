@@ -4027,5 +4027,11 @@
   "Modello caricato. Qui sotto scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.": "Model loaded. Below, choose the printer (step 2) and press \"Prepare the print\" (step 4): the 3D preview will appear here.",
   "Questo progetto era stato preparato per «{{printer}}». OrcaForge lo prepara per la stampante scelta qui sopra ({{name}}), con le sue impostazioni: quelle salvate nel progetto non vengono usate.": "This project was prepared for \"{{printer}}\". OrcaForge prepares it for the printer chosen above ({{name}}) with that printer's settings: the settings saved in the project are not used.",
   "Usa la {{name}}": "Use the {{name}}",
-  "Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.": "Formats: .3mf, .stl, .obj, .ply. The print settings are always those of the printer you choose in step 2."
+  "Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.": "Formats: .3mf, .stl, .obj, .ply. The print settings are always those of the printer you choose in step 2.",
+  "Disegno caricato: {{name}}. Qui sotto scegli macchina, materiale e operazioni, poi premi «Genera il percorso utensile»: l'anteprima 3D apparirà qui.": "Drawing loaded: {{name}}. Below, choose machine, material and operations, then press \"Generate the toolpath\": the 3D preview will appear here.",
+  "Carica un disegno DXF/SVG (passo 1): l'anteprima 3D del percorso comparirà qui.": "Load a DXF/SVG drawing (step 1): the 3D preview of the toolpath will appear here.",
+  "Scegli il disegno": "Choose the drawing",
+  "Carica prima un disegno (passo 1).": "Load a drawing first (step 1).",
+  "Disegno caricato: {{name}}. Qui sotto scegli laser, materiale e operazioni, poi premi «Genera il percorso laser»: l'anteprima apparirà qui.": "Drawing loaded: {{name}}. Below, choose laser, material and operations, then press \"Generate the laser path\": the preview will appear here.",
+  "Carica un disegno DXF/SVG (passo 1): l'anteprima del percorso comparirà qui.": "Load a DXF/SVG drawing (step 1): the preview of the path will appear here."
 }
