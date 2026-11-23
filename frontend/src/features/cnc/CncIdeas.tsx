@@ -10,7 +10,7 @@ import {
   type RetroField,
 } from "../../api/client";
 import type { Job, MachineProfile } from "../../types";
-import { RunPanel, Step, baseName } from "../../components/Guided";
+import { KindStep, RunPanel, Step, baseName } from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
 import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
@@ -48,6 +48,8 @@ export default function CncIdeas({
   const prefill = useDeepText();
   const [kinds, setKinds] = useState<CncIdeaKind[]>([]);
   const [kindId, setKindId] = useState("");
+  // passo 1 aperto finche' non si sceglie (gia' chiuso se l'idea arriva dal link)
+  const [picking, setPicking] = useState(!initialKind);
   const [values, setValues] = useState<Values>({});
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [fileError, setFileError] = useState("");
@@ -303,16 +305,29 @@ export default function CncIdeas({
       {loadError && <div className="status-err">{loadError}</div>}
       <div className="gen-layout">
         <div className="gen-controls">
-          <Step n={1} title={t("Cosa vuoi fare")}>
+          <KindStep
+            n={1}
+            open={picking}
+            label={kind ? t(kind.label) : undefined}
+            desc={kind ? t(kind.desc) : undefined}
+            onReopen={() => setPicking(true)}
+          >
             <div className="retro-kinds">
               {kinds.map((k) => (
-                <button key={k.id} type="button" className={k.id === kindId ? "retro-kind active" : "retro-kind"} onClick={() => choose(k)}>
+                <button
+                  key={k.id}
+                  type="button"
+                  className={k.id === kindId ? "retro-kind active" : "retro-kind"}
+                  onClick={() => {
+                    if (k.id !== kindId) choose(k);
+                    setPicking(false);
+                  }}
+                >
                   {t(k.label)}
                 </button>
               ))}
             </div>
-            {kind && <div className="muted small">{t(kind.desc)}</div>}
-          </Step>
+          </KindStep>
           {kind && (
             <Step n={2} title={t("Misure e scritte")}>
               {basic.map(renderField)}

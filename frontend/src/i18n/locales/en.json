@@ -4022,5 +4022,6 @@
   "Ci sta mettendo più del previsto: guarda la macchina.": "This is taking longer than expected: check the machine.",
   "Utensile montato": "Tool installed",
   "Resta vicino alla macchina. «Pausa» la ferma alla fine del movimento in corso; STOP la ferma subito.": "Stay near the machine. “Pause” stops it at the end of the current move; STOP stops it immediately.",
-  "Avvia": "Run"
+  "Avvia": "Run",
+  "Cambia idea": "Change idea"
 }

@@ -9,7 +9,7 @@ import {
   type RetroKind,
 } from "../../api/client";
 import type { Job, MachineProfile } from "../../types";
-import { RunPanel, Step, WarningList, baseName } from "../../components/Guided";
+import { KindStep, RunPanel, Step, WarningList, baseName } from "../../components/Guided";
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -41,6 +41,8 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
   const prefill = useDeepText();
   const [kinds, setKinds] = useState<RetroKind[]>([]);
   const [kindId, setKindId] = useState("");
+  // passo 1 aperto finche' non si sceglie (gia' chiuso se l'idea arriva dal link)
+  const [picking, setPicking] = useState(!initialKind);
   const [values, setValues] = useState<Values>({});
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [fileNames, setFileNames] = useState<Record<string, string>>({});
@@ -324,16 +326,29 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
       <div className="gen-layout">
         <div className="gen-controls">
           {kinds.length > 1 && (
-            <Step n={1} title={t("Cosa vuoi fare")}>
+            <KindStep
+              n={1}
+              open={picking}
+              label={kind ? t(kind.label) : undefined}
+              desc={kind ? t(kind.desc) : undefined}
+              onReopen={() => setPicking(true)}
+            >
               <div className="retro-kinds">
                 {kinds.map((k) => (
-                  <button key={k.id} type="button" className={k.id === kindId ? "retro-kind active" : "retro-kind"} onClick={() => choose(k)}>
+                  <button
+                    key={k.id}
+                    type="button"
+                    className={k.id === kindId ? "retro-kind active" : "retro-kind"}
+                    onClick={() => {
+                      if (k.id !== kindId) choose(k);
+                      setPicking(false);
+                    }}
+                  >
                     {t(k.label)}
                   </button>
                 ))}
               </div>
-              {kind && <div className="muted small">{t(kind.desc)}</div>}
-            </Step>
+            </KindStep>
           )}
           {kind && (
             <Step n={kinds.length > 1 ? 2 : 1} title={kinds.length > 1 ? t("Cosa incidere") : t(kind.label)}>

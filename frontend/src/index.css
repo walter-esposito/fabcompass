@@ -1552,6 +1552,35 @@ li {
   font-weight: 700;
 }
 
+/* Passo "Cosa vuoi fare" richiuso dopo la scelta (KindStep) */
+.kind-chosen .guided-n {
+  background: var(--ok);
+}
+.kind-chosen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kind-chosen-row h3 {
+  margin: 0;
+}
+.kind-change {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.kind-change:hover {
+  border-color: var(--accent);
+}
+.kind-chosen .muted.small {
+  margin-top: 6px;
+}
+
 .guided-help {
   color: var(--muted);
   margin-bottom: 8px;

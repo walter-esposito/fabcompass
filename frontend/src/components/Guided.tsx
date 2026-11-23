@@ -83,6 +83,49 @@ export function Step({
   );
 }
 
+// Passo "Cosa vuoi fare" delle idee (FDM / Laser / CNC, feedback di un
+// collega 2026-11-23): scelta l'idea il passo si richiude in una riga con
+// il nome e "Cambia", cosi' le impostazioni salgono accanto all'anteprima
+// e si vede subito l'effetto senza scorrere su e giu'.
+export function KindStep({
+  n,
+  open,
+  label,
+  desc,
+  onReopen,
+  children,
+}: {
+  n: number;
+  open: boolean;
+  label?: string;
+  desc?: string;
+  onReopen: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (!open && label) {
+    return (
+      <div className="panel guided-step kind-chosen">
+        <div className="kind-chosen-row">
+          <h3>
+            <span className="guided-n">{n}</span> {label}
+          </h3>
+          <button type="button" className="kind-change" onClick={onReopen}>
+            {t("Cambia idea")}
+          </button>
+        </div>
+        {desc && <div className="muted small">{desc}</div>}
+      </div>
+    );
+  }
+  return (
+    <Step n={n} title={t("Cosa vuoi fare")}>
+      {children}
+      {desc && <div className="muted small">{desc}</div>}
+    </Step>
+  );
+}
+
 // Riquadro "Perche'?" richiudibile: la spiegazione c'e' ma non ingombra.
 export function Why({ children }: { children: ReactNode }) {
   const { t } = useTranslation();

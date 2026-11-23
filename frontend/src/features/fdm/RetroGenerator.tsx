@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import { useTranslation } from "react-i18next";
 import { api, type RetroField, type RetroKind, type RetroPreview, type RetroRequest } from "../../api/client";
-import { Step } from "../../components/Guided";
+import { KindStep, Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 
@@ -33,6 +33,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [kinds, setKinds] = useState<RetroKind[]>([]);
   const [loadError, setLoadError] = useState("");
   const [kindId, setKindId] = useState("");
+  // passo 1 aperto finche' non si sceglie (gia' chiuso se l'idea arriva dal link)
+  const [picking, setPicking] = useState(!initialKind);
   const [values, setValues] = useState<Values>({});
   const [colors, setColors] = useState<string[]>([]);
   const [multicolor, setMulticolor] = useState(true);
@@ -268,8 +270,14 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   return (
     <div className="gen-layout">
       <div className="gen-controls">
-        <Step n={1} title={t("Cosa vuoi fare")}>
-          {loadError && <div className="status-err">{loadError}</div>}
+        {loadError && <div className="status-err">{loadError}</div>}
+        <KindStep
+          n={1}
+          open={picking}
+          label={kind ? t(kind.label) : undefined}
+          desc={kind ? t(kind.desc) : undefined}
+          onReopen={() => setPicking(true)}
+        >
           {groups.map((g) => (
             <div key={g.name} className="retro-group">
               <div className="muted small">{t(g.name)}</div>
@@ -279,7 +287,10 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                     key={k.id}
                     type="button"
                     className={k.id === kindId ? "retro-kind active" : "retro-kind"}
-                    onClick={() => choose(k)}
+                    onClick={() => {
+                      if (k.id !== kindId) choose(k);
+                      setPicking(false);
+                    }}
                   >
                     {t(k.label)}
                   </button>
@@ -287,8 +298,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               </div>
             </div>
           ))}
-          {kind && <div className="muted small">{t(kind.desc)}</div>}
-        </Step>
+        </KindStep>
 
         {kind && (
           <Step n={2} title={t("Cosa scrivere e aspetto")}>
