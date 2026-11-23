@@ -271,7 +271,7 @@ export default function FdmPage() {
         <>
           <div className="fdm-workspace">
             <div className="fdm-controls">
-              <details className="panel guided-intro" open>
+              <details className="panel guided-intro">
                 <summary>{t("Come funziona la stampa 3D? (1 minuto di lettura)")}</summary>
                 <ul>
                   <li>
@@ -312,7 +312,8 @@ export default function FdmPage() {
                   </div>
                 </Step>
               </div>
-
+              {/* stampe gia' preparate: sotto il passo 1, finche' non si carica o riapre qualcosa */}
+              {!file && !job && <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} />}
             </div>
 
             <div className="fdm-stage">
@@ -323,7 +324,6 @@ export default function FdmPage() {
                   <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
                     {t("Scegli il modello")}
                   </button>
-                  <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} />
                 </div>
               ) : jobError ? (
                 <div className="fdm-stage-error">
