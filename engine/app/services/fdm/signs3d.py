@@ -776,7 +776,7 @@ def kinds() -> List[dict]:
             fields.append(f)
         out.append({"id": k, "label": d["label"], "group": d["group"], "desc": d["desc"],
                     "colors": [{"label": l, "default": c} for l, c in d["colors"]],
-                    "fields": fields})
+                    "fields": fields, **({"model": d["model"]} if d.get("model") else {})})
     return out
 
 
@@ -1334,3 +1334,4 @@ from . import ideas3d  # noqa: E402,F401
 from . import parametric3d  # noqa: E402,F401
 from . import stencil  # noqa: E402,F401
 from . import relief3d  # noqa: E402,F401
+from . import photo_object  # noqa: E402,F401

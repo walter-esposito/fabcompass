@@ -4397,6 +4397,45 @@ def _retro_3mf(body: RetroIn, model: "signs3d.Model") -> bytes:
                                   copies=_check_copies(body))
 
 
+# Modelli facoltativi grandi (2026-11-23): scaricati solo se l'utente li
+# attiva (services/optional_models.py).
+#   GET    /api/models/{id}           -> stato (pronto, download, MB, licenza)
+#   POST   /api/models/{id}/download  -> avvia il download (verificato SHA-256)
+#   DELETE /api/models/{id}           -> lo toglie per liberare spazio
+
+def _opt_model(model_id: str) -> None:
+    from .services import optional_models
+    if model_id not in optional_models.MODELS:
+        raise HTTPException(status_code=404, detail="modello sconosciuto")
+
+
+@app.get("/api/models/{model_id}")
+def optional_model_state(model_id: str) -> dict:
+    from .services import optional_models
+    _opt_model(model_id)
+    return optional_models.state(model_id)
+
+
+@app.post("/api/models/{model_id}/download")
+async def optional_model_download(model_id: str) -> dict:
+    from .services import optional_models
+    _opt_model(model_id)
+    st = optional_models.state(model_id)
+    if not st["ready"] and not st["running"]:
+        asyncio.get_running_loop().run_in_executor(None, optional_models.download, model_id)
+    return optional_models.state(model_id)
+
+
+@app.delete("/api/models/{model_id}")
+def optional_model_remove(model_id: str) -> dict:
+    from .services import optional_models
+    _opt_model(model_id)
+    try:
+        return optional_models.remove(model_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @app.get("/api/fdm/retro/kinds")
 def fdm_retro_kinds() -> dict:
     return {"kinds": signs3d.kinds()}

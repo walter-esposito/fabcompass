@@ -5,6 +5,7 @@ import { api, type RetroField, type RetroKind, type RetroPreview, type RetroRequ
 import { KindStep, Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
+import OptionalModelGate from "../../components/OptionalModelGate";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -46,6 +47,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   // anteprime delle immagini caricate (per campo), solo per l'interfaccia
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [fileError, setFileError] = useState("");
+  // idee con un modello facoltativo (oggetto 3D da foto): pronto o no
+  const [modelReady, setModelReady] = useState(false);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -95,9 +98,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     : false;
 
   const request = useMemo<RetroRequest | null>(() => {
-    if (!kind || missingImage) return null;
+    if (!kind || missingImage || (kind.model && !modelReady)) return null;
     return { kind: kind.id, params: values, colors, multicolor, copies };
-  }, [kind, values, colors, multicolor, copies, missingImage]);
+  }, [kind, values, colors, multicolor, copies, missingImage, modelReady]);
 
   useEffect(() => {
     if (!request) return;
@@ -265,7 +268,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: kind.colors.length })
       : t("Un solo filamento: le scritte e i disegni restano in rilievo, si vedono per l'ombra.")
     : undefined;
-  const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada";
+  const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada" || kind?.id === "oggetto3d";
 
   return (
     <div className="gen-layout">
@@ -302,6 +305,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
 
         {kind && (
           <Step n={2} title={t("Cosa scrivere e aspetto")}>
+            {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
             {basic.map(renderField)}
 
             {!single && <label>
@@ -369,6 +373,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                     <figcaption className="muted small">
                       {kind?.id === "controller"
                         ? t("La scritta sul davanti")
+                        : kind?.id === "oggetto3d"
+                        ? t("La foto come la vede il modello")
                         : kind?.id === "lampada"
                           ? t("Come apparirà accesa (simulazione)")
                           : kind?.id === "vaso"
@@ -396,7 +402,12 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                 </details>
               </div>
             ) : !previewError ? (
-              missingImage ? (
+              kind?.model && !modelReady ? (
+                <div className="empty">
+                  <div className="empty-title">{t("Prima scarica il modello")}</div>
+                  <div className="empty-sub">{t("Al passo 2: si scarica una volta sola, poi l'anteprima arriva da sola.")}</div>
+                </div>
+              ) : missingImage ? (
                 <div className="empty">
                   <div className="empty-title">{t("Carica un'immagine")}</div>
                   <div className="empty-sub">
@@ -418,7 +429,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           notReadyHint={
             previewError
               ? t("Prima correggi l'errore dell'anteprima.")
-              : missingImage
+              : kind?.model && !modelReady
+                ? t("Prima scarica il modello (passo 2).")
+                : missingImage
                 ? t("Carica prima l'immagine (passo 2).")
                 : t("Aspetta l'anteprima (passo 2).")
           }

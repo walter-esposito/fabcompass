@@ -2438,3 +2438,39 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
   border: 1px solid var(--border);
   background: #fff;
 }
+
+/* Funzioni facoltative con un modello grande (2026-11-23) */
+.optional-model {
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.optional-model-title {
+  font-weight: 600;
+  color: var(--accent);
+}
+.optional-model-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.25);
+  overflow: hidden;
+  margin: 8px 0 4px;
+}
+.optional-model-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+.optional-model-ok {
+  margin-bottom: 10px;
+}
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

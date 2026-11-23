@@ -1168,6 +1168,11 @@ export const api = {
   photoPreview: (p: PhotoParams) =>
     http<PhotoPreview>("/api/fdm/photo/preview", { method: "POST", body: JSON.stringify(p) }),
   retroKinds: () => http<{ kinds: RetroKind[] }>("/api/fdm/retro/kinds"),
+  optionalModel: (id: string) => http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`),
+  optionalModelDownload: (id: string) =>
+    http<OptionalModel>(`/api/models/${encodeURIComponent(id)}/download`, { method: "POST" }),
+  optionalModelRemove: (id: string) =>
+    http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`, { method: "DELETE" }),
   retroPreview: (r: RetroRequest) =>
     http<RetroPreview>("/api/fdm/retro/preview", { method: "POST", body: JSON.stringify(r) }),
   retroModel: async (r: RetroRequest): Promise<Blob> => {
@@ -1987,6 +1992,19 @@ export interface RetroKind {
   desc: string;
   colors: { label: string; default: string }[];
   fields: RetroField[];
+  /** modello facoltativo da scaricare prima (es. "triposr") */
+  model?: string;
+}
+
+export interface OptionalModel {
+  id: string;
+  ready: boolean;
+  running: boolean;
+  done: number;
+  total: number;
+  mb: number;
+  error: string | null;
+  license: string;
 }
 
 export interface RetroRequest {

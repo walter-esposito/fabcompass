@@ -67,6 +67,13 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   Idea del rilievo e dell'oggetto 3D da foto presa da
   [Modelado](https://github.com/alegauss/modelado) (Apache-2.0): nessun codice
   copiato, il motore è scritto da capo in Python.
+- **Oggetto 3D da foto (sperimentale, facoltativo):** modello
+  [TripoSR](https://huggingface.co/stabilityai/TripoSR) (Stability AI e Tripo
+  AI, licenza MIT), nella conversione ONNX (encoder int8 + decoder) pubblicata
+  da Modelado su [alegauss/modelado-models](https://huggingface.co/alegauss/modelado-models)
+  (ogni modello con la licenza di origine). Scaricato SOLO se l'utente lo
+  chiede (434 MB), verificato con lo SHA-256, rimovibile dall'app; gira sul PC.
+  Superficie estratta con manifold3d (Apache-2.0).
 - **Idee della scheda "Idee da stampare":** generi comuni (insegne neon,
   targhe, formine, timbri...), ispirati a cataloghi di generatori online
   come printaro-tools.com: codice e disegni originali, niente copiato.
