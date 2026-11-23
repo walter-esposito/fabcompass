@@ -785,6 +785,15 @@ export const api = {
     return (await res.json()) as SplitResult;
   },
 
+  // Per quale stampante era preparato un progetto .3mf (null se non lo dice)
+  fdmProjectInfo: async (file: File): Promise<{ printer: string | null; machine_id: string | null; process_preset?: string }> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/fdm/project-info`, { method: "POST", body: form });
+    if (!res.ok) return { printer: null, machine_id: null };
+    return await res.json();
+  },
+
   createFdmJob: async (
     file: File,
     machineId: string,

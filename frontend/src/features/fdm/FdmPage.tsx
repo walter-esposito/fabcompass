@@ -58,6 +58,21 @@ export default function FdmPage() {
   const [filamentPreset, setFilamentPreset] = useState("");
   // Colore misto / sfumatura (MixColor, OrcaSlicer 2.5)
   const [mix, setMix] = useState<MixSpec | null>(null);
+  // Progetto .3mf preparato per una stampante (es. Kobra X): lo si dice,
+  // perche' OrcaForge usa le impostazioni della stampante scelta qui.
+  const [project, setProject] = useState<{ printer: string | null; machine_id: string | null } | null>(null);
+  useEffect(() => {
+    setProject(null);
+    if (!file || !/\.3mf$/i.test(file.name)) return;
+    let cancelled = false;
+    api
+      .fdmProjectInfo(file)
+      .then((p) => !cancelled && alive.current && setProject(p.printer ? p : null))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [file]);
 
   // File aperto dalla Cerca ("Apri nella ..."): arriva gia' scelto al passo 2.
   useIncomingFile(({ file: f, meta }) => {
@@ -292,12 +307,84 @@ export default function FdmPage() {
                         }}
                       />
                     </label>
-                    <div className="muted">{t("Formati: .3mf (conserva i profili OrcaSlicer nel file), .stl, .obj, .ply.")}</div>
+                    <div className="muted">{t("Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.")}</div>
                     {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
                   </div>
                 </Step>
               </div>
 
+            </div>
+
+            <div className="fdm-stage">
+              {!file && !job ? (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{t("Niente da mostrare")}</p>
+                  <p className="empty-sub">{t("Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.")}</p>
+                  <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
+                    {t("Scegli il modello")}
+                  </button>
+                  <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} />
+                </div>
+              ) : jobError ? (
+                <div className="fdm-stage-error">
+                  <p className="error-icon" aria-hidden="true">⚠</p>
+                  <p className="error-title">{t("La preparazione non è riuscita")}</p>
+                  <div className="status-err">{jobError}</div>
+                  <p className="muted">{t("Cosa puoi provare:")}</p>
+                  <ul>
+                    <li>{t("Il modello è più grande dell'area di stampa: scegli una stampante più grande (passo 2) o un file più piccolo.")}</li>
+                    <li>{t("L'errore riguarda il file: riprova con un altro formato (.3mf o .stl).")}</li>
+                  </ul>
+                  <button className="btn btn-secondary" onClick={() => void generate()}>
+                    {t("Riprova")}
+                  </button>
+                </div>
+              ) : job && preview ? (
+                <div className="fdm-stage-viewer">
+                  <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
+                  {!file && (
+                    <div className="fdm-reopened">
+                      <span className="muted">{t("Stampa riaperta: {{name}}", { name: printName(job.name) })}</span>
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        onClick={() => {
+                          setJob(null);
+                          setPreview(null);
+                          setGcode("");
+                          setChecks(null);
+                        }}
+                      >
+                        {t("Chiudi")}
+                      </button>
+                    </div>
+                  )}
+                  <FdmResultViewer preview={preview} jobId={job.id} machine={machine} />
+                </div>
+              ) : !job ? (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{file?.name}</p>
+                  <p className="empty-sub">{t("Modello caricato. Qui sotto scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.")}</p>
+                </div>
+              ) : timedOut ? (
+                <div className="fdm-stage-error">
+                  <p className="error-icon" aria-hidden="true">⚠</p>
+                  <p className="error-title">{t("La preparazione non è riuscita")}</p>
+                  <p className="muted">{t("Preparazione troppo lunga: il modello è molto grande o l'elaborazione è lenta. Riprova.")}</p>
+                  <button className="btn btn-secondary" onClick={() => void generate()}>
+                    {t("Riprova")}
+                  </button>
+                </div>
+              ) : (
+                <div className="fdm-stage-empty">
+                  <p className="empty-title">{t("Preparo la stampa…")}</p>
+                  <p className="muted">{t("A seconda delle dimensioni del modello può richiedere da pochi secondi a qualche minuto.")}</p>
+                  <div className="fdm-progress" aria-hidden="true">
+                    <span />
+                  </div>
+                  {elapsed > 0 ? <p className="muted">{t("da {{s}} s", { s: elapsed })}</p> : null}
+                </div>
+              )}
               <div className={`fdm-step${machineId ? " is-done" : ""}`}>
                 <Step n={2} title={t("Stampante e impostazioni")}>
                   <label>
@@ -310,6 +397,21 @@ export default function FdmPage() {
                       ))}
                     </select>
                   </label>
+                  {project?.printer && project.machine_id !== machineId && (
+                    <div className="hint-warn fdm-project-printer">
+                      <div>
+                        {t("Questo progetto era stato preparato per «{{printer}}». OrcaForge lo prepara per la stampante scelta qui sopra ({{name}}), con le sue impostazioni: quelle salvate nel progetto non vengono usate.", {
+                          printer: project.printer,
+                          name: machine?.name ?? "",
+                        })}
+                      </div>
+                      {project.machine_id && machines.some((m) => m.id === project.machine_id) && (
+                        <button type="button" className="btn btn-secondary" onClick={() => setMachineId(project.machine_id ?? "")}>
+                          {t("Usa la {{name}}", { name: machines.find((m) => m.id === project.machine_id)?.name ?? "" })}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <SplitModel
                     file={file}
                     machineId={machineId}
@@ -400,78 +502,6 @@ export default function FdmPage() {
                   {error && <div className={(!job || job.status === "error") ? "status-err" : "status-warn"}>{error}</div>}
                 </Step>
               </div>
-            </div>
-
-            <div className="fdm-stage">
-              {!file && !job ? (
-                <div className="fdm-stage-empty">
-                  <p className="empty-title">{t("Niente da mostrare")}</p>
-                  <p className="empty-sub">{t("Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.")}</p>
-                  <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
-                    {t("Scegli il modello")}
-                  </button>
-                  <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} />
-                </div>
-              ) : jobError ? (
-                <div className="fdm-stage-error">
-                  <p className="error-icon" aria-hidden="true">⚠</p>
-                  <p className="error-title">{t("La preparazione non è riuscita")}</p>
-                  <div className="status-err">{jobError}</div>
-                  <p className="muted">{t("Cosa puoi provare:")}</p>
-                  <ul>
-                    <li>{t("Il modello è più grande dell'area di stampa: scegli una stampante più grande (passo 2) o un file più piccolo.")}</li>
-                    <li>{t("L'errore riguarda il file: riprova con un altro formato (.3mf o .stl).")}</li>
-                  </ul>
-                  <button className="btn btn-secondary" onClick={() => void generate()}>
-                    {t("Riprova")}
-                  </button>
-                </div>
-              ) : job && preview ? (
-                <div className="fdm-stage-viewer">
-                  <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
-                  {!file && (
-                    <div className="fdm-reopened">
-                      <span className="muted">{t("Stampa riaperta: {{name}}", { name: printName(job.name) })}</span>
-                      <button
-                        className="btn btn-ghost"
-                        type="button"
-                        onClick={() => {
-                          setJob(null);
-                          setPreview(null);
-                          setGcode("");
-                          setChecks(null);
-                        }}
-                      >
-                        {t("Chiudi")}
-                      </button>
-                    </div>
-                  )}
-                  <FdmResultViewer preview={preview} jobId={job.id} machine={machine} />
-                </div>
-              ) : !job ? (
-                <div className="fdm-stage-empty">
-                  <p className="empty-title">{file?.name}</p>
-                  <p className="empty-sub">{t("Modello caricato. Scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.")}</p>
-                </div>
-              ) : timedOut ? (
-                <div className="fdm-stage-error">
-                  <p className="error-icon" aria-hidden="true">⚠</p>
-                  <p className="error-title">{t("La preparazione non è riuscita")}</p>
-                  <p className="muted">{t("Preparazione troppo lunga: il modello è molto grande o l'elaborazione è lenta. Riprova.")}</p>
-                  <button className="btn btn-secondary" onClick={() => void generate()}>
-                    {t("Riprova")}
-                  </button>
-                </div>
-              ) : (
-                <div className="fdm-stage-empty">
-                  <p className="empty-title">{t("Preparo la stampa…")}</p>
-                  <p className="muted">{t("A seconda delle dimensioni del modello può richiedere da pochi secondi a qualche minuto.")}</p>
-                  <div className="fdm-progress" aria-hidden="true">
-                    <span />
-                  </div>
-                  {elapsed > 0 ? <p className="muted">{t("da {{s}} s", { s: elapsed })}</p> : null}
-                </div>
-              )}
               {job && !jobError && preview && checks?.overhangs?.needs_support && (
                 <OverhangWarning
                   info={checks.overhangs}

@@ -2597,6 +2597,41 @@ def fdm_mixing_preview(body: _MixPreviewBody) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+# Progetto .3mf preparato per una stampante (feedback 2026-11-23: un .3mf
+# della Kobra X aperto con la U1 scelta). Lo slicing usa SEMPRE i profili
+# della stampante scelta: qui si dice per quale stampante era il file e a
+# quale stampante di OrcaForge corrisponde, cosi' l'interfaccia lo spiega.
+def _match_fdm_machine(info: Dict[str, str]) -> Optional[str]:
+    pid = info.get("printer_settings_id", "").lower()
+    model = info.get("printer_model", "").lower()
+    by_name = None
+    for mid, m in MACHINES.items():
+        if getattr(m, "process", None) not in (Process.FDM, "fdm"):
+            continue
+        system = fdm_slicer._slicer_cfg(m).get("system")
+        if pid and isinstance(system, dict) and str(system.get("machine", "")).lower() == pid:
+            return mid
+        if model and by_name is None and fdm_slicer._name(m).lower() == model:
+            by_name = mid
+    return by_name
+
+
+@app.post("/api/fdm/project-info")
+def fdm_project_info(file: UploadFile = File(...)) -> dict:
+    if Path(file.filename or "").suffix.lower() != ".3mf":
+        return {"printer": None, "machine_id": None}
+    info = fdm_slicer.project_printer(file.file)
+    if not info:
+        return {"printer": None, "machine_id": None}
+    return {
+        "printer": info.get("printer_model") or info.get("printer_settings_id"),
+        "printer_preset": info.get("printer_settings_id"),
+        "process_preset": info.get("print_settings_id"),
+        "layer_height": info.get("layer_height"),
+        "machine_id": _match_fdm_machine(info),
+    }
+
+
 @app.post("/api/fdm/jobs", status_code=202)
 async def create_fdm_job(
     file: UploadFile = File(...),

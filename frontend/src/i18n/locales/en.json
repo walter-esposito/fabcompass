@@ -4023,5 +4023,9 @@
   "Utensile montato": "Tool installed",
   "Resta vicino alla macchina. «Pausa» la ferma alla fine del movimento in corso; STOP la ferma subito.": "Stay near the machine. “Pause” stops it at the end of the current move; STOP stops it immediately.",
   "Avvia": "Run",
-  "Cambia idea": "Change idea"
+  "Cambia idea": "Change idea",
+  "Modello caricato. Qui sotto scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.": "Model loaded. Below, choose the printer (step 2) and press \"Prepare the print\" (step 4): the 3D preview will appear here.",
+  "Questo progetto era stato preparato per «{{printer}}». OrcaForge lo prepara per la stampante scelta qui sopra ({{name}}), con le sue impostazioni: quelle salvate nel progetto non vengono usate.": "This project was prepared for \"{{printer}}\". OrcaForge prepares it for the printer chosen above ({{name}}) with that printer's settings: the settings saved in the project are not used.",
+  "Usa la {{name}}": "Use the {{name}}",
+  "Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.": "Formats: .3mf, .stl, .obj, .ply. The print settings are always those of the printer you choose in step 2."
 }

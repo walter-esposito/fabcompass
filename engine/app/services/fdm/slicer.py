@@ -541,6 +541,31 @@ def project_filaments(path: Union[str, Path]) -> List[Dict[str, str]]:
     ]
 
 
+def project_printer(src) -> Dict[str, str]:
+    """Stampante e profilo per cui e' stato preparato un progetto .3mf
+    (OrcaSlicer / Bambu Studio / Anycubic Slicer Next / Snapmaker Orca),
+    da Metadata/project_settings.config. {} se il file non li dichiara
+    (STL, 3MF di OrcaForge o di altri programmi). src: percorso o file
+    aperto (seekable), letto senza caricarlo tutto in memoria."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(src) as z:
+            cfg = json.loads(z.read("Metadata/project_settings.config"))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return {}
+    if not isinstance(cfg, dict):
+        return {}
+    out = {}
+    for key in ("printer_settings_id", "printer_model", "print_settings_id", "layer_height"):
+        v = cfg.get(key)
+        if isinstance(v, list):
+            v = v[0] if v else ""
+        if isinstance(v, str) and v.strip():
+            out[key] = v.strip()[:120]
+    return out if ("printer_settings_id" in out or "printer_model" in out) else {}
+
+
 def _list_field(cfg: Dict[str, str], key: str, numbers: bool = False) -> List[str]:
     """Valori per filamento: separati da ";" (stringhe) o "," (quantita',
     es. "filament used [g] = 1.20, 3.40")."""
