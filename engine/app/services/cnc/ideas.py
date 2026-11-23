@@ -394,9 +394,9 @@ def build_puzzle(p: dict, ctx: Ctx) -> Design:
 
 
 def build_rilievo(p: dict, ctx: Ctx) -> Design:
-    """Bassorilievo da una foto: chiaro in alto, scuro in basso (o al
-    contrario), sgrossatura + finitura con la fresa piatta."""
-    from .relief import depth_from_image
+    """Bassorilievo da una foto: forme stimate dal modello di profondità
+    (services/depth.py) o chiaro in alto / scuro in basso, sgrossatura +
+    finitura con la fresa piatta."""
     photo = cutout.load_image(base64.b64decode(p["image"])).convert("RGB")
     W = float(p["width"])
     H = W * photo.height / photo.width
@@ -409,8 +409,12 @@ def build_rilievo(p: dict, ctx: Ctx) -> Design:
     c0, r0 = cv.px(x0, y0)
     c0, r0 = int(round(c0)), int(round(r0))
     wpx, hpx = max(2, int(round(W / cv.cell))), max(2, int(round(H / cv.cell)))
-    dep = depth_from_image(photo, wpx, hpx, D, light_high=p["light"] == "alto",
-                           smooth=float(p["smooth"]))
+    from .. import depth
+    hgt, how, notes = depth.heights(photo, wpx, hpx, source=p["source"],
+                                    subject=p["subject"] == "soggetto", detail=float(p["fine"]),
+                                    smooth=float(p["smooth"]), light_high=p["light"] == "alto")
+    ctx.notes += notes
+    dep = ((1.0 - hgt) * D).astype(np.float32)
     height = np.zeros((cv.ny, cv.nx), np.float32)
     height[r0:r0 + hpx, c0:c0 + wpx] = dep[:cv.ny - r0, :cv.nx - c0]
     region = cv.rect(-W / 2, -H / 2, W / 2, H / 2, 0)
@@ -633,18 +637,27 @@ KINDS: Dict[str, dict] = {
                      _choice("cut", "Ritaglia il pannello", "si", [("si", "Sì"), ("no", "No, ho già la tavola")]),
                  ]},
     "rilievo": {"label": "Rilievo da foto", "group": "Foto",
-                "desc": "Una foto diventa un bassorilievo nel legno: le parti chiare restano in alto, "
-                        "le scure vengono scavate (come una litofania, ma fresata).",
+                "desc": "Una foto diventa un bassorilievo nel legno: il modello capisce cosa è vicino "
+                        "(resta in alto) e cosa è lontano (viene scavato). Gira sul tuo PC: la prima "
+                        "volta scarica 27 MB.",
                 "fields": [
-                    _f("image", "Foto (volti, animali, paesaggi con contrasto)", "image", "", required=True),
+                    _f("image", "Foto (volti, animali, oggetti)", "image", "", required=True),
+                    _choice("source", "Come nasce il rilievo", "profondita",
+                            [("profondita", "Forme vere in 3D (consigliato)"),
+                             ("luce", "Chiaro in alto, scuro in basso")]),
+                    _choice("subject", "Cosa va in rilievo", "tutto",
+                            [("tutto", "Tutta la foto"), ("soggetto", "Solo il soggetto, sfondo piatto")]),
                     _f("width", "Larghezza (mm)", "number", 100, min=20, max=400, step=1),
                     _f("depth", "Profondità massima del rilievo (mm)", "number", 3, min=0.5, max=20, step=0.5),
                     _choice("light", "Le parti chiare", "alto", [("alto", "Restano in alto"),
-                                                                  ("basso", "Vengono scavate")]),
+                                                                  ("basso", "Vengono scavate")],
+                            show_if={"source": ["luce"]}),
                     _choice("detail", "Finitura", "normale", [("fine", "Fine (lenta)"), ("normale", "Normale"),
                                                               ("veloce", "Veloce (righe visibili)")]),
                     _choice("border", "Ritaglia il quadro", "no", [("no", "No"), ("rettangolo", "Rettangolo"),
                                                                     ("ovale", "Ovale")]),
+                    _f("fine", "Dettagli fini della foto (0 = solo le forme)", "number", 0.3, min=0, max=1,
+                       step=0.1, advanced=True, show_if={"source": ["profondita"]}),
                     _f("smooth", "Ammorbidisci la foto", "number", 1.0, min=0, max=4, step=0.5, advanced=True),
                     TH(12, 3, 60),
                 ]},

@@ -18,6 +18,8 @@ const CASES: [string, string, string?][] = [
   ["insegna neon con il mio nome", "fdm-neon"],
   ["formine per biscotti di natale", "fdm-formine"],
   ["stencil di halloween", "fdm-stencil"],
+  ["foto in rilievo da stampare", "fdm-rilievo"],
+  ["bassorilievo del mio cane in legno con la fresa", "cnc-rilievo"],
   ["mascherina natalizia per spolverare lo zucchero a velo", "fdm-stencil"],
   ["circuito per arduino", "cnc-pcb"],
   ["spianare il piano", "cnc-spianatura"],

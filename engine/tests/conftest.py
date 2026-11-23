@@ -45,3 +45,20 @@ def _macchine_utente_isolate():
     for k in [k for k in main.MACHINES if k not in main._BUILTIN_MACHINES]:
         main.MACHINES.pop(k)
     main.MACHINES.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def _profondita_finta(monkeypatch):
+    """Il modello di profondità (27 MB da Hugging Face) non si scarica nei
+    test: al suo posto una cupola al centro (1 = vicino)."""
+    import numpy as np
+
+    from app.services import depth
+
+    def fake(img):
+        h, w = 64, max(8, int(64 * img.width / max(1, img.height)))
+        yy, xx = np.mgrid[0:h, 0:w]
+        r = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2))
+        return np.clip(1 - r, 0, 1).astype(np.float32)
+
+    monkeypatch.setattr(depth, "estimate", fake)

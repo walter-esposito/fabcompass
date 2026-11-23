@@ -59,6 +59,14 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   progetto [U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache-2.0)
   scaricati una volta dalle release di [rembg](https://github.com/danielgatis/rembg)
   (MIT) in `~/.orcaforge/models`: girano sul PC, la foto non viene inviata.
+- **Rilievo da foto (profondità stimata):** modello
+  [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf)
+  (Apache-2.0; le versioni Base e Large, non commerciali, NON sono usate),
+  conversione ONNX int8 di [onnx-community](https://huggingface.co/onnx-community/depth-anything-v2-small)
+  (Apache-2.0), scaricata una volta in `~/.orcaforge/models` e usata sul PC.
+  Idea del rilievo e dell'oggetto 3D da foto presa da
+  [Modelado](https://github.com/alegauss/modelado) (Apache-2.0): nessun codice
+  copiato, il motore è scritto da capo in Python.
 - **Idee della scheda "Idee da stampare":** generi comuni (insegne neon,
   targhe, formine, timbri...), ispirati a cataloghi di generatori online
   come printaro-tools.com: codice e disegni originali, niente copiato.
