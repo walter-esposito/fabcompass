@@ -229,7 +229,7 @@ export default function LaserPage() {
         <LaserIdeas
           key={`idee-${idea ?? ""}`}
           initialKind={idea}
-          only={["portachiavi", "targhetta", "sottobicchiere", "segnalibro", "scritta", "disegno"]}
+          only={["portachiavi", "targhetta", "sottobicchiere", "segnalibro", "stencil", "scritta", "disegno"]}
           intro={t("Scegli un'idea, scrivi il testo, scegli il materiale: potenza e velocità sono già pronte.")}
         />
       ) : tab === "prova" ? (

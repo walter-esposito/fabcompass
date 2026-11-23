@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from ..fdm import cutout
+from ..fdm import stencil as ST
 from ..fdm import signs3d as S
 from ..fdm.signs3d import Canvas, _choice, _f, FONT_FIELD, bbox, check_text, dilate, erode, star_pts
 from . import raster as R
@@ -555,6 +556,15 @@ def build_disegno(p: dict, ctx: Ctx) -> R.Program:
 FACE = _f("face", "Carattere", FONT_FIELD, "pieno")
 MATERIAL_FIELD = "material"
 
+def build_stencil(p: dict, ctx: Ctx) -> R.Program:
+    """Stencil (fdm/stencil.py): si taglia il contorno del foglio e dei buchi."""
+    cv, material, _holes, notes = ST.layout(p, ctx.cell)
+    ctx.notes += notes
+    ctx.notes.append("Per gli stencil usa carta, cartoncino o cartone sottile: si tagliano bene e "
+                     "restano piatti. Fissa il foglio al piano perché non si sollevi durante il taglio.")
+    return _program(cv, ctx, cut=material)
+
+
 KINDS: Dict[str, dict] = {
     "foto": {"label": "Foto incisa", "group": "Foto",
              "desc": "Incidi una foto su legno, cartone, pelle o ardesia, come i software dei laser: a "
@@ -640,6 +650,10 @@ KINDS: Dict[str, dict] = {
                        _f("height", "Lunghezza (mm)", "number", 150, min=100, max=220, step=5),
                        _f("face", "Carattere", FONT_FIELD, "corsivo"),
                    ]},
+    # material: materiale proposto quando si sceglie l'idea (il cartoncino
+    # si taglia in fretta; sul compensato lo stencil verrebbe lento e rigido)
+    "stencil": {"label": "Stencil", "group": "Idee", "desc": ST.DESC, "fields": ST.fields(laser=True),
+                "material": "cartoncino"},
     "prova": {"label": "Griglia di prova", "group": "Prove",
               "desc": "Prova potenza e velocità su un ritaglio del tuo materiale: poi usi i valori della "
                       "casella venuta meglio.",
@@ -669,7 +683,8 @@ KINDS: Dict[str, dict] = {
 
 BUILDERS = {"foto": build_foto, "scritta": build_scritta, "portachiavi": build_portachiavi,
             "targhetta": build_targhetta, "sottobicchiere": build_sottobicchiere,
-            "segnalibro": build_segnalibro, "prova": build_prova, "disegno": build_disegno}
+            "segnalibro": build_segnalibro, "prova": build_prova, "disegno": build_disegno,
+            "stencil": build_stencil}
 
 INTERVALS = {"fine": 0.08, "normale": 0.1, "veloce": 0.15}
 
@@ -685,7 +700,10 @@ def kinds() -> List[dict]:
                 f["type"] = "choice"
                 f["options"] = faces
             fields.append(f)
-        out.append({"id": k, "label": d["label"], "group": d["group"], "desc": d["desc"], "fields": fields})
+        item = {"id": k, "label": d["label"], "group": d["group"], "desc": d["desc"], "fields": fields}
+        if d.get("material"):
+            item["material"] = d["material"]
+        out.append(item)
     return out
 
 

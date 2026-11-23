@@ -116,8 +116,13 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
   const machine = machines.find((m) => m.id === machineId);
   const preset = presets.find((p) => p.id === material);
 
-  function choose(k: RetroKind) {
+  function choose(k: RetroKind & { material?: string }) {
     setKindId(k.id);
+    // materiale consigliato dall'idea (stencil -> cartoncino), se c'e'
+    if (k.material) {
+      const want = k.material;
+      setMaterial((cur) => (presets.length === 0 || presets.some((p) => p.id === want) ? want : cur));
+    }
     const v: Values = {};
     for (const f of k.fields) v[f.key] = f.default;
     setValues(v);
