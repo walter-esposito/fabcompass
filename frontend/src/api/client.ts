@@ -229,6 +229,22 @@ export interface Z1Transfer {
   error?: string | null;
 }
 
+export interface Z1Play {
+  phase: "none" | "starting" | "running" | "paused" | "tool" | "finishing" | "completed" | "stopped" | "failed" | "unverified" | "lost";
+  path?: string;
+  name?: string;
+  line?: number;
+  percent?: number;
+  elapsed?: number;
+  state?: string;
+  wait_tool?: number | null;
+  faults?: string[];
+  error?: string | null;
+  overdue?: boolean;
+  /** true: file mandato da OrcaForge, controllato prima di partire */
+  checked?: boolean;
+}
+
 export interface CncMachineStatus {
   state: string;
   mpos: number[];
@@ -468,6 +484,14 @@ export const api = {
   },
   cncFileTransfer: (machineId: string) =>
     http<Z1Transfer>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/transfer`),
+  cncFilePlay: (machineId: string, path: string) =>
+    http<Z1Play>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/play`, {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
+  cncFilePlayState: (machineId: string) => http<Z1Play>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/play`),
+  cncToolConfirm: (machineId: string) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${encodeURIComponent(machineId)}/tool-confirm`, { method: "POST" }),
   cncSetConnection: (machineId: string, host: string, port = 2222) =>
     http<{ host: string; port: number }>(`/api/cnc/machines/${machineId}/connection`, {
       method: "POST",

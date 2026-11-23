@@ -145,8 +145,10 @@ class MakeraLink:
     def send_frame(self, type_u8: int, payload: bytes) -> None:
         self._sock_or_raise().sendall(z1proto.encode_frame(type_u8, payload))
 
-    def read_frames(self, timeout: float) -> list:
-        """Frame arrivati entro timeout, status/diagnostica esclusi; [] se
+    def read_frames(self, timeout: float, keep_status: bool = False) -> list:
+        """Frame arrivati entro timeout, status/diagnostica esclusi
+        (keep_status=True: i frame di stato restano, per chi segue un
+        programma in esecuzione); [] se
         non arriva nulla (il link resta aperto: il trasferimento file
         decide se richiedere). I byte di un frame a meta' restano nel
         buffer per la lettura successiva (i blocchi file sono da 8 KB).
@@ -157,7 +159,7 @@ class MakeraLink:
             frames, buf = z1proto.decode_stream(buf) if buf else ([], b"")
             out = []
             for frame in frames:
-                if frame.type == z1proto.FRAME_TYPES["status"]:
+                if frame.type == z1proto.FRAME_TYPES["status"] and not keep_status:
                     continue
                 if frame.type == z1proto.FRAME_TYPES["diagnostics"]:
                     self.last_diag = frame.payload.decode("utf-8", "replace")

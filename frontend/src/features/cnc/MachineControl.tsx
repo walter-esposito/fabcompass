@@ -504,7 +504,7 @@ export default function MachineControl({
         <div className="panel">
           <h3>{t("Durante la lavorazione")}</h3>
           {status?.progress != null && (
-            <div className="cnc-machine-value">{t("Avanzamento {{p}} %", { p: Math.round(status.progress[0] ?? 0) })}</div>
+            <div className="cnc-machine-value">{t("Avanzamento {{p}} %", { p: Math.round(status.progress[1] ?? 0) })}</div>
           )}
           <div className="cnc-btn-grid">
             <button className="btn btn-secondary" disabled={busy || stateLc !== "run"} onClick={() => void run(() => api.cncMachinePause(machineId))}>

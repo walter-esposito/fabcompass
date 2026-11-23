@@ -192,6 +192,11 @@ def machine_resume(machine) -> dict:
 
 
 def machine_stop(machine) -> dict:
+    from . import makera_play
+
+    mid = machine.id if hasattr(machine, "id") else (machine or {}).get("id")
+    if mid:
+        makera_play.note_stop(str(mid))
     link = _open_makera(machine)
     try:
         return link.stop()
@@ -239,10 +244,15 @@ def _require_not_working(link) -> None:
 
 def _require_no_transfer(mid: str) -> None:
     """Durante un invio la Z1 tiene il file aperto: un "rm" o un "ls" in
-    mezzo le fanno annullare il trasferimento (visto sulla Z1 Pro)."""
+    mezzo le fanno annullare il trasferimento (visto sulla Z1 Pro). Lo
+    stesso mentre esegue un programma: l'ESP32 le sta passando il file."""
+    from . import makera_play
+
     cur = _TRANSFERS.get(mid)
     if cur and cur.get("phase") in ("start", "upload", "verify"):
         raise RuntimeError("c'è un invio in corso verso questa macchina: aspetta che finisca")
+    if mid and makera_play.active(mid):
+        raise RuntimeError("c'è un programma in corso sulla macchina: aspetta che finisca")
 
 
 def machine_files_list(machine, rel: str = "", mid: str = "") -> dict:
@@ -297,8 +307,11 @@ def start_upload(machine, mid: str, name: str, data: bytes) -> dict:
         state.update(phase=phase, done=done, total=total)
 
     def work():
+        from . import makera_play
+
         try:
             state["result"] = makera_files.upload(link, name, data, progress)
+            _KNOWN[(mid, state["result"]["path"])] = makera_play.analyze(data)
             state["phase"] = "done"
         except Exception as exc:
             state.update(phase="error", error=str(exc))
@@ -307,6 +320,47 @@ def start_upload(machine, mid: str, name: str, data: bytes) -> dict:
 
     threading.Thread(target=work, name=f"z1-upload-{mid}", daemon=True).start()
     return dict(state)
+
+
+# --- Avvio dalla memoria (2026-11-23, services/cnc/makera_play) -----------
+# La macchina SI MUOVE: l'interfaccia chiede prima le conferme di sicurezza.
+
+_KNOWN: dict = {}  # (mid, percorso) -> analisi dei file mandati da OrcaForge
+
+
+def start_play(machine, mid: str, rel: str) -> dict:
+    from . import makera_files, makera_play
+
+    _require_no_transfer(mid)
+    path = makera_files.safe_path(rel)
+    parent_rel = rel.strip("/").rpartition("/")[0]
+    name = path.rsplit("/", 1)[-1]
+    link = _open_makera(machine)
+    try:
+        listing = makera_files.list_dir(link, parent_rel)
+    except Exception:
+        link.close()
+        raise
+    entry = next((e for e in listing["entries"] if not e["dir"] and e["name"] == name), None)
+    if entry is None:
+        link.close()
+        raise makera_files.PathError(f"il file {name} non è nella memoria della macchina")
+    known = _KNOWN.get((mid, path))
+    if known and known.get("size") != entry["size"]:
+        known = None  # sostituito da fuori: non sappiamo cosa contiene
+    return makera_play.start(link, lambda: _open_makera(machine), mid, path, int(entry["size"]), known)
+
+
+def play_state(mid: str) -> dict:
+    from . import makera_play
+
+    return makera_play.state(mid)
+
+
+def machine_confirm_tool(machine) -> dict:
+    from . import makera_play
+
+    return _with_link(machine, makera_play.confirm_tool)
 
 
 def machine_jog(machine, deltas: dict, feed: float) -> dict:

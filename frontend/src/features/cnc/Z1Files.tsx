@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type Z1FileEntry, type Z1Transfer } from "../../api/client";
+import { api, type Z1FileEntry, type Z1Play, type Z1Transfer } from "../../api/client";
 import type { Job } from "../../types";
 
 // Memoria della Makera Z1 (2026-11-22): i programmi nella scheda SD della
 // macchina. Vedere, mandare (dal lavoro preparato o dal PC, con rilettura
-// completa del file) ed eliminare. Nessun movimento: avviare un programma
-// e' un passo separato.
+// completa del file) ed eliminare. Avvio di un programma (2026-11-23): la macchina si
+// muove, quindi prima una lista di controlli da spuntare; poi avanzamento,
+// pausa, cambio utensile e STOP nello stesso riquadro.
 
 const ACTIVE: Z1Transfer["phase"][] = ["start", "upload", "verify"];
+const PLAYING: Z1Play["phase"][] = ["starting", "running", "paused", "tool", "finishing"];
+const RUNNABLE = /\.(nc|gcode|cnc|ngc|tap)$/i;
+
+function clock(s: number): string {
+  const m = Math.floor(s / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+}
 
 function kb(n: number): string {
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -25,6 +33,10 @@ export default function Z1Files({ machineId }: { machineId: string }) {
   const [jobId, setJobId] = useState("");
   const [transfer, setTransfer] = useState<Z1Transfer | null>(null);
   const [notice, setNotice] = useState("");
+  const [play, setPlay] = useState<Z1Play | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [checks, setChecks] = useState<boolean[]>([false, false, false, false]);
+  const [playBusy, setPlayBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function load(path = folder) {
@@ -47,7 +59,66 @@ export default function Z1Files({ machineId }: { machineId: string }) {
     setFolder("");
     setTransfer(null);
     setNotice("");
+    setAsking(null);
+    setPlay(null);
+    // un programma gia' in corso (avviato prima o da un'altra finestra)
+    api
+      .cncFilePlayState(machineId)
+      .then((p) => {
+        if (PLAYING.includes(p.phase)) {
+          setPlay(p);
+          setOpen(true);
+        }
+      })
+      .catch(() => undefined);
   }, [machineId]);
+
+  // avanzamento del programma in corso
+  const playing = play !== null && PLAYING.includes(play.phase);
+  useEffect(() => {
+    if (!playing) return;
+    const h = window.setInterval(() => {
+      api
+        .cncFilePlayState(machineId)
+        .then(setPlay)
+        .catch(() => undefined);
+    }, 1000);
+    return () => window.clearInterval(h);
+  }, [playing, machineId]);
+
+  function askPlay(name: string) {
+    setChecks([false, false, false, false]);
+    setAsking(folder ? `${folder}/${name}` : name);
+    setError("");
+    setNotice("");
+  }
+
+  async function startPlay() {
+    if (!asking) return;
+    setPlayBusy(true);
+    setError("");
+    try {
+      setPlay(await api.cncFilePlay(machineId, asking));
+      setAsking(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPlayBusy(false);
+    }
+  }
+
+  async function playAction(fn: () => Promise<unknown>) {
+    setPlayBusy(true);
+    setError("");
+    try {
+      await fn();
+      setPlay(await api.cncFilePlayState(machineId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPlayBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -131,14 +202,116 @@ export default function Z1Files({ machineId }: { machineId: string }) {
           {open ? t("Chiudi") : t("Mostra i programmi")}
         </button>
         {open && (
-          <button className="btn btn-ghost" disabled={loading || sending} onClick={() => void load()}>
+          <button className="btn btn-ghost" disabled={loading || sending || playing} onClick={() => void load()}>
             {loading ? t("Leggo…") : t("Rileggi")}
           </button>
         )}
       </div>
       {!open && (
         <div className="muted small">
-          {t("I file salvati nella memoria della Z1: puoi mandarne di nuovi ed eliminare quelli che non servono.")}
+          {t("I file salvati nella memoria della Z1: puoi mandarne di nuovi, avviarli ed eliminare quelli che non servono.")}
+        </div>
+      )}
+
+
+      {asking !== null && (
+        <div className="z1-play-ask">
+          <h4>{t("Avviare «{{name}}»? La macchina si muoverà.", { name: asking.split("/").pop() })}</h4>
+          {[
+            t("Sono davanti alla macchina, il coperchio è chiuso e so dov'è il pulsante STOP (qui sopra e sulla macchina)."),
+            t("Lo zero del pezzo (X, Y e Z) è impostato per questo programma."),
+            t("Il pezzo è fissato bene e c'è montato l'utensile che il programma si aspetta."),
+            t("Il percorso è libero: niente attrezzi, morsetti o viti dove passerà la fresa."),
+          ].map((label, i) => (
+            <label key={i} className="z1-play-check">
+              <input
+                type="checkbox"
+                checked={checks[i]}
+                onChange={(e) => setChecks((c) => c.map((v, j) => (j === i ? e.target.checked : v)))}
+              />
+              {label}
+            </label>
+          ))}
+          <div className="muted small">
+            {t("Prima di partire OrcaForge controlla che la macchina sia ferma, abbia fatto l'homing e abbia il mandrino spento. Se il file l'ha mandato OrcaForge, controlla anche l'utensile.")}
+          </div>
+          <div className="z1-files-actions">
+            <button className="btn btn-primary" disabled={playBusy || checks.some((c) => !c)} onClick={() => void startPlay()}>
+              {playBusy ? t("Avvio…") : t("Avvia il programma")}
+            </button>
+            <button className="btn btn-ghost" disabled={playBusy} onClick={() => setAsking(null)}>
+              {t("Annulla")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {play !== null && play.phase !== "none" && (
+        <div className={"z1-play" + (playing ? "" : " z1-play-ended")}>
+          <h4>
+            {play.phase === "starting" && t("Avvio di «{{name}}»…", { name: play.name })}
+            {play.phase === "running" && t("In lavorazione: «{{name}}»", { name: play.name })}
+            {play.phase === "paused" && t("In pausa: «{{name}}»", { name: play.name })}
+            {play.phase === "tool" && t("La macchina aspetta un utensile")}
+            {play.phase === "finishing" && t("Sta finendo…")}
+            {play.phase === "completed" && t("Finito: «{{name}}»", { name: play.name })}
+            {play.phase === "stopped" && t("Fermato con STOP")}
+            {play.phase === "failed" && t("Programma interrotto")}
+            {play.phase === "unverified" && t("Non so come è andata")}
+            {play.phase === "lost" && t("Collegamento perso")}
+          </h4>
+          {(playing || play.phase === "completed") && (
+            <div className="z1-files-progress">
+              <progress max={100} value={play.percent ?? 0} />
+              <span className="small">
+                {Math.round(play.percent ?? 0)}% · {t("riga {{n}}", { n: play.line ?? 0 })} · {clock(play.elapsed ?? 0)}
+              </span>
+            </div>
+          )}
+          {play.phase === "tool" && (
+            <div className="small">
+              {play.wait_tool != null
+                ? t("Monta l'utensile T{{n}}, poi premi «Utensile montato»: la macchina lo misura e riparte.", { n: play.wait_tool })
+                : t("Monta l'utensile richiesto, poi premi «Utensile montato»: la macchina lo misura e riparte.")}
+            </div>
+          )}
+          {play.phase === "stopped" && (
+            <div className="small">{t("La macchina è in allarme, com'è normale dopo uno STOP: premi «Sblocca dopo l'allarme» e poi «Vai all'origine».")}</div>
+          )}
+          {play.error && <div className="status-err">{play.error}</div>}
+          {play.overdue && <div className="status-warn small">{t("Ci sta mettendo più del previsto: guarda la macchina.")}</div>}
+          {playing && (
+            <div className="z1-files-actions">
+              <button className="btn btn-danger" onClick={() => void playAction(() => api.cncMachineStop(machineId))}>
+                {t("STOP")}
+              </button>
+              {play.phase === "running" && (
+                <button className="btn btn-secondary" disabled={playBusy} onClick={() => void playAction(() => api.cncMachinePause(machineId))}>
+                  {t("Pausa")}
+                </button>
+              )}
+              {play.phase === "paused" && (
+                <button className="btn btn-primary" disabled={playBusy} onClick={() => void playAction(() => api.cncMachineResume(machineId))}>
+                  {t("Riprendi")}
+                </button>
+              )}
+              {play.phase === "tool" && (
+                <button className="btn btn-primary" disabled={playBusy} onClick={() => void playAction(() => api.cncToolConfirm(machineId))}>
+                  {t("Utensile montato")}
+                </button>
+              )}
+            </div>
+          )}
+          {playing && (
+            <div className="muted small">
+              {t("Resta vicino alla macchina. «Pausa» la ferma alla fine del movimento in corso; STOP la ferma subito.")}
+            </div>
+          )}
+          {!playing && (
+            <button className="btn btn-ghost" onClick={() => setPlay(null)}>
+              {t("Chiudi")}
+            </button>
+          )}
         </div>
       )}
 
@@ -234,9 +407,14 @@ export default function Z1Files({ machineId }: { machineId: string }) {
                     </td>
                     <td className="muted small">{e.dir ? "" : kb(e.size)}</td>
                     <td className="muted small">{e.modified ? new Date(e.modified).toLocaleString() : ""}</td>
-                    <td>
+                    <td className="z1-files-row-actions">
+                      {!e.dir && RUNNABLE.test(e.name) && (
+                        <button className="btn btn-secondary" disabled={sending || playing || asking !== null} onClick={() => askPlay(e.name)}>
+                          {t("Avvia")}
+                        </button>
+                      )}
                       {!e.dir && (
-                        <button className="btn btn-ghost" disabled={sending} onClick={() => void remove(e)}>
+                        <button className="btn btn-ghost" disabled={sending || playing} onClick={() => void remove(e)}>
                           {t("Elimina")}
                         </button>
                       )}

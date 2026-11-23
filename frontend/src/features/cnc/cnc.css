@@ -397,3 +397,41 @@
   color: var(--text, inherit);
   cursor: default;
 }
+.z1-files-row-actions {
+  white-space: nowrap;
+}
+.z1-files-row-actions .btn + .btn {
+  margin-left: 6px;
+}
+/* Avvio di un programma: controlli prima, poi avanzamento */
+.z1-play-ask,
+.z1-play {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 14px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.z1-play-ended {
+  border-color: var(--border, rgba(255, 255, 255, 0.15));
+  background: none;
+}
+.z1-play-ask h4,
+.z1-play h4 {
+  margin: 0;
+}
+.z1-play-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.z1-play-check input {
+  margin-top: 3px;
+}
+.z1-play > .btn {
+  align-self: flex-start;
+}

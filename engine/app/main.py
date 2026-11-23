@@ -535,7 +535,7 @@ async def cnc_camera_stream(machine_id: str, fps: float = 10.0) -> StreamingResp
 
 
 def _z1_files_call(machine_id: str, fn):
-    from .services.cnc import makera_files
+    from .services.cnc import makera_files, makera_play
 
     _z1_camera_host(machine_id)  # stessi controlli: Makera + IP salvato
     machine = _effective_machine(machine_id)
@@ -543,6 +543,8 @@ def _z1_files_call(machine_id: str, fn):
         return fn(machine)
     except makera_files.PathError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except makera_play.PlayError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except RuntimeError as exc:
         msg = str(exc)
         code = 409 if ("in corso" in msg or "sta lavorando" in msg) else 502
@@ -593,6 +595,34 @@ async def cnc_files_upload(machine_id: str, file: UploadFile = File(...)) -> dic
 def cnc_files_transfer(machine_id: str) -> dict:
     """Stato dell'ultimo invio: phase none|start|upload|verify|done|error."""
     return cnc_machine.transfer_state(machine_id)
+
+
+# --- Avvio di un programma dalla memoria (2026-11-23) ----------------------
+# LA MACCHINA SI MUOVE. Controlli prima (ferma, homing fatto, mandrino
+# fermo, utensile), un solo "play", dimensione del file verificata;
+# avanzamento in /files/play. Pausa, ripresa e STOP: endpoint esistenti.
+
+
+class CncPlayIn(BaseModel):
+    path: str
+
+
+@app.post("/api/cnc/machines/{machine_id}/files/play")
+def cnc_files_play(machine_id: str, body: CncPlayIn) -> dict:
+    """Avvia un programma della memoria della Z1."""
+    return _z1_files_call(machine_id, lambda m: cnc_machine.start_play(m, machine_id, body.path))
+
+
+@app.get("/api/cnc/machines/{machine_id}/files/play")
+def cnc_files_play_state(machine_id: str) -> dict:
+    """phase none|starting|running|paused|tool|finishing|completed|stopped|failed|unverified|lost."""
+    return cnc_machine.play_state(machine_id)
+
+
+@app.post("/api/cnc/machines/{machine_id}/tool-confirm")
+def cnc_tool_confirm(machine_id: str) -> dict:
+    """Utensile montato: la Z1 riprende (lo misura e prosegue)."""
+    return _z1_files_call(machine_id, cnc_machine.machine_confirm_tool)
 
 
 @app.post("/api/cnc/machines/{machine_id}/pause")
