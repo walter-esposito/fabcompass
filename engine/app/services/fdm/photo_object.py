@@ -387,6 +387,7 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float, line_mm: floa
         line_c = int(np.argmax(dl[:k]))
     else:
         line_c = None
+    todo = []
     for j in sorted((j for j in range(k) if j != main), key=lambda j: -area[j]):
         m = out == j
         comps, nc = cc_label(m)
@@ -402,10 +403,15 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float, line_mm: floa
             continue
         thick = binary_opening(m, structure=disk)
         thin = m & ~thick
-        # "a righe" se le parti sottili sono almeno LINE_SHARE dell'area: col
-        # confronto sottile > spesso il nero (pupille piene) a volte passava
-        # "a zone" e contorni e ciglia venivano TOLTI
-        if (j == line_c) if line_c is not None else (thin.sum() >= LINE_SHARE * m.sum()):
+        # "a righe": il colore più diverso dal principale (il nero sul rosa:
+        # a 120 mm le percentuali da sole lo davano "a zone" e narici e ciglia
+        # venivano TOLTE) e ogni colore fatto soprattutto di tratti sottili (la
+        # ragnatela nera sul rosso, dove il più diverso è il bianco degli occhi)
+        is_line = j == line_c or thin.sum() >= LINE_SHARE * m.sum()
+        todo.append((j, m, thick, is_line))
+    # prima le zone, poi le righe sopra (il blu copriva la ragnatela nera)
+    for j, m, thick, is_line in sorted(todo, key=lambda t: t[3]):
+        if is_line:
             # colore "a righe" (contorni, ciglia, bocca): si ingrossa TUTTO in
             # modo uniforme fino allo spessore minimo (ingrossando solo i tratti
             # sottili le righe venivano bitorzolute). Spessore tipico = mediana
@@ -455,7 +461,7 @@ def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray,
     from scipy.ndimage import binary_erosion
     mk = binary_erosion(mk, iterations=max(2, mk.shape[0] // 170))
     lab = np.full(mk.shape, 255, np.uint8)
-    lab[mk] = nearest(a[mk], pal).astype(np.uint8)
+    lab[mk] = assign(a[mk], pal).astype(np.uint8)
     # filtro "moda" piccolo (3): il 5 cancellava una narice a 120 mm; i
     # puntini veri li toglie _clean_features
     lab = np.asarray(Image.fromarray(lab, "L").filter(ImageFilter.ModeFilter(3)))
@@ -569,10 +575,84 @@ def _lab(rgb: np.ndarray) -> np.ndarray:
     return np.stack([L * L_WEIGHT, A, B], -1)
 
 
+def line_colors(lab: np.ndarray, mm_px: float, line_mm: float = 2 * LINE_MM) -> Tuple[int, ...]:
+    """Colori fatti soprattutto di righe sottili (almeno metà della loro area
+    sparisce con un'apertura larga line_mm): contorni, ragnatele, ciglia."""
+    from scipy.ndimage import binary_opening
+    r = max(1, int(round(line_mm / mm_px / 2)))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    disk = xx ** 2 + yy ** 2 <= r * r
+    out = []
+    for j in range(int(lab.max()) + 1):
+        m = lab == j
+        n = int(m.sum())
+        if n and binary_opening(m, structure=disk).sum() < 0.5 * n:
+            out.append(j)
+    return tuple(out)
+
+
+SHADE_FACTOR = 0.2   # un pixel "in ombra" di un colore conta così vicino a lui
+
+
+def assign(colors: np.ndarray, pal: np.ndarray) -> np.ndarray:
+    """Come nearest, ma un pixel con la stessa tinta di un colore della
+    tavolozza e più scuro di lui (il rosso del costume in ombra) va a quel
+    colore e non al nero: prima metà del rosso in ombra diventava nera."""
+    a, b = _lab(colors), _lab(pal)
+    d = ((a[:, None, :] - b[None]) ** 2).sum(-1)
+    ca = np.hypot(a[:, 1], a[:, 2])
+    ha = np.arctan2(a[:, 2], a[:, 1])
+    for j in range(len(pal)):
+        cb = math.hypot(b[j, 1], b[j, 2])
+        if cb < 10:
+            continue
+        dh = np.abs(np.angle(np.exp(1j * (ha - math.atan2(b[j, 2], b[j, 1])))))
+        shade = (ca >= 10) & (dh <= math.radians(SHADE_HUE_DEG)) & (a[:, 0] < b[j, 0])
+        d[shade, j] *= SHADE_FACTOR
+    return d.argmin(1)
+
+
 def nearest(colors: np.ndarray, pal: np.ndarray) -> np.ndarray:
     """Indice del colore della tavolozza più vicino (distanza _lab)."""
     a, b = _lab(colors), _lab(pal)
     return ((a[:, None, :] - b[None]) ** 2).sum(-1).argmin(1)
+
+
+MUD_DE = 25.0        # unendo due colori più lontani di così non si fa la media
+DARK_L = 25.0        # luminosità (Lab vera) sotto cui un colore è "quasi nero"
+
+
+def shown_colors(img: np.ndarray, raw: np.ndarray, pal: np.ndarray) -> np.ndarray:
+    """Colori da proporre per le zone della foto (img RGB float, raw =
+    etichette prima della pulizia, della stessa misura): di ogni zona la
+    metà più chiara dei pixel (le ombre non sono il colore dell'oggetto);
+    per i colori quasi neri la mediana (la metà chiara del nero sono i bordi
+    sfumati col rosso: usciva un bordeaux invece del nero)."""
+    lum = img @ np.array([0.299, 0.587, 0.114], np.float32)
+    show = np.asarray(pal, np.float32).copy()
+    for j in range(len(pal)):
+        sel = raw == j
+        if sel.sum() < 20:
+            continue
+        if _lab(pal[j])[0] / L_WEIGHT < DARK_L:
+            show[j] = np.median(img[sel], axis=0)
+        else:
+            show[j] = img[sel & (lum >= np.median(lum[sel]))].mean(0)
+    return show
+SHADE_HUE_DEG = 20.0  # stessa tinta entro questo angolo
+
+
+def _shade_of(m, lit, dark) -> bool:
+    """m è lit in ombra (verso dark, quasi nero)? Stessa tinta di lit, più
+    scuro di lit, e con colore abbastanza da avere una tinta."""
+    lm, ll, ld = _lab(m), _lab(lit), _lab(dark)
+    if ld[0] / L_WEIGHT >= DARK_L or lm[0] >= ll[0]:
+        return False
+    cm, cl = math.hypot(lm[1], lm[2]), math.hypot(ll[1], ll[2])
+    if cm < 10 or cl < 10:
+        return False
+    d = abs(math.degrees(math.atan2(lm[2], lm[1]) - math.atan2(ll[2], ll[1]))) % 360
+    return min(d, 360 - d) <= SHADE_HUE_DEG
 
 
 def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
@@ -613,7 +693,15 @@ def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
                         continue
                     off = float(np.sqrt(((L[x] + t * seg - L[m]) ** 2).sum())) / math.sqrt(ll)
                     if off < 0.2 and (best is None or off < best[0]):
-                        best = (off, m, x if t < 0.5 else y)
+                        to = x if t < 0.5 else y
+                        # OMBRA, non bordo: fra un colore e il quasi nero, con la
+                        # stessa tinta del colore -> va col colore (il rosso in
+                        # ombra di un costume finiva nel nero, che poi si mangiava
+                        # anche il blu: restavano due rossi, uno agganciato all'arancione)
+                        for lit, dark in ((x, y), (y, x)):
+                            if _shade_of(groups[m][0], groups[lit][0], groups[dark][0]):
+                                to = lit
+                        best = (off, m, to)
         return None if best is None else best[1:]
 
     while len(groups) > k:
@@ -634,7 +722,13 @@ def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
                         best = (d, x, y)
             _d, i, j = best
         (ci, ni), (cj, nj) = groups[i], groups[j]
-        groups[j] = ((ci * ni + cj * nj) / (ni + nj), ni + nj)
+        if ((_lab(ci) - _lab(cj)) ** 2).sum() > MUD_DE ** 2:
+            # colori lontani (bianco degli occhi e nero, con 3 colori sul
+            # costume rosso e blu): la media sarebbe un grigio-malva che non
+            # c'è nella foto; resta il colore del gruppo più grande
+            groups[j] = ((ci if ni > nj else cj), ni + nj)
+        else:
+            groups[j] = ((ci * ni + cj * nj) / (ni + nj), ni + nj)
         groups.pop(i)
     out = np.array([g[0] for g in groups], np.float32)
     while len(out) < k:
@@ -647,7 +741,8 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
                   fixed: "np.ndarray | None" = None,
                   front: "np.ndarray | None" = None,
                   shell: "float | None" = None,
-                  soft: "np.ndarray | None" = None) -> Tuple[np.ndarray, np.ndarray, List[int]]:
+                  soft: "np.ndarray | None" = None,
+                  no_back: "Tuple[int, ...]" = ()) -> Tuple[np.ndarray, np.ndarray, List[int]]:
     """Divide lo spazio in k zone di colore.
 
     Il colore conta solo vicino alla superficie (fascia |lg| < 1,5): lì
@@ -682,6 +777,10 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
         # dettagli piccoli (righe, pupille) il modello non li vede, la sua
         # "versione" del nero è un rosa scuro e le ombre del retro ci finirebbero
         dl[:, fcount < BACK_MIN_SHARE * seen.sum()] = np.inf
+        # né i colori fatti di righe (la ragnatela nera: il 20% del davanti,
+        # ma sul retro diventava una macchia nera dove il rosso è in ombra)
+        for j in no_back:
+            dl[:, j] = np.inf
         dl[:, main] = np.minimum(dl[:, main], 1e30)
         lab_b = np.where(seen, front, dl.argmin(1))
     lab = np.zeros(lg.shape, np.int16)
@@ -838,20 +937,15 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             plab = photo_labels(photo, pmask, pal, mm_px, raw, max(LINE_MM, LINE_STEPS * step))
             flab, fsoft = front_labels(lg_c, cam, plab, box, (shell_mm + 1.0) / k)
             wins, pal, counts = color_regions(lg_c, col, ncol, pal, flab,
-                                              shell, fsoft)
+                                              shell, fsoft, line_colors(raw[0], mm_px * photo.shape[0] / raw[0].shape[0]))
             if auto:
                 # colori da proporre: di ogni zona della foto la metà più
                 # chiara dei pixel (le ombre non sono il colore dell'oggetto)
                 side = plab.shape[0]
                 small = np.asarray(Image.fromarray(photo).resize((side, side), Image.LANCZOS), np.float32)
-                lum = small @ np.array([0.299, 0.587, 0.114], np.float32)
-                show = pal.copy()
-                for j in range(len(pal)):
-                    # sulle zone originali: le righe ingrossate comprendono
-                    # anche pixel rosa e bianchi (il nero usciva grigio chiaro)
-                    sel = raw[0] == j
-                    if sel.sum() >= 20:
-                        show[j] = small[sel & (lum >= np.median(lum[sel]))].mean(0)
+                # sulle zone originali: le righe ingrossate comprendono anche
+                # pixel rosa e bianchi (il nero usciva grigio chiaro)
+                show = shown_colors(small, raw[0], pal)
                 cols = cutout.hex_colors(snap_filaments(show)) + list(colors[ncol:])
         else:
             if ph is not None:

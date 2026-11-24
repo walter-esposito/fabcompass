@@ -233,3 +233,29 @@ def test_camera_allineata_alla_sagoma_della_foto(finto, monkeypatch):
     x = np.argwhere(band)[:, 0]
     assert (lab[x > 64 * 0.7] == 1).mean() > 0.8
     assert (lab[x < 64 * 0.3] == -1).all()
+
+
+def test_rosso_in_ombra_resta_rosso_e_righe_nere_fuori_dal_retro():
+    """2026-11-24 (costume rosso e blu con ragnatela nera, foto dell'utente):
+    il rosso in ombra finiva nel nero, il nero si mangiava il blu e restavano
+    due rossi (uno agganciato all'arancione); sul retro la ragnatela diventava
+    una macchia nera."""
+    rng = np.random.default_rng(0)
+    img = np.zeros((200, 200, 3), np.float32)
+    img[:] = (240, 20, 20)                                   # rosso in luce
+    img[:, 100:] = (110, 10, 12)                             # rosso in ombra
+    img[140:] = (10, 50, 140)                                # gambe blu
+    img[20:60, 40:70] = (235, 235, 238)                      # occhio bianco (3 x 4 mm)
+    for x in range(10, 200, 25):
+        img[:140, x:x + 2] = (20, 8, 10)                      # ragnatela nera sottile
+    img += rng.normal(0, 3, img.shape)
+    px = np.clip(img, 0, 255).reshape(-1, 3)
+    pal = P.distinct_palette(px, 4)
+    lab = P._lab(pal)
+    hexes = cutout.hex_colors(P.snap_filaments(P.shown_colors(img, P.assign(px, pal).reshape(200, 200), pal)))
+    assert sorted(hexes) == sorted(["#ffffff", "#c12e1f", "#0a2989", "#000000"]), hexes
+    red = int(np.argmax(lab[:, 1]))
+    assert P.assign(np.array([[110, 10, 12]], np.float32), pal)[0] == red
+    labels = P.assign(px, pal).reshape(200, 200)
+    black = hexes.index("#000000")
+    assert P.line_colors(labels, mm_px=0.1, line_mm=1.4) == (black,)

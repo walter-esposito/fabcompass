@@ -110,19 +110,14 @@ def _color_parts(photo, mesh, shape, cell, fr, base, ncol, p, colors, ctx):
         px = px[np.random.default_rng(3).choice(len(px), 200000, replace=False)]
     auto = p.get("palette", "foto") == "foto"
     pal = PO.distinct_palette(px, ncol) if auto else cutout.parse_hex(colors[:ncol]).astype(np.float32)
-    lab = PO.nearest(a.reshape(-1, 3), pal).reshape(a.shape[:2]).astype(np.uint8)
+    lab = PO.assign(a.reshape(-1, 3), pal).reshape(a.shape[:2]).astype(np.uint8)
     lab = np.asarray(Image.fromarray(lab, "L").filter(ImageFilter.ModeFilter(3))).astype(np.int16)
     raw = lab.copy()
     mm_px = (cell * (shape[1] - 1 - 2 * fr)) / im.width
     lab = PO._clean_features(lab, np.ones(lab.shape, bool), mm_px, PO.LINE_MM, pal)
     cols = list(colors)
     if auto:
-        lum = a @ np.array([0.299, 0.587, 0.114], np.float32)
-        show = pal.copy()
-        for j in range(len(pal)):
-            sel = raw == j
-            if sel.sum() >= 20:
-                show[j] = a[sel & (lum >= np.median(lum[sel]))].mean(0)
+        show = PO.shown_colors(a, raw, pal)
         cols = cutout.hex_colors(PO.snap_filaments(show)) + list(colors[ncol:])
     # etichetta di ogni quadretto della griglia (fra 4 nodi): il centro
     # cade nella foto (la cornice resta del colore principale)
