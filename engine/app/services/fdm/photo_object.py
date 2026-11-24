@@ -108,6 +108,47 @@ def photo_of(data: bytes):
     return (t[2], t[3]) if t and len(t) > 3 else None
 
 
+def cube(n: int):
+    """La griglia n³ su tutto lo spazio del modello: (origine, passo, forma)."""
+    return (np.full(3, -RADIUS, np.float64), 2 * RADIUS / (n - 1), (n, n, n))
+
+
+def _axes(box):
+    o, h, shp = box
+    return [(o[i] + h * np.arange(shp[i])).astype(np.float32) for i in range(3)]
+
+
+def fields_box(tri: np.ndarray, box) -> Tuple[np.ndarray, np.ndarray]:
+    """Densità e colore (0..1) su una griglia qualsiasi (origine, passo,
+    forma): i colori si calcolano solo nel riquadro dell'oggetto, col
+    passo in millimetri che serve."""
+    o, h, shp = box
+    key = (hashlib.sha1(tri.tobytes()).hexdigest(), tuple(np.round(o, 6)), round(h, 8), tuple(shp))
+    if key in _GRID:
+        _GRID.move_to_end(key)
+        return _GRID[key]
+    dec = _sess("dec")
+    xs, ys, zs = _axes(box)
+    names = [i.name for i in dec.get_inputs()]
+    nx, ny, nz = shp
+    dens = np.empty(nx * ny * nz, np.float32)
+    col = np.empty((nx * ny * nz, 3), np.float32)
+    yz = np.stack(np.meshgrid(ys, zs, indexing="ij"), -1).reshape(-1, 2)
+    per = max(1, 262144 // (ny * nz))
+    for x0 in range(0, nx, per):
+        pts = np.concatenate([np.column_stack([np.full(len(yz), x, np.float32), yz])
+                              for x in xs[x0:x0 + per]])
+        out = dec.run(None, {names[0]: tri, names[1]: pts})
+        a = x0 * ny * nz
+        dens[a:a + len(pts)] = out[0].reshape(-1)
+        col[a:a + len(pts)] = out[1].reshape(-1, 3) if len(out) > 1 else 0.5
+    res = (dens.reshape(nx, ny, nz), col.reshape(nx, ny, nz, 3))
+    _GRID[key] = res
+    while len(_GRID) > 3:
+        _GRID.popitem(last=False)
+    return res
+
+
 def fields_grid(tri: np.ndarray, n: int) -> Tuple[np.ndarray, np.ndarray]:
     """Densità (n³) e colore RGB 0..1 (n³ x 3) su una griglia in
     [-RADIUS, RADIUS] (indici x, y, z). Il decoder dà tutti e due insieme."""
@@ -152,12 +193,15 @@ def log_field(grid: np.ndarray, smooth: float = 0.8) -> np.ndarray:
     return gaussian_filter(lg, smooth) if smooth > 0 else lg
 
 
-def _level_set(field: np.ndarray, out: float = -8.0):
+def _level_set(field: np.ndarray, out: float = -8.0, box=None):
     """Solido chiuso (manifold3d) dove il campo sulla griglia, interpolato
-    in modo trilineare, è > 0."""
+    in modo trilineare, è > 0. box = (origine, passo, forma); di serie il
+    cubo intero."""
     import manifold3d as m3
-    n = field.shape[0]
-    h = 2 * RADIUS / (n - 1)
+    if box is None:
+        box = cube(field.shape[0])
+    origin, h = np.asarray(box[0], np.float64), float(box[1])
+    n = np.array(field.shape)
     # solo il riquadro dove c'è qualcosa (+2 passi): con le griglie fini
     # (256, 512) è molto più veloce e la griglia in memoria è più piccola
     pos = np.argwhere(field > 0)
@@ -167,7 +211,7 @@ def _level_set(field: np.ndarray, out: float = -8.0):
     i1 = np.minimum(pos.max(0) + 3, n)
     sub = field[i0[0]:i1[0], i0[1]:i1[1], i0[2]:i1[2]]
     g = np.pad(sub, 1, constant_values=out)   # chiuso anche ai bordi
-    los = -RADIUS + (i0 - 1) * h               # coordinata del primo punto di g
+    los = origin + (i0 - 1) * h                # coordinata del primo punto di g
     lx, ly, lz = (float(v) for v in los)
     tx, ty, tz = (int(v) - 1 for v in g.shape)
     gl = g.tolist()
@@ -253,16 +297,19 @@ def fit_camera(lg: np.ndarray, mask: np.ndarray):
     return d, du / (R - 1), dv / (R - 1), s
 
 
-def _front(lg: np.ndarray, cam):
+def _front(lg: np.ndarray, cam, box=None, depth_tol: "float | None" = None):
     """Per i punti della fascia vicino alla superficie (|lg| < 1,5): dove
     cadono nella foto (u, v 0..1) e quanto si vedono dalla camera (0..1:
     nascosti o di fianco = 0, di fronte = 1)."""
     d, du, dv, _s = cam
-    n = lg.shape[0]
+    if box is None:
+        box = cube(lg.shape[0])
+    ax = _axes(box)
+    h = float(box[1])
+    n = max(lg.shape)
     band = np.abs(lg) < 1.5
     idx = np.argwhere(band)
-    lin = np.linspace(-RADIUS, RADIUS, n, dtype=np.float32)
-    x, y, z = lin[idx[:, 0]], lin[idx[:, 1]], lin[idx[:, 2]]
+    x, y, z = ax[0][idx[:, 0]], ax[1][idx[:, 1]], ax[2][idx[:, 2]]
     u, v, dep = _project(x, y, z, d)
     u, v = u + du, v + dv
     inside = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
@@ -271,8 +318,11 @@ def _front(lg: np.ndarray, cam):
     cv = np.clip((v * n).astype(int), 0, n - 1)
     zbuf = np.full(n * n, np.inf, np.float32)
     np.minimum.at(zbuf, cu * n + cv, dep)
-    h = 2 * RADIUS / (n - 1)
-    visible = inside & (dep <= zbuf[cu * n + cv] + 2.5 * h)
+    # tolleranza: tutto lo spessore della fascia sotto la superficie vista
+    # (con passi fini la fascia è spessa molti punti: con 2,5 passi soltanto
+    # quelli più esterni contavano come "visti" e gli occhi diventavano rosa)
+    tol = 2.5 * h if depth_tol is None else max(2.5 * h, depth_tol)
+    visible = inside & (dep <= zbuf[cu * n + cv] + tol)
     # quanto la superficie guarda verso la camera (normale = -gradiente)
     gx, gy, gz = np.gradient(lg)
     nrm = -np.stack([gx[band], gy[band], gz[band]], 1)
@@ -313,16 +363,54 @@ def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray) -> np.nda
     return out
 
 
-def labels_on_front(lg: np.ndarray, cam, plab: np.ndarray) -> np.ndarray:
+def labels_on_front(lg: np.ndarray, cam, plab: np.ndarray, box=None,
+                    depth_tol: "float | None" = None) -> np.ndarray:
     """Etichetta di colore presa dalla foto per i punti della fascia che si
     vedono bene dalla camera (-1 per gli altri: li decide il modello)."""
-    band, u, v, w = _front(lg, cam)
+    band, u, v, w = _front(lg, cam, box, depth_tol)
     side = plab.shape[0]
     px = np.clip(np.round(u * (side - 1)).astype(int), 0, side - 1)
     py = np.clip(np.round(v * (side - 1)).astype(int), 0, side - 1)
     lab = plab[py, px].astype(np.int16)
     lab[w < 0.5] = -1
     return lab
+
+
+# colori dei filamenti più comuni: i colori proposti si agganciano a questi
+# se sono vicini (il bianco degli occhi in foto esce rosato, il rosa spento)
+FILAMENTS = ["#ffffff", "#000000", "#8e9089", "#d1d3d5", "#c12e1f", "#ff6a13", "#f4ee2a",
+             "#00ae42", "#164b35", "#0a2989", "#0086d6", "#5e43b7", "#f55a74", "#e8afcf",
+             "#ec008c", "#f7e6de", "#9d432c", "#e4bd68", "#a6a9aa", "#7c4b00"]
+SNAP_DE = 30.0
+
+
+def snap_filaments(cols: np.ndarray) -> np.ndarray:
+    """Ogni colore al filamento comune più vicino (distanza Lab < SNAP_DE),
+    senza che due colori finiscano sullo stesso filamento."""
+    fil = cutout.parse_hex(FILAMENTS)
+    old = L_WEIGHT
+    globals()["L_WEIGHT"] = 1.0
+    try:
+        a, b = _lab(cols), _lab(fil)
+    finally:
+        globals()["L_WEIGHT"] = old
+    d = np.sqrt(((a[:, None, :] - b[None]) ** 2).sum(-1))
+    # quasi senza tinta: chiaro = bianco, scuro = nero (in foto il bianco
+    # esce grigio chiaro e un ricamo nero sottile grigio scuro)
+    chroma = np.hypot(a[:, 1], a[:, 2])
+    neutral = chroma < 12
+    d[neutral & (a[:, 0] > 70), FILAMENTS.index("#ffffff")] = 0.0
+    d[neutral & (a[:, 0] < 50), FILAMENTS.index("#000000")] = 0.0
+    out, used = np.asarray(cols, np.float32).copy(), set()
+    for i in np.argsort(d.min(1)):
+        for j in np.argsort(d[i]):
+            if d[i, j] > SNAP_DE:
+                break
+            if j not in used:
+                out[i] = fil[j]
+                used.add(int(j))
+                break
+    return out
 
 
 L_WEIGHT = 0.35   # quanto conta la luminosità nella distanza fra colori
@@ -448,9 +536,15 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
         # il retro non si vede nella foto e TripoSR tende a ricopiarci il
         # davanti (una "faccia fantasma"): lì vince il colore principale,
         # gli altri solo se il modello li indica con decisione
-        main = int(np.bincount(front[seen], minlength=len(pal)).argmax())
+        fcount = np.bincount(front[seen], minlength=len(pal))
+        main = int(fcount.argmax())
         dl = ((_lab(c)[:, None, :] - _lab(cal)[None]) ** 2).sum(-1)
         dl[:, main] *= BACK_MAIN_BIAS
+        # sul retro solo i colori che sul davanti coprono una parte vera: i
+        # dettagli piccoli (righe, pupille) il modello non li vede, la sua
+        # "versione" del nero è un rosa scuro e le ombre del retro ci finirebbero
+        dl[:, fcount < BACK_MIN_SHARE * seen.sum()] = np.inf
+        dl[:, main] = np.minimum(dl[:, main], 1e30)
         lab_b = np.where(seen, front, dl.argmin(1))
     lab = np.zeros(lg.shape, np.int16)
     lab[band] = lab_b
@@ -483,10 +577,13 @@ MIN_PIECE_MM3 = 1.0   # zone di colore più piccole di così restano del colore 
 # griglia delle zone di colore, indipendente da quella della forma: l'oggetto
 # occupa solo una parte del cubo, a 128 un occhio del Barbapapa' è largo 6
 # punti e si sfrangia; a 256 occhi, pupille, ciglia e bocca si vedono
-COLOR_GRID = 256
-BACK_MAIN_BIAS = 0.4   # sul retro la distanza dal colore principale conta meno
+COLOR_GRID = 256          # cubo più fine su cui si tiene il colore (anteprima vecchia, prove)
+COLOR_MM = 0.4            # passo dei colori nel pezzo finale (una linea dell'ugello)
+PREVIEW_COLOR_MM = 0.8    # passo dei colori nell'anteprima
+MAX_COLOR_POINTS = 30_000_000
+BACK_MAIN_BIAS = 0.4    # sul retro la distanza dal colore principale conta meno
+BACK_MIN_SHARE = 0.08   # sul retro solo i colori che coprono almeno l'8% del davanti (occhi del Barbapapa' ~4%, nero del panda ~40%)
 SHELL_MM = 1.2   # spessore dei colori sulla superficie; dentro, il colore principale
-PREVIEW_COLOR_GRID = 128
 
 
 def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
@@ -531,13 +628,21 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     cols = list(colors)
     if ncol > 1:
         fixed = None if auto else cutout.parse_hex(colors[:ncol])
-        nc = PREVIEW_COLOR_GRID if preview else COLOR_GRID
-        # spessore del guscio colorato: SHELL_MM, in passi della griglia dei colori
-        shell = SHELL_MM / (k * 2 * RADIUS / (nc - 1))
-        g_c, col = fields_grid(tri, nc)
-        lg_c = log_field(g_c) if nc != n else lg
+        # griglia dei colori in MILLIMETRI, solo nel riquadro dell'oggetto:
+        # a 120 mm un cubo 256 dava punti da 0,9 mm (bordi sfrangiati)
+        hc = (PREVIEW_COLOR_MM if preview else COLOR_MM) / k
+        lo_b = np.maximum(np.asarray(lo) - 3 * hc, -RADIUS)
+        hi_b = np.minimum(np.asarray(hi) + 3 * hc, RADIUS)
+        shp = np.ceil((hi_b - lo_b) / hc).astype(int) + 1
+        if shp.prod() > MAX_COLOR_POINTS:
+            hc *= float(np.cbrt(shp.prod() / MAX_COLOR_POINTS))
+            shp = np.ceil((hi_b - lo_b) / hc).astype(int) + 1
+        box = (lo_b, hc, tuple(int(v) for v in shp))
+        shell = SHELL_MM / (k * hc)          # spessore del guscio colorato, in passi
+        g_c, col = fields_box(tri, box)
+        lg_c = log_field(g_c)
         ph = photo_of(_img(p))
-        cam = fit_camera(lg_c, ph[1]) if ph is not None else None
+        cam = fit_camera(log_field(fields_grid(tri, 128)[0]), ph[1]) if ph is not None else None
         if cam is not None and cam[3] >= 0.85:
             photo, pmask = ph
             px = photo[pmask].astype(np.float32)
@@ -545,7 +650,8 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
                 px = px[np.random.default_rng(3).choice(len(px), 200000, replace=False)]
             pal = np.asarray(fixed, np.float32) if fixed is not None else distinct_palette(px, ncol)
             plab = photo_labels(photo, pmask, pal)
-            wins, pal, counts = color_regions(lg_c, col, ncol, pal, labels_on_front(lg_c, cam, plab), shell)
+            wins, pal, counts = color_regions(lg_c, col, ncol, pal, labels_on_front(lg_c, cam, plab, box, (SHELL_MM + 1.0) / k),
+                                              shell)
             if auto:
                 # colori da proporre: di ogni zona della foto la metà più
                 # chiara dei pixel (le ombre non sono il colore dell'oggetto)
@@ -557,7 +663,7 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
                     sel = plab == j
                     if sel.sum() >= 20:
                         show[j] = small[sel & (lum >= np.median(lum[sel]))].mean(0)
-                cols = cutout.hex_colors(show) + list(colors[ncol:])
+                cols = cutout.hex_colors(snap_filaments(show)) + list(colors[ncol:])
         else:
             if ph is not None:
                 ctx.notes.append("La forma ricostruita non combacia abbastanza con la foto: i colori "
@@ -570,7 +676,7 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         for j in range(len(pal)):
             if j == base_c or counts[j] == 0:
                 continue
-            reg = solid ^ _level_set(wins[j], out=-1.0)
+            reg = solid ^ _level_set(wins[j], out=-1.0, box=box)
             if taken is not None:
                 reg = reg - taken
             keep = [q for q in reg.decompose() if q.volume() * k ** 3 >= MIN_PIECE_MM3]
