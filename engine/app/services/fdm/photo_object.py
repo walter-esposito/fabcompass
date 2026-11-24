@@ -320,8 +320,12 @@ def _front(lg: np.ndarray, cam, box=None, depth_tol: "float | None" = None):
     # visibile = vicino al primo punto della fascia nella sua "colonna"
     cu = np.clip((u * n).astype(int), 0, n - 1)
     cv = np.clip((v * n).astype(int), 0, n - 1)
+    # profondità della SUPERFICIE (primo punto pieno, lg > 0) in ogni colonna:
+    # col bordo esterno della fascia, a 120 mm la fascia sporge di qualche mm
+    # e la pelle vera del pezzo restava "non vista" (ciglia rosa)
     zbuf = np.full(n * n, np.inf, np.float32)
-    np.minimum.at(zbuf, cu * n + cv, dep)
+    full = lg[band] > 0
+    np.minimum.at(zbuf, (cu * n + cv)[full], dep[full])
     # tolleranza: tutto lo spessore della fascia sotto la superficie vista
     # (con passi fini la fascia è spessa molti punti: con 2,5 passi soltanto
     # quelli più esterni contavano come "visti" e gli occhi diventavano rosa)
@@ -338,14 +342,19 @@ def _front(lg: np.ndarray, cam, box=None, depth_tol: "float | None" = None):
 
 
 PHOTO_LABEL_SIDE = 1024   # risoluzione a cui si dividono i colori sulla foto
+FRONT_MIN_W = 0.2         # da quanto "di fronte" un punto prende il colore della foto
 
 
 LINE_MM = 0.7        # righe più sottili di così (contorni, ciglia) si ingrossano fino a qui
-DOT_MM2 = 0.5        # macchioline più piccole di così spariscono
+LINE_SHARE = 0.25    # colore "a righe" se le parti sottili sono almeno un quarto
+LINE_STEPS = 1.8     # ... e comunque almeno 1,8 punti della griglia dei colori
+DOT_MM2 = 0.2        # macchioline più piccole di così spariscono (una narice a 120 mm è ~0,6)
+AREA_MIN_MM2 = 6.0   # isole di un colore "a zone" più piccole di così = riflessi (occhi del Barbapapa' ~200 mm²)
 EDGE_SPOT = 0.02     # zone che toccano il bordo e coprono meno del 2% = riflessi
 
 
-def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float) -> np.ndarray:
+def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float, line_mm: float = LINE_MM,
+                    pal: "np.ndarray | None" = None) -> np.ndarray:
     """Rende stampabili i colori divisi sulla foto (mm_px = mm per pixel):
     - via le macchioline più piccole di DOT_MM2 e i riflessi (zone piccole
       che toccano il bordo del soggetto, es. il pelo rosa chiaro di lato);
@@ -364,10 +373,20 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float) -> np.ndarray
     total = int(mk.sum())
     ring = mk & binary_dilation(~mk, iterations=2)     # bordo del soggetto
     dot_px = DOT_MM2 / (mm_px ** 2)
-    r = max(1, int(round(LINE_MM / mm_px / 2)))
+    r = max(1, int(round(line_mm / mm_px / 2)))
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
     disk = xx ** 2 + yy ** 2 <= r * r
     res = np.where(mk, main, -1).astype(np.int16)
+    # colore "a righe" = il più diverso dal principale (il nero sul rosa).
+    # Decidere dalle percentuali di parti sottili era fragile: a 120 mm il
+    # nero passava "a zone" e narici e ciglia venivano tolte. Ingrossare è
+    # sicuro anche per le zone grandi (già spesse: non cresce niente)
+    if pal is not None:
+        dl = ((_lab(pal) - _lab(pal[main:main + 1])) ** 2).sum(-1)
+        dl[main] = -1
+        line_c = int(np.argmax(dl[:k]))
+    else:
+        line_c = None
     for j in sorted((j for j in range(k) if j != main), key=lambda j: -area[j]):
         m = out == j
         comps, nc = cc_label(m)
@@ -383,21 +402,41 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float) -> np.ndarray
             continue
         thick = binary_opening(m, structure=disk)
         thin = m & ~thick
-        if thin.sum() > thick.sum():
-            # colore "a righe" (contorni, ciglia, bocca): le righe sottili si
-            # ingrossano fino a LINE_MM, restano continue e stampabili
-            m = thick | (binary_dilation(thin, structure=disk) & mk)
+        # "a righe" se le parti sottili sono almeno LINE_SHARE dell'area: col
+        # confronto sottile > spesso il nero (pupille piene) a volte passava
+        # "a zone" e contorni e ciglia venivano TOLTI
+        if (j == line_c) if line_c is not None else (thin.sum() >= LINE_SHARE * m.sum()):
+            # colore "a righe" (contorni, ciglia, bocca): si ingrossa TUTTO in
+            # modo uniforme fino allo spessore minimo (ingrossando solo i tratti
+            # sottili le righe venivano bitorzolute). Spessore tipico = mediana
+            # della distanza dal bordo sulla "cresta" delle righe
+            from scipy.ndimage import distance_transform_edt, maximum_filter
+            dt = distance_transform_edt(m)
+            ridge = m & (dt >= maximum_filter(dt, 3))
+            w0 = float(np.median(dt[ridge])) if ridge.any() else 1.0
+            g = int(round(r - w0))
+            if g > 0:
+                gy, gx = np.mgrid[-g:g + 1, -g:g + 1]
+                m = binary_dilation(m, structure=gx ** 2 + gy ** 2 <= g * g) & mk
         else:
             # colore "a zone" (il bianco degli occhi): le parti sottili sono
             # cornici e riflessi (il feltro chiaro attorno al contorno nero
-            # diventava una sbavatura bianca): si tolgono
+            # diventava una sbavatura bianca): si tolgono, e con loro le isole
+            # troppo piccole per essere una zona vera (riflessi vicino alle ciglia)
             m = thick
+            comps, nc = cc_label(m)
+            if nc:
+                sizes = np.bincount(comps.ravel(), minlength=nc + 1)
+                small = sizes < AREA_MIN_MM2 / (mm_px ** 2)
+                small[0] = True
+                m = m & ~small[comps]
         res[m] = j
     return res
 
 
 def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray,
-                 mm_px: "float | None" = None, raw: "list | None" = None) -> np.ndarray:
+                 mm_px: "float | None" = None, raw: "list | None" = None,
+                 line_mm: float = LINE_MM) -> np.ndarray:
     """Colori divisi sulla FOTO (non nel 3D): ogni pixel del soggetto prende
     il colore della tavolozza più vicino, poi un filtro "moda" toglie i
     puntini e i bordi sfumati (come la sagoma). Così gli occhi bianchi di
@@ -417,15 +456,16 @@ def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray,
     mk = binary_erosion(mk, iterations=max(2, mk.shape[0] // 170))
     lab = np.full(mk.shape, 255, np.uint8)
     lab[mk] = nearest(a[mk], pal).astype(np.uint8)
-    size = 5 if lab.shape[0] >= 512 else 3
-    lab = np.asarray(Image.fromarray(lab, "L").filter(ImageFilter.ModeFilter(size)))
+    # filtro "moda" piccolo (3): il 5 cancellava una narice a 120 mm; i
+    # puntini veri li toglie _clean_features
+    lab = np.asarray(Image.fromarray(lab, "L").filter(ImageFilter.ModeFilter(3)))
     out = lab.astype(np.int16)
     out[(~mk) | (lab == 255)] = -1
     if raw is not None:
         raw.append(out.copy())          # prima della pulizia (per i colori da proporre)
     if mm_px is not None:
         # mm per pixel alla risoluzione di lavoro
-        out = _clean_features(out, out >= 0, mm_px * side / out.shape[0])
+        out = _clean_features(out, out >= 0, mm_px * side / out.shape[0], line_mm, pal)
     return out
 
 
@@ -449,7 +489,9 @@ def front_labels(lg: np.ndarray, cam, plab: np.ndarray, box=None,
     px = np.clip(np.round(u * (side - 1)).astype(int), 0, side - 1)
     py = np.clip(np.round(v * (side - 1)).astype(int), 0, side - 1)
     lab = plab[py, px].astype(np.int16)
-    lab[w < 0.5] = -1
+    # la foto conta fino a ~75 gradi dalla camera (w >= FRONT_MIN_W): con 0,5
+    # (~60 gradi) le ciglia in alto, dove la testa curva, finivano al retro
+    lab[w < FRONT_MIN_W] = -1
     k = int(plab.max()) + 1 if (plab >= 0).any() else 1
     # grandezza di un punto della griglia nella foto (pixel)
     h = float(box[1]) if box is not None else 2 * RADIUS / (lg.shape[0] - 1)
@@ -689,14 +731,14 @@ def _mesh(solid) -> S.Mesh:
 
 DEFAULT_COLORS = [("Colore 1", "#f2efe9"), ("Colore 2", "#222222"), ("Colore 3", "#c69c84"),
                   ("Colore 4", "#2f5d8a")]
-MIN_PIECE_MM3 = 1.0   # zone di colore più piccole di così restano del colore principale
+MIN_PIECE_MM3 = 0.3   # zone di colore più piccole di così restano del colore principale (con 1,0 sparivano i tratti delle ciglia a 120 mm)
 # griglia delle zone di colore, indipendente da quella della forma: l'oggetto
 # occupa solo una parte del cubo, a 128 un occhio del Barbapapa' è largo 6
 # punti e si sfrangia; a 256 occhi, pupille, ciglia e bocca si vedono
 COLOR_GRID = 256          # cubo più fine su cui si tiene il colore (anteprima vecchia, prove)
 COLOR_MM = 0.4            # passo minimo dei colori nell'anteprima
 MIN_COLOR_MM = 0.3        # passo minimo dei colori nel pezzo finale
-PREVIEW_COLOR_POINTS = 3_000_000   # punti della griglia dei colori: anteprima
+PREVIEW_COLOR_POINTS = 6_000_000   # punti della griglia dei colori: anteprima
 FINAL_COLOR_POINTS = 20_000_000    # e pezzo finale (il passo si adatta alla misura)
 MAX_COLOR_POINTS = 30_000_000
 BACK_MAIN_BIAS = 0.4    # sul retro la distanza dal colore principale conta meno
@@ -764,9 +806,21 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             hc *= float(np.cbrt(shp.prod() / MAX_COLOR_POINTS))
             shp = np.ceil((hi_b - lo_b) / hc).astype(int) + 1
         box = (lo_b, hc, tuple(int(v) for v in shp))
-        shell = SHELL_MM / (k * hc)          # spessore del guscio colorato, in passi
+        shell_mm = SHELL_MM
+        shell = shell_mm / (k * hc)          # spessore del guscio colorato, in passi
         g_c, col = fields_box(tri, box)
-        lg_c = log_field(g_c)
+        # la superficie su cui si mettono i colori è quella VERA del pezzo:
+        # il campo della forma (griglia scelta) letto sui punti fini. Col campo
+        # fine ricalcolato le due superfici a 120 mm/128 distavano fino a 2 mm
+        # e le ciglia restavano sepolte sotto la pelle rosa
+        from scipy.ndimage import map_coordinates
+        o0, h0, _shp0 = cube(n)
+        ax = _axes(box)
+        lg_c = np.empty(box[2], np.float32)
+        gy, gz = np.meshgrid((ax[1] - o0[1]) / h0, (ax[2] - o0[2]) / h0, indexing="ij")
+        for i, xv in enumerate(ax[0]):
+            pts = np.stack([np.full(gy.shape, (xv - o0[0]) / h0), gy, gz])
+            lg_c[i] = map_coordinates(lg, pts, order=1, mode="nearest")
         ph = photo_of(_img(p))
         cam = fit_camera(log_field(fields_grid(tri, 128)[0]), ph[1]) if ph is not None else None
         if cam is not None and cam[3] >= 0.85:
@@ -778,8 +832,11 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             rows = np.flatnonzero(pmask.any(1))
             mm_px = float((hi[2] - lo[2]) * k) / max(1, rows[-1] - rows[0] + 1)
             raw: list = []
-            plab = photo_labels(photo, pmask, pal, mm_px, raw)
-            flab, fsoft = front_labels(lg_c, cam, plab, box, (SHELL_MM + 1.0) / k)
+            # righe e puntini larghi almeno ~2 punti della griglia dei colori:
+            # più sottili, dopo la sfocatura dei bordi il colore intorno vince
+            # e spariscono (narici e ciglia nell'anteprima a 120 mm)
+            plab = photo_labels(photo, pmask, pal, mm_px, raw, max(LINE_MM, LINE_STEPS * step))
+            flab, fsoft = front_labels(lg_c, cam, plab, box, (shell_mm + 1.0) / k)
             wins, pal, counts = color_regions(lg_c, col, ncol, pal, flab,
                                               shell, fsoft)
             if auto:
