@@ -210,8 +210,12 @@ def _level_set(field: np.ndarray, out: float = -8.0, box=None):
     i0 = np.maximum(pos.min(0) - 2, 0)
     i1 = np.minimum(pos.max(0) + 3, n)
     sub = field[i0[0]:i1[0], i0[1]:i1[1], i0[2]:i1[2]]
-    g = np.pad(sub, 1, constant_values=out)   # chiuso anche ai bordi
-    los = origin + (i0 - 1) * h                # coordinata del primo punto di g
+    # chiuso anche ai bordi, con DUE celle vuote: se la superficie cade sul
+    # limite del calcolo manifold3d.level_set va in crash nativo (access
+    # violation, provato: succede con le zone di colore che arrivano al bordo
+    # della scatola) e porterebbe giù tutto il motore
+    g = np.pad(sub, 2, constant_values=out)
+    los = origin + (i0 - 2) * h                # coordinata del primo punto di g
     lx, ly, lz = (float(v) for v in los)
     tx, ty, tz = (int(v) - 1 for v in g.shape)
     gl = g.tolist()
@@ -336,7 +340,54 @@ def _front(lg: np.ndarray, cam, box=None, depth_tol: "float | None" = None):
 PHOTO_LABEL_SIDE = 1024   # risoluzione a cui si dividono i colori sulla foto
 
 
-def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray) -> np.ndarray:
+LINE_MM = 0.7        # righe più sottili di così (contorni, ciglia) si ingrossano fino a qui
+DOT_MM2 = 0.5        # macchioline più piccole di così spariscono
+EDGE_SPOT = 0.02     # zone che toccano il bordo e coprono meno del 2% = riflessi
+
+
+def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float) -> np.ndarray:
+    """Rende stampabili i colori divisi sulla foto (mm_px = mm per pixel):
+    - via le macchioline più piccole di DOT_MM2 e i riflessi (zone piccole
+      che toccano il bordo del soggetto, es. il pelo rosa chiaro di lato);
+    - le righe più sottili di LINE_MM ingrossate fino a LINE_MM: a 6 cm il
+      contorno degli occhi è 0,25 mm, un po' spariva e un po' diventava una
+      macchia; così resta una riga continua e stampabile.
+    Le zone si dipingono dalla più grande alla più piccola (le righe sopra)."""
+    from scipy.ndimage import binary_dilation, binary_opening, label as cc_label
+    k = int(out[mk].max()) + 1 if mk.any() else 0
+    if k < 2:
+        return out
+    area = np.bincount(out[mk], minlength=k)
+    main = int(area.argmax())
+    total = int(mk.sum())
+    ring = mk & binary_dilation(~mk, iterations=2)     # bordo del soggetto
+    dot_px = DOT_MM2 / (mm_px ** 2)
+    r = max(1, int(round(LINE_MM / mm_px / 2)))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    disk = xx ** 2 + yy ** 2 <= r * r
+    res = np.where(mk, main, -1).astype(np.int16)
+    for j in sorted((j for j in range(k) if j != main), key=lambda j: -area[j]):
+        m = out == j
+        comps, nc = cc_label(m)
+        if nc == 0:
+            continue
+        sizes = np.bincount(comps.ravel(), minlength=nc + 1)
+        touch = np.zeros(nc + 1, bool)
+        touch[np.unique(comps[ring])] = True
+        bad = (sizes < dot_px) | (touch & (sizes < EDGE_SPOT * total))
+        bad[0] = True
+        m = ~bad[comps] & m
+        if not m.any():
+            continue
+        thick = binary_opening(m, structure=disk)
+        thin = m & ~thick
+        m = thick | (binary_dilation(thin, structure=disk) & mk)
+        res[m] = j
+    return res
+
+
+def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray,
+                 mm_px: "float | None" = None, raw: "list | None" = None) -> np.ndarray:
     """Colori divisi sulla FOTO (non nel 3D): ogni pixel del soggetto prende
     il colore della tavolozza più vicino, poi un filtro "moda" toglie i
     puntini e i bordi sfumati (come la sagoma). Così gli occhi bianchi di
@@ -360,6 +411,11 @@ def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray) -> np.nda
     lab = np.asarray(Image.fromarray(lab, "L").filter(ImageFilter.ModeFilter(size)))
     out = lab.astype(np.int16)
     out[(~mk) | (lab == 255)] = -1
+    if raw is not None:
+        raw.append(out.copy())          # prima della pulizia (per i colori da proporre)
+    if mm_px is not None:
+        # mm per pixel alla risoluzione di lavoro
+        out = _clean_features(out, out >= 0, mm_px * side / out.shape[0])
     return out
 
 
@@ -578,8 +634,10 @@ MIN_PIECE_MM3 = 1.0   # zone di colore più piccole di così restano del colore 
 # occupa solo una parte del cubo, a 128 un occhio del Barbapapa' è largo 6
 # punti e si sfrangia; a 256 occhi, pupille, ciglia e bocca si vedono
 COLOR_GRID = 256          # cubo più fine su cui si tiene il colore (anteprima vecchia, prove)
-COLOR_MM = 0.4            # passo dei colori nel pezzo finale (una linea dell'ugello)
-PREVIEW_COLOR_MM = 0.8    # passo dei colori nell'anteprima
+COLOR_MM = 0.4            # passo minimo dei colori nell'anteprima
+MIN_COLOR_MM = 0.3        # passo minimo dei colori nel pezzo finale
+PREVIEW_COLOR_POINTS = 3_000_000   # punti della griglia dei colori: anteprima
+FINAL_COLOR_POINTS = 20_000_000    # e pezzo finale (il passo si adatta alla misura)
 MAX_COLOR_POINTS = 30_000_000
 BACK_MAIN_BIAS = 0.4    # sul retro la distanza dal colore principale conta meno
 BACK_MIN_SHARE = 0.08   # sul retro solo i colori che coprono almeno l'8% del davanti (occhi del Barbapapa' ~4%, nero del panda ~40%)
@@ -630,7 +688,15 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         fixed = None if auto else cutout.parse_hex(colors[:ncol])
         # griglia dei colori in MILLIMETRI, solo nel riquadro dell'oggetto:
         # a 120 mm un cubo 256 dava punti da 0,9 mm (bordi sfrangiati)
-        hc = (PREVIEW_COLOR_MM if preview else COLOR_MM) / k
+        # passo: fine per gli oggetti piccoli, più largo per i grandi, a parità
+        # di punti (tempo): a 60 mm l'anteprima è fine quasi come il finale
+        size_mm = (np.asarray(hi) - np.asarray(lo)) * k
+        vol = float(np.prod(size_mm + 1.0))
+        if preview:
+            step = max(COLOR_MM, float(np.cbrt(vol / PREVIEW_COLOR_POINTS)))
+        else:
+            step = max(MIN_COLOR_MM, float(np.cbrt(vol / FINAL_COLOR_POINTS)))
+        hc = step / k
         lo_b = np.maximum(np.asarray(lo) - 3 * hc, -RADIUS)
         hi_b = np.minimum(np.asarray(hi) + 3 * hc, RADIUS)
         shp = np.ceil((hi_b - lo_b) / hc).astype(int) + 1
@@ -649,7 +715,10 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             if len(px) > 200000:
                 px = px[np.random.default_rng(3).choice(len(px), 200000, replace=False)]
             pal = np.asarray(fixed, np.float32) if fixed is not None else distinct_palette(px, ncol)
-            plab = photo_labels(photo, pmask, pal)
+            rows = np.flatnonzero(pmask.any(1))
+            mm_px = float((hi[2] - lo[2]) * k) / max(1, rows[-1] - rows[0] + 1)
+            raw: list = []
+            plab = photo_labels(photo, pmask, pal, mm_px, raw)
             wins, pal, counts = color_regions(lg_c, col, ncol, pal, labels_on_front(lg_c, cam, plab, box, (SHELL_MM + 1.0) / k),
                                               shell)
             if auto:
@@ -660,7 +729,9 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
                 lum = small @ np.array([0.299, 0.587, 0.114], np.float32)
                 show = pal.copy()
                 for j in range(len(pal)):
-                    sel = plab == j
+                    # sulle zone originali: le righe ingrossate comprendono
+                    # anche pixel rosa e bianchi (il nero usciva grigio chiaro)
+                    sel = raw[0] == j
                     if sel.sum() >= 20:
                         show[j] = small[sel & (lum >= np.median(lum[sel]))].mean(0)
                 cols = cutout.hex_colors(snap_filaments(show)) + list(colors[ncol:])
