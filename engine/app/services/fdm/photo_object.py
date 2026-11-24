@@ -184,7 +184,7 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
     lab[band] = lab_b
     idx = distance_transform_edt(~band, return_distances=False, return_indices=True)
     lab = lab[tuple(idx)]
-    ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 1.0) for j in range(len(pal))])
+    ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 0.6) for j in range(len(pal))])
     wins = np.empty_like(ind)
     for j in range(len(pal)):
         others = np.delete(ind, j, axis=0)
@@ -202,7 +202,7 @@ def _mesh(solid) -> S.Mesh:
 
 DEFAULT_COLORS = [("Colore 1", "#f2efe9"), ("Colore 2", "#222222"), ("Colore 3", "#c69c84"),
                   ("Colore 4", "#2f5d8a")]
-MIN_PIECE_MM3 = 4.0   # zone di colore più piccole di così restano del colore principale
+MIN_PIECE_MM3 = 1.0   # zone di colore più piccole di così restano del colore principale
 
 
 def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
@@ -213,7 +213,8 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     if how == "sfondo":
         ctx.notes.append("Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi. "
                          "Se l'oggetto esce strano, usa una foto con lo sfondo uniforme.")
-    grid, col = fields_grid(tri, 72 if preview else int(p["quality"]))
+    # anteprima a 96: a 72 il naso e i dettagli piccoli spariscono (6 s contro 3)
+    grid, col = fields_grid(tri, min(96, int(p["quality"])) if preview else int(p["quality"]))
     lg = log_field(grid)
     parts = _level_set(lg).decompose()
     if not parts:
