@@ -33,7 +33,9 @@ MODEL = "triposr"
 RADIUS = 0.87
 THRESHOLD = 25.0
 FG_RATIO = 0.85
-_TRI: "OrderedDict[str, Tuple[np.ndarray, bytes]]" = OrderedDict()   # foto -> (triplano, png ingresso)
+# foto -> (triplano, png ingresso, foto quadrata a piena risoluzione, sua maschera)
+_TRI: "OrderedDict[str, tuple]" = OrderedDict()
+PHOTO_MAX = 2048   # lato massimo della foto tenuta per proiettare i colori
 _GRID: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
 
 
@@ -53,6 +55,13 @@ def _sess(part: str):
 def prepare(data: bytes) -> Tuple[np.ndarray, Image.Image, str]:
     """Foto -> ingresso del modello (1, 3, 512, 512) 0..1 + l'immagine
     preparata (da mostrare) + come è stato ritagliato il soggetto."""
+    return _prepare(data)[:3]
+
+
+def _prepare(data: bytes):
+    """Come prepare, più la stessa inquadratura a piena risoluzione
+    (RGB uint8, lato <= PHOTO_MAX) e la maschera del soggetto: servono a
+    proiettare i colori veri della foto sul davanti."""
     mask, rgb, how = cutout.subject_mask(data, "oggetto")
     rows, cols = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
     if rows.size == 0:
@@ -66,24 +75,37 @@ def prepare(data: bytes) -> Tuple[np.ndarray, Image.Image, str]:
     canvas[oy:oy + a.shape[0], ox:ox + a.shape[1]] = im * a[..., None] + 0.5 * (1 - a[..., None])
     shown = Image.fromarray((canvas * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS)
     x = (np.asarray(shown, np.float32) / 255.0).transpose(2, 0, 1)[None]
-    return x.astype(np.float32), shown, how
+    full = Image.fromarray((canvas * 255).astype(np.uint8))
+    mfull = np.zeros((side, side), np.uint8)
+    mfull[oy:oy + a.shape[0], ox:ox + a.shape[1]] = (a > 0.5) * 255
+    mfull = Image.fromarray(mfull)
+    if side > PHOTO_MAX:
+        full = full.resize((PHOTO_MAX, PHOTO_MAX), Image.LANCZOS)
+        mfull = mfull.resize((PHOTO_MAX, PHOTO_MAX), Image.NEAREST)
+    return x.astype(np.float32), shown, how, np.asarray(full), np.asarray(mfull) > 127
 
 
 def triplane(data: bytes) -> Tuple[np.ndarray, bytes, str]:
     key = hashlib.sha1(data).hexdigest()
     if key in _TRI:
         _TRI.move_to_end(key)
-        tri, png = _TRI[key]
-        return tri, png, "cache"
-    x, shown, how = prepare(data)
+        return _TRI[key][0], _TRI[key][1], "cache"
+    x, shown, how, full, mfull = _prepare(data)
     enc = _sess("enc")
     tri = enc.run(None, {enc.get_inputs()[0].name: x})[0].astype(np.float32)
     buf = io.BytesIO()
     shown.save(buf, "PNG")
-    _TRI[key] = (tri, buf.getvalue())
+    _TRI[key] = (tri, buf.getvalue(), full, mfull)
     while len(_TRI) > 3:
         _TRI.popitem(last=False)
     return tri, buf.getvalue(), how
+
+
+def photo_of(data: bytes):
+    """(foto quadrata a piena risoluzione, maschera) della foto già passata
+    da triplane(); None se non c'è più in memoria."""
+    t = _TRI.get(hashlib.sha1(data).hexdigest())
+    return (t[2], t[3]) if t and len(t) > 3 else None
 
 
 def fields_grid(tri: np.ndarray, n: int) -> Tuple[np.ndarray, np.ndarray]:
@@ -180,6 +202,101 @@ def surface(grid: np.ndarray, smooth: float = 0.8):
     return max(parts, key=lambda p: p.volume())
 
 
+FOVY = 40.0   # angolo della camera di TripoSR; la distanza si cerca per ogni foto
+
+
+def _project(x, y, z, d: float, fov: float = FOVY):
+    """Punti -> coordinate 0..1 nella foto quadrata (camera su +x che guarda
+    verso -x, su = +z, a destra nella foto = +y: verificato) + profondità."""
+    f = 1.0 / math.tan(math.radians(fov / 2))
+    dep = d - x
+    return (y / dep * f + 1) / 2, (-z / dep * f + 1) / 2, dep
+
+
+def fit_camera(lg: np.ndarray, mask: np.ndarray):
+    """La camera con cui la sagoma del modello combacia meglio con quella
+    della foto. La camera "ufficiale" di TripoSR (distanza 1,9) sul panda
+    dava 66% di sovrapposizione, la migliore 97%: senza questo passo i
+    colori proiettati cadono fuori posto (occhi storti).
+    Torna (distanza, spostamento u, spostamento v, sovrapposizione 0..1)."""
+    n = lg.shape[0]
+    R = 128
+    m = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((R, R), Image.BILINEAR)) > 127
+    lin = np.linspace(-RADIUS, RADIUS, n, dtype=np.float32)
+    idx = np.argwhere((lg > 0) & (lg < 3.0))          # guscio: basta per la sagoma
+    if len(idx) == 0:
+        return 1.9, 0.0, 0.0, 0.0
+    x, y, z = lin[idx[:, 0]], lin[idx[:, 1]], lin[idx[:, 2]]
+
+    def sil(d):
+        u, v, _dep = _project(x, y, z, d)
+        ui = np.clip(np.round(u * (R - 1)).astype(int), 0, R - 1)
+        vi = np.clip(np.round(v * (R - 1)).astype(int), 0, R - 1)
+        im = np.zeros((R + 2, R + 2), bool)
+        for a in (0, 1, 2):          # ogni punto copre un pixel attorno
+            for b in (0, 1, 2):
+                im[vi + a, ui + b] = True
+        return im[1:-1, 1:-1]
+
+    def iou(a, b):
+        return float((a & b).sum()) / max(1, int((a | b).sum()))
+
+    best = (-1.0, 1.9, 0, 0)
+    for d in np.arange(1.2, 2.45, 0.05):
+        sc = sil(float(d))
+        for du in range(-3, 4):
+            for dv in range(-3, 4):
+                s = iou(np.roll(np.roll(sc, dv, 0), du, 1), m)
+                if s > best[0]:
+                    best = (s, float(d), du, dv)
+    s, d, du, dv = best
+    return d, du / (R - 1), dv / (R - 1), s
+
+
+def photo_colors(lg: np.ndarray, col: np.ndarray, photo: np.ndarray, cam) -> np.ndarray:
+    """Colori con la foto vera (a piena risoluzione) proiettata sul davanti.
+
+    Dove la superficie si vede dalla camera il colore viene dalla foto,
+    sui fianchi sfuma verso quello del modello, il retro resta del modello
+    (che è sfocato: il suo triplano è 64x64)."""
+    d, du, dv, _s = cam
+    n = lg.shape[0]
+    img = photo.astype(np.float32) / 255.0
+    side = img.shape[0]
+    band = np.abs(lg) < 1.5
+    idx = np.argwhere(band)
+    lin = np.linspace(-RADIUS, RADIUS, n, dtype=np.float32)
+    x, y, z = lin[idx[:, 0]], lin[idx[:, 1]], lin[idx[:, 2]]
+    u, v, dep = _project(x, y, z, d)
+    u, v = u + du, v + dv
+    inside = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+    # visibile = vicino al primo punto della fascia nella sua "colonna"
+    cells = n
+    cu = np.clip((u * cells).astype(int), 0, cells - 1)
+    cv = np.clip((v * cells).astype(int), 0, cells - 1)
+    zbuf = np.full(cells * cells, np.inf, np.float32)
+    np.minimum.at(zbuf, cu * cells + cv, dep)
+    h = 2 * RADIUS / (n - 1)
+    visible = inside & (dep <= zbuf[cu * cells + cv] + 2.5 * h)
+    # quanto la superficie guarda verso la camera (normale = -gradiente)
+    gx, gy, gz = np.gradient(lg)
+    nrm = -np.stack([gx[band], gy[band], gz[band]], 1)
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9
+    view = np.stack([dep, -y, -z], 1)
+    view /= np.linalg.norm(view, axis=1, keepdims=True)
+    w = np.clip(((nrm * view).sum(1) - 0.2) / 0.3, 0, 1) * visible
+    px = np.clip(u * (side - 1), 0, side - 1)
+    py = np.clip(v * (side - 1), 0, side - 1)
+    u0 = np.minimum(px.astype(int), side - 2)
+    v0 = np.minimum(py.astype(int), side - 2)
+    fu, fv = (px - u0)[:, None], (py - v0)[:, None]
+    pc = (img[v0, u0] * (1 - fu) * (1 - fv) + img[v0, u0 + 1] * fu * (1 - fv)
+          + img[v0 + 1, u0] * (1 - fu) * fv + img[v0 + 1, u0 + 1] * fu * fv)
+    out = col.copy()
+    out[band] = col[band] * (1 - w[:, None]) + pc * w[:, None]
+    return out
+
+
 def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
                   fixed: "np.ndarray | None" = None) -> Tuple[np.ndarray, np.ndarray, List[int]]:
     """Divide lo spazio in k zone di colore.
@@ -220,8 +337,8 @@ def _mesh(solid) -> S.Mesh:
 
 DEFAULT_COLORS = [("Colore 1", "#f2efe9"), ("Colore 2", "#222222"), ("Colore 3", "#c69c84"),
                   ("Colore 4", "#2f5d8a")]
-MIN_PIECE_MM3 = 1.0
-COLOR_GRID = 128   # zone di colore più piccole di così restano del colore principale
+MIN_PIECE_MM3 = 1.0   # zone di colore più piccole di così restano del colore principale
+COLOR_GRID = 128      # griglia delle zone di colore (a 256 ai bordi della sagoma i colori sbagliano)
 
 
 def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
@@ -270,7 +387,16 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         # più dettaglio (triplano 64x64) e a 256/512 costerebbe minuti e GB
         nc = min(n, COLOR_GRID)
         g_c, col = fields_grid(tri, nc)
-        wins, pal, counts = color_regions(log_field(g_c) if nc != n else lg, col, ncol, fixed)
+        lg_c = log_field(g_c) if nc != n else lg
+        ph = photo_of(_img(p))
+        if ph is not None:
+            cam = fit_camera(lg_c, ph[1])
+            if cam[3] >= 0.85:
+                col = photo_colors(lg_c, col, ph[0], cam)
+            else:
+                ctx.notes.append("La forma ricostruita non combacia abbastanza con la foto: i colori "
+                                 "li prendo dal modello (meno dettagliati).")
+        wins, pal, counts = color_regions(lg_c, col, ncol, fixed)
         if auto:
             # i colori del modello escono spenti (luce e ombra della foto):
             # da mostrare e da proporre come filamenti uso quelli veri
@@ -331,8 +457,8 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     ctx.notes.append("SPERIMENTALE: il retro dell'oggetto (forma e colori) lo immagina il modello. "
                      "Va bene per soprammobili e figurine, non per pezzi con misure precise.")
     if ncol > 1:
-        ctx.notes.append("I colori li stima il modello: piccoli dettagli (occhi, naso) possono "
-                         "sparire o uscire un po' spostati.")
+        ctx.notes.append("Sul davanti i colori vengono dalla foto, sul retro li immagina il modello. "
+                         "I dettagli più piccoli di mezzo millimetro (una bocca disegnata) si perdono.")
     ctx.notes.append("Si stampa con i supporti attivi (li accendo io) e strati da 0,12-0,16 mm.")
     return _model(out, cols, [l for l, _c in DEFAULT_COLORS], ctx.notes,
                   image_png=shown_png, process_set={"enable_support": "1"}, auto_colors=auto and ncol > 1)

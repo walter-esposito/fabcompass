@@ -201,3 +201,31 @@ def test_kinds_dice_quanti_colori_mostrare():
     k = {k["id"]: k for k in TestClient(app).get("/api/fdm/retro/kinds").json()["kinds"]}
     assert k["oggetto3d"]["colors_field"] == "ncolors" and len(k["oggetto3d"]["colors"]) == 4
     assert "colors_field" not in k["sagoma"]
+
+
+class CenteredDec(FakeDec):
+    """Sfera centrata (TripoSR mette il soggetto al centro)."""
+
+    def run(self, _o, feed):
+        p = feed["points"]
+        r = np.linalg.norm(p, axis=1)
+        col = np.where(p[:, 2:3] > 0, [0.8, 0.1, 0.1], [0.95, 0.95, 0.95]).astype(np.float32)
+        return [np.where(r < 0.4, 1000.0, 1e-3).astype(np.float32), col * 0 + 0.9]
+
+
+def test_camera_allineata_alla_sagoma_della_foto(finto, monkeypatch):
+    monkeypatch.setattr(P, "_sess", lambda part: FakeEnc() if part == "enc" else CenteredDec())
+    data = base64.b64decode(_foto())
+    tri, _png, _how = P.triplane(data)
+    photo, mask = P.photo_of(data)
+    assert photo.shape[:2] == mask.shape and mask.any()
+    g, col = P.fields_grid(tri, 64)
+    lg = P.log_field(g)
+    d, du, dv, s = P.fit_camera(lg, mask)
+    assert s > 0.85 and 1.2 <= d <= 2.45
+    # sul davanti il colore viene dalla foto (disco rosso), il retro resta del modello
+    out = P.photo_colors(lg, col, photo, (d, du, dv, s))
+    band = np.abs(lg) < 1.5
+    front = band.copy()
+    front[: 64 // 2 + 8] = False          # x alto = davanti (camera su +x)
+    assert out[front][:, 0].mean() > out[front][:, 1].mean() + 0.3

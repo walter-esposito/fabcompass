@@ -4151,11 +4151,12 @@
   "Presi dalla foto (consigliato)": "Taken from the photo (recommended)",
   "Colore 1": "Colour 1",
   "Basetta": "Base",
-  "I colori li stima il modello: piccoli dettagli (occhi, naso) possono sparire o uscire un po' spostati.": "The model estimates the colours: small details (eyes, nose) may disappear or come out slightly shifted.",
+  "Sul davanti i colori vengono dalla foto, sul retro li immagina il modello. I dettagli più piccoli di mezzo millimetro (una bocca disegnata) si perdono.": "On the front the colours come from the photo, on the back the model imagines them. Details smaller than half a millimetre (a drawn mouth) are lost.",
   "Alcuni colori della foto coprivano zone troppo piccole per stamparle: le ho lasciate del colore principale.": "Some colours in the photo covered areas too small to print: I left them in the main colour.",
   "Griglia (dettaglio)": "Grid (detail)",
   "96: veloce": "96: fast",
   "128: alto": "128: high",
   "256: molto liscio (circa 1 minuto)": "256: very smooth (about 1 minute)",
-  "512: massimo (circa 5 minuti)": "512: maximum (about 5 minutes)"
+  "512: massimo (circa 5 minuti)": "512: maximum (about 5 minutes)",
+  "La forma ricostruita non combacia abbastanza con la foto: i colori li prendo dal modello (meno dettagliati).": "The reconstructed shape doesn't match the photo closely enough: I take the colours from the model (less detailed)."
 }
