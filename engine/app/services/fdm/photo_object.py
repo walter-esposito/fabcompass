@@ -804,7 +804,8 @@ S.KINDS["oggetto3d"] = {
     "colors_field": "ncolors",
     "model": MODEL,
     "fields": [
-        _f("image", "Foto dell'oggetto (intero, sfondo semplice)", "image", "", required=True),
+        _f("image", "Foto dell'oggetto (di fronte, intero, sfondo semplice)", "image", "", required=True,
+           help="Fotografalo di fronte, alla sua altezza, intero e su uno sfondo semplice. Se è girato di lato, il lato che non si vede lo inventa il modello: per esempio un occhio può uscire diverso dall'altro."),
         _f("height", "Altezza (mm)", "number", 60, min=20, max=200, step=5),
         _choice("ncolors", "Quanti colori", "2", [("2", "2"), ("3", "3"), ("4", "4")]),
         _choice("palette", "Quali colori", "foto",

@@ -178,6 +178,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             {t(f.label)}
             <input type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" onChange={(e) => onFile(f.key, e)} />
           </label>
+          {f.help && <div className="muted small">{t(f.help)}</div>}
           {fileError && <div className="status-err small">{fileError}</div>}
           {imageUrls[f.key] && (
             <div className="photo-thumb">

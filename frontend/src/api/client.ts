@@ -1926,6 +1926,8 @@ export interface RetroField {
   advanced?: boolean;
   required?: boolean;
   show_if?: Record<string, string[]>;
+  /** consiglio mostrato sotto il campo */
+  help?: string;
 }
 
 export interface CncIdeaKind extends RetroKind {

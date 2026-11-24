@@ -4158,5 +4158,7 @@
   "128: alto": "128: high",
   "256: molto liscio (circa 1 minuto)": "256: very smooth (about 1 minute)",
   "512: massimo (circa 5 minuti)": "512: maximum (about 5 minutes)",
-  "La forma ricostruita non combacia abbastanza con la foto: i colori li prendo dal modello (meno dettagliati).": "The reconstructed shape doesn't match the photo closely enough: I take the colours from the model (less detailed)."
+  "La forma ricostruita non combacia abbastanza con la foto: i colori li prendo dal modello (meno dettagliati).": "The reconstructed shape doesn't match the photo closely enough: I take the colours from the model (less detailed).",
+  "Foto dell'oggetto (di fronte, intero, sfondo semplice)": "Photo of the object (from the front, whole, plain background)",
+  "Fotografalo di fronte, alla sua altezza, intero e su uno sfondo semplice. Se è girato di lato, il lato che non si vede lo inventa il modello: per esempio un occhio può uscire diverso dall'altro.": "Photograph it from the front, at its height, whole and on a plain background. If it is turned sideways, the model invents the side it cannot see: for example one eye may come out different from the other."
 }
