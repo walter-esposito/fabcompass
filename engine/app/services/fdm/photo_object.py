@@ -95,18 +95,24 @@ def fields_grid(tri: np.ndarray, n: int) -> Tuple[np.ndarray, np.ndarray]:
         return _GRID[key]
     dec = _sess("dec")
     lin = np.linspace(-RADIUS, RADIUS, n, dtype=np.float32)
-    pts = np.stack(np.meshgrid(lin, lin, lin, indexing="ij"), -1).reshape(-1, 3)
     names = [i.name for i in dec.get_inputs()]
-    dens = np.empty(len(pts), np.float32)
-    col = np.empty((len(pts), 3), np.float32)
-    step = 262144
-    for i in range(0, len(pts), step):
-        out = dec.run(None, {names[0]: tri, names[1]: pts[i:i + step]})
-        dens[i:i + step] = out[0].reshape(-1)
-        col[i:i + step] = out[1].reshape(-1, 3) if len(out) > 1 else 0.5
-    res = (dens.reshape(n, n, n), col.reshape(n, n, n, 3))
+    with_col = n <= COLOR_GRID
+    dens = np.empty(n ** 3, np.float32)
+    col = np.empty((n ** 3 if with_col else 1, 3), np.float32)
+    # i punti si creano a gruppi di fette x (a 512 tutti insieme sarebbero 4 GB)
+    yz = np.stack(np.meshgrid(lin, lin, indexing="ij"), -1).reshape(-1, 2)
+    per = max(1, 262144 // (n * n))
+    for x0 in range(0, n, per):
+        xs = lin[x0:x0 + per]
+        pts = np.concatenate([np.column_stack([np.full(len(yz), x, np.float32), yz]) for x in xs])
+        out = dec.run(None, {names[0]: tri, names[1]: pts})
+        a, b = x0 * n * n, x0 * n * n + len(pts)
+        dens[a:b] = out[0].reshape(-1)
+        if with_col:
+            col[a:b] = out[1].reshape(-1, 3) if len(out) > 1 else 0.5
+    res = (dens.reshape(n, n, n), col.reshape(n, n, n, 3) if with_col else None)
     _GRID[key] = res
-    while len(_GRID) > 4:
+    while len(_GRID) > 3:
         _GRID.popitem(last=False)
     return res
 
@@ -129,16 +135,28 @@ def _level_set(field: np.ndarray, out: float = -8.0):
     in modo trilineare, è > 0."""
     import manifold3d as m3
     n = field.shape[0]
-    g = np.pad(field, 1, constant_values=out)   # chiuso anche ai bordi
     h = 2 * RADIUS / (n - 1)
-    lo = -RADIUS - h
+    # solo il riquadro dove c'è qualcosa (+2 passi): con le griglie fini
+    # (256, 512) è molto più veloce e la griglia in memoria è più piccola
+    pos = np.argwhere(field > 0)
+    if len(pos) == 0:
+        return m3.Manifold()
+    i0 = np.maximum(pos.min(0) - 2, 0)
+    i1 = np.minimum(pos.max(0) + 3, n)
+    sub = field[i0[0]:i1[0], i0[1]:i1[1], i0[2]:i1[2]]
+    g = np.pad(sub, 1, constant_values=out)   # chiuso anche ai bordi
+    los = -RADIUS + (i0 - 1) * h               # coordinata del primo punto di g
+    lx, ly, lz = (float(v) for v in los)
+    tx, ty, tz = (int(v) - 1 for v in g.shape)
     gl = g.tolist()
-    top = n + 1
+    del g
 
     def f(x: float, y: float, z: float) -> float:
-        fx, fy, fz = (x - lo) / h, (y - lo) / h, (z - lo) / h
+        fx, fy, fz = (x - lx) / h, (y - ly) / h, (z - lz) / h
+        if fx < 0 or fy < 0 or fz < 0:
+            return out
         i, j, k = int(fx), int(fy), int(fz)
-        if i < 0 or j < 0 or k < 0 or i >= top or j >= top or k >= top:
+        if i >= tx or j >= ty or k >= tz:
             return out
         dx, dy, dz = fx - i, fy - j, fz - k
         a, b = gl[i], gl[i + 1]
@@ -148,8 +166,8 @@ def _level_set(field: np.ndarray, out: float = -8.0):
         c11 = a[j + 1][k + 1] * (1 - dx) + b[j + 1][k + 1] * dx
         return (c00 * (1 - dy) + c10 * dy) * (1 - dz) + (c01 * (1 - dy) + c11 * dy) * dz
 
-    r = RADIUS + h
-    return m3.Manifold.level_set(f, [-r, -r, -r, r, r, r], h)
+    hi = los + (np.array([tx, ty, tz]) * h)
+    return m3.Manifold.level_set(f, [lx, ly, lz, float(hi[0]), float(hi[1]), float(hi[2])], h)
 
 
 def surface(grid: np.ndarray, smooth: float = 0.8):
@@ -202,7 +220,8 @@ def _mesh(solid) -> S.Mesh:
 
 DEFAULT_COLORS = [("Colore 1", "#f2efe9"), ("Colore 2", "#222222"), ("Colore 3", "#c69c84"),
                   ("Colore 4", "#2f5d8a")]
-MIN_PIECE_MM3 = 1.0   # zone di colore più piccole di così restano del colore principale
+MIN_PIECE_MM3 = 1.0
+COLOR_GRID = 128   # zone di colore più piccole di così restano del colore principale
 
 
 def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
@@ -214,7 +233,8 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         ctx.notes.append("Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi. "
                          "Se l'oggetto esce strano, usa una foto con lo sfondo uniforme.")
     # anteprima a 96: a 72 il naso e i dettagli piccoli spariscono (6 s contro 3)
-    grid, col = fields_grid(tri, min(96, int(p["quality"])) if preview else int(p["quality"]))
+    n = min(96, int(p["quality"])) if preview else int(p["quality"])
+    grid, _col = fields_grid(tri, n)
     lg = log_field(grid)
     parts = _level_set(lg).decompose()
     if not parts:
@@ -246,7 +266,11 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     cols = list(colors)
     if ncol > 1:
         fixed = None if auto else cutout.parse_hex(colors[:ncol])
-        wins, pal, counts = color_regions(lg, col, ncol, fixed)
+        # zone di colore al massimo a 128: il colore del modello non ha
+        # più dettaglio (triplano 64x64) e a 256/512 costerebbe minuti e GB
+        nc = min(n, COLOR_GRID)
+        g_c, col = fields_grid(tri, nc)
+        wins, pal, counts = color_regions(log_field(g_c) if nc != n else lg, col, ncol, fixed)
         if auto:
             # i colori del modello escono spenti (luce e ombra della foto):
             # da mostrare e da proporre come filamenti uso quelli veri
@@ -333,8 +357,9 @@ S.KINDS["oggetto3d"] = {
                                             ("basetta", "Con una basetta tonda")]),
         _f("flat", "Taglio piano sotto (% dell'altezza)", "number", 3, min=0, max=20, step=1,
            advanced=True),
-        _choice("quality", "Dettaglio", "128", [("96", "Normale"), ("128", "Alto"), ("160", "Massimo (lento)")],
-                advanced=True),
+        _choice("quality", "Griglia (dettaglio)", "128",
+                [("96", "96: veloce"), ("128", "128: alto"), ("256", "256: molto liscio (circa 1 minuto)"),
+                 ("512", "512: massimo (circa 5 minuti)")]),
     ],
 }
 S.BUILDERS["oggetto3d"] = build_oggetto

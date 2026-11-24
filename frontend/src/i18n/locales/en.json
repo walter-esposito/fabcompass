@@ -4152,5 +4152,10 @@
   "Colore 1": "Colour 1",
   "Basetta": "Base",
   "I colori li stima il modello: piccoli dettagli (occhi, naso) possono sparire o uscire un po' spostati.": "The model estimates the colours: small details (eyes, nose) may disappear or come out slightly shifted.",
-  "Alcuni colori della foto coprivano zone troppo piccole per stamparle: le ho lasciate del colore principale.": "Some colours in the photo covered areas too small to print: I left them in the main colour."
+  "Alcuni colori della foto coprivano zone troppo piccole per stamparle: le ho lasciate del colore principale.": "Some colours in the photo covered areas too small to print: I left them in the main colour.",
+  "Griglia (dettaglio)": "Grid (detail)",
+  "96: veloce": "96: fast",
+  "128: alto": "128: high",
+  "256: molto liscio (circa 1 minuto)": "256: very smooth (about 1 minute)",
+  "512: massimo (circa 5 minuti)": "512: maximum (about 5 minutes)"
 }
