@@ -78,6 +78,30 @@ def test_fdm_rilievo_chiuso_e_misure():
         assert any("Profondità stimata" in n for n in m.notes)
 
 
+def test_fdm_rilievo_a_colori(monkeypatch):
+    """2026-11-24: i colori della foto diventano pezzi del rilievo (colonne dal
+    fondo alla cima), chiusi, che non si sovrappongono e rifanno il volume."""
+    monkeypatch.setattr(depth, "estimate", lambda img: (_ for _ in ()).throw(OSError("offline")))
+    common = {"image": _b64(_photo()), "width": 90, "relief": 5, "base": 2}
+    one = S.build("rilievo", common, preview=True)
+    assert len(one.parts) == 1
+    m = S.build("rilievo", {**common, "ncolors": "2"}, preview=True)
+    assert len(m.parts) == 2 and {p.color for p in m.parts} == {0, 1}
+    vols = [signed_volume(p.mesh) for p in m.parts]
+    assert all(v > 0 for v in vols)
+    assert sum(vols) == pytest.approx(signed_volume(one.parts[0].mesh), rel=0.01)
+    # il colore principale (il fondo, il più esteso) è il chiaro; l'ovale è blu scuro
+    main = m.parts[int(np.argmax(vols))]
+    assert m.colors[main.color] in ("#ffffff", "#d1d3d5", "#a6a9aa")
+    other = m.parts[int(np.argmin(vols))]
+    v = np.asarray(other.mesh[0])
+    # l'ovale sta al centro (90 x 60 mm, ellisse 30-70% x 20-80%)
+    assert 25 < v[:, 0].mean() < 65 and 15 < v[:, 1].mean() < 45
+    # parte poco sotto la superficie del fondo (2 mm) e arriva in cima
+    assert v[:, 2].min() == pytest.approx(2 - 0.6, abs=0.05)
+    assert m.auto_colors
+
+
 def test_fdm_rilievo_api_e_foto_mancante():
     c = TestClient(app)
     kinds = {k["id"]: k for k in c.get("/api/fdm/retro/kinds").json()["kinds"]}
