@@ -223,9 +223,13 @@ def test_camera_allineata_alla_sagoma_della_foto(finto, monkeypatch):
     lg = P.log_field(g)
     d, du, dv, s = P.fit_camera(lg, mask)
     assert s > 0.85 and 1.2 <= d <= 2.45
-    # sul davanti il colore viene dalla foto (disco rosso), il retro resta del modello
-    out = P.photo_colors(lg, col, photo, (d, du, dv, s))
+    # colori divisi sulla foto: disco rosso = etichetta 1, fuori = -1
+    pal = np.array([[240, 240, 240], [200, 40, 40]], np.float32)
+    plab = P.photo_labels(photo, mask, pal)
+    assert set(np.unique(plab)) <= {-1, 0, 1} and (plab == 1).sum() > 0.8 * (plab >= 0).sum()
+    # sul davanti la superficie prende l'etichetta della foto; dietro -1 (decide il modello)
+    lab = P.labels_on_front(lg, (d, du, dv, s), plab)
     band = np.abs(lg) < 1.5
-    front = band.copy()
-    front[: 64 // 2 + 8] = False          # x alto = davanti (camera su +x)
-    assert out[front][:, 0].mean() > out[front][:, 1].mean() + 0.3
+    x = np.argwhere(band)[:, 0]
+    assert (lab[x > 64 * 0.7] == 1).mean() > 0.8
+    assert (lab[x < 64 * 0.3] == -1).all()
