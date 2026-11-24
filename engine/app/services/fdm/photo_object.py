@@ -349,9 +349,11 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float) -> np.ndarray
     """Rende stampabili i colori divisi sulla foto (mm_px = mm per pixel):
     - via le macchioline più piccole di DOT_MM2 e i riflessi (zone piccole
       che toccano il bordo del soggetto, es. il pelo rosa chiaro di lato);
-    - le righe più sottili di LINE_MM ingrossate fino a LINE_MM: a 6 cm il
-      contorno degli occhi è 0,25 mm, un po' spariva e un po' diventava una
-      macchia; così resta una riga continua e stampabile.
+    - nei colori "a righe" le righe più sottili di LINE_MM ingrossate fino a
+      LINE_MM: a 6 cm il contorno degli occhi è 0,25 mm, un po' spariva e un
+      po' diventava una macchia; così resta una riga continua e stampabile;
+    - nei colori "a zone" le parti più sottili di LINE_MM tolte (cornici e
+      riflessi attorno alle righe).
     Le zone si dipingono dalla più grande alla più piccola (le righe sopra)."""
     from scipy.ndimage import binary_dilation, binary_opening, label as cc_label
     k = int(out[mk].max()) + 1 if mk.any() else 0
@@ -381,7 +383,15 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float) -> np.ndarray
             continue
         thick = binary_opening(m, structure=disk)
         thin = m & ~thick
-        m = thick | (binary_dilation(thin, structure=disk) & mk)
+        if thin.sum() > thick.sum():
+            # colore "a righe" (contorni, ciglia, bocca): le righe sottili si
+            # ingrossano fino a LINE_MM, restano continue e stampabili
+            m = thick | (binary_dilation(thin, structure=disk) & mk)
+        else:
+            # colore "a zone" (il bianco degli occhi): le parti sottili sono
+            # cornici e riflessi (il feltro chiaro attorno al contorno nero
+            # diventava una sbavatura bianca): si tolgono
+            m = thick
         res[m] = j
     return res
 
@@ -423,13 +433,42 @@ def labels_on_front(lg: np.ndarray, cam, plab: np.ndarray, box=None,
                     depth_tol: "float | None" = None) -> np.ndarray:
     """Etichetta di colore presa dalla foto per i punti della fascia che si
     vedono bene dalla camera (-1 per gli altri: li decide il modello)."""
+    return front_labels(lg, cam, plab, box, depth_tol)[0]
+
+
+def front_labels(lg: np.ndarray, cam, plab: np.ndarray, box=None,
+                 depth_tol: "float | None" = None):
+    """Come labels_on_front, più le QUOTE di ogni colore (n_fascia x k):
+    quanta parte del pezzetto di foto che cade su un punto è nera, bianca,
+    rosa... Il confine fra due colori passa così dove dice la foto anche in
+    mezzo a un punto della griglia (come l'antialiasing dei caratteri): righe
+    lisce e di spessore costante invece di scalette e grumi."""
+    from scipy.ndimage import gaussian_filter
     band, u, v, w = _front(lg, cam, box, depth_tol)
     side = plab.shape[0]
     px = np.clip(np.round(u * (side - 1)).astype(int), 0, side - 1)
     py = np.clip(np.round(v * (side - 1)).astype(int), 0, side - 1)
     lab = plab[py, px].astype(np.int16)
     lab[w < 0.5] = -1
-    return lab
+    k = int(plab.max()) + 1 if (plab >= 0).any() else 1
+    # grandezza di un punto della griglia nella foto (pixel)
+    h = float(box[1]) if box is not None else 2 * RADIUS / (lg.shape[0] - 1)
+    f = 1.0 / math.tan(math.radians(FOVY / 2))
+    d = float(cam[0])
+    sigma = max(0.5, 0.5 * h * side * f / (2 * d))
+    fx = np.clip(u * (side - 1), 0, side - 1)
+    fy = np.clip(v * (side - 1), 0, side - 1)
+    x0 = np.minimum(fx.astype(int), side - 2)
+    y0 = np.minimum(fy.astype(int), side - 2)
+    ax, ay = fx - x0, fy - y0
+    cov = np.zeros((len(u), k), np.float32)
+    for j in range(k):
+        c = gaussian_filter((plab == j).astype(np.float32), sigma)
+        cov[:, j] = (c[y0, x0] * (1 - ax) * (1 - ay) + c[y0, x0 + 1] * ax * (1 - ay)
+                     + c[y0 + 1, x0] * (1 - ax) * ay + c[y0 + 1, x0 + 1] * ax * ay)
+    tot = cov.sum(1, keepdims=True)
+    soft = np.where(tot > 1e-3, cov / np.maximum(tot, 1e-6), 0.0).astype(np.float32)
+    return lab, soft
 
 
 # colori dei filamenti più comuni: i colori proposti si agganciano a questi
@@ -565,7 +604,8 @@ def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
 def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
                   fixed: "np.ndarray | None" = None,
                   front: "np.ndarray | None" = None,
-                  shell: "float | None" = None) -> Tuple[np.ndarray, np.ndarray, List[int]]:
+                  shell: "float | None" = None,
+                  soft: "np.ndarray | None" = None) -> Tuple[np.ndarray, np.ndarray, List[int]]:
     """Divide lo spazio in k zone di colore.
 
     Il colore conta solo vicino alla superficie (fascia |lg| < 1,5): lì
@@ -612,7 +652,27 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
         # principale (senza, dietro gli occhi bianchi c'era un blocco bianco
         # nascosto: 18 g di filamento e centinaia di cambi in più)
         lab[(lg > 0) & (dist > shell)] = int(np.argmax(counts))
-    ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 0.6) for j in range(len(pal))])
+    if soft is not None and front is not None:
+        # quote dei colori (dalla foto) sui punti visti, 0/1 sugli altri;
+        # dentro e fuori quelle del punto della fascia più vicino
+        K = len(pal)
+        oh = np.eye(K, dtype=np.float32)[np.clip(lab_b, 0, K - 1)]
+        seen = (front >= 0) & (soft.sum(1) > 0.5)
+        oh[seen] = soft[seen][:, :K]
+        bidx = np.full(lg.shape, -1, np.int32)
+        bidx[band] = np.arange(int(band.sum()), dtype=np.int32)
+        near = bidx[tuple(idx)]
+        if shell is not None:
+            deep = (lg > 0) & (dist > shell)
+        ind = []
+        for j in range(K):
+            q = oh[:, j][near]
+            if shell is not None:
+                q[deep] = 1.0 if j == int(np.argmax(counts)) else 0.0
+            ind.append(gaussian_filter(q, 0.5))
+        ind = np.stack(ind)
+    else:
+        ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 0.6) for j in range(len(pal))])
     wins = np.empty_like(ind)
     for j in range(len(pal)):
         others = np.delete(ind, j, axis=0)
@@ -719,8 +779,9 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             mm_px = float((hi[2] - lo[2]) * k) / max(1, rows[-1] - rows[0] + 1)
             raw: list = []
             plab = photo_labels(photo, pmask, pal, mm_px, raw)
-            wins, pal, counts = color_regions(lg_c, col, ncol, pal, labels_on_front(lg_c, cam, plab, box, (SHELL_MM + 1.0) / k),
-                                              shell)
+            flab, fsoft = front_labels(lg_c, cam, plab, box, (SHELL_MM + 1.0) / k)
+            wins, pal, counts = color_regions(lg_c, col, ncol, pal, flab,
+                                              shell, fsoft)
             if auto:
                 # colori da proporre: di ogni zona della foto la metà più
                 # chiara dei pixel (le ombre non sono il colore dell'oggetto)
