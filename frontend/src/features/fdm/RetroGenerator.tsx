@@ -6,6 +6,7 @@ import { KindStep, Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
+import ImageAssist from "./ImageAssist";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -49,6 +50,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [fileError, setFileError] = useState("");
   // idee con un modello facoltativo (oggetto 3D da foto): pronto o no
   const [modelReady, setModelReady] = useState(false);
+  // quante foto caricate: rimette da capo l'aiuto con l'IA (ImageAssist)
+  const [uploads, setUploads] = useState(0);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -147,6 +150,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       const comma = url.indexOf(",");
       setImageUrls((cur) => ({ ...cur, [key]: url }));
       set(key, comma >= 0 ? url.slice(comma + 1) : "");
+      // foto nuova: l'aiuto con l'IA riparte da questa
+      setUploads((n) => n + 1);
     };
     reader.readAsDataURL(f);
   }
@@ -184,6 +189,16 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             <div className="photo-thumb">
               <img src={imageUrls[f.key]} alt="" />
             </div>
+          )}
+          {f.assist === "imagegen" && (
+            <ImageAssist
+              key={`${kindId}:${uploads}`}
+              value={String(values[f.key] || "")}
+              onChange={(b64, url) => {
+                setImageUrls((cur) => ({ ...cur, [f.key]: url }));
+                set(f.key, b64);
+              }}
+            />
           )}
         </div>
       );

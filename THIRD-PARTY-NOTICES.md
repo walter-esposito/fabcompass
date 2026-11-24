@@ -74,6 +74,18 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   (ogni modello con la licenza di origine). Scaricato SOLO se l'utente lo
   chiede (434 MB), verificato con lo SHA-256, rimovibile dall'app; gira sul PC.
   Superficie estratta con manifold3d (Apache-2.0).
+- **Foto rimessa di fronte e immagine da descrizione (facoltativo):** modello
+  [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)
+  (Black Forest Labs, Apache-2.0) quantizzato GGUF Q4_0 da
+  [leejet/FLUX.2-klein-4B-GGUF](https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF)
+  (Apache-2.0), con il suo VAE, e
+  [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (Alibaba Qwen, Apache-2.0)
+  GGUF Q4_K_M da [unsloth/Qwen3-4B-GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF)
+  per leggere il testo; eseguiti dal programma
+  [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT,
+  build ufficiale Vulkan/Metal della release master-1127-79dc7ca). Scaricati
+  SOLO se l'utente lo chiede (~5,2 GB), versioni fissate, verificati con lo
+  SHA-256, rimovibili dall'app; girano sul PC (la foto non esce di casa).
 - **Idee della scheda "Idee da stampare":** generi comuni (insegne neon,
   targhe, formine, timbri...), ispirati a cataloghi di generatori online
   come printaro-tools.com: codice e disegni originali, niente copiato.

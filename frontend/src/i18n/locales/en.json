@@ -4160,5 +4160,20 @@
   "512: massimo (circa 5 minuti)": "512: maximum (about 5 minutes)",
   "La forma ricostruita non combacia abbastanza con la foto: i colori li prendo dal modello (meno dettagliati).": "The reconstructed shape doesn't match the photo closely enough: I take the colours from the model (less detailed).",
   "Foto dell'oggetto (di fronte, intero, sfondo semplice)": "Photo of the object (from the front, whole, plain background)",
-  "Fotografalo di fronte, alla sua altezza, intero e su uno sfondo semplice. Se è girato di lato, il lato che non si vede lo inventa il modello: per esempio un occhio può uscire diverso dall'altro.": "Photograph it from the front, at its height, whole and on a plain background. If it is turned sideways, the model invents the side it cannot see: for example one eye may come out different from the other."
+  "Fotografalo di fronte, alla sua altezza, intero e su uno sfondo semplice. Se è girato di lato, il lato che non si vede lo inventa il modello: per esempio un occhio può uscire diverso dall'altro.": "Photograph it from the front, at its height, whole and on a plain background. If it is turned sideways, the model invents the side it cannot see: for example one eye may come out different from the other.",
+  "Aiutati con l'IA: mettila di fronte o creala da una descrizione (facoltativo)": "Get help from AI: turn it to face front or create it from a description (optional)",
+  "Gira sul tuo PC: con la scheda video circa un minuto per immagine, senza può volerci molto di più (anche 10 minuti).": "Runs on your PC: about a minute per image with a graphics card, much longer without one (even 10 minutes).",
+  "Sto girando la foto…": "Turning the photo…",
+  "Mettila di fronte": "Turn it to face front",
+  "Per foto prese un po' di lato: la stessa cosa, girata verso di te, intera e su fondo bianco.": "For photos taken a bit from the side: the same thing, turned towards you, whole and on a white background.",
+  "Oppure descrivi cosa vuoi stampare": "Or describe what you want to print",
+  "es. un gufo stilizzato con occhi grandi": "e.g. a stylized owl with big eyes",
+  "Sto creando l'immagine…": "Creating the image…",
+  "Crea l'immagine": "Create the image",
+  "Attendi: l'anteprima 3D parte da sola quando l'immagine è pronta.": "Please wait: the 3D preview starts by itself when the image is ready.",
+  "Fatta in {{s}} s.": "Done in {{s}} s.",
+  "Se non ti piace:": "If you don't like it:",
+  "prova un'altra versione": "try another version",
+  "torna alla foto originale": "go back to the original photo",
+  "Va bene in italiano; in inglese viene ancora più preciso (es. «a stylized owl with big eyes»).": "Italian works; English is even more precise (e.g. «a stylized owl with big eyes»)."
 }

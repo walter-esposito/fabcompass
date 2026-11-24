@@ -1,0 +1,161 @@
+"""Immagini con FLUX.2 [klein] 4B sul PC (2026-11-24), modello facoltativo
+"imagegen" (services/optional_models.py), eseguito da stable-diffusion.cpp.
+
+Due usi, pensati per "Oggetto 3D da foto" (TripoSR ricostruisce bene solo
+soggetti ripresi di fronte, interi, su fondo semplice):
+- frontal(foto): la stessa cosa della foto, girata verso la camera, intera,
+  su fondo bianco (la foto di lato faceva uscire un occhio diverso dall'altro);
+- from_text(descrizione): un'immagine nuova da una frase ("gufo stilizzato").
+
+Il programma (build Vulkan) sceglie da solo la scheda video, anche da 2 GB
+(carica il modello a pezzi): sul PC di sviluppo (NVIDIA T500) 45-60 s a
+immagine; solo processore ~9 min. Se la scheda video fallisce si riprova
+sul processore."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from collections import OrderedDict
+from pathlib import Path
+from typing import Optional
+
+from PIL import Image
+
+from . import optional_models as OM
+from .fdm import cutout
+
+MODEL = "imagegen"
+SIZE = 512
+STEPS = 4
+TIMEOUT_S = 40 * 60
+
+FRONT_PROMPT = ("the same object as in the reference image, turned to face the camera directly, "
+                "symmetrical front view, whole object fully visible, centered, same colors and details, "
+                "plain white background, soft even studio lighting, no shadows")
+TEXT_STYLE = (", a single object, collectible figurine, whole object fully visible, front view, centered, "
+              "simple clear shapes and flat colors, plain white background, soft even studio lighting")
+
+_LOCK = threading.Lock()
+_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
+
+
+def _need() -> None:
+    if not OM.ready(MODEL):
+        raise ValueError("Questa funzione è facoltativa: prima scarica il modello "
+                         "(pulsante «Scarica il modello»).")
+
+
+def _exe() -> Path:
+    """sd-cli estratto dallo zip scaricato (una volta)."""
+    name = OM.files(MODEL)[0][0]
+    dest = cutout.MODELS_DIR / OM.MODELS[MODEL]["dirs"][0]
+    exe_name = "sd-cli.exe" if sys.platform.startswith("win") else "sd-cli"
+    found = list(dest.rglob(exe_name)) if dest.exists() else []
+    if not found:
+        tmp = dest.with_name(dest.name + ".tmp")
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+        with zipfile.ZipFile(OM.path(MODEL, name)) as z:
+            root = tmp.resolve()
+            for m in z.infolist():
+                target = (tmp / m.filename).resolve()
+                if root not in target.parents and target != root:
+                    raise ValueError("Archivio del programma non valido.")
+            z.extractall(tmp)
+        shutil.rmtree(dest, ignore_errors=True)
+        tmp.replace(dest)
+        found = list(dest.rglob(exe_name))
+        if not found:
+            raise ValueError("Programma per le immagini non trovato nell'archivio scaricato.")
+        if not sys.platform.startswith("win"):
+            for f in found[0].parent.iterdir():
+                f.chmod(f.stat().st_mode | 0o111)
+    return found[0]
+
+
+def _square_png(data: bytes, side: int = 1024) -> bytes:
+    """Foto -> PNG RGB quadrata su fondo bianco (lato <= side)."""
+    im = Image.open(io.BytesIO(data))
+    im = im.convert("RGBA")
+    w, h = im.size
+    s = max(w, h)
+    canvas = Image.new("RGBA", (s, s), (255, 255, 255, 255))
+    canvas.alpha_composite(im, ((s - w) // 2, (s - h) // 2))
+    canvas = canvas.convert("RGB")
+    if s > side:
+        canvas = canvas.resize((side, side), Image.LANCZOS)
+    buf = io.BytesIO()
+    canvas.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def generate(prompt: str, ref: Optional[bytes] = None, seed: int = 42) -> bytes:
+    """PNG 512x512 da FLUX.2 klein (4 passi); ref = immagine da modificare."""
+    _need()
+    key = hashlib.sha1(prompt.encode() + b"\0" + (ref or b"") + str(seed).encode()).hexdigest()
+    if key in _CACHE:
+        _CACHE.move_to_end(key)
+        return _CACHE[key]
+    with _LOCK:
+        exe = _exe()
+        with tempfile.TemporaryDirectory(prefix="orcaforge-img-") as td:
+            out = Path(td) / "out.png"
+            cmd = [str(exe),
+                   "--diffusion-model", str(OM.path(MODEL, OM.files(MODEL)[1][0])),
+                   "--llm", str(OM.path(MODEL, OM.files(MODEL)[2][0])),
+                   "--vae", str(OM.path(MODEL, OM.files(MODEL)[3][0])),
+                   "-p", prompt, "--cfg-scale", "1.0", "--steps", str(STEPS),
+                   "-W", str(SIZE), "-H", str(SIZE), "-s", str(int(seed)), "-o", str(out)]
+            if ref is not None:
+                rp = Path(td) / "ref.png"
+                rp.write_bytes(_square_png(ref))
+                cmd += ["-r", str(rp)]
+            log = ""
+            # prima con la scheda video (scelta dal programma), poi solo processore
+            for extra in ([], ["--backend", "cpu"]):
+                out.unlink(missing_ok=True)
+                try:
+                    r = subprocess.run(cmd + extra, cwd=td, capture_output=True, timeout=TIMEOUT_S,
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    log = (r.stdout + r.stderr).decode("utf-8", "replace")
+                except subprocess.TimeoutExpired:
+                    log = "tempo scaduto"
+                    continue
+                if r.returncode == 0 and out.exists() and out.stat().st_size > 0:
+                    break
+            if not out.exists() or out.stat().st_size == 0:
+                last = [ln for ln in log.splitlines() if ln.strip()][-3:]
+                raise ValueError("Non sono riuscito a creare l'immagine. " + " | ".join(last)[-300:])
+            png = out.read_bytes()
+    _CACHE[key] = png
+    while len(_CACHE) > 6:
+        _CACHE.popitem(last=False)
+    return png
+
+
+def frontal(photo: bytes, seed: int = 42) -> bytes:
+    """La stessa cosa della foto, di fronte, intera, su fondo bianco."""
+    return generate(FRONT_PROMPT, ref=photo, seed=seed)
+
+
+def from_text(description: str, seed: int = 42) -> bytes:
+    """Immagine nuova da una descrizione (anche in italiano)."""
+    d = " ".join(description.split())[:400].replace('"', "'")
+    if not d:
+        raise ValueError("Scrivi cosa vuoi ottenere, per esempio «un gufo stilizzato».")
+    # il modello capisce meglio l'inglese: "un gufo stilizzato" da solo usciva
+    # un pinguino; dirgli che la frase può essere in italiano basta (2026-11-24)
+    return generate(f'an object described in Italian or English as: "{d}"' + TEXT_STYLE, seed=seed)
+
+
+def timed(fn, *args, **kw):
+    t = time.time()
+    png = fn(*args, **kw)
+    return png, time.time() - t

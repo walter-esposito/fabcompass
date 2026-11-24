@@ -4436,6 +4436,35 @@ def optional_model_remove(model_id: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+class ImageGenRequest(BaseModel):
+    # "frontale": la foto rimessa di fronte; "testo": immagine da una descrizione
+    mode: str
+    image: Optional[str] = None      # base64 (PNG/JPEG) per "frontale"
+    prompt: Optional[str] = None     # descrizione per "testo"
+    seed: int = 42
+
+
+# Immagini con FLUX.2 klein sul PC (modello facoltativo "imagegen",
+# services/imagegen.py): ~1 min con la scheda video, molto di più senza.
+#   POST /api/fdm/imagegen -> {"image": base64 PNG 512x512, "seconds": ...}
+@app.post("/api/fdm/imagegen")
+def fdm_imagegen(body: ImageGenRequest) -> dict:
+    import base64 as _b64
+    from .services import imagegen
+    try:
+        if body.mode == "frontale":
+            if not body.image:
+                raise ValueError("Carica prima una foto.")
+            png, secs = imagegen.timed(imagegen.frontal, _b64.b64decode(body.image), seed=body.seed)
+        elif body.mode == "testo":
+            png, secs = imagegen.timed(imagegen.from_text, body.prompt or "", seed=body.seed)
+        else:
+            raise ValueError("modo sconosciuto")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"image": _b64.b64encode(png).decode(), "seconds": round(secs, 1)}
+
+
 @app.get("/api/fdm/retro/kinds")
 def fdm_retro_kinds() -> dict:
     return {"kinds": signs3d.kinds()}
