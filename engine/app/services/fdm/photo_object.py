@@ -297,6 +297,99 @@ def photo_colors(lg: np.ndarray, col: np.ndarray, photo: np.ndarray, cam) -> np.
     return out
 
 
+L_WEIGHT = 0.35   # quanto conta la luminosità nella distanza fra colori
+
+
+def _lab(rgb: np.ndarray) -> np.ndarray:
+    """RGB 0..255 -> Lab con la luminosità pesata L_WEIGHT: le ombre della
+    foto cambiano soprattutto la luminosità, non la tinta, quindi due rosa
+    (in luce e in ombra) restano vicini e il bianco degli occhi no."""
+    c = np.asarray(rgb, np.float32) / 255.0
+    c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]],
+                 np.float32)
+    xyz = c @ m.T / np.array([0.9505, 1.0, 1.089], np.float32)
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    L = 116 * f[..., 1] - 16
+    A = 500 * (f[..., 0] - f[..., 1])
+    B = 200 * (f[..., 1] - f[..., 2])
+    return np.stack([L * L_WEIGHT, A, B], -1)
+
+
+def nearest(colors: np.ndarray, pal: np.ndarray) -> np.ndarray:
+    """Indice del colore della tavolozza più vicino (distanza _lab)."""
+    a, b = _lab(colors), _lab(pal)
+    return ((a[:, None, :] - b[None]) ** 2).sum(-1).argmin(1)
+
+
+def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
+    """k colori DIVERSI fra loro (RGB 0..255, dal più chiaro al più scuro).
+
+    Il k-means semplice dà i gruppi più grandi: su un peluche rosa sceglie
+    rosa chiaro e rosa in ombra e perde il bianco degli occhi e il nero
+    dei contorni. Qui: 10 gruppi, poi si uniscono le coppie di colori più
+    vicine (senza guardare quanto sono grandi) finché ne restano k; i
+    gruppi minuscoli (< 0,3%, bordi sfumati) si uniscono per primi."""
+    a = np.asarray(a, np.float32)
+    if len(a) == 0:
+        return np.full((k, 3), 255.0, np.float32)
+    k0 = max(k, 10)
+    c = cutout.palette_of(a, k0).astype(np.float64)
+    lab = nearest(a, c)
+    cnt = np.bincount(lab, minlength=len(c)).astype(np.float64)
+    groups = [(c[j], cnt[j]) for j in range(len(c)) if cnt[j] > 0]
+    tiny = 0.003 * len(a)
+
+    def mixture():
+        """Un gruppo che sta a metà strada fra altri due (non più grande di tutti e due) è il
+        bordo sfumato fra due colori (es. righe nere sottili sul rosa):
+        torna (gruppo, colore a cui unirlo) o None."""
+        L = [_lab(g[0]) for g in groups]
+        best = None
+        for m in range(len(groups)):
+            for x in range(len(groups)):
+                for y in range(x + 1, len(groups)):
+                    if m in (x, y) or groups[m][1] > max(groups[x][1], groups[y][1]):
+                        continue
+                    seg = L[y] - L[x]
+                    ll = float((seg ** 2).sum())
+                    if ll < 1e-6:
+                        continue
+                    t = float(((L[m] - L[x]) * seg).sum()) / ll
+                    if not 0.15 <= t <= 0.85:
+                        continue
+                    off = float(np.sqrt(((L[x] + t * seg - L[m]) ** 2).sum())) / math.sqrt(ll)
+                    if off < 0.2 and (best is None or off < best[0]):
+                        best = (off, m, x if t < 0.5 else y)
+        return None if best is None else best[1:]
+
+    while len(groups) > k:
+        small = [i for i, g in enumerate(groups) if g[1] < tiny]
+        mix = None if small else mixture()
+        if small:
+            i = small[0]
+            j = min((q for q in range(len(groups)) if q != i),
+                    key=lambda q: ((_lab(groups[q][0]) - _lab(groups[i][0])) ** 2).sum())
+        elif mix is not None:
+            i, j = mix
+        else:
+            best = None
+            for x in range(len(groups)):
+                for y in range(x + 1, len(groups)):
+                    d = ((_lab(groups[x][0]) - _lab(groups[y][0])) ** 2).sum()
+                    if best is None or d < best[0]:
+                        best = (d, x, y)
+            _d, i, j = best
+        (ci, ni), (cj, nj) = groups[i], groups[j]
+        groups[j] = ((ci * ni + cj * nj) / (ni + nj), ni + nj)
+        groups.pop(i)
+    out = np.array([g[0] for g in groups], np.float32)
+    while len(out) < k:
+        out = np.vstack([out, out[-1:]])
+    lum = out @ np.array([0.299, 0.587, 0.114], np.float32)
+    return out[np.argsort(-lum)]
+
+
 def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
                   fixed: "np.ndarray | None" = None) -> Tuple[np.ndarray, np.ndarray, List[int]]:
     """Divide lo spazio in k zone di colore.
@@ -313,8 +406,8 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
     if not band.any():
         band = lg > 0
     c = col[band] * 255.0
-    pal = np.asarray(fixed, np.float32) if fixed is not None else cutout.palette_of(c, k)
-    lab_b = ((c[:, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+    pal = np.asarray(fixed, np.float32) if fixed is not None else distinct_palette(c, k)
+    lab_b = nearest(c, pal)
     lab = np.zeros(lg.shape, np.int16)
     lab[band] = lab_b
     idx = distance_transform_edt(~band, return_distances=False, return_indices=True)
@@ -404,11 +497,18 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             # vanno dal più chiaro al più scuro)
             try:
                 mask, rgb, _how = cutout.subject_mask(_img(p), "oggetto")
-                pal_show = cutout.palette(rgb, mask, len(pal))
+                a = np.asarray(rgb.convert("RGB"), np.float32)[mask]
+                ph_pal = distinct_palette(a, len(pal))
+                # ogni colore del modello al colore della foto più vicino
+                # (abbinamento migliore fra tutte le permutazioni: sono <= 4)
+                from itertools import permutations
+                perm = min(permutations(range(len(pal))),
+                           key=lambda q: sum(((_lab(pal[i]) - _lab(ph_pal[q[i]])) ** 2).sum()
+                                             for i in range(len(pal))))
+                pal_show = ph_pal[list(perm)].copy()
                 # di ogni colore la metà più chiara dei pixel: le ombre
                 # della foto non sono il colore dell'oggetto
-                a = np.asarray(rgb.convert("RGB"), np.float32)[mask]
-                lab = ((a[:, None, :] - pal_show[None]) ** 2).sum(-1).argmin(1)
+                lab = nearest(a, pal_show)
                 lum = a @ np.array([0.299, 0.587, 0.114], np.float32)
                 for j in range(len(pal_show)):
                     sel = lab == j
