@@ -704,7 +704,7 @@ KINDS: Dict[str, dict] = {
             _f("title", "Titolo", "text", "RICERCATO", max=12, advanced=True),
             _f("subtitle", "Sottotitolo", "text", "VIVO O MORTO", max=20, advanced=True),
             _f("width", "Larghezza (mm)", "number", 120, min=80, max=180, step=5),
-            _f("face", "Carattere", FONT_FIELD, "pieno"),
+            _f("face", "Carattere", FONT_FIELD, "legno"),
             HANG,
         ],
     },

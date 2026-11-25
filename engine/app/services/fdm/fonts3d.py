@@ -36,6 +36,10 @@ FACES: Dict[str, Tuple[str, str | None]] = {
     "alto": ("Alto e stretto", "BebasNeue-Regular.ttf"),
     "corsivo": ("Corsivo", "Pacifico-Regular.ttf"),
     "militare": ("Militare", "BlackOpsOne-Regular.ttf"),
+    # vecchio West (2026-11-25, manifesti «Ricercato»): caratteri da tipografia in legno
+    "west": ("Vecchio West", "Rye-Regular.ttf"),
+    "legno": ("Caratteri di legno", "HoltwoodOneSC-Regular.ttf"),
+    "saloon": ("Saloon", "Sancreek-Regular.ttf"),
 }
 
 Rect = Tuple[float, float, float, float]
