@@ -435,3 +435,53 @@
 .z1-play > .btn {
   align-self: flex-start;
 }
+
+/* Primi movimenti guidati e sonda della Z1 (2026-11-25) */
+.first-moves > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.first-moves[open] > summary {
+  margin-bottom: 12px;
+}
+.first-moves-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.first-moves-pos {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  margin: 10px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.first-moves-pad {
+  max-width: 260px;
+  margin-bottom: 6px;
+}
+.first-moves-z {
+  flex-direction: row;
+  max-width: 320px;
+  margin-bottom: 6px;
+}
+.z1-probe-live {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+  margin-bottom: 10px;
+}
+.z1-probe-live.is-probe {
+  outline: 1px solid var(--accent, #ff7a1a);
+}
+.z1-probe details {
+  margin-top: 8px;
+}
+.z1-probe summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.z1-probe .status-warn .btn {
+  margin: 8px 0 4px;
+}

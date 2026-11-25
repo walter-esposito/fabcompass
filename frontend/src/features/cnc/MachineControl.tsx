@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Z1Camera from "./Z1Camera";
 import Z1Files from "./Z1Files";
+import FirstMoves, { firstMovesDone } from "./FirstMoves";
+import Z1Probe from "./Z1Probe";
 import { useTranslation } from "react-i18next";
 import { api, type CncMachineStatus } from "../../api/client";
 import type { MachineProfile } from "../../types";
@@ -356,6 +358,15 @@ export default function MachineControl({
             : t("STOP ferma tutto subito (poi serve sbloccare). «Pausa immediata» ferma il movimento e permette di riprendere.")}
         </div>
       </div>
+
+      {/* Prima volta: primi movimenti guidati (2026-11-25), aperto finche'
+          non si arriva in fondo una volta. */}
+      <details className="panel first-moves" open={!firstMovesDone()}>
+        <summary>{t("Prima volta con la CNC? Primi movimenti guidati")}</summary>
+        <FirstMoves machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
+      </details>
+
+      <Z1Probe machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
 
       <Z1Camera machineId={machineId} />
 

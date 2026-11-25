@@ -255,7 +255,8 @@ export interface CncMachineStatus {
   feed: number[];
   /** spindle[2] = override mandrino (%). */
   spindle: number[];
-  /** [0] = numero utensile attivo (0 = nessuno). */
+  /** [attivo, lunghezza, richiesto]: 0 = sonda cablata, 9999 o >= 999990 = sonda 3D,
+   *  -1 = pinza vuota (makera-z1-pendant, verificato sulla Z1). */
   tool: number[] | null;
   /** [0] = avanzamento job (%); null se non in riproduzione. */
   progress: number[] | null;
