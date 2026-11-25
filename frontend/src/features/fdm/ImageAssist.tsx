@@ -10,16 +10,55 @@ import OptionalModelGate from "../../components/OptionalModelGate";
 // - "Creala da una descrizione": un'immagine nuova da una frase.
 // L'immagine creata prende il posto della foto: la si vede subito sotto e si
 // può tornare alla foto originale o chiederne un'altra versione.
+// 2026-11-25: anche sotto le altre immagini dell'app, nello stile che serve
+// al campo (engine imagegen.TEXT_STYLES): "disegno" nero su bianco per
+// formine, timbri, stencil e loghi; "foto" per litofanie, foto incise e
+// rilievi; "sagoma" per il soggetto intero. "Mettila di fronte" solo per
+// l'oggetto 3D.
 
 type Mode = "frontale" | "testo";
+export type AssistStyle = "oggetto" | "sagoma" | "disegno" | "foto";
+
+const STYLE_TEXT: Record<AssistStyle, { hint: string; placeholder: string; wait: string }> = {
+  oggetto: {
+    hint: "Va bene in italiano; in inglese viene ancora più preciso (es. «a stylized owl with big eyes»).",
+    placeholder: "es. un gufo stilizzato con occhi grandi",
+    wait: "Attendi: l'anteprima 3D parte da sola quando l'immagine è pronta.",
+  },
+  sagoma: {
+    hint: "Viene il soggetto intero, di fronte, su fondo bianco: la sagoma si ritaglia bene.",
+    placeholder: "es. un astronauta che saluta",
+    wait: "Attendi: quando è pronta, l'immagine prende il posto della foto.",
+  },
+  disegno: {
+    hint: "Viene un disegno semplice nero su bianco: le parti nere diventano la forma. Descrivi una cosa sola.",
+    placeholder: "es. un gatto seduto visto di profilo",
+    wait: "Attendi: quando è pronta, l'immagine prende il posto della foto.",
+  },
+  foto: {
+    hint: "Viene una foto nuova, nitida e ben illuminata. Va bene in italiano; in inglese viene ancora più precisa.",
+    placeholder: "es. un cane che sorride, primo piano",
+    wait: "Attendi: quando è pronta, l'immagine prende il posto della foto.",
+  },
+};
+
+/** lo stile dal campo dell'engine ("assist"); "imagegen" = vecchio nome dell'oggetto 3D */
+export function assistStyle(assist?: string): AssistStyle | null {
+  if (assist === "imagegen") return "oggetto";
+  return assist && assist in STYLE_TEXT ? (assist as AssistStyle) : null;
+}
 
 export default function ImageAssist({
   value,
   onChange,
+  style = "oggetto",
 }: {
   value: string;
   onChange: (b64: string, url: string) => void;
+  style?: AssistStyle;
 }) {
+  const txt = STYLE_TEXT[style];
+  const front = style === "oggetto";
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -35,7 +74,13 @@ export default function ImageAssist({
     setBusy(mode);
     const source = mode === "frontale" ? original ?? value : undefined;
     try {
-      const r = await api.imageGen({ mode, image: source, prompt: mode === "testo" ? prompt : undefined, seed });
+      const r = await api.imageGen({
+        mode,
+        image: source,
+        prompt: mode === "testo" ? prompt : undefined,
+        style: mode === "testo" ? style : undefined,
+        seed,
+      });
       if (original === null && value) setOriginal(value);
       setLast({ mode, seed });
       setSecs(r.seconds);
@@ -57,13 +102,18 @@ export default function ImageAssist({
 
   return (
     <details className="image-assist">
-      <summary>{t("Aiutati con l'IA: mettila di fronte o creala da una descrizione (facoltativo)")}</summary>
+      <summary>
+        {front
+          ? t("Aiutati con l'IA: mettila di fronte o creala da una descrizione (facoltativo)")
+          : t("Non hai l'immagine giusta? Creala con l'IA da una descrizione (facoltativo)")}
+      </summary>
       <OptionalModelGate id="imagegen" onReady={setReady} />
       {ready && (
         <div className="image-assist-body">
           <div className="muted small">
             {t("Gira sul tuo PC: con la scheda video circa un minuto per immagine, senza può volerci molto di più (anche 10 minuti).")}
           </div>
+          {front && (
           <div>
             <button
               type="button"
@@ -77,19 +127,18 @@ export default function ImageAssist({
               {t("Per foto prese un po' di lato: la stessa cosa, girata verso di te, intera e su fondo bianco.")}
             </span>
           </div>
+          )}
           <label>
-            {t("Oppure descrivi cosa vuoi stampare")}
+            {front ? t("Oppure descrivi cosa vuoi stampare") : t("Descrivi l'immagine che ti serve")}
             <input
               type="text"
               value={prompt}
               maxLength={400}
-              placeholder={t("es. un gufo stilizzato con occhi grandi")}
+              placeholder={t(txt.placeholder)}
               onChange={(e) => setPrompt(e.target.value)}
             />
           </label>
-          <div className="muted small">
-            {t("Va bene in italiano; in inglese viene ancora più preciso (es. «a stylized owl with big eyes»).")}
-          </div>
+          <div className="muted small">{t(txt.hint)}</div>
           <div>
             <button
               type="button"
@@ -100,7 +149,7 @@ export default function ImageAssist({
               {busy === "testo" ? t("Sto creando l'immagine…") : t("Crea l'immagine")}
             </button>
           </div>
-          {busy && <div className="muted small">{t("Attendi: l'anteprima 3D parte da sola quando l'immagine è pronta.")}</div>}
+          {busy && <div className="muted small">{t(txt.wait)}</div>}
           {!busy && last && (
             <div className="small">
               {secs !== null && <span className="muted">{t("Fatta in {{s}} s.", { s: Math.round(secs) })} </span>}
@@ -126,6 +175,7 @@ export default function ImageAssist({
 }
 
 function guessUrl(b64: string): string {
-  // JPEG inizia con /9j/, PNG con iVBOR
+  // JPEG inizia con /9j/, PNG con iVBOR, SVG con "<svg" o "<?xml" (icona del biglietto)
+  if (b64.startsWith("PHN2") || b64.startsWith("PD94")) return "data:image/svg+xml;base64," + b64;
   return (b64.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + b64;
 }

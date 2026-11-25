@@ -570,7 +570,7 @@ KINDS: Dict[str, dict] = {
              "desc": "Incidi una foto su legno, cartone, pelle o ardesia, come i software dei laser: a "
                      "puntini o a sfumature. Puoi togliere lo sfondo e ritagliare la forma.",
              "fields": [
-                 _f("image", "Foto (PNG o JPEG)", "image", "", required=True),
+                 _f("image", "Foto (PNG o JPEG)", "image", "", assist="foto", required=True),
                  _f("width", "Larghezza (mm)", "number", 100, min=20, max=400, step=5),
                  _choice("dither", "Come rendere i grigi", "puntini",
                          [("puntini", "Puntini (consigliato)"), ("retino", "Retino ordinato"),
@@ -637,7 +637,7 @@ KINDS: Dict[str, dict] = {
                            _choice("deco", "Decorazione", "cornice",
                                    [("nessuna", "Nessuna"), ("cornice", "Cornice"), ("raggi", "Raggi"),
                                     ("stelle", "Stelle"), ("foto", "Una foto")]),
-                           _f("image", "Foto", "image", "", required=True, show_if={"deco": ["foto"]}),
+                           _f("image", "Foto", "image", "", assist="foto", required=True, show_if={"deco": ["foto"]}),
                            FACE,
                        ]},
     "segnalibro": {"label": "Segnalibro", "group": "Idee",

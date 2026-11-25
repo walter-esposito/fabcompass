@@ -513,7 +513,7 @@ def fields(laser: bool) -> List[dict]:
     themes = [(k, v[0]) for k, v in THEMES.items()] + [("immagine", "La tua immagine")]
     out = [
         _choice("theme", "Tema", "natale", themes),
-        _f("image", "La tua immagine (PNG o JPEG, le parti scure diventano buchi)", "image", "",
+        _f("image", "La tua immagine (PNG o JPEG, le parti scure diventano buchi)", "image", "", assist="disegno",
            required=True, show_if={"theme": ["immagine"]}),
         _choice("invert", "Disegno chiaro su fondo scuro", "no", [("no", "No"), ("si", "Sì")],
                 show_if={"theme": ["immagine"]}, advanced=True),

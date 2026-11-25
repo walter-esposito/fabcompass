@@ -6,7 +6,7 @@ import { KindStep, Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
-import ImageAssist from "./ImageAssist";
+import ImageAssist, { assistStyle } from "./ImageAssist";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -190,9 +190,10 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               <img src={imageUrls[f.key]} alt="" />
             </div>
           )}
-          {f.assist === "imagegen" && (
+          {assistStyle(f.assist) && (
             <ImageAssist
-              key={`${kindId}:${uploads}`}
+              key={`${kindId}:${f.key}:${uploads}`}
+              style={assistStyle(f.assist) ?? undefined}
               value={String(values[f.key] || "")}
               onChange={(b64, url) => {
                 setImageUrls((cur) => ({ ...cur, [f.key]: url }));

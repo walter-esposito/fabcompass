@@ -4441,6 +4441,7 @@ class ImageGenRequest(BaseModel):
     mode: str
     image: Optional[str] = None      # base64 (PNG/JPEG) per "frontale"
     prompt: Optional[str] = None     # descrizione per "testo"
+    style: str = "oggetto"           # per "testo": oggetto, sagoma, disegno, foto (imagegen.TEXT_STYLES)
     seed: int = 42
 
 
@@ -4457,7 +4458,8 @@ def fdm_imagegen(body: ImageGenRequest) -> dict:
                 raise ValueError("Carica prima una foto.")
             png, secs = imagegen.timed(imagegen.frontal, _b64.b64decode(body.image), seed=body.seed)
         elif body.mode == "testo":
-            png, secs = imagegen.timed(imagegen.from_text, body.prompt or "", seed=body.seed)
+            png, secs = imagegen.timed(imagegen.from_text, body.prompt or "", seed=body.seed,
+                                       style=body.style)
         else:
             raise ValueError("modo sconosciuto")
     except ValueError as exc:

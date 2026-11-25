@@ -4179,5 +4179,15 @@
   "Uno: il disegno lo fanno le ombre": "One: the shadows draw the picture",
   "Non sono riuscito a dividere i colori: rilievo a un colore.": "I couldn't split the colors: single-color relief.",
   "A colori: ogni zona colorata della foto è un pezzo che parte poco sotto la superficie del fondo; righe sottili ingrossate a 0,7 mm per poterle stampare.": "In color: each colored area of the photo is a piece starting just below the surface of the base; thin lines widened to 0.7 mm so they can be printed.",
-  "Una foto diventa un quadretto in rilievo da stampare: il modello capisce cosa è vicino e cosa è lontano (il naso sporge, lo sfondo resta giù). Anche a 2-4 colori presi dalla foto. Gira sul tuo PC: la prima volta scarica 27 MB.": "A photo becomes a printable relief plaque: the model understands what is near and what is far (the nose sticks out, the background stays down). Also in 2-4 colors taken from the photo. It runs on your PC: the first time it downloads 27 MB."
+  "Una foto diventa un quadretto in rilievo da stampare: il modello capisce cosa è vicino e cosa è lontano (il naso sporge, lo sfondo resta giù). Anche a 2-4 colori presi dalla foto. Gira sul tuo PC: la prima volta scarica 27 MB.": "A photo becomes a printable relief plaque: the model understands what is near and what is far (the nose sticks out, the background stays down). Also in 2-4 colors taken from the photo. It runs on your PC: the first time it downloads 27 MB.",
+  "Non hai l'immagine giusta? Creala con l'IA da una descrizione (facoltativo)": "Don't have the right image? Create it with AI from a description (optional)",
+  "Descrivi l'immagine che ti serve": "Describe the image you need",
+  "Viene il soggetto intero, di fronte, su fondo bianco: la sagoma si ritaglia bene.": "You get the whole subject, facing front, on a white background: the silhouette cuts out cleanly.",
+  "es. un astronauta che saluta": "e.g. an astronaut waving",
+  "Attendi: quando è pronta, l'immagine prende il posto della foto.": "Please wait: when it's ready, the image replaces the photo.",
+  "Viene un disegno semplice nero su bianco: le parti nere diventano la forma. Descrivi una cosa sola.": "You get a simple black-on-white drawing: the black parts become the shape. Describe just one thing.",
+  "es. un gatto seduto visto di profilo": "e.g. a sitting cat seen from the side",
+  "Viene una foto nuova, nitida e ben illuminata. Va bene in italiano; in inglese viene ancora più precisa.": "You get a new photo, sharp and well lit. Italian works; English is even more precise.",
+  "es. un cane che sorride, primo piano": "e.g. a smiling dog, close-up",
+  "Immagine creata con l'IA": "Image created with AI"
 }

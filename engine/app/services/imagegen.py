@@ -41,6 +41,28 @@ FRONT_PROMPT = ("the same object as in the reference image, turned to face the c
                 "plain white background, soft even studio lighting, no shadows")
 TEXT_STYLE = (", a single object, collectible figurine, whole object fully visible, front view, centered, "
               "simple clear shapes and flat colors, plain white background, soft even studio lighting")
+# Stile dell'immagine da descrizione secondo il campo che la riceve
+# (2026-11-25: l'aiuto con l'IA anche sotto le altre foto dell'app):
+# (inizio della frase, fine della frase)
+TEXT_STYLES = {
+    # oggetto 3D da foto: una figurina intera, di fronte
+    "oggetto": ('an object described in Italian or English as: "{d}"', TEXT_STYLE),
+    # sagoma: il soggetto intero e ben staccato dallo sfondo (con "fondo bianco" un
+    # astronauta usciva a linee bianche su bianco: niente da ritagliare)
+    "sagoma": ('the subject described in Italian or English as: "{d}"',
+               ", a single subject, whole body fully visible from head to toe, front view, centered, "
+               "full color cartoon illustration with solid saturated colors and a bold dark outline, "
+               "plain uniform light gray background, the subject stands out clearly from the background"),
+    # formine, timbri, stencil, loghi: le parti scure diventano forma o buchi
+    "disegno": ('a simple drawing of what is described in Italian or English as: "{d}"',
+                ", bold solid black shapes and thick clean black lines on a pure white background, "
+                "flat 2D icon style, high contrast, no gray, no shading, no text, single centered design, "
+                "whole design fully visible with white margin"),
+    # litofanie, foto incise, rilievi, puzzle: una bella foto
+    "foto": ('a photograph of what is described in Italian or English as: "{d}"',
+             ", realistic photo, sharp focus, soft even lighting, good contrast, clear details, "
+             "subject well centered and fully in frame"),
+}
 
 _LOCK = threading.Lock()
 _CACHE: "OrderedDict[str, bytes]" = OrderedDict()
@@ -145,14 +167,18 @@ def frontal(photo: bytes, seed: int = 42) -> bytes:
     return generate(FRONT_PROMPT, ref=photo, seed=seed)
 
 
-def from_text(description: str, seed: int = 42) -> bytes:
-    """Immagine nuova da una descrizione (anche in italiano)."""
+def from_text(description: str, seed: int = 42, style: str = "oggetto") -> bytes:
+    """Immagine nuova da una descrizione (anche in italiano), nello stile
+    che serve al campo che la riceve (TEXT_STYLES)."""
+    if style not in TEXT_STYLES:
+        raise ValueError("Stile dell'immagine sconosciuto.")
     d = " ".join(description.split())[:400].replace('"', "'")
     if not d:
         raise ValueError("Scrivi cosa vuoi ottenere, per esempio «un gufo stilizzato».")
     # il modello capisce meglio l'inglese: "un gufo stilizzato" da solo usciva
     # un pinguino; dirgli che la frase può essere in italiano basta (2026-11-24)
-    return generate(f'an object described in Italian or English as: "{d}"' + TEXT_STYLE, seed=seed)
+    head, tail = TEXT_STYLES[style]
+    return generate(head.format(d=d) + tail, seed=seed)
 
 
 def timed(fn, *args, **kw):

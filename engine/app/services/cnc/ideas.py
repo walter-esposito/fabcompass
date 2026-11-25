@@ -611,7 +611,7 @@ KINDS: Dict[str, dict] = {
                        "pezzi a incastro.",
                "flat_default": 1.0,
                "fields": [
-                   _f("image", "Foto (facoltativa: dà le proporzioni)", "image", ""),
+                   _f("image", "Foto (facoltativa: dà le proporzioni)", "image", "", assist="foto"),
                    _f("width", "Larghezza (mm)", "number", 180, min=60, max=400, step=5),
                    _f("height", "Altezza (mm, senza foto)", "number", 130, min=40, max=400, step=5),
                    _f("cols", "Pezzi in larghezza", "number", 5, min=2, max=20, step=1),
@@ -641,7 +641,7 @@ KINDS: Dict[str, dict] = {
                         "(resta in alto) e cosa è lontano (viene scavato). Gira sul tuo PC: la prima "
                         "volta scarica 27 MB.",
                 "fields": [
-                    _f("image", "Foto (volti, animali, oggetti)", "image", "", required=True),
+                    _f("image", "Foto (volti, animali, oggetti)", "image", "", assist="foto", required=True),
                     _choice("source", "Come nasce il rilievo", "profondita",
                             [("profondita", "Forme vere in 3D (consigliato)"),
                              ("luce", "Chiaro in alto, scuro in basso")]),

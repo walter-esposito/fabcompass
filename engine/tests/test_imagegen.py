@@ -133,7 +133,7 @@ def test_foto_quadrata_su_fondo_bianco():
 def test_campo_foto_ha_l_aiuto():
     from app.services.fdm import signs3d as S
     f = next(f for f in S.KINDS["oggetto3d"]["fields"] if f["key"] == "image")
-    assert f["assist"] == "imagegen"
+    assert f["assist"] == "oggetto"
 
 
 def test_togliere_il_modello_toglie_anche_il_programma():
@@ -145,3 +145,45 @@ def test_togliere_il_modello_toglie_anche_il_programma():
     (d / "sd-cli.exe").write_bytes(b"x")
     OM.remove("imagegen")
     assert not any(cutout.MODELS_DIR.iterdir())
+
+
+def test_stile_secondo_il_campo(monkeypatch):
+    """2026-11-25: l'aiuto con l'IA anche sotto le altre foto dell'app; la
+    frase per il modello cambia con quello che serve al campo."""
+    _fake_install(monkeypatch)
+    run = FakeRun()
+    monkeypatch.setattr(G.subprocess, "run", run)
+    c = TestClient(app)
+    prompts = {}
+    for style in ["oggetto", "sagoma", "disegno", "foto"]:
+        r = c.post("/api/fdm/imagegen", json={"mode": "testo", "prompt": "un gatto", "style": style})
+        assert r.status_code == 200, style
+        prompts[style] = run.calls[-1][run.calls[-1].index("-p") + 1]
+        assert '"un gatto"' in prompts[style]
+    assert "figurine" in prompts["oggetto"]
+    assert "black" in prompts["disegno"] and "no gray" in prompts["disegno"]
+    assert "photo" in prompts["foto"] and "figurine" not in prompts["foto"]
+    assert "head to toe" in prompts["sagoma"] and "gray background" in prompts["sagoma"]
+    # senza stile: come prima (oggetto 3D)
+    c.post("/api/fdm/imagegen", json={"mode": "testo", "prompt": "un gatto", "seed": 7})
+    assert "figurine" in run.calls[-1][run.calls[-1].index("-p") + 1]
+    assert c.post("/api/fdm/imagegen", json={"mode": "testo", "prompt": "un gatto",
+                                             "style": "boh"}).status_code == 400
+
+
+def test_ogni_campo_immagine_ha_il_suo_stile():
+    from app.services.cnc import ideas as C
+    from app.services.fdm import signs3d as S
+    from app.services.laser import ideas as L
+    seen = {}
+    for kinds in (S.kinds(), C.kinds(), L.kinds()):
+        for k in kinds:
+            for f in k["fields"]:
+                if f["type"] == "image":
+                    seen[k["id"]] = f.get("assist")
+    for v in seen.values():
+        assert v is None or v in G.TEXT_STYLES
+    assert seen["formina"] == seen["stencil"] == seen["timbro"] == "disegno"
+    assert seen["lampada"] == seen["rilievo"] == seen["foto"] == "foto"
+    # la foto vera dei propri attrezzi non si inventa
+    assert seen["attrezzi"] is None

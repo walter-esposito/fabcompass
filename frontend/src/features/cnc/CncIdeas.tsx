@@ -14,6 +14,7 @@ import { KindStep, RunPanel, Step, baseName } from "../../components/Guided";
 import ToolpathViewer from "./ToolpathViewer";
 import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
+import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
 import "../fdm/fdm.css";
 
 // Scheda CNC "Idee" (2026-11-21, engine services/cnc/ideas.py + cam.py +
@@ -48,6 +49,8 @@ export default function CncIdeas({
   const prefill = useDeepText();
   const [kinds, setKinds] = useState<CncIdeaKind[]>([]);
   const [kindId, setKindId] = useState("");
+  // quante immagini caricate: rimette da capo l'aiuto con l'IA (ImageAssist)
+  const [uploads, setUploads] = useState(0);
   // passo 1 aperto finche' non si sceglie (gia' chiuso se l'idea arriva dal link)
   const [picking, setPicking] = useState(!initialKind);
   const [values, setValues] = useState<Values>({});
@@ -142,6 +145,7 @@ export default function CncIdeas({
       const comma = url.indexOf(",");
       setImageUrls((cur) => ({ ...cur, [f.key]: url }));
       set(f.key, comma >= 0 ? url.slice(comma + 1) : "");
+      setUploads((n) => n + 1);
     };
     reader.readAsDataURL(file);
   }
@@ -227,6 +231,17 @@ export default function CncIdeas({
             <div className="photo-thumb">
               <img src={imageUrls[f.key]} alt="" />
             </div>
+          )}
+          {f.type === "image" && assistStyle(f.assist) && (
+            <ImageAssist
+              key={`${kindId}:${f.key}:${uploads}`}
+              style={assistStyle(f.assist) ?? undefined}
+              value={String(values[f.key] || "")}
+              onChange={(b64, url) => {
+                setImageUrls((cur) => ({ ...cur, [f.key]: url }));
+                set(f.key, b64);
+              }}
+            />
           )}
         </div>
       );

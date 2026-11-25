@@ -1173,7 +1173,7 @@ export const api = {
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}/download`, { method: "POST" }),
   optionalModelRemove: (id: string) =>
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  imageGen: (r: { mode: "frontale" | "testo"; image?: string; prompt?: string; seed?: number }) =>
+  imageGen: (r: { mode: "frontale" | "testo"; image?: string; prompt?: string; style?: string; seed?: number }) =>
     http<ImageGenResult>("/api/fdm/imagegen", { method: "POST", body: JSON.stringify(r) }),
   retroPreview: (r: RetroRequest) =>
     http<RetroPreview>("/api/fdm/retro/preview", { method: "POST", body: JSON.stringify(r) }),
@@ -1930,7 +1930,8 @@ export interface RetroField {
   show_if?: Record<string, string[]>;
   /** consiglio mostrato sotto il campo */
   help?: string;
-  /** aiuto con l'IA sotto un campo immagine (es. "imagegen": foto di fronte / da descrizione) */
+  /** aiuto con l'IA sotto un campo immagine: lo stile dell'immagine da creare
+   *  ("oggetto": anche foto di fronte; "sagoma", "disegno", "foto") */
   assist?: string;
 }
 

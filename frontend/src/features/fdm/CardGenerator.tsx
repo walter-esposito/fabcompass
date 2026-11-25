@@ -8,6 +8,7 @@ import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
 import FontChoice, { fontHint } from "./FontChoice";
 import InkPreview from "./InkPreview";
+import ImageAssist from "./ImageAssist";
 import PlateOptions from "./PlateOptions";
 
 // Generatore biglietto da visita 3D (FDM), flusso per principianti:
@@ -62,6 +63,8 @@ export default function CardGenerator() {
   const [shownLines, setShownLines] = useState(0);
   const [iconB64, setIconB64] = useState("");
   const [iconPreviewUrl, setIconPreviewUrl] = useState("");
+  // icone caricate: rimette da capo l'aiuto con l'IA (ImageAssist)
+  const [iconUploads, setIconUploads] = useState(0);
   const [flat, setFlat] = useState(false);
   // Scritte in rilievo o a filo (dentro la base, liscio; solo a 2 colori).
   const [lettering, setLettering] = useState<Lettering>("rilievo");
@@ -200,6 +203,7 @@ export default function CardGenerator() {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    setIconUploads((n) => n + 1);
     if (f.name.toLowerCase().endsWith(".svg")) {
       const text = await f.text();
       if (!alive.current) return;
@@ -361,6 +365,15 @@ export default function CardGenerator() {
               {t("Icona o logo a sinistra (PNG, JPEG o SVG)")}
               <input type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" onChange={(e) => void onIconFile(e)} />
             </label>
+            <ImageAssist
+              key={iconUploads}
+              style="disegno"
+              value={iconB64}
+              onChange={(b64, url) => {
+                setIconB64(b64);
+                setIconPreviewUrl(url);
+              }}
+            />
             {iconPreviewUrl !== "" && (
               <div className="guided-row" style={{ alignItems: "center" }}>
                 <img

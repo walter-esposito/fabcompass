@@ -8,6 +8,7 @@ import LetteringChoice, { type Lettering } from "./LetteringChoice";
 import QrHint from "./QrHint";
 import FontChoice, { fontHint } from "./FontChoice";
 import InkPreview from "./InkPreview";
+import ImageAssist from "./ImageAssist";
 import PlateOptions from "./PlateOptions";
 import { useDeepText } from "../../components/deepLink";
 
@@ -64,6 +65,8 @@ export default function CoasterGenerator() {
   const [textPos, setTextPos] = useState<"lato" | "sopra" | "sotto">("lato");
   const [icona, setIcona] = useState("");
   const [logoB64, setLogoB64] = useState("");
+  // loghi caricati: rimette da capo l'aiuto con l'IA (ImageAssist)
+  const [logoUploads, setLogoUploads] = useState(0);
   const [logoSize, setLogoSize] = useState("15.0");
   const [flat, setFlat] = useState(false);
   // scritta/QR/logo grandi quanto il pezzo (default): misure calcolate
@@ -188,6 +191,7 @@ export default function CoasterGenerator() {
       const dataUrl = String(reader.result ?? "");
       const comma = dataUrl.indexOf(",");
       if (comma >= 0) setLogoB64(dataUrl.slice(comma + 1));
+      setLogoUploads((n) => n + 1);
     };
     reader.readAsDataURL(f);
   }
@@ -413,6 +417,7 @@ export default function CoasterGenerator() {
                 <input type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" onChange={(e) => onLogoFile(e)} />
               </label>
             </div>
+            <ImageAssist key={logoUploads} style="disegno" value={logoB64} onChange={(b64) => setLogoB64(b64)} />
             {logoB64 !== "" && (
               <div className="guided-row" style={{ alignItems: "center" }}>
                 <img

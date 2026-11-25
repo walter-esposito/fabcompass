@@ -170,7 +170,7 @@ S.KINDS["rilievo"] = {
     "colors": COLORS,
     "colors_field": "ncolors",
     "fields": [
-        _f("image", "Foto (volti, animali, oggetti)", "image", "", required=True),
+        _f("image", "Foto (volti, animali, oggetti)", "image", "", assist="foto", required=True),
         SOURCE,
         SUBJECT,
         _choice("ncolors", "Colori", "1",

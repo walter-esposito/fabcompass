@@ -1020,7 +1020,7 @@ S.KINDS["oggetto3d"] = {
            help="Fotografalo di fronte, alla sua altezza, intero e su uno sfondo semplice. Se è girato di lato, il lato che non si vede lo inventa il modello: per esempio un occhio può uscire diverso dall'altro.",
            # sotto il campo: "Mettila di fronte" e "Creala da una descrizione"
            # (FLUX.2 klein, modello facoltativo, services/imagegen.py)
-           assist="imagegen"),
+           assist="oggetto"),
         _f("height", "Altezza (mm)", "number", 60, min=20, max=200, step=5),
         _choice("ncolors", "Quanti colori", "2", [("2", "2"), ("3", "3"), ("4", "4")]),
         _choice("palette", "Quali colori", "foto",

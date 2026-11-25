@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type TraceResult } from "../api/client";
+import ImageAssist from "../features/fdm/ImageAssist";
 
 // "Hai solo una foto o un disegno su carta?" (2026-11-21): l'immagine
 // diventa un SVG in millimetri che la pagina usa come un disegno qualsiasi.
@@ -36,6 +37,8 @@ export default function ImageToLines({
   const { t } = useTranslation();
   const [img, setImg] = useState<string>("");
   const [name, setName] = useState("disegno");
+  // immagini caricate: rimette da capo l'aiuto con l'IA (ImageAssist)
+  const [uploads, setUploads] = useState(0);
   const [mode, setMode] = useState<"contorno" | "centro">("centro");
   const [width, setWidth] = useState(defaultWidth);
   const [detail, setDetail] = useState(0.5);
@@ -98,6 +101,16 @@ export default function ImageToLines({
           if (!f) return;
           setName(f.name.replace(/\.[^.]+$/, "") || "disegno");
           setImg(await toB64(f));
+          setUploads((n) => n + 1);
+        }}
+      />
+      <ImageAssist
+        key={uploads}
+        style="disegno"
+        value={img}
+        onChange={(b64) => {
+          setName("disegno-ia");
+          setImg(b64);
         }}
       />
       {img && (

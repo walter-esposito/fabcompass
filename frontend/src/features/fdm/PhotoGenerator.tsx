@@ -5,6 +5,7 @@ import { api, type PhotoMode, type PhotoPalette, type PhotoParams, type PhotoPre
 import { Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
+import ImageAssist from "./ImageAssist";
 
 // Scheda Foto (2026-11-15, analisi in docs/photo_print.md): da una foto
 // PNG/JPEG
@@ -48,6 +49,8 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
   const [imageB64, setImageB64] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [imageName, setImageName] = useState("");
+  // foto caricate: rimette da capo l'aiuto con l'IA (ImageAssist)
+  const [uploads, setUploads] = useState(0);
   const [fileError, setFileError] = useState("");
   const [mode, setMode] = useState<PhotoMode>(
     initialKind === "colori" || initialKind === "strati" || initialKind === "mosaico" || initialKind === "cmy"
@@ -128,6 +131,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
       setImageB64(comma >= 0 ? url.slice(comma + 1) : "");
       setImageUrl(url);
       setImageName(f.name);
+      setUploads((n) => n + 1);
     };
     reader.readAsDataURL(f);
   }
@@ -399,6 +403,16 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
               <span className="muted small">{imageName}</span>
             </div>
           )}
+          <ImageAssist
+            key={uploads}
+            style="foto"
+            value={imageB64}
+            onChange={(b64, url) => {
+              setImageB64(b64);
+              setImageUrl(url);
+              setImageName(t("Immagine creata con l'IA"));
+            }}
+          />
           <label>
             {t("Cosa vuoi stampare")}
             <div className="seg">
