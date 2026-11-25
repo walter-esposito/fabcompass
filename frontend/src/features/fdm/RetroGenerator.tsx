@@ -467,6 +467,28 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     </KindStep>
   );
 
+  // pannello di stampa: a destra sotto l'anteprima; nelle idee da foto al
+  // passo 5, nella colonna di sinistra (sotto l'anteprima finiva fuori vista)
+  const printPanel = (
+    <GeneratorPrint
+      step={photoFlow ? (single ? 4 : 5) : 3}
+      ready={ready}
+      notReadyHint={
+        previewError
+          ? t("Prima correggi l'errore dell'anteprima.")
+          : kind?.model && !modelReady
+            ? t("Prima scarica il modello (passo 2).")
+            : missingImage
+            ? t("Carica prima l'immagine (passo 2).")
+            : t("Aspetta l'anteprima (passo 2).")
+      }
+      colors={printColors}
+      colorLabels={labels}
+      colorNote={note}
+      createJob={(machineId, fp) => api.retroJob(request!, machineId, fp)}
+    />
+  );
+
   const stage = (
     <div className="gen-stage">
       <div className="gen-follow">
@@ -582,23 +604,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         </div>
       </div>
 
-      {(!photoFlow || generated) && <GeneratorPrint
-        step={photoFlow ? (single ? 4 : 5) : 3}
-        ready={ready}
-        notReadyHint={
-          previewError
-            ? t("Prima correggi l'errore dell'anteprima.")
-            : kind?.model && !modelReady
-              ? t("Prima scarica il modello (passo 2).")
-              : missingImage
-              ? t("Carica prima l'immagine (passo 2).")
-              : t("Aspetta l'anteprima (passo 2).")
-        }
-        colors={printColors}
-        colorLabels={labels}
-        colorNote={note}
-        createJob={(machineId, fp) => api.retroJob(request!, machineId, fp)}
-      />}
+      {!photoFlow && printPanel}
     </div>
   );
 
@@ -681,18 +687,21 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               </Step>
             )}
             {wstep === 5 && (
-              <Step n={steps.length + 1} title={t("Anteprima e stampa")}>
-                <div className="muted">
-                  {t("Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.")}
+              <>
+                {printPanel}
+                <div className="panel wizard-change">
+                  <div className="muted small">
+                    {t("Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.")}
+                  </div>
+                  <div className="wizard-nav">
+                    {steps.filter(([n]) => n < 5).map(([n, label]) => (
+                      <button key={n} type="button" className="btn btn-ghost" onClick={() => setWstep(n)}>
+                        {t("Cambia: {{what}}", { what: label.toLowerCase() })}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="wizard-nav">
-                  {steps.filter(([n]) => n < 5).map(([n, label]) => (
-                    <button key={n} type="button" className="btn btn-ghost" onClick={() => setWstep(n)}>
-                      {t("Cambia: {{what}}", { what: label.toLowerCase() })}
-                    </button>
-                  ))}
-                </div>
-              </Step>
+              </>
             )}
           </div>
           {stage}
