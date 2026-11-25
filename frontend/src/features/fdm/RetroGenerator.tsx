@@ -343,6 +343,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const paletteField = shown.find((f) => f.key === "palette");
   const colorKeys = new Set([kind?.colors_field, "palette"]);
   const photoFields = basic.filter((f) => f.type === "image" || f.section === "foto");
+  // la foto scelta (caricata o creata con l'IA): resta in vista in ogni passo
+  const photoField = kind?.fields.find((f) => f.type === "image" && visible(f, values));
+  const photoUrl = photoField && values[photoField.key] ? imageUrls[photoField.key] : undefined;
   const shapeFields = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key));
   const countOpts = kind
     ? Array.from(new Set(["1", ...(countField?.options?.map((o) => o[0]) ?? [String(kind.colors.length)])]))
@@ -534,18 +537,34 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                 <div className="empty-sub">{t("Al passo 2: si scarica una volta sola, poi l'anteprima arriva da sola.")}</div>
               </div>
             ) : photoFlow && !missingImage && !generated ? (
-              <div className="empty">
-                <div className="empty-title">{t("Il modello 3D si crea alla fine")}</div>
-                <div className="empty-sub">
-                  {t("Scegli forma e colori, poi premi «Crea il modello 3D»: lo creo una volta sola. Dopo, ogni modifica aggiorna l'anteprima da sola.")}
+              <div className="wizard-photo">
+                {photoUrl && (
+                  <figure>
+                    <img src={photoUrl} alt="" />
+                    <figcaption className="muted small">{t("La tua foto")}</figcaption>
+                  </figure>
+                )}
+                <div className="empty">
+                  <div className="empty-title">{t("Il modello 3D si crea alla fine")}</div>
+                  <div className="empty-sub">
+                    {t("Scegli forma e colori, poi premi «Crea il modello 3D»: lo creo una volta sola. Dopo, ogni modifica aggiorna l'anteprima da sola.")}
+                  </div>
                 </div>
               </div>
             ) : photoFlow && !missingImage ? (
-              <BusyIndicator
-                label={t("Creo il modello 3D…")}
-                expectedS={kind ? readSecs(previewKey(kind.id, values)) : undefined}
-                hint={t("Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.")}
-              />
+              <div className="wizard-photo">
+                <BusyIndicator
+                  label={t("Creo il modello 3D…")}
+                  expectedS={kind ? readSecs(previewKey(kind.id, values)) : undefined}
+                  hint={t("Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.")}
+                />
+                {photoUrl && (
+                  <figure>
+                    <img src={photoUrl} alt="" />
+                    <figcaption className="muted small">{t("La tua foto")}</figcaption>
+                  </figure>
+                )}
+              </div>
             ) : missingImage ? (
               <div className="empty">
                 <div className="empty-title">{t("Carica un'immagine")}</div>
@@ -632,6 +651,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                   onClick={() => setWstep(n)}
                 >
                   <span className="guided-n">{i + 2}</span> {label}
+                  {n === 2 && photoUrl && <img className="wizard-step-thumb" src={photoUrl} alt="" />}
                 </button>
               </li>
             ))}
