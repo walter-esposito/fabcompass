@@ -804,3 +804,15 @@
   border-radius: 4px;
 }
 .wizard-change .wizard-nav { margin-top: 8px; }
+/* pagine a passi senza anteprima a destra: una colonna sola, non troppo larga */
+.wizard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 880px;
+}
+.wizard-body > .gen-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

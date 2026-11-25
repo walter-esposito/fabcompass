@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type CardLine, type CardParams, type CardPreview, type FdmPreviewColor } from "../../api/client";
-import { Step } from "../../components/Guided";
+import Wizard from "../../components/Wizard";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import LetteringChoice, { type Lettering } from "./LetteringChoice";
@@ -228,247 +228,264 @@ export default function CardGenerator() {
   const colorStem = preview ? preview.filename.replace(/\.stl$/i, "") : "";
 
   return (
-    <div className="gen-layout">
-      <div className="gen-controls">
-        <Step n={1} title={t("Cosa scrivere")}>
-          <label>
-            {t("Nome")}
-            <input type="text" value={name} placeholder={fontFace === "classico" ? t("es. MARIO ROSSI") : t("es. Mario Rossi")} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            {t("Ruolo")}
-            <input type="text" value={role} placeholder={fontFace === "classico" ? t("es. FOTOGRAFO") : t("es. Fotografo")} onChange={(e) => setRole(e.target.value)} />
-          </label>
-          <label>
-            {t("QR code (facoltativo)")}
-            <input type="text" value={qr} placeholder={t("es. il tuo sito o il tuo contatto")} onChange={(e) => setQr(e.target.value)} />
-          </label>
-          <FontChoice value={fontFace} onChange={setFontFace} />
-          <div className="muted small">{fontHint(fontFace, t)}</div>
-          {lines.slice(0, shownLines).map((l, i) => (
-            <div className="gen-line" key={i}>
-              <div className="guided-row">
-                <label>
-                  {t("Riga {{n}}", { n: i + 1 })}
-                  <input type="text" value={l.text} placeholder={t("es. telefono o email")} onChange={(e) => setLine(i, { text: e.target.value })} />
-                </label>
-                <label>
-                  {t("Icona")}
-                  <select value={l.icon} onChange={(e) => setLine(i, { icon: e.target.value })}>
-                    <option value="">{t("Nessuna")}</option>
-                    {LINE_ICONS.map((ic) => (
-                      <option key={ic.value} value={ic.value}>
-                        {t(ic.label)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="guided-row">
-                <label>
-                  {t("Dimensione (mm)")}
-                  <select value={l.size} onChange={(e) => setLine(i, { size: e.target.value })}>
-                    {LINE_SIZES.map((sz) => (
-                      <option key={sz} value={sz}>
-                        {sz}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t("Allineamento")}
-                  <select value={l.align} onChange={(e) => setLine(i, { align: e.target.value })}>
-                    <option value="">{t("Centro")}</option>
-                    {LINE_ALIGNS.map((a) => (
-                      <option key={a.value} value={a.value}>
-                        {t(a.label)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </div>
-          ))}
-          {shownLines < lines.length && (
-            <button className="btn btn-ghost" type="button" onClick={() => setShownLines((n) => n + 1)}>
-              {t("+ Aggiungi una riga (telefono, email…)")}
-            </button>
-          )}
-        </Step>
-
-        <Step n={2} title={t("Aspetto")}>
-          <label>
-            {t("Colori")}
-            <div className="seg">
-              <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
-                {t("1 colore")}
-              </button>
-              <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
-                {t("2 colori")}
-              </button>
-            </div>
-          </label>
-          {twoColors && (
-            <div className="guided-row">
+    <Wizard
+      steps={[
+        {
+          title: t("Cosa scrivere"),
+          content: (
+            <>
               <label>
-                {t("Colore base")}
-                <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} />
+                {t("Nome")}
+                <input type="text" value={name} placeholder={fontFace === "classico" ? t("es. MARIO ROSSI") : t("es. Mario Rossi")} onChange={(e) => setName(e.target.value)} />
               </label>
               <label>
-                {t("Colore scritte e QR")}
-                <input type="color" value={featureColor} onChange={(e) => setFeatureColor(e.target.value)} />
-              </label>
-            </div>
-          )}
-          <div className="muted small">
-            {t("Misura carta di credito (85,6 × 54 mm). Con 2 colori a contrasto scritte e QR si leggono molto meglio.")}
-          </div>
-          <QrHint hasQr={qr.trim() !== ""} twoColors={twoColors && !flat} baseColor={baseColor} featureColor={featureColor} />
-          <LetteringChoice
-            lettering={lettering}
-            onLettering={chooseLettering}
-            emboss={emboss}
-            onEmboss={setEmboss}
-            twoColors={twoColors}
-          />
-          <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
-
-          <details className="gen-advanced">
-            <summary>{t("Impostazioni avanzate")}</summary>
-            <div className="guided-row">
-              <label>
-                {t("Larghezza (mm)")}
-                <input type="number" min={1} step={0.1} value={width} onChange={(e) => setWidth(e.target.value)} />
+                {t("Ruolo")}
+                <input type="text" value={role} placeholder={fontFace === "classico" ? t("es. FOTOGRAFO") : t("es. Fotografo")} onChange={(e) => setRole(e.target.value)} />
               </label>
               <label>
-                {t("Altezza (mm)")}
-                <input type="number" min={1} step={0.1} value={height} onChange={(e) => setHeight(e.target.value)} />
+                {t("QR code (facoltativo)")}
+                <input type="text" value={qr} placeholder={t("es. il tuo sito o il tuo contatto")} onChange={(e) => setQr(e.target.value)} />
               </label>
-            </div>
-            <div className="guided-row">
-              <label>
-                {t("Carattere (mm)")}
-                <input type="number" min={2} step={0.5} value={font} onChange={(e) => setFont(e.target.value)} />
-              </label>
-              <label>
-                {t("Spazio tra le lettere (mm)")}
-                <input type="number" min={0} max={5} step={0.1} value={charSpacing} onChange={(e) => setCharSpacing(e.target.value)} />
-              </label>
-            </div>
-            <div className="guided-row">
-              <label>
-                {t("Spessore base (mm)")}
-                <input type="number" min={0.5} step={0.5} value={base} onChange={(e) => setBase(e.target.value)} />
-              </label>
-            </div>
-            <label>
-              {t("Icona o logo a sinistra (PNG, JPEG o SVG)")}
-              <input type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" onChange={(e) => void onIconFile(e)} />
-            </label>
-            <ImageAssist
-              key={iconUploads}
-              style="disegno"
-              value={iconB64}
-              onChange={(b64, url) => {
-                setIconB64(b64);
-                setIconPreviewUrl(url);
-              }}
-            />
-            {iconPreviewUrl !== "" && (
-              <div className="guided-row" style={{ alignItems: "center" }}>
-                <img
-                  src={iconPreviewUrl}
-                  alt={t("Icona (PNG o SVG)")}
-                  style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}
-                />
-                <button className="btn btn-ghost" type="button" onClick={() => { setIconB64(""); setIconPreviewUrl(""); }}>
-                  {t("Rimuovi")}
-                </button>
-              </div>
-            )}
-            {iconB64 !== "" && !iconPreviewUrl.startsWith("data:image/svg") && (
-              <InkPreview imageB64={iconB64} sizeMm={14} />
-            )}
-            {!inlay && (
-              <label className="gen-check">
-                <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} />{" "}
-                {t("Solo la base piatta (senza scritte in rilievo)")}
-              </label>
-            )}
-          </details>
-        </Step>
-      </div>
-
-      <div className="gen-stage">
-        <div className="gen-follow">
-          <div className="panel gen-preview">
-            <h3>
-              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-            </h3>
-            {previewError && <div className="status-err">{previewError}</div>}
-            {preview ? (
-              <div style={previewError ? { opacity: 0.4 } : undefined}>
-                {preview.base_stl_b64 && preview.features_stl_b64 ? (
-                  <StlPreview
-                    stlB64={preview.stl_b64}
-                    parts={[
-                      { stlB64: preview.base_stl_b64, colorHex: baseColor },
-                      { stlB64: preview.features_stl_b64, colorHex: featureColor },
-                    ]}
-                  />
-                ) : (
-                  <StlPreview stlB64={preview.stl_b64} />
-                )}
-                <div className="muted">
-                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+              <FontChoice value={fontFace} onChange={setFontFace} />
+              <div className="muted small">{fontHint(fontFace, t)}</div>
+              {lines.slice(0, shownLines).map((l, i) => (
+                <div className="gen-line" key={i}>
+                  <div className="guided-row">
+                    <label>
+                      {t("Riga {{n}}", { n: i + 1 })}
+                      <input type="text" value={l.text} placeholder={t("es. telefono o email")} onChange={(e) => setLine(i, { text: e.target.value })} />
+                    </label>
+                    <label>
+                      {t("Icona")}
+                      <select value={l.icon} onChange={(e) => setLine(i, { icon: e.target.value })}>
+                        <option value="">{t("Nessuna")}</option>
+                        {LINE_ICONS.map((ic) => (
+                          <option key={ic.value} value={ic.value}>
+                            {t(ic.label)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="guided-row">
+                    <label>
+                      {t("Dimensione (mm)")}
+                      <select value={l.size} onChange={(e) => setLine(i, { size: e.target.value })}>
+                        {LINE_SIZES.map((sz) => (
+                          <option key={sz} value={sz}>
+                            {sz}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t("Allineamento")}
+                      <select value={l.align} onChange={(e) => setLine(i, { align: e.target.value })}>
+                        <option value="">{t("Centro")}</option>
+                        {LINE_ALIGNS.map((a) => (
+                          <option key={a.value} value={a.value}>
+                            {t(a.label)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
-                {preview.auto_fit && (
-                  <div className="muted small">
-                    {t("Per far stare tutto ho rimpicciolito:")}{" "}
-                    {[
-                      preview.auto_fit.font !== preview.auto_fit.font_was &&
-                        t("carattere {{f}} mm (era {{fw}})", { f: preview.auto_fit.font, fw: preview.auto_fit.font_was }),
-                      preview.auto_fit.qr_cell !== preview.auto_fit.qr_cell_was &&
-                        t("quadratini del QR {{c}} mm (erano {{cw}})", { c: preview.auto_fit.qr_cell, cw: preview.auto_fit.qr_cell_was }),
-                    ]
-                      .filter(Boolean)
-                      .join(", ")}
-                    {". "}
-                    {t("Se preferisci, accorcia il testo o scegli un biglietto più grande in «Impostazioni avanzate».")}
+              ))}
+              {shownLines < lines.length && (
+                <button className="btn btn-ghost" type="button" onClick={() => setShownLines((n) => n + 1)}>
+                  {t("+ Aggiungi una riga (telefono, email…)")}
+                </button>
+              )}
+            </>
+          ),
+        },
+        {
+          title: t("Aspetto"),
+          content: (
+            <>
+              <label>
+                {t("Colori")}
+                <div className="seg">
+                  <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
+                    {t("1 colore")}
+                  </button>
+                  <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
+                    {t("2 colori")}
+                  </button>
+                </div>
+              </label>
+              {twoColors && (
+                <div className="guided-row">
+                  <label>
+                    {t("Colore base")}
+                    <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Colore scritte e QR")}
+                    <input type="color" value={featureColor} onChange={(e) => setFeatureColor(e.target.value)} />
+                  </label>
+                </div>
+              )}
+              <div className="muted small">
+                {t("Misura carta di credito (85,6 × 54 mm). Con 2 colori a contrasto scritte e QR si leggono molto meglio.")}
+              </div>
+              <QrHint hasQr={qr.trim() !== ""} twoColors={twoColors && !flat} baseColor={baseColor} featureColor={featureColor} />
+              <LetteringChoice
+                lettering={lettering}
+                onLettering={chooseLettering}
+                emboss={emboss}
+                onEmboss={setEmboss}
+                twoColors={twoColors}
+              />
+              <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
+
+              <details className="gen-advanced">
+                <summary>{t("Impostazioni avanzate")}</summary>
+                <div className="guided-row">
+                  <label>
+                    {t("Larghezza (mm)")}
+                    <input type="number" min={1} step={0.1} value={width} onChange={(e) => setWidth(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Altezza (mm)")}
+                    <input type="number" min={1} step={0.1} value={height} onChange={(e) => setHeight(e.target.value)} />
+                  </label>
+                </div>
+                <div className="guided-row">
+                  <label>
+                    {t("Carattere (mm)")}
+                    <input type="number" min={2} step={0.5} value={font} onChange={(e) => setFont(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Spazio tra le lettere (mm)")}
+                    <input type="number" min={0} max={5} step={0.1} value={charSpacing} onChange={(e) => setCharSpacing(e.target.value)} />
+                  </label>
+                </div>
+                <div className="guided-row">
+                  <label>
+                    {t("Spessore base (mm)")}
+                    <input type="number" min={0.5} step={0.5} value={base} onChange={(e) => setBase(e.target.value)} />
+                  </label>
+                </div>
+                <label>
+                  {t("Icona o logo a sinistra (PNG, JPEG o SVG)")}
+                  <input type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" onChange={(e) => void onIconFile(e)} />
+                </label>
+                <ImageAssist
+                  key={iconUploads}
+                  style="disegno"
+                  value={iconB64}
+                  onChange={(b64, url) => {
+                    setIconB64(b64);
+                    setIconPreviewUrl(url);
+                  }}
+                />
+                {iconPreviewUrl !== "" && (
+                  <div className="guided-row" style={{ alignItems: "center" }}>
+                    <img
+                      src={iconPreviewUrl}
+                      alt={t("Icona (PNG o SVG)")}
+                      style={{ width: 56, height: 56, objectFit: "contain", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}
+                    />
+                    <button className="btn btn-ghost" type="button" onClick={() => { setIconB64(""); setIconPreviewUrl(""); }}>
+                      {t("Rimuovi")}
+                    </button>
                   </div>
                 )}
-                <details className="gen-downloads">
-                  <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
-                  <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>
-                    {t("STL a un colore ({{name}})", { name: preview.filename })}
-                  </a>
-                  {preview.color_3mf_b64 && (
-                    <a
-                      className="btn btn-ghost"
-                      href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
-                      download={colorStem + ".3mf"}
-                    >
-                      {t("3MF a 2 colori ({{name}})", { name: colorStem + ".3mf" })}
-                    </a>
-                  )}
-                </details>
-              </div>
-            ) : !previewError ? (
-              <div className="empty">
-                <div className="empty-title">{t("Scrivi il nome (o un QR)")}</div>
-                <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
-              </div>
-            ) : null}
-          </div>
-        </div>
+                {iconB64 !== "" && !iconPreviewUrl.startsWith("data:image/svg") && (
+                  <InkPreview imageB64={iconB64} sizeMm={14} />
+                )}
+                {!inlay && (
+                  <label className="gen-check">
+                    <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} />{" "}
+                    {t("Solo la base piatta (senza scritte in rilievo)")}
+                  </label>
+                )}
+              </details>
+            </>
+          ),
+        },
+      ]}
+      final={{
+        title: t("Anteprima e stampa"),
+        content: (
+          <GeneratorPrint
+            step={3}
+            ready={ready}
+            notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima il nome o un QR (passo 1).")}
+            colors={twoColors && !flat ? [baseColor, featureColor] : null}
+            createJob={(machineId, fp) => api.cardJob({ ...params!, ...colorFields }, machineId, fp)}
+          />
+        ),
+      }}
+      aside={
 
-        <GeneratorPrint
-          ready={ready}
-          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima il nome o un QR (passo 1).")}
-          colors={twoColors && !flat ? [baseColor, featureColor] : null}
-          createJob={(machineId, fp) => api.cardJob({ ...params!, ...colorFields }, machineId, fp)}
-        />
-      </div>
-    </div>
+        <div className="gen-stage">
+          <div className="gen-follow">
+            <div className="panel gen-preview">
+              <h3>
+                {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+              </h3>
+              {previewError && <div className="status-err">{previewError}</div>}
+              {preview ? (
+                <div style={previewError ? { opacity: 0.4 } : undefined}>
+                  {preview.base_stl_b64 && preview.features_stl_b64 ? (
+                    <StlPreview
+                      stlB64={preview.stl_b64}
+                      parts={[
+                        { stlB64: preview.base_stl_b64, colorHex: baseColor },
+                        { stlB64: preview.features_stl_b64, colorHex: featureColor },
+                      ]}
+                    />
+                  ) : (
+                    <StlPreview stlB64={preview.stl_b64} />
+                  )}
+                  <div className="muted">
+                    {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                  </div>
+                  {preview.auto_fit && (
+                    <div className="muted small">
+                      {t("Per far stare tutto ho rimpicciolito:")}{" "}
+                      {[
+                        preview.auto_fit.font !== preview.auto_fit.font_was &&
+                          t("carattere {{f}} mm (era {{fw}})", { f: preview.auto_fit.font, fw: preview.auto_fit.font_was }),
+                        preview.auto_fit.qr_cell !== preview.auto_fit.qr_cell_was &&
+                          t("quadratini del QR {{c}} mm (erano {{cw}})", { c: preview.auto_fit.qr_cell, cw: preview.auto_fit.qr_cell_was }),
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                      {". "}
+                      {t("Se preferisci, accorcia il testo o scegli un biglietto più grande in «Impostazioni avanzate».")}
+                    </div>
+                  )}
+                  <details className="gen-downloads">
+                    <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                    <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>
+                      {t("STL a un colore ({{name}})", { name: preview.filename })}
+                    </a>
+                    {preview.color_3mf_b64 && (
+                      <a
+                        className="btn btn-ghost"
+                        href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
+                        download={colorStem + ".3mf"}
+                      >
+                        {t("3MF a 2 colori ({{name}})", { name: colorStem + ".3mf" })}
+                      </a>
+                    )}
+                  </details>
+                </div>
+              ) : !previewError ? (
+                <div className="empty">
+                  <div className="empty-title">{t("Scrivi il nome (o un QR)")}</div>
+                  <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+        </div>
+      }
+    />
   );
 }

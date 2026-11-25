@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import { useTranslation } from "react-i18next";
 import { api, type RetroField, type RetroKind, type RetroPreview, type RetroRequest } from "../../api/client";
-import { KindStep, Step } from "../../components/Guided";
+import { KindStep } from "../../components/Guided";
+import Wizard, { type WizardStep } from "../../components/Wizard";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
@@ -77,7 +78,6 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   // idee da foto: passo mostrato (2 foto, 3 forma, 4 colori, 5 anteprima e
   // stampa) e se il modello 3D è già stato creato: prima di «Crea il modello
   // 3D» niente anteprime (si sceglie tutto, poi si genera una volta sola)
-  const [wstep, setWstep] = useState(2);
   const [generated, setGenerated] = useState(false);
   // l'IA sta creando l'immagine (aiuto sotto la foto): l'anteprima lo mostra
   const [imageBusy, setImageBusy] = useState(false);
@@ -121,7 +121,6 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     setPreviewError("");
     setAutoColors(false);
     setMulticolor(true);
-    setWstep(2);
     setGenerated(false);
   }
 
@@ -329,6 +328,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     : undefined;
   // oggetti di un solo colore (formina, timbro...): niente scelta ne' nota
   const single = (kind?.colors.length ?? 0) <= 1;
+  // quanti passi dopo «Cosa vuoi fare» prima di anteprima e stampa
+  const wstepCount = photoFlow ? (single ? 2 : 3) : single ? 1 : 2;
   const note = kind && single
     ? ""
     : kind
@@ -471,7 +472,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   // passo 5, nella colonna di sinistra (sotto l'anteprima finiva fuori vista)
   const printPanel = (
     <GeneratorPrint
-      step={photoFlow ? (single ? 4 : 5) : 3}
+      step={2 + wstepCount}
       ready={ready}
       notReadyHint={
         previewError
@@ -604,153 +605,106 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         </div>
       </div>
 
-      {!photoFlow && printPanel}
     </div>
   );
 
-  // ---- idee da foto: passi in alto, uno alla volta (2026-11-25) ----
-  if (kind && photoFlow) {
-    const steps: [number, string][] = [
-      [2, t("La foto")],
-      [3, t("Forma e misure")],
-      ...(!single ? ([[4, t("Colori")]] as [number, string][]) : []),
-      [5, t("Anteprima e stampa")],
-    ];
-    const lastSetup = single ? 3 : 4;
-    const reachable = (n: number) => n === 2 || (n <= lastSetup && hasPhoto) || (n === 5 && generated);
-    const go = (n: number) => {
-      if (n === 5 && !generated) setGenerated(true);
-      setWstep(n);
-    };
-    const next = wstep === lastSetup ? 5 : wstep + 1;
-    const nav = (
-      <div className="wizard-nav">
-        {wstep > 2 && (
-          <button type="button" className="btn btn-ghost" onClick={() => setWstep(wstep === 5 ? lastSetup : wstep - 1)}>
-            {t("Indietro")}
-          </button>
-        )}
-        {wstep < 5 && (
-          <button type="button" className="btn btn-primary" disabled={!hasPhoto} onClick={() => go(next)}>
-            {next === 5 ? (generated ? t("Vai all'anteprima e alla stampa") : t("Crea il modello 3D")) : t("Avanti")}
-          </button>
-        )}
-        {wstep === 2 && !hasPhoto && (
-          <span className="muted small">
-            {kind.model && !modelReady ? t("Prima scarica il modello.") : t("Carica prima la foto.")}
-          </span>
-        )}
-      </div>
-    );
-    return (
-      <div className="gen-wizard">
-        {loadError && <div className="status-err">{loadError}</div>}
-        {kindStep}
-        {!picking && (
-          <ol className="wizard-steps">
-            {steps.map(([n, label], i) => (
-              <li key={n}>
-                <button
-                  type="button"
-                  className={n === wstep ? "wizard-step active" : n < wstep || (n === 5 && generated) ? "wizard-step done" : "wizard-step"}
-                  disabled={!reachable(n)}
-                  onClick={() => setWstep(n)}
-                >
-                  <span className="guided-n">{i + 2}</span> {label}
-                  {n === 2 && photoUrl && <img className="wizard-step-thumb" src={photoUrl} alt="" />}
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-        <div className="gen-layout">
-          <div className="gen-controls">
-            {/* sempre montato: sa se il modello facoltativo è già sul PC */}
-            <div style={wstep === 2 ? undefined : { display: "none" }}>
-              <Step n={2} title={t("La foto")}>
+  // ---- passi in alto, uno alla volta (2026-11-25): idee da foto e non ----
+  const wsteps: WizardStep[] = !kind
+    ? []
+    : photoFlow
+      ? [
+          {
+            title: t("La foto"),
+            canNext: hasPhoto,
+            blockedHint: kind.model && !modelReady ? t("Prima scarica il modello.") : t("Carica prima la foto."),
+            thumb: photoUrl,
+            content: (
+              <>
+                {/* sempre montato: sa se il modello facoltativo è già sul PC */}
                 {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
                 {photoFields.map(renderField)}
-                {nav}
-              </Step>
-            </div>
-            {wstep === 3 && (
-              <Step n={3} title={t("Forma e misure")}>
+              </>
+            ),
+          },
+          {
+            title: t("Forma e misure"),
+            content: (
+              <>
                 {shapeFields.map(renderField)}
                 {advancedBox}
-                {nav}
-              </Step>
-            )}
-            {wstep === 4 && !single && (
-              <Step n={4} title={t("Colori")}>
-                {photoColors}
-                {nav}
-              </Step>
-            )}
-            {wstep === 5 && (
-              <>
-                <div className="panel wizard-change">
-                  <div className="muted small">
-                    {t("Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.")}
-                  </div>
-                  <div className="wizard-nav">
-                    {steps.filter(([n]) => n < 5).map(([n, label]) => (
-                      <button key={n} type="button" className="btn btn-ghost" onClick={() => setWstep(n)}>
-                        {t("Cambia: {{what}}", { what: label.toLowerCase() })}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {printPanel}
               </>
-            )}
-          </div>
-          {stage}
-        </div>
-      </div>
-    );
-  }
+            ),
+          },
+          ...(!single ? [{ title: t("Colori"), content: photoColors }] : []),
+        ]
+      : [
+          {
+            title: t("Cosa scrivere e aspetto"),
+            canNext: !missingImage && !(kind.model && !modelReady),
+            blockedHint: missingImage ? t("Carica prima l'immagine.") : t("Prima scarica il modello."),
+            content: (
+              <>
+                {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
+                {basic.map(renderField)}
+                {advancedBox}
+              </>
+            ),
+          },
+          ...(!single
+            ? [
+                {
+                  title: t("Colori"),
+                  content: (
+                    <>
+                      <div className="seg">
+                        <button type="button" className={multicolor ? "active" : ""} onClick={() => setMulticolor(true)}>
+                          {t("{{n}} colori", { n: nColors })}
+                        </button>
+                        <button type="button" className={!multicolor ? "active" : ""} onClick={() => setMulticolor(false)}>
+                          {t("Un colore")}
+                        </button>
+                      </div>
+                      <div className="retro-colors">
+                        {(multicolor ? kindColors : kind.colors.slice(0, 1)).map((c, i) => (
+                          <label key={c.label} className="retro-color">
+                            <input
+                              type="color"
+                              value={colors[i] ?? c.default}
+                              onChange={(e) => setColors((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
+                            />
+                            <span>{multicolor ? `${i + 1}. ${t(c.label)}` : t("Colore del pezzo")}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </>
+                  ),
+                },
+              ]
+            : []),
+        ];
 
   return (
-    <div className="gen-layout">
-      <div className="gen-controls">
-        {loadError && <div className="status-err">{loadError}</div>}
-        {kindStep}
-
-        {kind && !photoFlow && (
-          <Step n={2} title={t("Cosa scrivere e aspetto")}>
-            {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
-            {basic.map(renderField)}
-
-            {!single && <label>
-              {t("Colori")}
-              <div className="seg">
-                <button type="button" className={multicolor ? "active" : ""} onClick={() => setMulticolor(true)}>
-                  {t("{{n}} colori", { n: nColors })}
-                </button>
-                <button type="button" className={!multicolor ? "active" : ""} onClick={() => setMulticolor(false)}>
-                  {t("Un colore")}
-                </button>
-              </div>
-            </label>}
-            <div className="retro-colors">
-              {(multicolor ? kindColors : kind.colors.slice(0, 1)).map((c, i) => (
-                <label key={c.label} className="retro-color">
-                  <input
-                    type="color"
-                    value={colors[i] ?? c.default}
-                    onChange={(e) => setColors((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
-                  />
-                  <span>{multicolor ? `${i + 1}. ${t(c.label)}` : t("Colore del pezzo")}</span>
-                </label>
-              ))}
-            </div>
-
-            {advancedBox}
-          </Step>
-        )}
-      </div>
-
-      {stage}
-    </div>
+    <>
+      {loadError && <div className="status-err">{loadError}</div>}
+      {kind ? (
+        <Wizard
+          first={2}
+          header={kindStep}
+          resetKey={kind.id}
+          steps={wsteps}
+          final={{ title: t("Anteprima e stampa"), content: printPanel }}
+          finishLabel={photoFlow ? t("Crea il modello 3D") : undefined}
+          onFinal={photoFlow ? () => setGenerated(true) : undefined}
+          changeNote={
+            photoFlow
+              ? t("Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.")
+              : undefined
+          }
+          aside={stage}
+        />
+      ) : (
+        kindStep
+      )}
+    </>
   );
 }

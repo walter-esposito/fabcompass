@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type FdmPreviewColor, type QrParams, type QrPreview } from "../../api/client";
-import { Step } from "../../components/Guided";
+import Wizard from "../../components/Wizard";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import QrHint from "./QrHint";
@@ -114,159 +114,177 @@ export default function QrGenerator() {
   const ready = params !== null && !previewError;
 
   return (
-    <div className="gen-layout">
-      <div className="gen-controls">
-        <Step n={1} title={t("Cosa codificare")}>
-          <label>
-            {t("Link o testo")}
-            <textarea
-              rows={3}
-              value={text}
-              placeholder={t("es. https://www.miosito.it oppure la password del Wi-Fi")}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <div className="muted small">
-            {t("Più il testo è corto, più i quadratini sono grandi e il QR si legge meglio.")}
-          </div>
-        </Step>
-
-        <Step n={2} title={t("Aspetto")}>
-          <div className="guided-row">
-            <label>
-              {t("Quadratini")}
-              <div className="seg">
-                <button type="button" className={relief === "basso" ? "active" : ""} onClick={() => setRelief("basso")}>
-                  {t("Rilievo basso")}
-                </button>
-                <button type="button" className={relief === "alto" ? "active" : ""} onClick={() => setRelief("alto")}>
-                  {t("Rilievo alto")}
-                </button>
-              </div>
-            </label>
-            <label>
-              {t("Colori")}
-              <div className="seg">
-                <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
-                  {t("1 colore")}
-                </button>
-                <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
-                  {t("2 colori")}
-                </button>
-              </div>
-            </label>
-          </div>
-          <div className="muted small">
-            {relief === "basso"
-              ? t("Rilievo basso (1 mm): stampato a 2 colori a contrasto (chiaro sotto, scuro sopra) si legge benissimo col telefono.")
-              : t("Rilievo alto (10 mm): effetto scultura; a un colore si legge solo con una luce radente.")}
-          </div>
-          {twoColors && (
-            <div className="guided-row">
+    <Wizard
+      steps={[
+        {
+          title: t("Cosa codificare"),
+          canNext: text.trim() !== "",
+          blockedHint: t("Scrivi prima un link o un testo."),
+          content: (
+            <>
               <label>
-                {t("Colore base")}
-                <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} />
-              </label>
-              <label>
-                {t("Colore quadratini")}
-                <input type="color" value={featureColor} onChange={(e) => setFeatureColor(e.target.value)} />
-              </label>
-            </div>
-          )}
-          <QrHint hasQr={twoColors} twoColors baseColor={baseColor} featureColor={featureColor} />
-          <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
-
-          <details className="gen-advanced">
-            <summary>{t("Impostazioni avanzate")}</summary>
-            <div className="guided-row">
-              <label>
-                {t("Lato quadratino (mm)")}
-                <input type="number" min={0.5} step={0.5} value={cell} onChange={(e) => setCell(e.target.value)} />
-              </label>
-              <label>
-                {t("Bordo bianco (quadratini)")}
-                <input type="number" min={0} step={1} value={quiet} onChange={(e) => setQuiet(e.target.value)} />
-              </label>
-            </div>
-            <div className="guided-row">
-              <label>
-                {t("Spessore base (mm)")}
-                <input type="number" min={0.5} step={0.5} value={base} onChange={(e) => setBase(e.target.value)} />
-              </label>
-              <label>
-                {t("Altezza totale (mm)")}
-                <input
-                  type="number"
-                  min={0.5}
-                  step={0.5}
-                  value={customHeight}
-                  placeholder={t("automatica")}
-                  onChange={(e) => setCustomHeight(e.target.value)}
+                {t("Link o testo")}
+                <textarea
+                  rows={3}
+                  value={text}
+                  placeholder={t("es. https://www.miosito.it oppure la password del Wi-Fi")}
+                  onChange={(e) => setText(e.target.value)}
                 />
               </label>
-            </div>
-            <div className="muted small">
-              {t("Il bordo bianco attorno al QR serve al telefono per riconoscerlo: lascia almeno 4 quadratini.")}
-            </div>
-          </details>
-        </Step>
-      </div>
-
-      <div className="gen-stage">
-        <div className="gen-follow">
-          <div className="panel gen-preview">
-            <h3>
-              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-            </h3>
-            {previewError && <div className="status-err">{previewError}</div>}
-            {preview ? (
-              <div style={previewError ? { opacity: 0.4 } : undefined}>
-                {preview.base_stl_b64 && preview.features_stl_b64 ? (
-                  <StlPreview
-                    stlB64={preview.stl_b64}
-                    parts={[
-                      { stlB64: preview.base_stl_b64, colorHex: baseColor },
-                      { stlB64: preview.features_stl_b64, colorHex: featureColor },
-                    ]}
-                  />
-                ) : (
-                  <StlPreview stlB64={preview.stl_b64} />
-                )}
-                <div className="muted">
-                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+              <div className="muted small">
+                {t("Più il testo è corto, più i quadratini sono grandi e il QR si legge meglio.")}
+              </div>
+            </>
+          ),
+        },
+        {
+          title: t("Aspetto"),
+          content: (
+            <>
+              <div className="guided-row">
+                <label>
+                  {t("Quadratini")}
+                  <div className="seg">
+                    <button type="button" className={relief === "basso" ? "active" : ""} onClick={() => setRelief("basso")}>
+                      {t("Rilievo basso")}
+                    </button>
+                    <button type="button" className={relief === "alto" ? "active" : ""} onClick={() => setRelief("alto")}>
+                      {t("Rilievo alto")}
+                    </button>
+                  </div>
+                </label>
+                <label>
+                  {t("Colori")}
+                  <div className="seg">
+                    <button type="button" className={!twoColors ? "active" : ""} onClick={() => chooseColors(false)}>
+                      {t("1 colore")}
+                    </button>
+                    <button type="button" className={twoColors ? "active" : ""} onClick={() => chooseColors(true)}>
+                      {t("2 colori")}
+                    </button>
+                  </div>
+                </label>
+              </div>
+              <div className="muted small">
+                {relief === "basso"
+                  ? t("Rilievo basso (1 mm): stampato a 2 colori a contrasto (chiaro sotto, scuro sopra) si legge benissimo col telefono.")
+                  : t("Rilievo alto (10 mm): effetto scultura; a un colore si legge solo con una luce radente.")}
+              </div>
+              {twoColors && (
+                <div className="guided-row">
+                  <label>
+                    {t("Colore base")}
+                    <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Colore quadratini")}
+                    <input type="color" value={featureColor} onChange={(e) => setFeatureColor(e.target.value)} />
+                  </label>
                 </div>
-                <details className="gen-downloads">
-                  <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
-                  <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>
-                    {t("STL a un colore ({{name}})", { name: preview.filename })}
-                  </a>
-                  {preview.color_3mf_b64 && (
-                    <a
-                      className="btn btn-ghost"
-                      href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
-                      download={colorStem + ".3mf"}
-                    >
-                      {t("3MF a 2 colori ({{name}})", { name: colorStem + ".3mf" })}
-                    </a>
+              )}
+              <QrHint hasQr={twoColors} twoColors baseColor={baseColor} featureColor={featureColor} />
+              <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
+
+              <details className="gen-advanced">
+                <summary>{t("Impostazioni avanzate")}</summary>
+                <div className="guided-row">
+                  <label>
+                    {t("Lato quadratino (mm)")}
+                    <input type="number" min={0.5} step={0.5} value={cell} onChange={(e) => setCell(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Bordo bianco (quadratini)")}
+                    <input type="number" min={0} step={1} value={quiet} onChange={(e) => setQuiet(e.target.value)} />
+                  </label>
+                </div>
+                <div className="guided-row">
+                  <label>
+                    {t("Spessore base (mm)")}
+                    <input type="number" min={0.5} step={0.5} value={base} onChange={(e) => setBase(e.target.value)} />
+                  </label>
+                  <label>
+                    {t("Altezza totale (mm)")}
+                    <input
+                      type="number"
+                      min={0.5}
+                      step={0.5}
+                      value={customHeight}
+                      placeholder={t("automatica")}
+                      onChange={(e) => setCustomHeight(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="muted small">
+                  {t("Il bordo bianco attorno al QR serve al telefono per riconoscerlo: lascia almeno 4 quadratini.")}
+                </div>
+              </details>
+            </>
+          ),
+        },
+      ]}
+      final={{
+        title: t("Anteprima e stampa"),
+        content: (
+          <GeneratorPrint
+            step={3}
+            ready={ready}
+            notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima un link o un testo (passo 1).")}
+            colors={twoColors ? [baseColor, featureColor] : null}
+            createJob={(machineId, fp) => api.qrJob({ ...params!, ...colorFields }, machineId, fp)}
+          />
+        ),
+      }}
+      aside={
+
+        <div className="gen-stage">
+          <div className="gen-follow">
+            <div className="panel gen-preview">
+              <h3>
+                {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+              </h3>
+              {previewError && <div className="status-err">{previewError}</div>}
+              {preview ? (
+                <div style={previewError ? { opacity: 0.4 } : undefined}>
+                  {preview.base_stl_b64 && preview.features_stl_b64 ? (
+                    <StlPreview
+                      stlB64={preview.stl_b64}
+                      parts={[
+                        { stlB64: preview.base_stl_b64, colorHex: baseColor },
+                        { stlB64: preview.features_stl_b64, colorHex: featureColor },
+                      ]}
+                    />
+                  ) : (
+                    <StlPreview stlB64={preview.stl_b64} />
                   )}
-                </details>
-              </div>
-            ) : !previewError ? (
-              <div className="empty">
-                <div className="empty-title">{t("Scrivi un link o un testo")}</div>
-                <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
-              </div>
-            ) : null}
+                  <div className="muted">
+                    {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                  </div>
+                  <details className="gen-downloads">
+                    <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                    <a className="btn btn-ghost" href={stlUrl} download={preview.filename}>
+                      {t("STL a un colore ({{name}})", { name: preview.filename })}
+                    </a>
+                    {preview.color_3mf_b64 && (
+                      <a
+                        className="btn btn-ghost"
+                        href={"data:application/octet-stream;base64," + preview.color_3mf_b64}
+                        download={colorStem + ".3mf"}
+                      >
+                        {t("3MF a 2 colori ({{name}})", { name: colorStem + ".3mf" })}
+                      </a>
+                    )}
+                  </details>
+                </div>
+              ) : !previewError ? (
+                <div className="empty">
+                  <div className="empty-title">{t("Scrivi un link o un testo")}</div>
+                  <div className="empty-sub">{t("L'anteprima 3D compare qui e si aggiorna da sola a ogni modifica.")}</div>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
-
-        <GeneratorPrint
-          ready={ready}
-          notReadyHint={previewError ? t("Prima correggi l'errore dell'anteprima.") : t("Scrivi prima un link o un testo (passo 1).")}
-          colors={twoColors ? [baseColor, featureColor] : null}
-          createJob={(machineId, fp) => api.qrJob({ ...params!, ...colorFields }, machineId, fp)}
-        />
-      </div>
-    </div>
+      }
+    />
   );
 }

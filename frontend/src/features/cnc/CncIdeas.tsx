@@ -10,7 +10,8 @@ import {
   type RetroField,
 } from "../../api/client";
 import type { Job, MachineProfile } from "../../types";
-import { KindStep, RunPanel, Step, baseName } from "../../components/Guided";
+import { KindStep, RunPanel, baseName } from "../../components/Guided";
+import Wizard from "../../components/Wizard";
 import ToolpathViewer from "./ToolpathViewer";
 import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
@@ -318,8 +319,10 @@ export default function CncIdeas({
         {t("Oggetti pronti da fare con la CNC: scegli l'idea, scrivi il testo, scegli materiale e frese. Velocità e passate sono già calcolate.")}
       </p>
       {loadError && <div className="status-err">{loadError}</div>}
-      <div className="gen-layout">
-        <div className="gen-controls">
+      {kind ? (
+        <Wizard
+          first={2}
+          header={
           <KindStep
             n={1}
             open={picking}
@@ -343,209 +346,267 @@ export default function CncIdeas({
               ))}
             </div>
           </KindStep>
-          {kind && (
-            <Step n={2} title={t("Misure e scritte")}>
-              {basic.map(renderField)}
-              {advanced.length > 0 && (
-                <details className="gen-advanced">
-                  <summary>{t("Impostazioni avanzate")}</summary>
-                  {advanced.map(renderField)}
-                </details>
-              )}
-            </Step>
-          )}
-          {kind && (
-            <Step n={3} title={t("Macchina, materiale e frese")}>
-              <label>
-                {t("CNC")}
-                <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-                  {machines.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("Materiale")}
-                <select value={material} onChange={(e) => setMaterial(e.target.value)}>
-                  {materials.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {t(m.name)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("Fresa piatta (diametro)")}
-                <select value={String(toolD)} onChange={(e) => setToolD(Number(e.target.value))}>
-                  {FLAT_TOOLS.map((d) => (
-                    <option key={d} value={d}>
-                      {d === 3.175 ? t("3,175 mm (1/8\", la più comune)") : `${String(d).replace(".", ",")} mm`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {feedsFlat && (
-                <div className="muted small">
-                  {t("Fresa piatta: {{rpm}} giri, {{feed}} mm/min, passate da {{sd}} mm", { rpm: feedsFlat.rpm, feed: feedsFlat.feed, sd: feedsFlat.stepdown })}
-                </div>
-              )}
-              {usesV && (
+          }
+          resetKey={kind.id}
+          steps={[
+            {
+              title: t("Misure e scritte"),
+              canNext: !missingFile,
+              blockedHint: t("Carica prima la foto."),
+              content: (
                 <>
-                  <label>
-                    {t("Fresa a V (angolo della punta)")}
-                    <div className="seg">
-                      {[30, 60, 90].map((a) => (
-                        <button key={a} type="button" className={vAngle === a ? "active" : ""} onClick={() => setVAngle(a)}>
-                          {a}°
-                        </button>
-                      ))}
-                    </div>
-                  </label>
-                  {feedsV && (
-                    <div className="muted small">
-                      {t("Fresa a V: {{rpm}} giri, {{feed}} mm/min", { rpm: feedsV.rpm, feed: feedsV.feed })}
-                    </div>
-                  )}
+            {basic.map(renderField)}
+            {advanced.length > 0 && (
+              <details className="gen-advanced">
+                <summary>{t("Impostazioni avanzate")}</summary>
+                {advanced.map(renderField)}
+              </details>
+            )}
                 </>
-              )}
-              {feedsFlat?.note && <div className="hint-warn">{t(feedsFlat.note)}</div>}
-              <div className="muted small">{t("Valori di partenza prudenti: se la fresa fischia o brucia il legno, abbassa i giri o alza l'avanzamento.")}</div>
-            </Step>
-          )}
-        </div>
-
-        <div className="gen-stage">
-          <div className="gen-follow">
-            <div className="panel gen-preview">
-              <h3>
-                {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-              </h3>
-              {previewError && <div className="status-err">{previewError}</div>}
-              {preview ? (
-                <div style={previewError ? { opacity: 0.4 } : undefined}>
-                  {preview.pngs.length > 1 && (
-                    <div className="seg">
-                      {preview.pngs.map((_p, i) => (
-                        <button key={i} type="button" className={i === sheetIdx ? "active" : ""} onClick={() => setSheetIdx(i)}>
-                          {t("Foglio {{n}}", { n: i + 1 })}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <img className="laser-idea-view" src={"data:image/png;base64," + (preview.pngs[sheetIdx] ?? preview.pngs[0])} alt="" />
-                  {preview.steps[0] && (
-                    <div className="muted">
-                      {preview.thickness > 0
-                        ? t("Materiale: almeno {{w}} × {{h}} mm, spessore {{th}} mm", {
-                            w: Math.ceil(preview.steps[0].stock[0]),
-                            h: Math.ceil(preview.steps[0].stock[1]),
-                            th: preview.thickness,
-                          })
-                        : t("Zona di lavoro {{w}} × {{h}} mm", { w: Math.ceil(preview.steps[0].stock[0]), h: Math.ceil(preview.steps[0].stock[1]) })}
-                      {" · "}
-                      {t("circa {{min}} min in tutto", { min: Math.max(1, Math.round(preview.total_min)) })}
-                    </div>
-                  )}
-                  <ol className="cnc-steps">
-                    {preview.steps.map((s) => (
-                      <li key={s.index}>
-                        <strong>{t(s.tool_name)}</strong>
-                        {s.title ? ` · ${t(s.title)}` : ""} · {t("circa {{min}} min", { min: Math.max(1, Math.round(s.est_time_min)) })}
-                        <div className="muted small">{s.what.map((w) => t(w)).join(" · ")}</div>
-                      </li>
+              ),
+            },
+            {
+              title: t("Macchina, materiale e frese"),
+              content: (
+                <>
+            <label>
+              {t("CNC")}
+              <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+                {machines.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Materiale")}
+              <select value={material} onChange={(e) => setMaterial(e.target.value)}>
+                {materials.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {t(m.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Fresa piatta (diametro)")}
+              <select value={String(toolD)} onChange={(e) => setToolD(Number(e.target.value))}>
+                {FLAT_TOOLS.map((d) => (
+                  <option key={d} value={d}>
+                    {d === 3.175 ? t("3,175 mm (1/8\", la più comune)") : `${String(d).replace(".", ",")} mm`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {feedsFlat && (
+              <div className="muted small">
+                {t("Fresa piatta: {{rpm}} giri, {{feed}} mm/min, passate da {{sd}} mm", { rpm: feedsFlat.rpm, feed: feedsFlat.feed, sd: feedsFlat.stepdown })}
+              </div>
+            )}
+            {usesV && (
+              <>
+                <label>
+                  {t("Fresa a V (angolo della punta)")}
+                  <div className="seg">
+                    {[30, 60, 90].map((a) => (
+                      <button key={a} type="button" className={vAngle === a ? "active" : ""} onClick={() => setVAngle(a)}>
+                        {a}°
+                      </button>
                     ))}
-                  </ol>
-                  {preview.notes.map((n) => (
-                    <div key={n} className="hint-warn">
-                      {t(n)}
-                    </div>
-                  ))}
-                </div>
-              ) : !previewError ? (
-                <div className="empty">
-                  <div className="empty-title">{missingFile ? t("Carica la foto") : t("Preparo l'anteprima…")}</div>
-                  <div className="empty-sub">
-                    {missingFile
-                      ? t("Al passo 2 scegli la foto dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")
-                      : t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}
                   </div>
-                </div>
-              ) : null}
+                </label>
+                {feedsV && (
+                  <div className="muted small">
+                    {t("Fresa a V: {{rpm}} giri, {{feed}} mm/min", { rpm: feedsV.rpm, feed: feedsV.feed })}
+                  </div>
+                )}
+              </>
+            )}
+            {feedsFlat?.note && <div className="hint-warn">{t(feedsFlat.note)}</div>}
+            <div className="muted small">{t("Valori di partenza prudenti: se la fresa fischia o brucia il legno, abbassa i giri o alza l'avanzamento.")}</div>
+                </>
+              ),
+            },
+          ]}
+          changeNote={t("Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola: poi premi di nuovo «Prepara i file per la CNC».")}
+          final={{
+            title: t("Prepara e lavora"),
+            content: (
+              <>
+                <div className="panel guided-step">
+                  <h3>
+                    <span className="guided-n">4</span> {t("Prepara i file")}
+                  </h3>
               <div className="conn-actions">
                 <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
                   {jobBusy ? t("Preparo i file…") : t("Prepara i file per la CNC")}
                 </button>
               </div>
               {jobError && <div className="status-err">{jobError}</div>}
-            </div>
-          </div>
-
-          {result && step && (
-            <>
-              <div className="panel">
-                <h3>{t("Risultato")}</h3>
-                <div className="status-ok">
-                  {result.steps.length > 1
-                    ? t("Pronti {{n}} file: uno per fresa. Falli nell'ordine.", { n: result.steps.length })
-                    : t("File pronto.")}
                 </div>
-                {result.steps.length > 1 && (
-                  <div className="seg">
-                    {result.steps.map((s, i) => (
-                      <button key={s.index} type="button" className={i === stepIdx ? "active" : ""} onClick={() => void openStep(result, i)}>
-                        {t("Passo {{n}}", { n: i + 1 })}
-                      </button>
-                    ))}
+                {result && step && (
+                  <>
+                <div className="panel">
+                  <h3>{t("Risultato")}</h3>
+                  <div className="status-ok">
+                    {result.steps.length > 1
+                      ? t("Pronti {{n}} file: uno per fresa. Falli nell'ordine.", { n: result.steps.length })
+                      : t("File pronto.")}
                   </div>
+                  {result.steps.length > 1 && (
+                    <div className="seg">
+                      {result.steps.map((s, i) => (
+                        <button key={s.index} type="button" className={i === stepIdx ? "active" : ""} onClick={() => void openStep(result, i)}>
+                          {t("Passo {{n}}", { n: i + 1 })}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="cnc-step-howto">
+                    <strong>{t("Passo {{n}}: {{tool}}", { n: stepIdx + 1, tool: t(step.tool_name) })}</strong>
+                    {step.title && <div className="muted small">{t(step.title)}</div>}
+                    <div>
+                      {firstOfSheet
+                        ? step.sheet > 0
+                          ? t("Metti il materiale nuovo, monta la {{tool}} e rifai lo zero X, Y e Z.", { tool: t(step.tool_name) })
+                          : t("Monta la {{tool}}. Zero X e Y sull'angolo in basso a sinistra del materiale, Z sulla superficie.", { tool: t(step.tool_name) })
+                        : t("Cambia fresa: monta la {{tool}} e rifai SOLO lo zero Z sulla superficie. Non toccare X e Y: il pezzo resta fermo.", { tool: t(step.tool_name) })}
+                    </div>
+                    <div className="muted small">
+                      {step.what.map((w) => t(w)).join(" · ")} · {t("{{rpm}} giri, {{feed}} mm/min", { rpm: step.rpm, feed: step.feed })} ·{" "}
+                      {t("circa {{min}} min", { min: Math.max(1, Math.round(step.est_time_min)) })}
+                    </div>
+                    <button type="button" className="btn btn-ghost" onClick={onGoMachine}>
+                      {t("Come si fa lo zero? (scheda Macchina)")}
+                    </button>
+                  </div>
+                </div>
+                {stepJob && (
+                  <RunPanel
+                    process="cnc"
+                    machineId={machineId}
+                    jobId={stepJob.id}
+                    gcode={gcode}
+                    filename={`${baseName(stepJob.name)}${String(machine?.file_extension ?? ".nc")}`}
+                    checklist={checklist}
+                  />
                 )}
-                <div className="cnc-step-howto">
-                  <strong>{t("Passo {{n}}: {{tool}}", { n: stepIdx + 1, tool: t(step.tool_name) })}</strong>
-                  {step.title && <div className="muted small">{t(step.title)}</div>}
-                  <div>
-                    {firstOfSheet
-                      ? step.sheet > 0
-                        ? t("Metti il materiale nuovo, monta la {{tool}} e rifai lo zero X, Y e Z.", { tool: t(step.tool_name) })
-                        : t("Monta la {{tool}}. Zero X e Y sull'angolo in basso a sinistra del materiale, Z sulla superficie.", { tool: t(step.tool_name) })
-                      : t("Cambia fresa: monta la {{tool}} e rifai SOLO lo zero Z sulla superficie. Non toccare X e Y: il pezzo resta fermo.", { tool: t(step.tool_name) })}
-                  </div>
-                  <div className="muted small">
-                    {step.what.map((w) => t(w)).join(" · ")} · {t("{{rpm}} giri, {{feed}} mm/min", { rpm: step.rpm, feed: step.feed })} ·{" "}
-                    {t("circa {{min}} min", { min: Math.max(1, Math.round(step.est_time_min)) })}
-                  </div>
-                  <button type="button" className="btn btn-ghost" onClick={onGoMachine}>
-                    {t("Come si fa lo zero? (scheda Macchina)")}
-                  </button>
+                  </>
+                )}
+              </>
+            ),
+          }}
+          aside={
+            <div className="gen-stage">
+              <div className="gen-follow">
+                <div className="panel gen-preview">
+                  <h3>
+                    {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+                  </h3>
+                  {previewError && <div className="status-err">{previewError}</div>}
+                  {preview ? (
+                    <div style={previewError ? { opacity: 0.4 } : undefined}>
+                      {preview.pngs.length > 1 && (
+                        <div className="seg">
+                          {preview.pngs.map((_p, i) => (
+                            <button key={i} type="button" className={i === sheetIdx ? "active" : ""} onClick={() => setSheetIdx(i)}>
+                              {t("Foglio {{n}}", { n: i + 1 })}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <img className="laser-idea-view" src={"data:image/png;base64," + (preview.pngs[sheetIdx] ?? preview.pngs[0])} alt="" />
+                      {preview.steps[0] && (
+                        <div className="muted">
+                          {preview.thickness > 0
+                            ? t("Materiale: almeno {{w}} × {{h}} mm, spessore {{th}} mm", {
+                                w: Math.ceil(preview.steps[0].stock[0]),
+                                h: Math.ceil(preview.steps[0].stock[1]),
+                                th: preview.thickness,
+                              })
+                            : t("Zona di lavoro {{w}} × {{h}} mm", { w: Math.ceil(preview.steps[0].stock[0]), h: Math.ceil(preview.steps[0].stock[1]) })}
+                          {" · "}
+                          {t("circa {{min}} min in tutto", { min: Math.max(1, Math.round(preview.total_min)) })}
+                        </div>
+                      )}
+                      <ol className="cnc-steps">
+                        {preview.steps.map((s) => (
+                          <li key={s.index}>
+                            <strong>{t(s.tool_name)}</strong>
+                            {s.title ? ` · ${t(s.title)}` : ""} · {t("circa {{min}} min", { min: Math.max(1, Math.round(s.est_time_min)) })}
+                            <div className="muted small">{s.what.map((w) => t(w)).join(" · ")}</div>
+                          </li>
+                        ))}
+                      </ol>
+                      {preview.notes.map((n) => (
+                        <div key={n} className="hint-warn">
+                          {t(n)}
+                        </div>
+                      ))}
+                    </div>
+                  ) : !previewError ? (
+                    <div className="empty">
+                      <div className="empty-title">{missingFile ? t("Carica la foto") : t("Preparo l'anteprima…")}</div>
+                      <div className="empty-sub">
+                        {missingFile
+                          ? t("Al passo 2 scegli la foto dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")
+                          : t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-                {stepJob?.preview && <ToolpathViewer preview={stepJob.preview} mode="cnc" />}
               </div>
-              <SimulatePanel
-                steps={result.steps
-                  .filter((s) => s.job_id)
-                  .map((s) => ({ jobId: s.job_id!, toolD: s.tool === "v" ? 6 : toolD, angle: s.tool === "v" ? vAngle : null }))}
-                thickness={result.thickness || undefined}
-              />
-              {stepJob && (
-                <RunPanel
-                  process="cnc"
-                  machineId={machineId}
-                  jobId={stepJob.id}
-                  gcode={gcode}
-                  filename={`${baseName(stepJob.name)}${String(machine?.file_extension ?? ".nc")}`}
-                  checklist={checklist}
-                />
+              {result && step && (
+                <>
+                  {stepJob?.preview && (
+                    <div className="panel">
+                      <h3>{t("Percorso della fresa")}</h3>
+                      <ToolpathViewer preview={stepJob.preview} mode="cnc" />
+                    </div>
+                  )}
+                        <SimulatePanel
+                          steps={result.steps
+                            .filter((s) => s.job_id)
+                            .map((s) => ({ jobId: s.job_id!, toolD: s.tool === "v" ? 6 : toolD, angle: s.tool === "v" ? vAngle : null }))}
+                          thickness={result.thickness || undefined}
+                        />
+                        <div className="panel">
+                          <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
+                            {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+                          </button>
+                          {showGcode && <pre className="gcode">{gcode.length > 200000 ? gcode.slice(0, 200000) + "\n…" : gcode}</pre>}
+                        </div>
+                </>
               )}
-              <div className="panel">
-                <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
-                  {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
-                </button>
-                {showGcode && <pre className="gcode">{gcode.length > 200000 ? gcode.slice(0, 200000) + "\n…" : gcode}</pre>}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
+          }
+        />
+      ) : (
+        <KindStep
+          n={1}
+          open={picking}
+          label={undefined}
+          desc={undefined}
+          onReopen={() => setPicking(true)}
+        >
+          <div className="retro-kinds">
+            {kinds.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                className={k.id === kindId ? "retro-kind active" : "retro-kind"}
+                onClick={() => {
+                  if (k.id !== kindId) choose(k);
+                  setPicking(false);
+                }}
+              >
+                {t(k.label)}
+              </button>
+            ))}
+          </div>
+        </KindStep>
+      )}
     </>
   );
 }
