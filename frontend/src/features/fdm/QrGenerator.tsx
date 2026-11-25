@@ -32,6 +32,8 @@ export default function QrGenerator() {
   // 2 colori) e copie sul piatto.
   const [faceDown, setFaceDown] = useState(false);
   const [copies, setCopies] = useState(1);
+  // supporto facoltativo: la targhetta si infila in piedi (2026-11-25)
+  const [stand, setStand] = useState(false);
   function chooseColors(two: boolean) {
     setTwoColors(two);
     if (!two) setFaceDown(false);
@@ -69,8 +71,9 @@ export default function QrGenerator() {
       cell: num(cell),
       quiet: Number.isFinite(q) ? q : undefined,
       base: b,
+      ...(stand ? { stand: true } : {}),
     };
-  }, [text, relief, cell, quiet, base, customHeight]);
+  }, [text, relief, cell, quiet, base, customHeight, stand]);
 
   const colorFields: FdmPreviewColor = useMemo(
     () => ({
@@ -184,6 +187,22 @@ export default function QrGenerator() {
               )}
               <QrHint hasQr={twoColors} twoColors baseColor={baseColor} featureColor={featureColor} />
               <PlateOptions faceDown={faceDown} onFaceDown={chooseFaceDown} copies={copies} onCopies={setCopies} />
+              <label>
+                {t("Supporto per tenerlo in piedi")}
+                <div className="seg">
+                  <button type="button" className={!stand ? "active" : ""} onClick={() => setStand(false)}>
+                    {t("Nessuno")}
+                  </button>
+                  <button type="button" className={stand ? "active" : ""} onClick={() => setStand(true)}>
+                    {t("Stampa anche il supporto")}
+                  </button>
+                </div>
+              </label>
+              {stand && (
+                <div className="muted small">
+                  {t("Una base con una fessura, stampata accanto al QR: la targhetta ci si infila in piedi, un po' inclinata all'indietro. La fessura tiene solo il bordo bianco, il codice resta tutto visibile.")}
+                </div>
+              )}
 
               <details className="gen-advanced">
                 <summary>{t("Impostazioni avanzate")}</summary>
@@ -251,7 +270,18 @@ export default function QrGenerator() {
                       parts={[
                         { stlB64: preview.base_stl_b64, colorHex: baseColor },
                         { stlB64: preview.features_stl_b64, colorHex: featureColor },
+                        ...(preview.stand_stl_b64 ? [{ stlB64: preview.stand_stl_b64, colorHex: baseColor }] : []),
                       ]}
+                      zUp={!!preview.stand_stl_b64}
+                    />
+                  ) : preview.stand_stl_b64 ? (
+                    <StlPreview
+                      stlB64={preview.stl_b64}
+                      parts={[
+                        { stlB64: preview.stl_b64, colorHex: "#9aa3b2" },
+                        { stlB64: preview.stand_stl_b64, colorHex: "#9aa3b2" },
+                      ]}
+                      zUp
                     />
                   ) : (
                     <StlPreview stlB64={preview.stl_b64} />

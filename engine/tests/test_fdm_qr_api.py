@@ -177,3 +177,32 @@ def test_qr_job_422_bad_geometry(client, body):
         "/api/fdm/qr/job", json={**body, "machine_id": "fdm_generic"})
     assert r.status_code == 422
     assert r.json()["detail"]
+
+
+def test_supporto_facoltativo_per_la_targhetta(client):
+    """Supporto dove infilare il QR in piedi (2026-11-25): l'anteprima lo
+    restituisce a parte, il file da stampare lo contiene accanto al QR."""
+    import io
+    import zipfile
+
+    import trimesh
+
+    from app.services.fdm import qr3d
+
+    r = client.post("/api/fdm/qr/preview", json={**QR, "stand": True})
+    assert r.status_code == 200, r.text
+    m = trimesh.load(io.BytesIO(base64.b64decode(r.json()["stand_stl_b64"])), file_type="stl")
+    span = r.json()["width_mm"]
+    assert m.bounds[1][1] < 0                      # davanti alla targhetta, non sopra
+    assert m.extents[0] > span                     # piu' largo della targhetta
+    thick, depth = qr3d.stand_size(qr3d.QrParams(**QR))
+    assert thick == QR["base"] and 4 <= depth <= 10  # la fessura prende solo il bordo bianco
+    assert "stand_stl_b64" not in client.post("/api/fdm/qr/preview", json=QR).json()
+
+    body = main_mod.QrJobParamsIn(**QR, stand=True, machine_id="x")
+    p = main_mod._qr_params(body)
+    name, data = main_mod._generator_design(
+        body, p, qr3d.build_qr_stl(p), qr3d.build_qr_split, "qr.stl",
+        [("supporto", 0, *main_mod.bumpmesh.load_mesh(qr3d.build_stand_stl(p).encode()))])
+    assert name.endswith(".3mf")
+    assert b"supporto" in b"".join(zipfile.ZipFile(io.BytesIO(data)).read(n) for n in zipfile.ZipFile(io.BytesIO(data)).namelist())

@@ -75,7 +75,8 @@ def _normal(ax: float, ay: float, az: float,
 
 
 def _box_lines(x0: float, y0: float, z0: float,
-               x1: float, y1: float, z1: float) -> List[str]:
+               x1: float, y1: float, z1: float,
+               shear: float = 0.0, z_ref: float = 0.0) -> List[str]:
     """12 triangoli (6 facce x 2) di un parallelepipedo assi-parallelo.
 
     Vertici numerati 0..7 (z0: 0..3 in senso anti-orario, z1: 4..7 in
@@ -91,6 +92,9 @@ def _box_lines(x0: float, y0: float, z0: float,
         (x1, y1, z1),  # 6
         (x0, y1, z1),  # 7
     ]
+    if shear:
+        # parete inclinata: y si sposta con la quota (z_ref resta ferma)
+        v = [(x, y + (z - z_ref) * shear, z) for x, y, z in v]
     faces = [
         [(0, 3, 2), (0, 2, 1)],   # sotto (-z)
         [(4, 5, 6), (4, 6, 7)],   # sopra (+z)
@@ -375,3 +379,49 @@ def raster_qr(p: QrParams, base_color: Tuple[int, int, int],
             for yy in range(y0, min(y0 + cell_px, size)):
                 pixels[yy][x0:x_end] = [feature_color] * (x_end - x0)
     return pixels, size, size
+
+
+# ---------------------------------------------------------------- supporto
+
+STAND_TILT_DEG = 12.0   # la targhetta pende un po' all'indietro: si legge meglio
+STAND_CLEAR = 0.4       # gioco della fessura (mm), oltre allo spessore del bordo
+STAND_SLAB = 3.0        # spessore della base del supporto (mm)
+
+
+def stand_size(p: QrParams, face_down: bool = False) -> Tuple[float, float]:
+    """(spessore da infilare, profondita' della fessura) in mm. La fessura
+    prende solo il bordo bianco (quiet zone): li' il pezzo e' spesso quanto
+    la base; con un bordo troppo stretto serve lo spessore intero."""
+    border = p.quiet * p.cell
+    depth = max(4.0, min(10.0, border - 0.5)) if border >= 4.5 else 6.0
+    thick = p.base if border >= depth + 0.5 or p.inlay or face_down else p.height
+    return thick, depth
+
+
+def build_stand_stl(p: QrParams, face_down: bool = False) -> str:
+    """Supporto facoltativo (2026-11-25, richiesta dell'utente): una base
+    con due pareti inclinate di STAND_TILT_DEG gradi; la targhetta QR si
+    infila in piedi nella fessura. Sta sul piatto accanto alla targhetta
+    (davanti, y < 0), si stampa senza supporti (pareti inclinate di 12
+    gradi, ben sotto i 45)."""
+    n = len(make_qr(p.text).matrix)
+    w = (n + 2 * p.quiet) * p.cell
+    thick, depth = stand_size(p, face_down)
+    t = math.tan(math.radians(STAND_TILT_DEG))
+    gap = (thick + STAND_CLEAR) / math.cos(math.radians(STAND_TILT_DEG))
+    wall = 3.0
+    length = w + 12.0
+    d = max(34.0, 2 * wall + gap + 26.0)
+    x0 = (w - length) / 2
+    y1 = -8.0                     # 8 mm davanti alla targhetta
+    y0 = y1 - d
+    zs = STAND_SLAB
+    top_front = zs + depth
+    top_back = zs + depth + 6.0   # parete dietro piu' alta: regge la targhetta
+    yf = y0 + d * 0.38            # fessura un po' davanti al centro (pende indietro)
+    lines: List[str] = ["solid orcaforge_qr_stand"]
+    lines.extend(_box_lines(x0, y0, 0.0, x0 + length, y1, zs))
+    lines.extend(_box_lines(x0, yf - wall, zs - 0.5, x0 + length, yf, top_front, shear=t, z_ref=zs))
+    lines.extend(_box_lines(x0, yf + gap, zs - 0.5, x0 + length, yf + gap + wall, top_back, shear=t, z_ref=zs))
+    lines.append("endsolid orcaforge_qr_stand")
+    return "\n".join(lines) + "\n"

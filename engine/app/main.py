@@ -2790,10 +2790,12 @@ def _flip_face_down(objs: list) -> list:
             for nm, mi, vs, ts in objs]
 
 
-def _generator_3mf(body, objs: list, colors: dict) -> bytes:
-    """3MF dei generatori con faccia sul piatto e copie dal body."""
+def _generator_3mf(body, objs: list, colors: dict, extra: Optional[list] = None) -> bytes:
+    """3MF dei generatori con faccia sul piatto e copie dal body. extra:
+    parti in piu' che non si capovolgono (es. il supporto del QR)."""
     if _check_face_down(body):
         objs = _flip_face_down(objs)
+    objs = list(objs) + list(extra or [])
     return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
                                   copies=_check_copies(body))
 
@@ -2966,7 +2968,7 @@ def _lettering_kwargs(body) -> dict:
 
 
 def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
-                      design_name: str) -> Tuple[str, bytes]:
+                      design_name: str, extra: Optional[list] = None) -> Tuple[str, bytes]:
     """File da affettare per i job dei generatori (QR/Biglietto/
     Portachiavi), coerente con l'anteprima:
     - colore in rilievo: 3MF con UN oggetto e 2 parti (base = filamento 1,
@@ -2979,11 +2981,11 @@ def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
     to3mf = re.sub(r"\.stl$", ".3mf", design_name)
     if body.mode == "piano":
         base_stl, _f = build_split(p)
-        if copies > 1:
+        if copies > 1 or extra:
             v, t = bumpmesh.load_mesh(base_stl.encode("utf-8"))
             return to3mf, _generator_3mf(
                 body, [("pezzo", 0, v, t)],
-                {0: _hex_color_norm(body.base_color)})
+                {0: _hex_color_norm(body.base_color)}, extra)
         return design_name, base_stl.encode("utf-8")
     if body.color:
         _preview_hex_to_rgb(body.base_color)
@@ -2996,12 +2998,12 @@ def _generator_design(body: PreviewColorIn, p, stl: str, build_split,
             feat_v, feat_t = bumpmesh.load_mesh(feat_stl.encode("utf-8"))
             objs.append(("features", 1, feat_v, feat_t))
             colors[1] = _hex_color_norm(body.feature_color)
-        return to3mf, _generator_3mf(body, objs, colors)
+        return to3mf, _generator_3mf(body, objs, colors, extra)
     _check_face_down(body)
-    if copies > 1:
+    if copies > 1 or extra:
         v, t = bumpmesh.load_mesh(stl.encode("utf-8"))
         return to3mf, _generator_3mf(body, [("pezzo", 0, v, t)],
-                                     {0: _hex_color_norm(body.base_color)})
+                                     {0: _hex_color_norm(body.base_color)}, extra)
     return design_name, stl.encode("utf-8")
 
 
@@ -3057,6 +3059,8 @@ class QrParamsIn(BaseModel):
     quiet: Optional[int] = None
     base: Optional[float] = None
     inlay: Optional[bool] = None
+    # supporto facoltativo dove infilare la targhetta in piedi (qr3d.build_stand_stl)
+    stand: bool = False
 
 
 class QrPreviewParamsIn(QrParamsIn, PreviewColorIn):
@@ -3141,6 +3145,12 @@ def fdm_qr_preview(body: QrPreviewParamsIn) -> dict:
         "filename": _qr_filename(p.text),
     }
     resp.update(extra)
+    if body.stand:
+        try:
+            stand = qr3d.build_stand_stl(p, face_down=body.face_down)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        resp["stand_stl_b64"] = base64.b64encode(stand.encode("utf-8")).decode("ascii")
     return resp
 
 @app.post("/api/fdm/qr/job", status_code=202)
@@ -3174,8 +3184,12 @@ async def create_fdm_qr_job(body: QrJobParamsIn) -> dict:
     # evita sovrascritture tra job (stesso pattern degli upload).
     design_name = f"fdm_{job_id}_{_qr_filename(p.text)}"
     try:
+        extra = None
+        if body.stand:
+            sv, st = bumpmesh.load_mesh(qr3d.build_stand_stl(p, face_down=body.face_down).encode("utf-8"))
+            extra = [("supporto", 0, sv, st)]
         design_name, data = _generator_design(body, p, stl, qr3d.build_qr_split,
-                                              design_name)
+                                              design_name, extra)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     dest = DESIGNS_DIR / design_name

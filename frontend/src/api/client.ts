@@ -1591,6 +1591,8 @@ export interface QrParams {
   cell?: number;
   quiet?: number;
   base?: number;
+  // supporto facoltativo dove infilare la targhetta in piedi
+  stand?: boolean;
 }
 
 // Body di POST /api/fdm/qr/preview: contratto QrParams + campi colore/modo
@@ -1613,6 +1615,8 @@ export interface QrPreview {
   base_stl_b64?: string;
   features_stl_b64?: string;
   png_b64?: string;
+  // con stand=true: il supporto (STL base64), accanto alla targhetta
+  stand_stl_b64?: string;
 }
 
 // Riga aggiuntiva del biglietto (engine CardLineIn): text (vuoto -> la riga
