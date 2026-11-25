@@ -54,6 +54,15 @@ function loadTd(): number[] {
   return [1.2, 1.2, 1.2];
 }
 
+// tipi di foto con la miniatura (public/recipes/fdm-foto-*.webp), come le idee
+const PHOTO_MODES: [PhotoMode, string][] = [
+  ["litofania", "Litofania"],
+  ["colori", "Litofania a colori"],
+  ["strati", "Foto a strati (grigi)"],
+  ["mosaico", "Mosaico a colori"],
+  ["cmy", "Foto a colori (luce normale)"],
+];
+
 function fmt(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
@@ -415,9 +424,50 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
 
   return (
     <Wizard
+      header={
+        <div className="panel guided-step">
+          <h3>{t("Cosa vuoi stampare")}</h3>
+            <div className="retro-kinds">
+              {PHOTO_MODES.map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={mode === m ? "retro-kind active" : "retro-kind"}
+                  onClick={() => { setMode(m); setSuggest(null); }}
+                >
+                  <span className="retro-kind-img" aria-hidden>
+                    <img src={`/recipes/fdm-foto-${m}.webp`} alt="" loading="lazy" />
+                  </span>
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+          <div className="muted small">
+            {mode === "mosaico"
+              ? t("La foto ridotta a pochi colori pieni (quelli delle tue bobine), stampata come una lastra piatta: effetto illustrazione o poster. Va bene su qualsiasi stampante multicolore.")
+              : mode === "cmy"
+                ? t("Una foto a colori da guardare con la luce normale: su una base bianca, strati sottili di ciano, magenta e giallo si sovrappongono e mescolano i colori. Prima conviene fare la stampa di prova dei filamenti.")
+              : mode === "litofania"
+              ? t("Una lastra sottile che, messa davanti a una luce, mostra la foto: dove la foto è scura la plastica è più spessa. Si stampa con un solo filamento, meglio bianco.")
+              : mode === "colori"
+                ? t("Come la litofania, ma a colori: sotto ci sono strati sottili di ciano, magenta e giallo che colorano la luce, sopra la lastra bianca che fa luci e ombre. Servono 4 filamenti e una stampante multicolore.")
+              : t("Un quadretto in rilievo che si guarda con la luce normale: il filamento cambia a certe altezze, dal più scuro al più chiaro, e più strato chiaro c'è sopra, più il punto è chiaro.")}
+          </div>
+        </div>
+      }
       steps={[
         {
           title: t("La foto"),
+          // sotto «Avanti»: non lo spinge giu'
+          after: (
+          <div className="photo-soon">
+            <div className="small"><strong>{t("Colori misti (stile FullSpectrum)")}</strong></div>
+            <p className="muted small">
+              {t("Per dare a un modello 3D un colore nuovo mescolando due filamenti, o una sfumatura dal basso all'alto, usa la scheda Stampa: «Colore misto o sfumatura».")}{" "}
+              <Link to="/fdm?tab=stampa">{t("Apri la scheda Stampa")} →</Link>
+            </p>
+          </div>
+          ),
           canNext: params !== null,
           blockedHint: t("Carica prima una foto."),
           thumb: imageUrl || undefined,
@@ -445,44 +495,6 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
                   setImageName(t("Immagine creata con l'IA"));
                 }}
               />
-              <label>
-                {t("Cosa vuoi stampare")}
-                <div className="seg">
-                  <button type="button" className={mode === "litofania" ? "active" : ""} onClick={() => { setMode("litofania"); setSuggest(null); }}>
-                    {t("Litofania")}
-                  </button>
-                  <button type="button" className={mode === "colori" ? "active" : ""} onClick={() => { setMode("colori"); setSuggest(null); }}>
-                    {t("Litofania a colori")}
-                  </button>
-                  <button type="button" className={mode === "strati" ? "active" : ""} onClick={() => { setMode("strati"); setSuggest(null); }}>
-                    {t("Foto a strati (grigi)")}
-                  </button>
-                  <button type="button" className={mode === "mosaico" ? "active" : ""} onClick={() => { setMode("mosaico"); setSuggest(null); }}>
-                    {t("Mosaico a colori")}
-                  </button>
-                  <button type="button" className={mode === "cmy" ? "active" : ""} onClick={() => { setMode("cmy"); setSuggest(null); }}>
-                    {t("Foto a colori (luce normale)")}
-                  </button>
-                </div>
-              </label>
-              <div className="muted small">
-                {mode === "mosaico"
-                  ? t("La foto ridotta a pochi colori pieni (quelli delle tue bobine), stampata come una lastra piatta: effetto illustrazione o poster. Va bene su qualsiasi stampante multicolore.")
-                  : mode === "cmy"
-                    ? t("Una foto a colori da guardare con la luce normale: su una base bianca, strati sottili di ciano, magenta e giallo si sovrappongono e mescolano i colori. Prima conviene fare la stampa di prova dei filamenti.")
-                  : mode === "litofania"
-                  ? t("Una lastra sottile che, messa davanti a una luce, mostra la foto: dove la foto è scura la plastica è più spessa. Si stampa con un solo filamento, meglio bianco.")
-                  : mode === "colori"
-                    ? t("Come la litofania, ma a colori: sotto ci sono strati sottili di ciano, magenta e giallo che colorano la luce, sopra la lastra bianca che fa luci e ombre. Servono 4 filamenti e una stampante multicolore.")
-                  : t("Un quadretto in rilievo che si guarda con la luce normale: il filamento cambia a certe altezze, dal più scuro al più chiaro, e più strato chiaro c'è sopra, più il punto è chiaro.")}
-              </div>
-              <div className="photo-soon">
-                <div className="small"><strong>{t("Colori misti (stile FullSpectrum)")}</strong></div>
-                <p className="muted small">
-                  {t("Per dare a un modello 3D un colore nuovo mescolando due filamenti, o una sfumatura dal basso all'alto, usa la scheda Stampa: «Colore misto o sfumatura».")}{" "}
-                  <Link to="/fdm?tab=stampa">{t("Apri la scheda Stampa")} →</Link>
-                </p>
-              </div>
             </>
           ),
         },

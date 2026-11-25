@@ -851,3 +851,15 @@
   vertical-align: top;
   margin: 0 18px 10px 0;
 }
+/* nella colonna stretta delle impostazioni: tre per riga */
+.gen-controls .retro-kind {
+  width: calc((100% - 12px) / 3);
+  min-width: 96px;
+}
+.gen-controls .retro-kind-img {
+  height: 58px;
+}
+/* foto: i tipi stanno in una riga sopra i passi */
+.gen-wizard > .panel .retro-kinds { flex-wrap: wrap; }
+.wizard-nav + .photo-soon { margin-top: 14px; }
+.gen-wizard > .panel .retro-kinds + .muted { margin-top: 8px; }
