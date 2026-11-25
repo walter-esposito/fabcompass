@@ -302,6 +302,9 @@ export default function FdmPage() {
             steps={[
               {
                 title: t("Modello 3D"),
+                // stampe gia' preparate: sotto «Avanti» (prima spingevano il bottone
+                // fuori vista), finche' non si carica o riapre qualcosa
+                after: !file && !job ? <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} /> : null,
                 canNext: !!file || !!job,
                 blockedHint: t("Carica prima un modello."),
                 content: (
@@ -322,8 +325,6 @@ export default function FdmPage() {
               <div className="muted">{t("Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.")}</div>
               {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
             </div>
-            {/* stampe gia' preparate: sotto il passo 1, finche' non si carica o riapre qualcosa */}
-            {!file && !job && <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} />}
                   </>
                 ),
               },
@@ -486,7 +487,7 @@ export default function FdmPage() {
         {!file && !job ? (
           <div className="fdm-stage-empty">
             <p className="empty-title">{t("Niente da mostrare")}</p>
-            <p className="empty-sub">{t("Carica un modello 3D (passo 1) e genera il G-code: la preview 3D comparirà qui.")}</p>
+            <p className="empty-sub">{t("Carica un modello 3D (passo 1), poi vai avanti con i passi: l'anteprima 3D comparirà qui.")}</p>
             <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
               {t("Scegli il modello")}
             </button>
@@ -530,7 +531,7 @@ export default function FdmPage() {
         ) : !job ? (
           <div className="fdm-stage-empty">
             <p className="empty-title">{file?.name}</p>
-            <p className="empty-sub">{t("Modello caricato. Qui sotto scegli la stampante (passo 2) e premi «Prepara la stampa» (passo 4): l'anteprima 3D apparirà qui.")}</p>
+            <p className="empty-sub">{t("Modello caricato. Premi «Avanti» (a sinistra, sotto il file) per scegliere stampante e supporti; alla fine si prepara la stampa e l'anteprima 3D appare qui.")}</p>
           </div>
         ) : timedOut ? (
           <div className="fdm-stage-error">

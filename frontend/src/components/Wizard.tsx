@@ -29,6 +29,8 @@ export interface WizardStep {
   help?: ReactNode;
   /** il contenuto ha già il suo riquadro numerato (es. «Stampalo»): niente cornice */
   bare?: boolean;
+  /** sotto «Avanti» (cose in più, es. stampe già fatte): «Avanti» resta in vista */
+  after?: ReactNode;
 }
 
 export default function Wizard({
@@ -149,11 +151,13 @@ export default function Wizard({
                 <>
                   {s.content}
                   {nav(i)}
+                  {s.after}
                 </>
               ) : (
                 <Step n={first + i} title={s.title} help={s.help}>
                   {s.content}
                   {nav(i)}
+                  {s.after}
                 </Step>
               )}
             </div>

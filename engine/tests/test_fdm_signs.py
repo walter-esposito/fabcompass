@@ -393,3 +393,25 @@ def test_idee_da_foto_campi_per_la_pagina_a_passi():
     q = next(f for f in ks["oggetto3d"]["fields"] if f["key"] == "quality")
     assert [o[0] for o in q["options"]] == ["96", "128", "256", "512"]
     assert not any(ch.isdigit() for _v, lab in q["options"][:2] for ch in lab)
+
+
+def test_ricercato_con_foto_al_centro():
+    """Manifesto «Ricercato» con il ritratto al centro (2026-11-25): piu'
+    alto, foto a righe (o bianco e nero) nel colore delle scritte."""
+    import base64
+    import io
+
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (200, 200), (210, 210, 210))
+    d = ImageDraw.Draw(im)
+    d.ellipse((50, 30, 150, 170), fill=(40, 40, 40))
+    d.ellipse((75, 70, 95, 90), fill=(240, 240, 240))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    b = base64.b64encode(buf.getvalue()).decode()
+    senza = S.build("ricercato", {}, None, preview=True)
+    for style in ("righe", "contrasto"):
+        m = S.build("ricercato", {"photo": b, "photo_style": style, "photo_bg": "tieni"}, None, preview=True)
+        assert m.depth > senza.depth + 20   # foto: manifesto piu' alto
+        assert 1 in S.used_colors(m)

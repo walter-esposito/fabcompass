@@ -4275,5 +4275,13 @@
   "Percorso del laser": "Laser path",
   "Questo materiale non si può lavorare con il laser.": "This material cannot be worked with the laser.",
   "Il percorso laser": "The laser path",
-  "Disegno caricato: {{name}}. Vai avanti con i passi (laser, materiale, operazioni, zero) e alla fine premi «Genera il percorso laser»: l'anteprima apparirà qui.": "Drawing loaded: {{name}}. Go through the steps (laser, material, operations, zero) and at the end press “Generate the laser path”: the preview will appear here."
+  "Disegno caricato: {{name}}. Vai avanti con i passi (laser, materiale, operazioni, zero) e alla fine premi «Genera il percorso laser»: l'anteprima apparirà qui.": "Drawing loaded: {{name}}. Go through the steps (laser, material, operations, zero) and at the end press “Generate the laser path”: the preview will appear here.",
+  "Foto al centro (facoltativa)": "Photo in the middle (optional)",
+  "Stile della foto": "Photo style",
+  "A righe, come una vecchia incisione": "Lines, like an old engraving",
+  "Sfondo della foto": "Photo background",
+  "Toglilo (solo il soggetto)": "Remove it (subject only)",
+  "Foto al centro: immagine non valida (usa PNG o JPEG).": "Photo in the middle: invalid image (use PNG or JPEG).",
+  "Modello caricato. Premi «Avanti» (a sinistra, sotto il file) per scegliere stampante e supporti; alla fine si prepara la stampa e l'anteprima 3D appare qui.": "Model loaded. Press “Next” (on the left, under the file) to choose printer and supports; at the end the print is prepared and the 3D preview appears here.",
+  "Carica un modello 3D (passo 1), poi vai avanti con i passi: l'anteprima 3D comparirà qui.": "Load a 3D model (step 1), then go through the steps: the 3D preview will appear here."
 }
