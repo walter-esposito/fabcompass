@@ -403,7 +403,7 @@ def test_ricercato_con_foto_al_centro():
 
     from PIL import Image, ImageDraw
 
-    im = Image.new("RGB", (200, 200), (210, 210, 210))
+    im = Image.linear_gradient("L").resize((200, 200)).convert("RGB")   # tutti i grigi
     d = ImageDraw.Draw(im)
     d.ellipse((50, 30, 150, 170), fill=(40, 40, 40))
     d.ellipse((75, 70, 95, 90), fill=(240, 240, 240))
@@ -411,6 +411,17 @@ def test_ricercato_con_foto_al_centro():
     im.save(buf, "PNG")
     b = base64.b64encode(buf.getvalue()).decode()
     senza = S.build("ricercato", {}, None, preview=True)
+    for style in ("righe", "contrasto"):
+        m = S.build("ricercato", {"photo": b, "photo_style": style, "photo_bg": "tieni"}, None, preview=True)
+        assert m.depth > senza.depth + 20
+    # contrasto e chiaro/scuro: piu' scura = piu' inchiostro
+    def ink(tone, contrast="forte"):
+        m = S.build("ricercato", {"photo": b, "photo_bg": "tieni", "photo_tone": tone,
+                                  "photo_contrast": contrast}, None, preview=True)
+        return int((m.view == 1).sum())
+    assert ink(2) < ink(5) < ink(8)
+    for c in ("normale", "forte", "molto"):
+        assert ink(5, c) > 0
     for style in ("righe", "contrasto"):
         m = S.build("ricercato", {"photo": b, "photo_style": style, "photo_bg": "tieni"}, None, preview=True)
         assert m.depth > senza.depth + 20   # foto: manifesto piu' alto

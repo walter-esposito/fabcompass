@@ -4283,5 +4283,9 @@
   "Toglilo (solo il soggetto)": "Remove it (subject only)",
   "Foto al centro: immagine non valida (usa PNG o JPEG).": "Photo in the middle: invalid image (use PNG or JPEG).",
   "Modello caricato. Premi «Avanti» (a sinistra, sotto il file) per scegliere stampante e supporti; alla fine si prepara la stampa e l'anteprima 3D appare qui.": "Model loaded. Press “Next” (on the left, under the file) to choose printer and supports; at the end the print is prepared and the 3D preview appears here.",
-  "Carica un modello 3D (passo 1), poi vai avanti con i passi: l'anteprima 3D comparirà qui.": "Load a 3D model (step 1), then go through the steps: the 3D preview will appear here."
+  "Carica un modello 3D (passo 1), poi vai avanti con i passi: l'anteprima 3D comparirà qui.": "Load a 3D model (step 1), then go through the steps: the 3D preview will appear here.",
+  "Contrasto della foto": "Photo contrast",
+  "Forte": "Strong",
+  "Molto forte": "Very strong",
+  "Più chiara o più scura (1 chiara, 9 scura)": "Lighter or darker (1 light, 9 dark)"
 }

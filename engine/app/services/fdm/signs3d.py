@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 from . import fonts3d
 from .card3d import FONT as DOT_FONT
@@ -694,8 +694,11 @@ KINDS: Dict[str, dict] = {
             _f("crime", "Perché è ricercato", "text", "LADRO DI BOBINE", max=26),
             _f("reward", "Taglia", "text", "TAGLIA 5.000 $", max=18),
             _f("photo", "Foto al centro (facoltativa)", "image", "", assist="foto"),
-            _choice("photo_style", "Stile della foto", "righe",
-                    [("righe", "A righe, come una vecchia incisione"), ("contrasto", "Bianco e nero")]),
+            _choice("photo_style", "Stile della foto", "contrasto",
+                    [("contrasto", "Bianco e nero"), ("righe", "A righe, come una vecchia incisione")]),
+            _choice("photo_contrast", "Contrasto della foto", "forte",
+                    [("normale", "Normale"), ("forte", "Forte"), ("molto", "Molto forte")]),
+            _f("photo_tone", "Più chiara o più scura (1 chiara, 9 scura)", "number", 5, min=1, max=9, step=1),
             _choice("photo_bg", "Sfondo della foto", "togli",
                     [("togli", "Toglilo (solo il soggetto)"), ("tieni", "Tienilo")], advanced=True),
             _f("title", "Titolo", "text", "RICERCATO", max=12, advanced=True),
@@ -1040,18 +1043,24 @@ def build_targa(p: dict, colors: List[str], preview: bool) -> Model:
 
 
 def _photo_ink(data: str, cv: Canvas, w: float, h: float, cx: float, cy: float,
-               style: str, keep_bg: bool = False) -> np.ndarray:
+               style: str, keep_bg: bool = False, contrast: str = "forte",
+               tone: float = 5.0) -> np.ndarray:
     """La foto dei manifesti «Ricercato» (2026-11-25, richiesta dell'utente):
     come sui manifesti veri, stampata a inchiostro. «righe»: righe
     orizzontali piu' spesse dove la foto e' scura (incisione); «contrasto»:
     bianco e nero pieno. Righe e spazi mai sotto ~0,5 mm (ugello 0,4).
     Sfondo tolto (come i ritratti dei manifesti, su carta chiara) con il
-    ritaglio del soggetto delle sagome, salvo keep_bg."""
+    ritaglio del soggetto delle sagome, salvo keep_bg.
+    contrast (normale / forte / molto): «forte» stende i grigi del solo
+    soggetto (equalizzazione) e tira fuori occhi, naso e bocca anche dalle
+    foto con il viso tutto chiaro; «molto» in piu' rinforza i contorni.
+    tone 1..9: 1 piu' chiara (meno inchiostro), 9 piu' scura."""
     from .cutout import subject_mask
     try:
         raw = base64.b64decode(data, validate=False)
         if keep_bg:
             im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("L")
+            m = Image.new("L", im.size, 255)
         else:
             mask, rgb, _how = subject_mask(raw, "oggetto")
             white = Image.new("RGB", rgb.size, (255, 255, 255))
@@ -1063,19 +1072,37 @@ def _photo_ink(data: str, cv: Canvas, w: float, h: float, cx: float, cy: float,
         raise ValueError("Foto al centro: immagine non valida (usa PNG o JPEG).") from None
     nx, ny = max(1, int(round(w / cv.cell))), max(1, int(round(h / cv.cell)))
     im = ImageOps.fit(im, (nx, ny), Image.LANCZOS, centering=(0.5, 0.4))
-    im = ImageOps.autocontrast(im, cutoff=1)
-    # grigi piu' chiari: l'inchiostro va sulle ombre, non sui mezzi toni
-    dark = 1.0 - (np.asarray(im, np.float64) / 255.0) ** 0.6
+    m = ImageOps.fit(m, (nx, ny), Image.BILINEAR, centering=(0.5, 0.4))
+    if contrast in ("forte", "molto"):
+        im = ImageOps.equalize(im, mask=m.point(lambda v: 255 if v > 127 else 0))
+    else:
+        im = ImageOps.autocontrast(im, cutoff=1)
+    g = np.asarray(im, np.float64) / 255.0
+    if contrast == "molto":
+        # contrasto locale: ogni zona contro la sua media (occhi, naso e
+        # bocca escono anche da un viso tutto chiaro)
+        blur = np.asarray(im.filter(ImageFilter.GaussianBlur(max(2, nx / 14))), np.float64) / 255.0
+        g = np.clip(g + 1.3 * (g - blur), 0.0, 1.0)
+    subj = np.asarray(m) > 127
+    g[~subj] = 1.0                                     # fuori dal soggetto: carta
+    tone = min(9.0, max(1.0, float(tone)))
     if style == "contrasto":
-        ink = (1.0 - np.asarray(im, np.float64) / 255.0) > 0.45
+        ink = (1.0 - g) > 0.65 - 0.05 * (tone - 1)     # 5 -> 0,45
+
         ink = dilate(erode(ink, 0.3, cv.cell), 0.3, cv.cell)
         ink = erode(dilate(ink, 0.3, cv.cell), 0.3, cv.cell)
     else:
+        # grigi piu' chiari: l'inchiostro va sulle ombre, non sui mezzi toni
+        dark = 1.0 - g ** (0.6 * 1.3 ** (tone - 5))
         pitch = max(1.4, h / 42.0)
         y = (np.arange(ny) + 0.5) * cv.cell
         d = np.abs((y % pitch) / pitch - 0.5) * pitch       # distanza dal centro della riga
         t = 0.5 + dark * (pitch - 1.0)                       # spessore: 0,5 .. pitch-0,5 mm
-        ink = (d[:, None] < t / 2) & (dark > 0.22)
+        ink = (d[:, None] < t / 2) & (dark > 0.3)
+    if not keep_bg:
+        # contorno sottile del soggetto, come nelle incisioni: una testa
+        # chiara non si perde nella carta
+        ink |= subj & ~erode(subj, 0.7, cv.cell)
     out = cv.blank()
     c0, r0 = cv.px(cx - w / 2, cy + h / 2)
     c0, r0 = int(round(c0)), int(round(r0))
@@ -1125,8 +1152,9 @@ def build_ricercato(p: dict, colors: List[str], preview: bool) -> Model:
         pw, ph, py = 0.62 * W, 0.335 * H, 0.09 * H
         box = cv.rect(-pw / 2 - 2.2, py - ph / 2 - 2.2, pw / 2 + 2.2, py + ph / 2 + 2.2)
         ink[1] |= box & ~erode(box, 1.2, cv.cell)
-        ink[1] |= _photo_ink(photo, cv, pw, ph, 0.0, py, p.get("photo_style", "righe"),
-                             keep_bg=p.get("photo_bg") == "tieni")
+        ink[1] |= _photo_ink(photo, cv, pw, ph, 0.0, py, p.get("photo_style", "contrasto"),
+                             keep_bg=p.get("photo_bg") == "tieni",
+                             contrast=p.get("photo_contrast", "forte"), tone=p.get("photo_tone", 5))
     back = keyholes(cv, base, ctx) if p["hang"] == "asole" else None
     return _flat_model(cv, ctx, base, 3.2, [(1, frame, 0), (2, ink[2], 0), (1, ink[1], 0)], 1.0,
                        colors, [c[0] for c in KINDS["ricercato"]["colors"]], back=back)
