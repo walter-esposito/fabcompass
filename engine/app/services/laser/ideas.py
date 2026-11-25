@@ -234,6 +234,94 @@ def _add_ring(cv: Canvas, body: np.ndarray, side: str) -> Tuple[np.ndarray, np.n
     return full, hole
 
 
+# ================================================ immagine facoltativa
+
+class Pic:
+    """Immagine facoltativa accanto alla scritta (2026-11-25, richiesta
+    dell'utente): una foto incisa a puntini o un disegno/logo inciso pieno,
+    caricata dal PC o creata con l'IA (ImageAssist nel frontend)."""
+
+    def __init__(self, kind: str, aspect: float, gray=None, mask=None, ink=None):
+        self.kind = kind          # "foto" | "disegno"
+        self.aspect = aspect      # larghezza / altezza
+        self.gray = gray          # foto: PIL (RGB su bianco)
+        self.mask = mask          # foto: maschera del soggetto (sfondo tolto) o None
+        self.ink = ink            # disegno: maschera bool dell'inchiostro
+
+    def fit(self, w: float, h: float) -> Tuple[float, float]:
+        """La misura piu' grande che entra in w x h senza deformare."""
+        if w / h > self.aspect:
+            return h * self.aspect, h
+        return w, w / self.aspect
+
+    def place(self, cv: Canvas, ctx: Ctx, cx: float, cy: float, w: float, h: float
+              ) -> Tuple[np.ndarray, np.ndarray]:
+        """(inchiostro pieno, livelli della foto) sulla tela, centrata in cx, cy."""
+        w, h = self.fit(w, h)
+        nx, ny = max(1, int(round(w / cv.cell))), max(1, int(round(h / cv.cell)))
+        c0, r0 = cv.px(cx - w / 2, cy + h / 2)
+        c0, r0 = max(0, int(round(c0))), max(0, int(round(r0)))
+        ink = cv.blank()
+        levels = np.zeros((cv.ny, cv.nx), np.float32)
+        if self.kind == "foto":
+            burn = R.prepare_gray(self.gray, nx, ny, 0, 10, invert=bool(ctx.pre.get("invert")),
+                                  mask=self.mask)
+            part = R.dither(burn, "puntini")
+            levels[r0:r0 + ny, c0:c0 + nx] = part[:cv.ny - r0, :cv.nx - c0]
+        else:
+            im = Image.fromarray(self.ink.astype(np.uint8) * 255).resize((nx, ny), Image.BILINEAR)
+            part = np.asarray(im) > 127
+            ink[r0:r0 + ny, c0:c0 + nx] = part[:cv.ny - r0, :cv.nx - c0]
+        return ink, levels
+
+
+def _pic(p: dict, ctx: Ctx) -> Optional[Pic]:
+    kind = p.get("pic", "nessuna")
+    if kind == "foto":
+        data = _img_bytes(p, "pic_photo")
+        if p.get("pic_bg") == "togli":
+            m, rgb, how = cutout.subject_mask(data, "auto")
+            m, rgb = cutout.crop_to(m, rgb)
+            if how == "sfondo":
+                ctx.notes.append("Ritaglio automatico non disponibile: ho stimato lo sfondo dai bordi.")
+            return Pic("foto", rgb.width / rgb.height, gray=rgb, mask=m)
+        im = cutout.load_image(data).convert("RGB")
+        return Pic("foto", im.width / im.height, gray=im)
+    if kind == "disegno":
+        ink = cutout.ink_mask(_img_bytes(p, "pic_draw"))
+        rows = np.flatnonzero(ink.any(axis=1))
+        cols = np.flatnonzero(ink.any(axis=0))
+        if rows.size == 0:
+            raise ValueError("Nel disegno non trovo niente di scuro: usa un disegno nero su fondo "
+                             "bianco (o un PNG trasparente).")
+        ink = ink[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+        return Pic("disegno", ink.shape[1] / ink.shape[0], ink=ink)
+    return None
+
+
+def _pic_fields(pos: bool = True, size: Optional[float] = None) -> List[dict]:
+    on = {"pic": ["foto", "disegno"]}
+    out = [
+        _choice("pic", "Immagine (facoltativa)", "nessuna",
+                [("nessuna", "Nessuna"), ("foto", "Una foto (a puntini)"),
+                 ("disegno", "Un disegno o logo (pieno)")]),
+        _f("pic_photo", "Foto (PNG o JPEG)", "image", "", assist="foto", required=True,
+           show_if={"pic": ["foto"]}),
+        _f("pic_draw", "Disegno o logo (PNG o JPEG, nero su bianco)", "image", "", assist="disegno",
+           required=True, show_if={"pic": ["disegno"]}),
+        _choice("pic_bg", "Sfondo della foto", "tieni",
+                [("tieni", "Tienilo"), ("togli", "Toglilo (IA sul PC)")], show_if={"pic": ["foto"]}),
+    ]
+    if pos:
+        out.append(_choice("pic_pos", "Dove va l'immagine", "sopra",
+                           [("sopra", "Sopra la scritta"), ("sinistra", "A sinistra della scritta")],
+                           show_if=on))
+    if size:
+        out.append(_f("pic_size", "Altezza dell'immagine (mm)", "number", size, min=5, max=300, step=1,
+                      show_if=on))
+    return out
+
+
 # =========================================================== generatori
 
 def build_foto(p: dict, ctx: Ctx) -> R.Program:
@@ -288,21 +376,51 @@ def build_scritta(p: dict, ctx: Ctx) -> R.Program:
     face = p["face"]
     t1 = check_text(p["text"], face, "Scritta")
     t2 = check_text(p["text2"], face, "Seconda riga")
+    pic = _pic(p, ctx)
+    if not t1 and not t2 and pic is None:
+        raise ValueError("Scrivi la scritta (o aggiungi un'immagine).")
     if not t1:
-        raise ValueError("Scrivi la scritta.")
+        t1, t2 = t2, ""
     h = p["height"]
     w = max(S.text_width(t1, face, h), S.text_width(t2, face, h * 0.55) if t2 else 0)
-    H = h * (1.9 if t2 else 1.0)
-    cv = Canvas(w + 30, H + 30, ctx.cell)
-    ink = _text_block(cv, [(t1, h), (t2, h * 0.55)], face, 0, 1e6)
+    H = (h * (1.9 if t2 else 1.0)) if t1 else 0.0
+    pw = ph = 0.0
+    gap = max(3.0, 0.4 * h) if t1 and pic else 0.0
+    if pic:
+        ph = p["pic_size"]
+        pw = ph * pic.aspect
+    side = pic is not None and p.get("pic_pos") == "sinistra"
+    tot_w = pw + gap + w if side else max(w, pw)
+    tot_h = max(H, ph) if side else ph + gap + H
+    cv = Canvas(tot_w + 30, tot_h + 30, ctx.cell)
+    if side:
+        tx, ty, px_, py_ = -tot_w / 2 + pw + gap + w / 2, 0.0, -tot_w / 2 + pw / 2, 0.0
+    else:
+        tx, ty, px_, py_ = 0.0, -tot_h / 2 + H / 2, 0.0, tot_h / 2 - ph / 2
+    ink = cv.blank()
+    if t1:
+        ink = np.roll(_text_block(cv, [(t1, h), (t2, h * 0.55)], face, ty, 1e6),
+                      int(round(tx / cv.cell)), axis=1)
+    levels = None
+    shape = ink.copy()
+    if pic:
+        pink, levels = pic.place(cv, ctx, px_, py_, pw, ph)
+        ink |= pink
+        if pic.kind == "foto":
+            if pic.mask is not None:
+                shape |= S.fill_holes(dilate(levels > 0, 1.0, cv.cell))
+            else:
+                shape |= cv.rect(px_ - pw / 2, py_ - ph / 2, px_ + pw / 2, py_ + ph / 2)
+        else:
+            shape |= pink
     cut = None
     m = p["margin"]
     if p["cut"] == "rettangolo":
-        x0, y0, x1, y1 = bbox(ink, cv)
+        x0, y0, x1, y1 = bbox(shape, cv)
         cut = cv.rect(x0 - m, y0 - m, x1 + m, y1 + m, min(6.0, m))
     elif p["cut"] == "lettere":
-        cut = S.fill_holes(dilate(ink, m, cv.cell))
-    return _program(cv, ctx, engrave=ink, cut=cut, angle=float(p["angle"]))
+        cut = S.fill_holes(dilate(shape, m, cv.cell))
+    return _program(cv, ctx, engrave=ink, cut=cut, levels=levels, angle=float(p["angle"]))
 
 
 def build_portachiavi(p: dict, ctx: Ctx) -> R.Program:
@@ -314,6 +432,8 @@ def build_portachiavi(p: dict, ctx: Ctx) -> R.Program:
     if shape == "lettere":
         if not txt:
             raise ValueError("Scrivi la scritta del portachiavi.")
+        if p.get("pic", "nessuna") != "nessuna":
+            ctx.notes.append("Con la forma «Segue la scritta» l'immagine non c'è: scegli un'altra forma.")
         h = S.fit_height(txt, face, W * 0.3, W * 1.6)
         ink = cv.text(txt, face, h, 0, 0)
         body = S.fill_holes(dilate(ink, 3.0, cv.cell))
@@ -336,12 +456,26 @@ def build_portachiavi(p: dict, ctx: Ctx) -> R.Program:
         hx, hy = (0.0, H / 2 - 5.0) if shape in ("tondo", "scudo") else (-Wd / 2 + 5.5, 0.0)
         tw, cy = (W * 0.75, -H * 0.05) if shape in ("tondo", "scudo") else (Wd - 16, 0.0)
     hole = _hole(cv, hx, hy)
-    ink = _text_block(cv, [(txt, H * 0.3)], face, cy, tw) if txt else cv.blank()
+    pic = _pic(p, ctx)
+    levels = None
+    if pic and txt:
+        # sotto il centro le forme tonde si stringono: scritta piu' corta
+        narrow = shape in ("tondo", "scudo", "cuore")
+        ink = _text_block(cv, [(txt, H * 0.18)], face, cy - H * 0.2, tw * (0.75 if narrow else 1.0))
+        pink, levels = pic.place(cv, ctx, 0.0, cy + H * 0.13, tw, H * 0.34)
+        ink |= pink
+    elif pic:
+        ink, levels = pic.place(cv, ctx, 0.0, cy, tw, H * 0.55)
+    else:
+        ink = _text_block(cv, [(txt, H * 0.3)], face, cy, tw) if txt else cv.blank()
     if p["border"] == "si":
         ring = erode(body, 1.5, cv.cell)
         ink |= ring & ~erode(ring, 0.8, cv.cell)
-    ink &= erode(body, 1.0, cv.cell) & ~dilate(hole, 1.5, cv.cell)
-    return _program(cv, ctx, engrave=ink, cut=body & ~hole)
+    keep = erode(body, 1.0, cv.cell) & ~dilate(hole, 1.5, cv.cell)
+    ink &= keep
+    if levels is not None:
+        levels *= keep
+    return _program(cv, ctx, engrave=ink, cut=body & ~hole, levels=levels)
 
 
 def build_targhetta(p: dict, ctx: Ctx) -> R.Program:
@@ -354,13 +488,36 @@ def build_targhetta(p: dict, ctx: Ctx) -> R.Program:
         hx = W / 2 - max(6.0, 0.08 * W) if p["shape"] != "ovale" else W / 2 - 0.12 * W
         holes = cv.circles([(-hx, 0, 2.0), (hx, 0, 2.0)])
     tw = W - 2 * (max(6.0, 0.08 * W) + 6 if p["holes"] == "si" else 8)
-    ink = _text_block(cv, [(check_text(p["text"], face, "Scritta"), H * 0.38),
-                           (check_text(p["text2"], face, "Seconda riga"), H * 0.18)], face, 0, tw)
+    t1 = check_text(p["text"], face, "Scritta")
+    t2 = check_text(p["text2"], face, "Seconda riga")
+    pic = _pic(p, ctx)
+    levels = None
+    if pic is None:
+        ink = _text_block(cv, [(t1, H * 0.38), (t2, H * 0.18)], face, 0, tw)
+    elif not (t1 or t2):
+        ink, levels = pic.place(cv, ctx, 0.0, 0.0, tw, H * 0.72)
+    elif p.get("pic_pos") == "sinistra":
+        pw, _ph = pic.fit(tw * 0.4, H * 0.72)
+        gap = 0.05 * W
+        rest = tw - pw - gap
+        x_txt = -tw / 2 + pw + gap + rest / 2
+        ink = np.roll(_text_block(cv, [(t1, H * 0.34), (t2, H * 0.16)], face, 0, rest),
+                      int(round(x_txt / cv.cell)), axis=1)
+        pink, levels = pic.place(cv, ctx, -tw / 2 + pw / 2, 0.0, pw, H * 0.72)
+        ink |= pink
+    else:
+        hi = H - 12.0                     # dentro il bordino
+        ink = _text_block(cv, [(t1, hi * 0.24), (t2, hi * 0.12)], face, -hi * 0.26, tw)
+        pink, levels = pic.place(cv, ctx, 0.0, hi * 0.27, tw, hi * 0.42)
+        ink |= pink
     if p["border"] == "si":
         ring = erode(body, 2.5, cv.cell)
         ink |= ring & ~erode(ring, 0.8, cv.cell)
-    ink &= ~dilate(holes, 1.5, cv.cell)
-    return _program(cv, ctx, engrave=ink, cut=body & ~holes)
+    keep = ~dilate(holes, 1.5, cv.cell) & erode(body, 1.0, cv.cell)
+    ink &= keep
+    if levels is not None:
+        levels *= keep
+    return _program(cv, ctx, engrave=ink, cut=body & ~holes, levels=levels)
 
 
 def build_sottobicchiere(p: dict, ctx: Ctx) -> R.Program:
@@ -591,12 +748,14 @@ KINDS: Dict[str, dict] = {
                  _choice("negative", "Negativo", "no", [("no", "No"), ("si", "Sì")], advanced=True),
              ]},
     "scritta": {"label": "Scritta piena", "group": "Scritte e forme",
-                "desc": "Una scritta incisa piena (non solo il contorno), da sola o ritagliata come targhetta.",
+                "desc": "Una scritta incisa piena (non solo il contorno), da sola o ritagliata come "
+                        "targhetta. Puoi aggiungere una foto o un disegno, tuoi o creati con l'IA.",
                 "fields": [
                     _f("text", "Scritta", "text", "Ciao", max=30),
                     _f("text2", "Seconda riga (facoltativa)", "text", "", max=40),
                     FACE,
                     _f("height", "Altezza delle lettere (mm)", "number", 20, min=3, max=150, step=1),
+                    *_pic_fields(size=40),
                     _choice("cut", "Ritaglia", "no",
                             [("no", "No"), ("rettangolo", "Rettangolo attorno"), ("lettere", "Seguendo le lettere")]),
                     _f("margin", "Margine del ritaglio (mm)", "number", 4, min=1, max=20, step=0.5, advanced=True),
@@ -612,6 +771,7 @@ KINDS: Dict[str, dict] = {
                                  ("cuore", "Cuore"), ("scudo", "Scudo"), ("lettere", "Segue la scritta")]),
                         _f("size", "Grandezza (mm)", "number", 45, min=25, max=90, step=1),
                         FACE,
+                        *_pic_fields(pos=False),
                         _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")], advanced=True),
                     ]},
     "targhetta": {"label": "Targhetta / insegna", "group": "Idee",
@@ -624,6 +784,7 @@ KINDS: Dict[str, dict] = {
                       _f("width", "Larghezza (mm)", "number", 150, min=40, max=400, step=5),
                       _f("height", "Altezza (mm)", "number", 50, min=20, max=200, step=5),
                       FACE,
+                      *_pic_fields(),
                       _choice("holes", "Fori per le viti", "si", [("si", "Sì"), ("no", "No")]),
                       _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")], advanced=True),
                   ]},

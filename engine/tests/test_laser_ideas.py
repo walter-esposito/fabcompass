@@ -256,3 +256,42 @@ def test_foto_occhiello_ignorato_senza_ritaglio():
     mac = _json.load(open("profiles/machines/mecpow_x5pro.json", encoding="utf-8"))
     p = I.build("foto", {"image": _foto_b64(), "width": 40, "frame": "nessuno", "ring": "sopra"}, mac)
     assert not [op for op in p.ops if isinstance(op, R.VectorOp)]
+
+
+# --- immagine facoltativa accanto alla scritta (2026-11-25) --------------
+
+def _logo():
+    im = Image.new("RGB", (120, 80), "white")
+    from PIL import ImageDraw
+    ImageDraw.Draw(im).ellipse((10, 10, 110, 70), fill="black")
+    return _png(im)
+
+
+@pytest.mark.parametrize("kind,extra", [
+    ("scritta", {"pic_pos": "sopra"}),
+    ("scritta", {"pic_pos": "sinistra", "cut": "rettangolo"}),
+    ("scritta", {"text": "", "cut": "lettere"}),
+    ("targhetta", {"pic_pos": "sinistra"}),
+    ("targhetta", {"pic_pos": "sopra"}),
+    ("targhetta", {"text": "", "text2": ""}),
+    ("portachiavi", {}),
+    ("portachiavi", {"text": ""}),
+])
+@pytest.mark.parametrize("pic", ["foto", "disegno"])
+def test_scritte_con_immagine(kind, extra, pic):
+    key = "pic_photo" if pic == "foto" else "pic_draw"
+    img = _sfumatura() if pic == "foto" else _logo()
+    prog = I.build(kind, {"pic": pic, key: img, **extra}, MECPOW)
+
+    def burn(pr):
+        return sum(abs(g[2] - g[0]) for o in pr.ops if isinstance(o, R.RasterOp) for row in o.rows for g in row)
+    assert burn(prog) > 0
+    if extra.get("text", "x"):
+        # con l'immagine si incide di piu' che con la sola scritta
+        plain = I.build(kind, {k: v for k, v in extra.items() if k != "pic_pos"}, MECPOW)
+        assert burn(prog) > burn(plain)
+
+
+def test_immagine_obbligatoria_se_scelta():
+    with pytest.raises(ValueError):
+        I.build("scritta", {"pic": "foto"}, MECPOW)

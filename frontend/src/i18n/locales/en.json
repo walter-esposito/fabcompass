@@ -4293,5 +4293,17 @@
   "Saloon": "Saloon",
   "Supporto per tenerlo in piedi": "Stand to keep it upright",
   "Stampa anche il supporto": "Also print the stand",
-  "Una base con una fessura, stampata accanto al QR: la targhetta ci si infila in piedi, un po' inclinata all'indietro. La fessura tiene solo il bordo bianco, il codice resta tutto visibile.": "A base with a slot, printed next to the QR: the plate slides in upright, tilted slightly back. The slot only holds the white border, so the whole code stays visible."
+  "Una base con una fessura, stampata accanto al QR: la targhetta ci si infila in piedi, un po' inclinata all'indietro. La fessura tiene solo il bordo bianco, il codice resta tutto visibile.": "A base with a slot, printed next to the QR: the plate slides in upright, tilted slightly back. The slot only holds the white border, so the whole code stays visible.",
+  "Immagine (facoltativa)": "Image (optional)",
+  "Una foto (a puntini)": "A photo (dotted)",
+  "Un disegno o logo (pieno)": "A drawing or logo (solid)",
+  "Disegno o logo (PNG o JPEG, nero su bianco)": "Drawing or logo (PNG or JPEG, black on white)",
+  "Dove va l'immagine": "Where the image goes",
+  "Sopra la scritta": "Above the text",
+  "A sinistra della scritta": "Left of the text",
+  "Altezza dell'immagine (mm)": "Image height (mm)",
+  "Una scritta incisa piena (non solo il contorno), da sola o ritagliata come targhetta. Puoi aggiungere una foto o un disegno, tuoi o creati con l'IA.": "Solid engraved text (not just the outline), on its own or cut out as a plate. You can add a photo or a drawing, your own or created with AI.",
+  "Con la forma «Segue la scritta» l'immagine non c'è: scegli un'altra forma.": "With the «Follows the text» shape there is no image: pick another shape.",
+  "Scrivi la scritta (o aggiungi un'immagine).": "Type the text (or add an image).",
+  "Nel disegno non trovo niente di scuro: usa un disegno nero su fondo bianco (o un PNG trasparente).": "I can't find anything dark in the drawing: use a black drawing on a white background (or a transparent PNG)."
 }
