@@ -4199,5 +4199,16 @@
   "Veloce": "Fast",
   "Normale (consigliato)": "Normal (recommended)",
   "Fine (circa 1 minuto)": "Fine (about 1 minute)",
-  "Massimo (circa 5 minuti)": "Maximum (about 5 minutes)"
+  "Massimo (circa 5 minuti)": "Maximum (about 5 minutes)",
+  "Anteprima e stampa": "Preview and print",
+  "Vai all'anteprima e alla stampa": "Go to preview and print",
+  "Crea il modello 3D": "Create the 3D model",
+  "Prima scarica il modello.": "Download the model first.",
+  "Carica prima la foto.": "Upload the photo first.",
+  "Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.": "The 3D model is on the right. If you go back to a step and change something, the preview updates by itself.",
+  "Cambia: {{what}}": "Change: {{what}}",
+  "Il modello 3D si crea alla fine": "The 3D model is created at the end",
+  "Scegli forma e colori, poi premi «Crea il modello 3D»: lo creo una volta sola. Dopo, ogni modifica aggiorna l'anteprima da sola.": "Choose shape and colors, then press «Create the 3D model»: it's created just once. After that, every change updates the preview by itself.",
+  "Creo il modello 3D…": "Creating the 3D model…",
+  "Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.": "On your PC it can take a few minutes, longer with Fine or Maximum detail."
 }

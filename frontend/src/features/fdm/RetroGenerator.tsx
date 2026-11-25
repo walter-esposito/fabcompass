@@ -59,6 +59,11 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [uploads, setUploads] = useState(0);
   // i colori mostrati sono quelli presi dalla foto dall'ultima anteprima
   const [autoColors, setAutoColors] = useState(false);
+  // idee da foto: passo mostrato (2 foto, 3 forma, 4 colori, 5 anteprima e
+  // stampa) e se il modello 3D è già stato creato: prima di «Crea il modello
+  // 3D» niente anteprime (si sceglie tutto, poi si genera una volta sola)
+  const [wstep, setWstep] = useState(2);
+  const [generated, setGenerated] = useState(false);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -87,6 +92,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   }, []);
 
   const kind = kinds.find((k) => k.id === kindId) ?? null;
+  const photoFlow = kind?.group === "Dalle foto";
 
   function choose(k: RetroKind) {
     setKindId(k.id);
@@ -98,6 +104,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     setPreviewError("");
     setAutoColors(false);
     setMulticolor(true);
+    setWstep(2);
+    setGenerated(false);
   }
 
   function set(key: string, v: string | number) {
@@ -111,8 +119,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
 
   const request = useMemo<RetroRequest | null>(() => {
     if (!kind || missingImage || (kind.model && !modelReady)) return null;
+    if (photoFlow && !generated) return null;
     return { kind: kind.id, params: values, colors, multicolor, copies };
-  }, [kind, values, colors, multicolor, copies, missingImage, modelReady]);
+  }, [kind, values, colors, multicolor, copies, missingImage, modelReady, photoFlow, generated]);
 
   useEffect(() => {
     if (!request) return;
@@ -305,7 +314,6 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada" || kind?.id === "oggetto3d";
 
   // idee da foto: pagina a passi, colori in una sola scelta
-  const photoFlow = kind?.group === "Dalle foto";
   const countField = kind?.colors_field ? kind.fields.find((f) => f.key === kind.colors_field) : undefined;
   const paletteField = shown.find((f) => f.key === "palette");
   const colorKeys = new Set([kind?.colors_field, "palette"]);
@@ -400,62 +408,249 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     </details>
   );
 
+  const kindStep = (
+    <KindStep
+      n={1}
+      open={picking}
+      label={kind ? t(kind.label) : undefined}
+      desc={kind ? t(kind.desc) : undefined}
+      onReopen={() => setPicking(true)}
+    >
+      {groups.map((g) => (
+        <div key={g.name} className="retro-group">
+          <div className="muted small">{t(g.name)}</div>
+          <div className="retro-kinds">
+            {g.items.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                className={k.id === kindId ? "retro-kind active" : "retro-kind"}
+                onClick={() => {
+                  if (k.id !== kindId) choose(k);
+                  setPicking(false);
+                }}
+              >
+                {t(k.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </KindStep>
+  );
+
+  const stage = (
+    <div className="gen-stage">
+      <div className="gen-follow">
+        <div className="panel gen-preview">
+          <h3>
+            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+          </h3>
+          {previewError ? <div className="status-err">{previewError}</div> : null}
+          {preview ? (
+            <div style={previewError ? { opacity: 0.4 } : undefined}>
+              <div className="photo-preview">
+                <div>
+                  <StlPreview
+                    stlB64={preview.parts[0]?.stl_b64 ?? ""}
+                    parts={preview.parts.map((p) => ({ stlB64: p.stl_b64, colorHex: p.color }))}
+                    height="340px"
+                    zUp={tall}
+                  />
+                </div>
+                <figure>
+                  <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
+                  <figcaption className="muted small">
+                    {kind?.id === "controller"
+                      ? t("La scritta sul davanti")
+                      : kind?.id === "oggetto3d"
+                      ? t("La foto come la vede il modello")
+                      : kind?.id === "lampada"
+                        ? t("Come apparirà accesa (simulazione)")
+                        : kind?.id === "vaso"
+                          ? t("La bocca vista dall'alto")
+                          : t("Come apparirà visto dall'alto")}
+                  </figcaption>
+                </figure>
+              </div>
+              <div className="muted">
+                {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
+                {preview.sizes.letter_height
+                  ? " · " + t("lettere alte {{h}} mm", { h: String(preview.sizes.letter_height).replace(".", ",") })
+                  : ""}
+              </div>
+              {preview.notes.map((n) => (
+                <div key={n} className="hint-warn">
+                  {t(n)}
+                </div>
+              ))}
+              <details className="gen-downloads">
+                <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
+                <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
+                  {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
+                </button>
+              </details>
+            </div>
+          ) : !previewError ? (
+            kind?.model && !modelReady ? (
+              <div className="empty">
+                <div className="empty-title">{t("Prima scarica il modello")}</div>
+                <div className="empty-sub">{t("Al passo 2: si scarica una volta sola, poi l'anteprima arriva da sola.")}</div>
+              </div>
+            ) : photoFlow && !missingImage && !generated ? (
+              <div className="empty">
+                <div className="empty-title">{t("Il modello 3D si crea alla fine")}</div>
+                <div className="empty-sub">
+                  {t("Scegli forma e colori, poi premi «Crea il modello 3D»: lo creo una volta sola. Dopo, ogni modifica aggiorna l'anteprima da sola.")}
+                </div>
+              </div>
+            ) : photoFlow && !missingImage ? (
+              <div className="empty">
+                <div className="empty-title">{t("Creo il modello 3D…")}</div>
+                <div className="empty-sub">
+                  {t("Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.")}
+                </div>
+              </div>
+            ) : missingImage ? (
+              <div className="empty">
+                <div className="empty-title">{t("Carica un'immagine")}</div>
+                <div className="empty-sub">
+                  {t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")}
+                </div>
+              </div>
+            ) : (
+              <div className="empty">
+                <div className="empty-title">{t("Preparo l'anteprima…")}</div>
+                <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
+              </div>
+            )
+          ) : null}
+        </div>
+      </div>
+
+      {(!photoFlow || generated) && <GeneratorPrint
+        step={photoFlow ? (single ? 4 : 5) : 3}
+        ready={ready}
+        notReadyHint={
+          previewError
+            ? t("Prima correggi l'errore dell'anteprima.")
+            : kind?.model && !modelReady
+              ? t("Prima scarica il modello (passo 2).")
+              : missingImage
+              ? t("Carica prima l'immagine (passo 2).")
+              : t("Aspetta l'anteprima (passo 2).")
+        }
+        colors={printColors}
+        colorLabels={labels}
+        colorNote={note}
+        createJob={(machineId, fp) => api.retroJob(request!, machineId, fp)}
+      />}
+    </div>
+  );
+
+  // ---- idee da foto: passi in alto, uno alla volta (2026-11-25) ----
+  if (kind && photoFlow) {
+    const steps: [number, string][] = [
+      [2, t("La foto")],
+      [3, t("Forma e misure")],
+      ...(!single ? ([[4, t("Colori")]] as [number, string][]) : []),
+      [5, t("Anteprima e stampa")],
+    ];
+    const lastSetup = single ? 3 : 4;
+    const reachable = (n: number) => n === 2 || (n <= lastSetup && hasPhoto) || (n === 5 && generated);
+    const go = (n: number) => {
+      if (n === 5 && !generated) setGenerated(true);
+      setWstep(n);
+    };
+    const next = wstep === lastSetup ? 5 : wstep + 1;
+    const nav = (
+      <div className="wizard-nav">
+        {wstep > 2 && (
+          <button type="button" className="btn btn-ghost" onClick={() => setWstep(wstep === 5 ? lastSetup : wstep - 1)}>
+            {t("Indietro")}
+          </button>
+        )}
+        {wstep < 5 && (
+          <button type="button" className="btn btn-primary" disabled={!hasPhoto} onClick={() => go(next)}>
+            {next === 5 ? (generated ? t("Vai all'anteprima e alla stampa") : t("Crea il modello 3D")) : t("Avanti")}
+          </button>
+        )}
+        {wstep === 2 && !hasPhoto && (
+          <span className="muted small">
+            {kind.model && !modelReady ? t("Prima scarica il modello.") : t("Carica prima la foto.")}
+          </span>
+        )}
+      </div>
+    );
+    return (
+      <div className="gen-wizard">
+        {loadError && <div className="status-err">{loadError}</div>}
+        {kindStep}
+        {!picking && (
+          <ol className="wizard-steps">
+            {steps.map(([n, label], i) => (
+              <li key={n}>
+                <button
+                  type="button"
+                  className={n === wstep ? "wizard-step active" : n < wstep || (n === 5 && generated) ? "wizard-step done" : "wizard-step"}
+                  disabled={!reachable(n)}
+                  onClick={() => setWstep(n)}
+                >
+                  <span className="guided-n">{i + 2}</span> {label}
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="gen-layout">
+          <div className="gen-controls">
+            {/* sempre montato: sa se il modello facoltativo è già sul PC */}
+            <div style={wstep === 2 ? undefined : { display: "none" }}>
+              <Step n={2} title={t("La foto")}>
+                {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
+                {photoFields.map(renderField)}
+                {nav}
+              </Step>
+            </div>
+            {wstep === 3 && (
+              <Step n={3} title={t("Forma e misure")}>
+                {shapeFields.map(renderField)}
+                {advancedBox}
+                {nav}
+              </Step>
+            )}
+            {wstep === 4 && !single && (
+              <Step n={4} title={t("Colori")}>
+                {photoColors}
+                {nav}
+              </Step>
+            )}
+            {wstep === 5 && (
+              <Step n={steps.length + 1} title={t("Anteprima e stampa")}>
+                <div className="muted">
+                  {t("Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.")}
+                </div>
+                <div className="wizard-nav">
+                  {steps.filter(([n]) => n < 5).map(([n, label]) => (
+                    <button key={n} type="button" className="btn btn-ghost" onClick={() => setWstep(n)}>
+                      {t("Cambia: {{what}}", { what: label.toLowerCase() })}
+                    </button>
+                  ))}
+                </div>
+              </Step>
+            )}
+          </div>
+          {stage}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="gen-layout">
       <div className="gen-controls">
         {loadError && <div className="status-err">{loadError}</div>}
-        <KindStep
-          n={1}
-          open={picking}
-          label={kind ? t(kind.label) : undefined}
-          desc={kind ? t(kind.desc) : undefined}
-          onReopen={() => setPicking(true)}
-        >
-          {groups.map((g) => (
-            <div key={g.name} className="retro-group">
-              <div className="muted small">{t(g.name)}</div>
-              <div className="retro-kinds">
-                {g.items.map((k) => (
-                  <button
-                    key={k.id}
-                    type="button"
-                    className={k.id === kindId ? "retro-kind active" : "retro-kind"}
-                    onClick={() => {
-                      if (k.id !== kindId) choose(k);
-                      setPicking(false);
-                    }}
-                  >
-                    {t(k.label)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </KindStep>
-
-        {kind && photoFlow && (
-          <>
-            <Step n={2} title={t("La foto")}>
-              {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
-              {photoFields.map(renderField)}
-            </Step>
-            {hasPhoto ? (
-              <>
-                <Step n={3} title={t("Forma e misure")}>
-                  {shapeFields.map(renderField)}
-                  {advancedBox}
-                </Step>
-                {!single && (
-                  <Step n={4} title={t("Colori")}>
-                    {photoColors}
-                  </Step>
-                )}
-              </>
-            ) : (
-              <div className="muted small">{t("Dopo la foto: forma e misure, poi i colori.")}</div>
-            )}
-          </>
-        )}
+        {kindStep}
 
         {kind && !photoFlow && (
           <Step n={2} title={t("Cosa scrivere e aspetto")}>
@@ -491,98 +686,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         )}
       </div>
 
-      <div className="gen-stage">
-        <div className="gen-follow">
-          <div className="panel gen-preview">
-            <h3>
-              {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
-            </h3>
-            {previewError ? <div className="status-err">{previewError}</div> : null}
-            {preview ? (
-              <div style={previewError ? { opacity: 0.4 } : undefined}>
-                <div className="photo-preview">
-                  <div>
-                    <StlPreview
-                      stlB64={preview.parts[0]?.stl_b64 ?? ""}
-                      parts={preview.parts.map((p) => ({ stlB64: p.stl_b64, colorHex: p.color }))}
-                      height="340px"
-                      zUp={tall}
-                    />
-                  </div>
-                  <figure>
-                    <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
-                    <figcaption className="muted small">
-                      {kind?.id === "controller"
-                        ? t("La scritta sul davanti")
-                        : kind?.id === "oggetto3d"
-                        ? t("La foto come la vede il modello")
-                        : kind?.id === "lampada"
-                          ? t("Come apparirà accesa (simulazione)")
-                          : kind?.id === "vaso"
-                            ? t("La bocca vista dall'alto")
-                            : t("Come apparirà visto dall'alto")}
-                    </figcaption>
-                  </figure>
-                </div>
-                <div className="muted">
-                  {t("Pezzo {{w}} × {{d}} × {{h}} mm", { w: preview.width_mm, d: preview.depth_mm, h: preview.height_mm })}
-                  {preview.sizes.letter_height
-                    ? " · " + t("lettere alte {{h}} mm", { h: String(preview.sizes.letter_height).replace(".", ",") })
-                    : ""}
-                </div>
-                {preview.notes.map((n) => (
-                  <div key={n} className="hint-warn">
-                    {t(n)}
-                  </div>
-                ))}
-                <details className="gen-downloads">
-                  <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
-                  <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
-                    {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
-                  </button>
-                </details>
-              </div>
-            ) : !previewError ? (
-              kind?.model && !modelReady ? (
-                <div className="empty">
-                  <div className="empty-title">{t("Prima scarica il modello")}</div>
-                  <div className="empty-sub">{t("Al passo 2: si scarica una volta sola, poi l'anteprima arriva da sola.")}</div>
-                </div>
-              ) : missingImage ? (
-                <div className="empty">
-                  <div className="empty-title">{t("Carica un'immagine")}</div>
-                  <div className="empty-sub">
-                    {t("Al passo 2 scegli una foto o un disegno dal computer: l'anteprima arriva da sola. La foto resta sul tuo PC.")}
-                  </div>
-                </div>
-              ) : (
-                <div className="empty">
-                  <div className="empty-title">{t("Preparo l'anteprima…")}</div>
-                  <div className="empty-sub">{t("Scegli cosa fare a sinistra: l'anteprima si aggiorna da sola.")}</div>
-                </div>
-              )
-            ) : null}
-          </div>
-        </div>
-
-        <GeneratorPrint
-          step={photoFlow ? (single ? 4 : 5) : 3}
-          ready={ready}
-          notReadyHint={
-            previewError
-              ? t("Prima correggi l'errore dell'anteprima.")
-              : kind?.model && !modelReady
-                ? t("Prima scarica il modello (passo 2).")
-                : missingImage
-                ? t("Carica prima l'immagine (passo 2).")
-                : t("Aspetta l'anteprima (passo 2).")
-          }
-          colors={printColors}
-          colorLabels={labels}
-          colorNote={note}
-          createJob={(machineId, fp) => api.retroJob(request!, machineId, fp)}
-        />
-      </div>
+      {stage}
     </div>
   );
 }

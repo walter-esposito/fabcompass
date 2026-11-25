@@ -91,6 +91,11 @@ Si procede a passi, uno alla volta, con una prova vera dopo ognuno:
   5. stampa.
 
   Prima su «Oggetto 3D da foto», poi su rilievo, sagoma e lampada.
+  Aggiornamento 2026-11-25 (richiesta dell'utente): passi in una barra in
+  alto, uno alla volta, con «Indietro» e «Avanti». Il modello 3D non parte
+  finché non si preme «Crea il modello 3D» alla fine dei colori: prima
+  partiva a 2 colori e si rifaceva a ogni scelta, e sembrava lentissimo.
+  Dopo la creazione ogni modifica aggiorna l'anteprima da sola.
 - [ ] Passo C, **ritocchi a mano — DA INTEGRARE, non ancora iniziato**: un
   passo «Ritocchi» fra colori e stampa, con correzioni disegnate sulla foto
   in 2D, salvate come strati sopra il risultato dell'IA (annullabili, restano

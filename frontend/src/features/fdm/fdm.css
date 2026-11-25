@@ -508,6 +508,55 @@
   align-items: center;
   gap: 8px;
 }
+/* idee da foto: passi in alto, uno alla volta */
+.gen-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wizard-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.wizard-step:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.wizard-step:not(.active) .guided-n {
+  background: var(--border-strong);
+  color: var(--text);
+}
+.wizard-step.done .guided-n {
+  background: var(--ok);
+  color: #0b0e14;
+}
+.wizard-step.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.wizard-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
 /* colori presi dalla foto: campioni da guardare (non selettori) */
 .retro-swatch {
   display: inline-block;
