@@ -688,7 +688,6 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             )}
             {wstep === 5 && (
               <>
-                {printPanel}
                 <div className="panel wizard-change">
                   <div className="muted small">
                     {t("Il modello 3D è a destra. Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola.")}
@@ -701,6 +700,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                     ))}
                   </div>
                 </div>
+                {printPanel}
               </>
             )}
           </div>
