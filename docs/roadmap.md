@@ -64,6 +64,45 @@ attuale resta senza AI.
     filamenti).
   - Prima di sviluppare: una prova vera sul PC dell'utente.
 
+## Oggetto 3D e idee «Dalle foto»: opzioni a passi, poi ritocchi a mano (2026-11-25)
+Le idee «Dalle foto» (oggetto 3D, rilievo, sagoma, lampada) usano la pagina
+generica delle idee (`RetroGenerator`): tutto in un solo passo «Cosa scrivere
+e aspetto». Problemi trovati:
+- titolo del passo pensato per le scritte, non per le foto;
+- colori chiesti due volte: «Quanti colori» (2-4) e poi «N colori / Un
+  colore»;
+- con «Presi dalla foto» i selettori dei colori restano modificabili, ma
+  all'anteprima dopo vengono sovrascritti: la modifica sparisce;
+- «Griglia (dettaglio) 96/128/256/512» è gergo; la stessa pagina mescola
+  download del modello, foto, aiuto con l'IA, misure e colori.
+
+Si procede a passi, uno alla volta, con una prova vera dopo ognuno:
+- [ ] Passo A, riordino dei colori: una sola scelta «1, 2, 3, 4 colori»;
+  con «Presi dalla foto» i colori proposti si vedono come campioni e
+  «Cambiali» passa a «Scelti da me» tenendoli. Titolo del passo adatto
+  all'idea.
+- [ ] Passo B, pagina guidata per le idee da foto:
+  1. scegli l'idea;
+  2. la foto (modello da scaricare, foto o immagine creata con l'IA, «come
+     la vede il modello»);
+  3. forma e misure (altezza, base, dettaglio a parole: veloce, normale,
+     fine, massimo);
+  4. colori;
+  5. stampa.
+
+  Prima su «Oggetto 3D da foto», poi su rilievo, sagoma e lampada.
+- [ ] Passo C, **ritocchi a mano — DA INTEGRARE, non ancora iniziato**: un
+  passo «Ritocchi» fra colori e stampa, con correzioni disegnate sulla foto
+  in 2D, salvate come strati sopra il risultato dell'IA (annullabili, restano
+  se cambi altezza, colori o dettaglio):
+  1. pennello dei colori (occhi, righe, macchioline);
+  2. gomma e riempimento della forma attraverso il pezzo (pellicole fra le
+     gambe, buchi, parti sottili);
+  3. profilo di lato o dall'alto ridisegnato per correggere la profondità
+     (pancia gonfia, testa piatta).
+
+  La scultura vera sul 3D resta fuori: difficile per chi non è esperto.
+
 ## Blocchi / dipendenze esterne
 - **Makera Z1 Pro**: specifiche + post-processor ufficiale (da Makera Wiki).
 - **Mecpow**: modello esatto + parametri Grbl.
