@@ -508,6 +508,21 @@
   align-items: center;
   gap: 8px;
 }
+/* colori presi dalla foto: campioni da guardare (non selettori) */
+.retro-swatch {
+  display: inline-block;
+  flex: none;
+  width: 64px;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.retro-auto-colors {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 .retro-view {
   max-width: 100%;
   max-height: 340px;

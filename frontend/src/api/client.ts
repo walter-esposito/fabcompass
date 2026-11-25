@@ -1930,6 +1930,8 @@ export interface RetroField {
   show_if?: Record<string, string[]>;
   /** consiglio mostrato sotto il campo */
   help?: string;
+  /** idee da foto: "foto" = scelta su come leggere la foto (va al passo «La foto») */
+  section?: string;
   /** aiuto con l'IA sotto un campo immagine: lo stile dell'immagine da creare
    *  ("oggetto": anche foto di fronte; "sagoma", "disegno", "foto") */
   assist?: string;

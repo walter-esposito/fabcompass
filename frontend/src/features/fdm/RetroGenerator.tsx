@@ -13,6 +13,11 @@ import ImageAssist, { assistStyle } from "./ImageAssist";
 // insegna da spiaggia, supporto per controller. I campi arrivano
 // dall'engine (GET /api/fdm/retro/kinds): un solo componente per tutti.
 // Passi: 1 cosa fare, 2 cosa scrivere e aspetto, colori, 3 Stampalo.
+// Idee «Dalle foto» (2026-11-25, docs/roadmap.md): pagina a passi
+// 1 idea, 2 la foto, 3 forma e misure, 4 colori, 5 Stampalo; i colori in
+// una sola scelta (1-4) e, con «Presi dalla foto», campioni da guardare
+// (prima i selettori restavano modificabili e l'anteprima dopo li
+// sovrascriveva). Fra colori e stampa ci andranno i ritocchi a mano.
 
 const AUTO_PREVIEW_MS = 700;
 const MAX_MB = 15;
@@ -52,6 +57,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [modelReady, setModelReady] = useState(false);
   // quante foto caricate: rimette da capo l'aiuto con l'IA (ImageAssist)
   const [uploads, setUploads] = useState(0);
+  // i colori mostrati sono quelli presi dalla foto dall'ultima anteprima
+  const [autoColors, setAutoColors] = useState(false);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -89,6 +96,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     setFileError("");
     setPreview(null);
     setPreviewError("");
+    setAutoColors(false);
+    setMulticolor(true);
   }
 
   function set(key: string, v: string | number) {
@@ -117,6 +126,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         setPreviewError("");
         // colori presi dalla foto: li mostro (solo se cambiano, niente giri)
         if (r.colors && r.colors.join() !== colors.join()) setColors(r.colors);
+        setAutoColors(!!r.colors);
       } catch (e) {
         if (cancelled || !alive.current) return;
         setPreviewError(e instanceof Error ? e.message : String(e));
@@ -294,6 +304,102 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     : undefined;
   const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada" || kind?.id === "oggetto3d";
 
+  // idee da foto: pagina a passi, colori in una sola scelta
+  const photoFlow = kind?.group === "Dalle foto";
+  const countField = kind?.colors_field ? kind.fields.find((f) => f.key === kind.colors_field) : undefined;
+  const paletteField = shown.find((f) => f.key === "palette");
+  const colorKeys = new Set([kind?.colors_field, "palette"]);
+  const photoFields = basic.filter((f) => f.type === "image" || f.section === "foto");
+  const shapeFields = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key));
+  const countOpts = kind
+    ? Array.from(new Set(["1", ...(countField?.options?.map((o) => o[0]) ?? [String(kind.colors.length)])]))
+    : [];
+  const curCount = multicolor ? String(nColors) : "1";
+  const oneColor = curCount === "1";
+  const fromPhoto = !!paletteField && String(values.palette ?? paletteField.default) === "foto" && !oneColor;
+  const hasPhoto = !!kind && !missingImage && (!kind.model || modelReady);
+
+  function pickCount(n: string) {
+    if (countField && (countField.options ?? []).some((o) => o[0] === n)) {
+      setMulticolor(true);
+      set(countField.key, n);
+    } else {
+      setMulticolor(n !== "1");
+    }
+  }
+
+  const photoColors = kind && (
+    <>
+      <label>
+        {t("Quanti colori")}
+        <div className="seg">
+          {countOpts.map((n) => (
+            <button key={n} type="button" className={curCount === n ? "active" : ""} onClick={() => pickCount(n)}>
+              {n === "1" ? t("Un colore") : t("{{n}} colori", { n })}
+            </button>
+          ))}
+        </div>
+      </label>
+      {fromPhoto ? (
+        <div className="retro-auto-colors">
+          <div className="muted small">{t("Colori presi dalla foto:")}</div>
+          {autoColors ? (
+            <div className="retro-colors">
+              {kindColors.map((c, i) => (
+                <span key={c.label} className="retro-color">
+                  <span className="retro-swatch" style={{ background: colors[i] ?? c.default }} />
+                  <span>{`${i + 1}. ${colors[i] ?? c.default}`}</span>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="muted small">{t("Li vedi qui appena è pronta l'anteprima.")}</div>
+          )}
+          <button type="button" className="btn btn-ghost" disabled={!autoColors} onClick={() => set("palette", "miei")}>
+            {t("Cambiali")}
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="retro-colors">
+            {(oneColor ? kind.colors.slice(0, 1) : kindColors).map((c, i) => (
+              <label key={c.label} className="retro-color">
+                <input
+                  type="color"
+                  value={colors[i] ?? c.default}
+                  onChange={(e) => setColors((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
+                />
+                <span>{oneColor ? t("Colore del pezzo") : `${i + 1}. ${t(c.label)}`}</span>
+              </label>
+            ))}
+          </div>
+          {paletteField && !oneColor && (
+            <button type="button" className="link-btn" onClick={() => set("palette", "foto")}>
+              {t("Usa di nuovo i colori presi dalla foto")}
+            </button>
+          )}
+        </>
+      )}
+    </>
+  );
+
+  const advancedBox = (
+    <details className="gen-advanced">
+      <summary>{t("Impostazioni avanzate")}</summary>
+      {advanced.map(renderField)}
+      <label>
+        {t("Copie sul piatto")}
+        <input
+          type="number"
+          min={1}
+          max={50}
+          value={copies}
+          onChange={(e) => setCopies(Math.max(1, Math.min(50, Number.parseInt(e.target.value, 10) || 1)))}
+        />
+      </label>
+    </details>
+  );
+
   return (
     <div className="gen-layout">
       <div className="gen-controls">
@@ -327,7 +433,31 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           ))}
         </KindStep>
 
-        {kind && (
+        {kind && photoFlow && (
+          <>
+            <Step n={2} title={t("La foto")}>
+              {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
+              {photoFields.map(renderField)}
+            </Step>
+            {hasPhoto ? (
+              <>
+                <Step n={3} title={t("Forma e misure")}>
+                  {shapeFields.map(renderField)}
+                  {advancedBox}
+                </Step>
+                {!single && (
+                  <Step n={4} title={t("Colori")}>
+                    {photoColors}
+                  </Step>
+                )}
+              </>
+            ) : (
+              <div className="muted small">{t("Dopo la foto: forma e misure, poi i colori.")}</div>
+            )}
+          </>
+        )}
+
+        {kind && !photoFlow && (
           <Step n={2} title={t("Cosa scrivere e aspetto")}>
             {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
             {basic.map(renderField)}
@@ -356,20 +486,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               ))}
             </div>
 
-            <details className="gen-advanced">
-              <summary>{t("Impostazioni avanzate")}</summary>
-              {advanced.map(renderField)}
-              <label>
-                {t("Copie sul piatto")}
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={copies}
-                  onChange={(e) => setCopies(Math.max(1, Math.min(50, Number.parseInt(e.target.value, 10) || 1)))}
-                />
-              </label>
-            </details>
+            {advancedBox}
           </Step>
         )}
       </div>
@@ -449,6 +566,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         </div>
 
         <GeneratorPrint
+          step={photoFlow ? (single ? 4 : 5) : 3}
           ready={ready}
           notReadyHint={
             previewError

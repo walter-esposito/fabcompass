@@ -378,3 +378,18 @@ def test_e2e_u1_vaso_in_modalita_vaso(tmp_path):
     res = pipeline.generate(f, main_mod.MACHINES["snapmaker_u1"], {"process_set": m.process_set})
     g = open(res["gcode_path"], encoding="utf-8", errors="replace").read()
     assert re.search(r"^; spiral_mode = 1", g, re.M)
+
+
+def test_idee_da_foto_campi_per_la_pagina_a_passi():
+    """2026-11-25: le idee «Dalle foto» hanno una pagina a passi (foto, forma
+    e misure, colori): le scelte su come leggere la foto vanno al passo «La
+    foto» (section="foto"); il dettaglio dell'oggetto 3D è a parole."""
+    from app.services.fdm import signs3d as S
+    ks = {k["id"]: k for k in S.kinds() if k["group"] == "Dalle foto"}
+    assert {"sagoma", "lampada", "rilievo", "oggetto3d"} <= set(ks)
+    foto = {k: sorted(f["key"] for f in ks[k]["fields"] if f.get("section") == "foto") for k in ks}
+    assert foto["sagoma"] == ["subject"] and foto["lampada"] == ["fit"]
+    assert foto["rilievo"] == ["source", "subject"] and foto["oggetto3d"] == []
+    q = next(f for f in ks["oggetto3d"]["fields"] if f["key"] == "quality")
+    assert [o[0] for o in q["options"]] == ["96", "128", "256", "512"]
+    assert not any(ch.isdigit() for _v, lab in q["options"][:2] for ch in lab)

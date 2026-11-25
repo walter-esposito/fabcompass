@@ -77,11 +77,11 @@ e aspetto». Problemi trovati:
   download del modello, foto, aiuto con l'IA, misure e colori.
 
 Si procede a passi, uno alla volta, con una prova vera dopo ognuno:
-- [ ] Passo A, riordino dei colori: una sola scelta «1, 2, 3, 4 colori»;
+- [x] Passo A (fatto 2026-11-25), riordino dei colori: una sola scelta «1, 2, 3, 4 colori»;
   con «Presi dalla foto» i colori proposti si vedono come campioni e
   «Cambiali» passa a «Scelti da me» tenendoli. Titolo del passo adatto
   all'idea.
-- [ ] Passo B, pagina guidata per le idee da foto:
+- [x] Passo B (fatto 2026-11-25, su tutte e quattro le idee), pagina guidata per le idee da foto:
   1. scegli l'idea;
   2. la foto (modello da scaricare, foto o immagine creata con l'IA, «come
      la vede il modello»);

@@ -1029,9 +1029,9 @@ S.KINDS["oggetto3d"] = {
                                             ("basetta", "Con una basetta tonda")]),
         _f("flat", "Taglio piano sotto (% dell'altezza)", "number", 3, min=0, max=20, step=1,
            advanced=True),
-        _choice("quality", "Griglia (dettaglio)", "128",
-                [("96", "96: veloce"), ("128", "128: alto"), ("256", "256: molto liscio (circa 1 minuto)"),
-                 ("512", "512: massimo (circa 5 minuti)")]),
+        _choice("quality", "Dettaglio", "128",
+                [("96", "Veloce"), ("128", "Normale (consigliato)"), ("256", "Fine (circa 1 minuto)"),
+                 ("512", "Massimo (circa 5 minuti)")]),
     ],
 }
 S.BUILDERS["oggetto3d"] = build_oggetto

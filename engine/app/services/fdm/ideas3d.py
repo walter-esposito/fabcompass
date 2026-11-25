@@ -711,7 +711,7 @@ NEW_KINDS: Dict[str, dict] = {
         "fields": [
             _f("image", "Foto (PNG o JPEG)", "image", "", assist="sagoma", required=True),
             _choice("subject", "Nella foto c'è", "persona",
-                    [("persona", "Una persona"), ("altro", "Un animale o un oggetto")]),
+                    [("persona", "Una persona"), ("altro", "Un animale o un oggetto")], section="foto"),
             _f("height", "Altezza della sagoma (mm)", "number", 100, min=50, max=200, step=5),
             _choice("palette", "Colori", "foto",
                     [("foto", "Bianco + 3 presi dalla foto (consigliato)"), ("miei", "Scelti da me")]),
@@ -832,7 +832,7 @@ NEW_KINDS: Dict[str, dict] = {
             _f("height", "Altezza (mm)", "number", 100, min=60, max=180, step=5),
             _choice("fit", "La foto", "intera",
                     [("intera", "Intera (il resto del giro resta chiaro)"),
-                     ("riempi", "Riempie tutto il giro (taglia sopra e sotto)")]),
+                     ("riempi", "Riempie tutto il giro (taglia sopra e sotto)")], section="foto"),
             _choice("led", "Luce", "candela",
                     [("candela", "Candelina LED a pila"), ("usb", "Lucina USB (canale per il cavo)")]),
         ],

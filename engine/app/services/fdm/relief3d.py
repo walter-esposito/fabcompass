@@ -18,9 +18,10 @@ from .signs3d import Part, _Ctx, _choice, _f
 
 SOURCE = _choice("source", "Come nasce il rilievo", "profondita",
                  [("profondita", "Forme vere in 3D (consigliato)"),
-                  ("luce", "Chiaro in alto, scuro in basso")])
+                  ("luce", "Chiaro in alto, scuro in basso")], section="foto")
 SUBJECT = _choice("subject", "Cosa va in rilievo", "tutto",
-                  [("tutto", "Tutta la foto"), ("soggetto", "Solo il soggetto, sfondo piatto")])
+                  [("tutto", "Tutta la foto"), ("soggetto", "Solo il soggetto, sfondo piatto")],
+                  section="foto")
 DETAIL = _f("detail", "Dettagli fini della foto (0 = solo le forme)", "number", 0.3,
             min=0, max=1, step=0.1, advanced=True, show_if={"source": ["profondita"]})
 SMOOTH = _f("smooth", "Ammorbidisci", "number", 1.0, min=0, max=4, step=0.5, advanced=True)
