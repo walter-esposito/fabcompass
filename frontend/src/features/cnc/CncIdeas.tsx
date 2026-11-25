@@ -16,6 +16,7 @@ import ToolpathViewer from "./ToolpathViewer";
 import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
+import IdeaThumb from "../../components/IdeaThumb";
 import "../fdm/fdm.css";
 
 // Scheda CNC "Idee" (2026-11-21, engine services/cnc/ideas.py + cam.py +
@@ -341,7 +342,7 @@ export default function CncIdeas({
                     setPicking(false);
                   }}
                 >
-                  {t(k.label)}
+                  <IdeaThumb process="cnc" id={k.id} />{t(k.label)}
                 </button>
               ))}
             </div>
@@ -601,7 +602,7 @@ export default function CncIdeas({
                   setPicking(false);
                 }}
               >
-                {t(k.label)}
+                <IdeaThumb process="cnc" id={k.id} />{t(k.label)}
               </button>
             ))}
           </div>

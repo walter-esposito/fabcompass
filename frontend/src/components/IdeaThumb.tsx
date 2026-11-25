@@ -1,0 +1,60 @@
+// Miniature delle idee (FDM / CNC / Laser), come nel menu delle schede
+// (2026-11-25, richiesta dell'utente): le immagini sono quelle di
+// public/recipes, fatte dai generatori stessi (engine/scripts/make_recipe_thumbs.py).
+
+const THUMBS: Record<string, Record<string, string>> = {
+  fdm: {
+    neon: "fdm-neon",
+    videogioco: "tool-videogioco",
+    targa: "tool-targa",
+    ricercato: "tool-ricercato",
+    synthwave: "tool-synthwave",
+    spiaggia: "tool-spiaggia",
+    controller: "tool-controller",
+    sagoma: "fdm-sagoma",
+    formina: "fdm-formine",
+    timbro: "tool-timbro",
+    portafoto: "tool-portafoto",
+    vaso: "fdm-vaso",
+    scatola: "tool-scatola",
+    medaglietta: "tool-medaglietta",
+    lampada: "fdm-lampada",
+    barattolo: "tool-barattolo",
+    vite: "tool-vite",
+    staffa: "tool-staffa",
+    stencil: "tool-stencil",
+    rilievo: "tool-fdm-rilievo",
+    oggetto3d: "tool-fdm-oggetto3d",
+  },
+  cnc: {
+    scritta: "cnc-insegna",
+    portachiavi: "cnc-portachiavi",
+    sottobicchiere: "cnc-sottobicchiere",
+    tagliere: "cnc-tagliere",
+    vassoio: "cnc-vassoio",
+    scatola: "cnc-scatola",
+    puzzle: "cnc-puzzle",
+    attrezzi: "cnc-attrezzi",
+    rilievo: "tool-rilievo",
+  },
+  laser: {
+    foto: "laser-foto",
+    scritta: "tool-laser-scritta",
+    portachiavi: "laser-portachiavi",
+    targhetta: "laser-targhetta",
+    sottobicchiere: "laser-sottobicchiere",
+    segnalibro: "laser-segnalibro",
+    stencil: "tool-laser-stencil",
+    prova: "laser-prova",
+    disegno: "tool-laser-disegno",
+  },
+};
+
+export default function IdeaThumb({ process, id }: { process: "fdm" | "cnc" | "laser"; id: string }) {
+  const name = THUMBS[process][id];
+  return (
+    <span className="retro-kind-img" aria-hidden>
+      {name ? <img src={`/recipes/${name}.webp`} alt="" loading="lazy" /> : null}
+    </span>
+  );
+}

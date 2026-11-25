@@ -8,6 +8,7 @@ import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
 import ImageAssist, { assistStyle, lastSecs } from "./ImageAssist";
+import IdeaThumb from "../../components/IdeaThumb";
 import BusyIndicator from "../../components/BusyIndicator";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
@@ -459,7 +460,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                   setPicking(false);
                 }}
               >
-                {t(k.label)}
+                <IdeaThumb process="fdm" id={k.id} />{t(k.label)}
               </button>
             ))}
           </div>

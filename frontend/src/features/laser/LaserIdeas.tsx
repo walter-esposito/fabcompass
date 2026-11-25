@@ -17,6 +17,7 @@ import RotaryPanel from "./RotaryPanel";
 import LaserCamera from "./LaserCamera";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
+import IdeaThumb from "../../components/IdeaThumb";
 import "../fdm/fdm.css";
 
 // Schede laser "Foto", "Idee e scritte", "Prova materiale" (2026-11-21,
@@ -369,7 +370,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                         setPicking(false);
                       }}
                     >
-                      {t(k.label)}
+                      <IdeaThumb process="laser" id={k.id} />{t(k.label)}
                     </button>
                   ))}
                 </div>
@@ -663,7 +664,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                       setPicking(false);
                     }}
                   >
-                    {t(k.label)}
+                    <IdeaThumb process="laser" id={k.id} />{t(k.label)}
                   </button>
                 ))}
               </div>
