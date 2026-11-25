@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Wizard from "../../components/Wizard";
 import { api, type GcodegenParams, type GcodegenPreview } from "../../api/client";
 
 // Generatore G-code nativo FDM (FullControl, 2026-11-06): da forma
@@ -114,145 +115,171 @@ export default function GcodegenGenerator() {
     : "";
 
   return (
-    <>
-      <div className="panel">
-        <h3>{t("Generatore G-code nativo (FullControl)")}</h3>
+    <Wizard
+      header={
         <p className="muted">
           {t("Scegli la forma e le misure: OrcaForge crea direttamente il file per la stampante (G-code), senza passare dallo slicer. Scaricalo e, per inviarlo alla stampante, aprilo dalla pagina Importa.")}
         </p>
-
-        <label>
-          {t("Stampante")}
-          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-            {machines.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="muted small">
-          {t("Il pezzo viene messo al centro del piatto di questa stampante. Il file parte con l'azzeramento degli assi (homing) e alla fine spegne il riscaldamento e alza l'ugello.")}
-        </div>
-
-        <label>
-          {t("Forma")}
-          <select value={shape} onChange={(e) => setShape(e.target.value as "cubo" | "cilindro")}>
-            <option value="cubo">{t("Cubo")}</option>
-            <option value="cilindro">{t("Cilindro")}</option>
-          </select>
-        </label>
-        {shape === "cilindro" && (
-          <div className="muted">
-            {t("Per il cilindro X è il diametro (Y viene ignorato ma deve essere maggiore di 0).")}
-          </div>
-        )}
-
-        <div className="guided-row">
-          <label>
-            {t("X (mm)")}
-            <input type="number" min={0.1} step={0.5} value={x} onChange={(e) => setX(e.target.value)} />
-          </label>
-          <label>
-            {t("Y (mm)")}
-            <input type="number" min={0.1} step={0.5} value={y} onChange={(e) => setY(e.target.value)} />
-          </label>
-          <label>
-            {t("Altezza (mm)")}
-            <input type="number" min={0.1} step={0.5} value={z} onChange={(e) => setZ(e.target.value)} />
-          </label>
-        </div>
-        <div className="guided-row">
-          <label>
-            {t("Altezza layer (mm)")}
-            <input type="number" min={0.02} step={0.02} value={layer} onChange={(e) => setLayer(e.target.value)} />
-          </label>
-          <label>
-            {t("Rifilo (mm)")}
-            <input type="number" min={0.1} step={0.1} value={inset} onChange={(e) => setInset(e.target.value)} />
-          </label>
-          <label>
-            {t("Passo infill (mm)")}
-            <input type="number" min={0.1} step={0.1} value={infillSpacing} onChange={(e) => setInfillSpacing(e.target.value)} />
-          </label>
-        </div>
-        <div className="guided-row">
-          <label>
-            {t("Angolo infill (gradi)")}
-            <input type="number" min={0} max={90} step={5} value={infillAngle} onChange={(e) => setInfillAngle(e.target.value)} />
-          </label>
-          <label>
-            {t("Velocità stampa (mm/min)")}
-            <input type="number" min={1} step={50} value={printSpeed} onChange={(e) => setPrintSpeed(e.target.value)} />
-          </label>
-          <label>
-            {t("Velocità a vuoto (mm/min)")}
-            <input type="number" min={1} step={100} value={travelSpeed} onChange={(e) => setTravelSpeed(e.target.value)} />
-          </label>
-        </div>
-        <div className="guided-row">
-          <label>
-            {t("Extrusore (°C)")}
-            <input type="number" min={1} step={1} value={hotend} onChange={(e) => setHotend(e.target.value)} />
-          </label>
-          <label>
-            {t("Piano (°C)")}
-            <input type="number" min={1} step={1} value={bed} onChange={(e) => setBed(e.target.value)} />
-          </label>
-        </div>
-        <div className="muted">
-          {t("Default: cubo 20×20×20, layer 0.2, rifilo 1.0, infill 0.4 @ 45°, velocità 1000 (stampa) / 3000 (a vuoto) mm/min, extrusore 210°C, piano 60°C. I campi vuoti usano il valore di default.")}
-        </div>
-
-        <button className="btn btn-primary" type="button" onClick={() => void generate()} disabled={busy}>
-          {busy ? t("Generazione in corso…") : t("Genera G-code")}
-        </button>
-        {error && (
-          <div className="status-err">
-            {error}
-            <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
-          </div>
-        )}
-      </div>
-
-      <div className="panel">
-        <h3>{t("Risultato")}</h3>
-        {preview ? (
-          <div>
-            <div className="status-ok">
-              {t("{{lines}} righe · {{layers}} layer · X {{xmin}}–{{xmax}} · Y {{ymin}}–{{ymax}} · Z {{zmin}}–{{zmax}} mm", {
-                lines: preview.lines,
-                layers: preview.layers,
-                xmin: preview.x_range[0],
-                xmax: preview.x_range[1],
-                ymin: preview.y_range[0],
-                ymax: preview.y_range[1],
-                zmin: preview.z_range[0],
-                zmax: preview.z_range[1],
-              })}
+      }
+      steps={[
+        {
+          title: t("La stampante"),
+          canNext: !!machineId,
+          content: (
+            <>
+            <label>
+              {t("Stampante")}
+              <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+                {machines.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="muted small">
+              {t("Il pezzo viene messo al centro del piatto di questa stampante. Il file parte con l'azzeramento degli assi (homing) e alla fine spegne il riscaldamento e alza l'ugello.")}
             </div>
-            <a className="btn btn-secondary" href={gcodeUrl} download={preview.filename}>
-              {t("Scarica il G-code ({{name}})", { name: preview.filename })}
-            </a>
-            <pre className="gcode">{preview.gcode}</pre>
-          </div>
-        ) : (
-          <div className="empty">
-            <div className="empty-title">{t("Nessun G-code generato")}</div>
-            <div className="empty-sub">{t("Premi \"Genera G-code\" per vedere il file completo, le statistiche e il pulsante di download.")}</div>
-          </div>
-        )}
-        {error && (
-          <div className="status-err">
-            {error}
-            <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
-          </div>
-        )}
-      </div>
+            </>
+          ),
+        },
+        {
+          title: t("Forma e misure"),
+          content: (
+            <>
+            <label>
+              {t("Forma")}
+              <select value={shape} onChange={(e) => setShape(e.target.value as "cubo" | "cilindro")}>
+                <option value="cubo">{t("Cubo")}</option>
+                <option value="cilindro">{t("Cilindro")}</option>
+              </select>
+            </label>
+            {shape === "cilindro" && (
+              <div className="muted">
+                {t("Per il cilindro X è il diametro (Y viene ignorato ma deve essere maggiore di 0).")}
+              </div>
+            )}
 
-      <div className="muted">
-        {t("Nota: il G-code generato può essere importato dalla pagina \"Importa\" per creare un job macchina (scegli la stampante e carica questo file .gcode).")}
-      </div>
-    </>
+            <div className="guided-row">
+              <label>
+                {t("X (mm)")}
+                <input type="number" min={0.1} step={0.5} value={x} onChange={(e) => setX(e.target.value)} />
+              </label>
+              <label>
+                {t("Y (mm)")}
+                <input type="number" min={0.1} step={0.5} value={y} onChange={(e) => setY(e.target.value)} />
+              </label>
+              <label>
+                {t("Altezza (mm)")}
+                <input type="number" min={0.1} step={0.5} value={z} onChange={(e) => setZ(e.target.value)} />
+              </label>
+            </div>
+            <div className="guided-row">
+              <label>
+                {t("Altezza layer (mm)")}
+                <input type="number" min={0.02} step={0.02} value={layer} onChange={(e) => setLayer(e.target.value)} />
+              </label>
+              <label>
+                {t("Rifilo (mm)")}
+                <input type="number" min={0.1} step={0.1} value={inset} onChange={(e) => setInset(e.target.value)} />
+              </label>
+              <label>
+                {t("Passo infill (mm)")}
+                <input type="number" min={0.1} step={0.1} value={infillSpacing} onChange={(e) => setInfillSpacing(e.target.value)} />
+              </label>
+            </div>
+            <div className="guided-row">
+              <label>
+                {t("Angolo infill (gradi)")}
+                <input type="number" min={0} max={90} step={5} value={infillAngle} onChange={(e) => setInfillAngle(e.target.value)} />
+              </label>
+              <label>
+                {t("Velocità stampa (mm/min)")}
+                <input type="number" min={1} step={50} value={printSpeed} onChange={(e) => setPrintSpeed(e.target.value)} />
+              </label>
+              <label>
+                {t("Velocità a vuoto (mm/min)")}
+                <input type="number" min={1} step={100} value={travelSpeed} onChange={(e) => setTravelSpeed(e.target.value)} />
+              </label>
+            </div>
+            <div className="guided-row">
+              <label>
+                {t("Extrusore (°C)")}
+                <input type="number" min={1} step={1} value={hotend} onChange={(e) => setHotend(e.target.value)} />
+              </label>
+              <label>
+                {t("Piano (°C)")}
+                <input type="number" min={1} step={1} value={bed} onChange={(e) => setBed(e.target.value)} />
+              </label>
+            </div>
+            <div className="muted">
+              {t("Default: cubo 20×20×20, layer 0.2, rifilo 1.0, infill 0.4 @ 45°, velocità 1000 (stampa) / 3000 (a vuoto) mm/min, extrusore 210°C, piano 60°C. I campi vuoti usano il valore di default.")}
+            </div>
+            </>
+          ),
+        },
+      ]}
+      finishLabel={t("Genera G-code")}
+      onFinal={() => void generate()}
+      changeNote={t("Se torni a un passo e cambi qualcosa, poi premi «Genera di nuovo».")}
+      final={{
+        title: t("Il file per la stampante"),
+        content: (
+          <>
+            <div className="panel guided-step">
+              <h3>
+                <span className="guided-n">3</span> {t("Genera il G-code")}
+              </h3>
+              <button className="btn btn-primary" type="button" onClick={() => void generate()} disabled={busy}>
+                {busy ? t("Generazione in corso…") : preview ? t("Genera di nuovo") : t("Genera G-code")}
+              </button>
+              {error && (
+                <div className="status-err">
+                  {error}
+                  <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
+                </div>
+              )}
+            </div>
+            <div className="panel">
+              <h3>{t("Risultato")}</h3>
+              {preview ? (
+                <div>
+                  <div className="status-ok">
+                    {t("{{lines}} righe · {{layers}} layer · X {{xmin}}–{{xmax}} · Y {{ymin}}–{{ymax}} · Z {{zmin}}–{{zmax}} mm", {
+                      lines: preview.lines,
+                      layers: preview.layers,
+                      xmin: preview.x_range[0],
+                      xmax: preview.x_range[1],
+                      ymin: preview.y_range[0],
+                      ymax: preview.y_range[1],
+                      zmin: preview.z_range[0],
+                      zmax: preview.z_range[1],
+                    })}
+                  </div>
+                  <a className="btn btn-secondary" href={gcodeUrl} download={preview.filename}>
+                    {t("Scarica il G-code ({{name}})", { name: preview.filename })}
+                  </a>
+                  <pre className="gcode">{preview.gcode}</pre>
+                </div>
+              ) : (
+                <div className="empty">
+                  <div className="empty-title">{t("Nessun G-code generato")}</div>
+                  <div className="empty-sub">{t("Premi \"Genera G-code\" per vedere il file completo, le statistiche e il pulsante di download.")}</div>
+                </div>
+              )}
+              {error && (
+                <div className="status-err">
+                  {error}
+                  <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
+                </div>
+              )}
+            </div>
+            <div className="muted">
+              {t("Nota: il G-code generato può essere importato dalla pagina \"Importa\" per creare un job macchina (scegli la stampante e carica questo file .gcode).")}
+            </div>
+          </>
+        ),
+      }}
+    />
   );
 }

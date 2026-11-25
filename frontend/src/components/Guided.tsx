@@ -229,7 +229,7 @@ export function RunPanel({
   return (
     <div className="panel guided-step">
       <h3>
-        <span className="guided-n">✓</span> {t("Prima di avviare la stampa")}
+        <span className="guided-n">✓</span> {process === "fdm" ? t("Prima di avviare la stampa") : t("Prima di avviare il lavoro")}
       </h3>
       <div className="guided-help">
         {t("Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.")}

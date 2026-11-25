@@ -27,6 +27,8 @@ export interface WizardStep {
   thumb?: string;
   /** spiegazione sotto il titolo del riquadro */
   help?: ReactNode;
+  /** il contenuto ha già il suo riquadro numerato (es. «Stampalo»): niente cornice */
+  bare?: boolean;
 }
 
 export default function Wizard({
@@ -143,10 +145,17 @@ export default function Wizard({
         <div className="gen-controls">
           {steps.map((s, i) => (
             <div key={i} style={i === shown ? undefined : { display: "none" }}>
-              <Step n={first + i} title={s.title} help={s.help}>
-                {s.content}
-                {nav(i)}
-              </Step>
+              {s.bare ? (
+                <>
+                  {s.content}
+                  {nav(i)}
+                </>
+              ) : (
+                <Step n={first + i} title={s.title} help={s.help}>
+                  {s.content}
+                  {nav(i)}
+                </Step>
+              )}
             </div>
           ))}
           {shown === last && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -9,6 +9,7 @@ import {
   type CalibValues,
 } from "../../api/client";
 import { Step } from "../../components/Guided";
+import Wizard from "../../components/Wizard";
 import GeneratorPrint from "./GeneratorPrint";
 import type { FdmMachine } from "./types";
 
@@ -126,93 +127,101 @@ export default function CalibrationPanel() {
     filament_preset: filament || undefined,
   };
 
+  // passi in alto (2026-11-25): stampante e prova, la prova, stampala,
+  // quale è venuto meglio
+  const setup = (
+    <>
+      <p className="muted small">
+        {t("Calibra una volta per ogni filamento nuovo: i valori trovati restano salvati e OrcaForge li usa da solo in tutte le stampe dopo.")}
+      </p>
+      {machines.length === 0 && !err && (
+        <div className="muted">{t("Servono le stampanti con il profilo ufficiale di OrcaSlicer: aggiungi la tua dal catalogo in Profili.")}</div>
+      )}
+      <div className="guided-row calib-row">
+        <label>
+          {t("Stampante")}
+          <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+            {machines.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("Filamento")}
+          <select value={filament} onChange={(e) => setFilament(e.target.value)}>
+            {filaments.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("Materiale")}
+          <select value={material} onChange={(e) => setMaterial(e.target.value)}>
+            {MATERIALS.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <label className="calib-check">
+          <input type="checkbox" checked={bowden} onChange={(e) => setBowden(e.target.checked)} />
+          {t("Estrusore bowden (tubo lungo fra motore e testina)")}
+        </label>
+      </div>
+      {err && <div className="status-err">{err}</div>}
+      {info && (
+        <div className="calib-summary">
+          {TESTS.map((ts) => {
+            const saved = info.saved[ts.key];
+            const prof = info.profile[ts.key];
+            return (
+              <button
+                key={ts.id}
+                type="button"
+                className={`calib-chip${open === ts.id ? " is-open" : ""}${typeof saved === "number" ? " is-done" : ""}`}
+                onClick={() => setOpen(ts.id)}
+              >
+                <span className="calib-chip-n">{TESTS.indexOf(ts) + 1}</span>
+                <span>
+                  <strong>{t(ts.title)}</strong>
+                  <span className="small">
+                    {typeof saved === "number"
+                      ? `✓ ${ts.fmt(saved)}`
+                      : typeof prof === "number"
+                        ? t("profilo: {{v}}", { v: ts.fmt(prof) })
+                        : t("da fare")}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+          {Object.keys(info.saved).some((k) => k !== "updated") && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => void api.calibReset(machineId, filament || undefined).then(reload)}
+            >
+              {t("Torna ai valori del profilo")}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+  const cur = TESTS.find((ts) => ts.id === open);
+
   return (
     <div className="calib">
-      <Step n={1} title={t("Stampante e filamento")}>
-        <p className="muted small">
-          {t("Calibra una volta per ogni filamento nuovo: i valori trovati restano salvati e OrcaForge li usa da solo in tutte le stampe dopo.")}
-        </p>
-        {machines.length === 0 && !err && (
-          <div className="muted">{t("Servono le stampanti con il profilo ufficiale di OrcaSlicer: aggiungi la tua dal catalogo in Profili.")}</div>
-        )}
-        <div className="guided-row calib-row">
-          <label>
-            {t("Stampante")}
-            <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-              {machines.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("Filamento")}
-            <select value={filament} onChange={(e) => setFilament(e.target.value)}>
-              {filaments.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("Materiale")}
-            <select value={material} onChange={(e) => setMaterial(e.target.value)}>
-              {MATERIALS.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-          </label>
-          <label className="calib-check">
-            <input type="checkbox" checked={bowden} onChange={(e) => setBowden(e.target.checked)} />
-            {t("Estrusore bowden (tubo lungo fra motore e testina)")}
-          </label>
-        </div>
-        {err && <div className="status-err">{err}</div>}
-        {info && (
-          <div className="calib-summary">
-            {TESTS.map((ts) => {
-              const saved = info.saved[ts.key];
-              const prof = info.profile[ts.key];
-              return (
-                <button
-                  key={ts.id}
-                  type="button"
-                  className={`calib-chip${open === ts.id ? " is-open" : ""}${typeof saved === "number" ? " is-done" : ""}`}
-                  onClick={() => setOpen(ts.id)}
-                >
-                  <span className="calib-chip-n">{TESTS.indexOf(ts) + 1}</span>
-                  <span>
-                    <strong>{t(ts.title)}</strong>
-                    <span className="small">
-                      {typeof saved === "number"
-                        ? `✓ ${ts.fmt(saved)}`
-                        : typeof prof === "number"
-                          ? t("profilo: {{v}}", { v: ts.fmt(prof) })
-                          : t("da fare")}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {Object.keys(info.saved).some((k) => k !== "updated") && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => void api.calibReset(machineId, filament || undefined).then(reload)}
-              >
-                {t("Torna ai valori del profilo")}
-              </button>
-            )}
-          </div>
-        )}
-      </Step>
-
-      {machineId &&
-        TESTS.filter((ts) => ts.id === open).map((ts) => (
-          <CalibTestCard key={`${ts.id}-${machineId}-${filament}-${material}-${bowden}`} ts={ts} req={req} onSaved={reload} />
-        ))}
+      {machineId && cur ? (
+        <CalibTestCard key={`${cur.id}-${machineId}-${filament}-${material}-${bowden}`} ts={cur} req={req} onSaved={reload} setup={setup} />
+      ) : (
+        <Step n={1} title={t("Stampante e filamento")}>
+          {setup}
+        </Step>
+      )}
     </div>
   );
 }
@@ -221,10 +230,12 @@ function CalibTestCard({
   ts,
   req,
   onSaved,
+  setup,
 }: {
   ts: TestInfo;
   req: Omit<CalibRequest, "test">;
   onSaved: () => void;
+  setup: ReactNode;
 }) {
   const { t } = useTranslation();
   const [sp, setSp] = useState<CalibSpec | null>(null);
@@ -232,7 +243,6 @@ function CalibTestCard({
   const [mm, setMm] = useState("");
   const [saved, setSaved] = useState("");
   const [err, setErr] = useState("");
-  const n = TESTS.indexOf(ts) + 2;
 
   useEffect(() => {
     api
@@ -257,67 +267,94 @@ function CalibTestCard({
   }
 
   return (
-    <>
-      <Step n={n} title={t("Prova: {{name}}", { name: t(ts.title) })}>
-        <p>{t(ts.why)}</p>
-        {sp && <CalibDrawing sp={sp} />}
-      </Step>
-      <GeneratorPrint
-        step={n + 1}
-        title={t("Stampa la prova")}
-        ready={!!req.machine_id}
-        notReadyHint={t("Scegli la stampante.")}
-        filamentChoice={false}
-        createJob={() => api.calibJob({ ...req, test: ts.id })}
-        colors={null}
-        fixedMachineId={req.machine_id}
-      />
-      <Step n={n + 2} title={t("Quale è venuto meglio?")}>
-        <p>{t(ts.look)}</p>
-        {sp && ts.id !== "pa" && sp.values && (
-          <div className="calib-choices">
-            {sp.values.map((v, i) => (
-              <button
-                key={i}
-                type="button"
-                className={choice === i ? "calib-choice is-on" : "calib-choice"}
-                onClick={() => setChoice(i)}
-              >
-                <span className="small muted">
-                  {ts.id === "flusso" ? t("blocco {{n}}", { n: i + 1 }) : t("piano {{n}}", { n: i + 1 })}
-                </span>
-                <strong>{ts.id === "flusso" ? `${Math.round((v - 1) * 100) > 0 ? "+" : ""}${Math.round((v - 1) * 100)}%` : `${v} ${sp.unit}`}</strong>
-              </button>
-            ))}
-          </div>
-        )}
-        {sp && ts.id === "pa" && (
-          <label className="calib-mm">
-            {t("Altezza misurata dalla base (mm, da 0 a {{h}})", { h: sp.height })}
-            <input inputMode="decimal" value={mm} onChange={(e) => setMm(e.target.value)} placeholder="es. 14" />
-            {mm && !Number.isNaN(Number(mm.replace(",", "."))) && sp.per_mm !== undefined && (
-              <span className="muted small">
-                {t("= pressure advance {{v}}", {
-                  v: Math.min(sp.end ?? 1, (sp.start ?? 0) + sp.per_mm * Number(mm.replace(",", "."))).toFixed(4),
-                })}
-              </span>
+    <Wizard
+      steps={[
+        {
+          title: t("Stampante e filamento"),
+          content: setup,
+        },
+        {
+          title: t("Prova: {{name}}", { name: t(ts.title) }),
+          content: (
+            <>
+              <p>{t(ts.why)}</p>
+              {sp && <CalibDrawing sp={sp} />}
+            </>
+          ),
+        },
+        {
+          title: t("Stampa la prova"),
+          bare: true,
+          content: (
+            <GeneratorPrint
+              step={3}
+              title={t("Stampa la prova")}
+              ready={!!req.machine_id}
+              notReadyHint={t("Scegli la stampante.")}
+              filamentChoice={false}
+              createJob={() => api.calibJob({ ...req, test: ts.id })}
+              colors={null}
+              fixedMachineId={req.machine_id}
+            />
+          ),
+        },
+      ]}
+      finishLabel={t("L'ho stampata: scegli il migliore")}
+      changeNote={t("Puoi tornare a un passo per stampare di nuovo la prova o sceglierne un'altra.")}
+      final={{
+        title: t("Quale è venuto meglio?"),
+        content: (
+          <div className="panel guided-step">
+            <h3>
+              <span className="guided-n">4</span> {t("Quale è venuto meglio?")}
+            </h3>
+            <p>{t(ts.look)}</p>
+            {sp && ts.id !== "pa" && sp.values && (
+              <div className="calib-choices">
+                {sp.values.map((v, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={choice === i ? "calib-choice is-on" : "calib-choice"}
+                    onClick={() => setChoice(i)}
+                  >
+                    <span className="small muted">
+                      {ts.id === "flusso" ? t("blocco {{n}}", { n: i + 1 }) : t("piano {{n}}", { n: i + 1 })}
+                    </span>
+                    <strong>{ts.id === "flusso" ? `${Math.round((v - 1) * 100) > 0 ? "+" : ""}${Math.round((v - 1) * 100)}%` : `${v} ${sp.unit}`}</strong>
+                  </button>
+                ))}
+              </div>
             )}
-          </label>
-        )}
-        <div className="conn-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={ts.id === "pa" ? !mm : choice === null}
-            onClick={() => void save()}
-          >
-            {t("Salva questo valore")}
-          </button>
-          {saved && <span className="status-ok">✓ {t("Salvato: {{v}}. Lo uso da ora in tutte le stampe con questo filamento.", { v: saved })}</span>}
-        </div>
-        {err && <div className="status-err">{err}</div>}
-      </Step>
-    </>
+            {sp && ts.id === "pa" && (
+              <label className="calib-mm">
+                {t("Altezza misurata dalla base (mm, da 0 a {{h}})", { h: sp.height })}
+                <input inputMode="decimal" value={mm} onChange={(e) => setMm(e.target.value)} placeholder="es. 14" />
+                {mm && !Number.isNaN(Number(mm.replace(",", "."))) && sp.per_mm !== undefined && (
+                  <span className="muted small">
+                    {t("= pressure advance {{v}}", {
+                      v: Math.min(sp.end ?? 1, (sp.start ?? 0) + sp.per_mm * Number(mm.replace(",", "."))).toFixed(4),
+                    })}
+                  </span>
+                )}
+              </label>
+            )}
+            <div className="conn-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={ts.id === "pa" ? !mm : choice === null}
+                onClick={() => void save()}
+              >
+                {t("Salva questo valore")}
+              </button>
+              {saved && <span className="status-ok">✓ {t("Salvato: {{v}}. Lo uso da ora in tutte le stampe con questo filamento.", { v: saved })}</span>}
+            </div>
+            {err && <div className="status-err">{err}</div>}
+          </div>
+        ),
+      }}
+    />
   );
 }
 

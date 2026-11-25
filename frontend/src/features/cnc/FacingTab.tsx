@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type FacingParams, type FacingPreview } from "../../api/client";
-import { RunPanel, Step, baseName } from "../../components/Guided";
+import { RunPanel, baseName } from "../../components/Guided";
+import Wizard from "../../components/Wizard";
 import type { Job, MachineProfile } from "../../types";
 import ToolpathViewer from "./ToolpathViewer";
 
@@ -150,9 +151,12 @@ export default function FacingTab({
   const minutes = s ? Math.max(1, Math.round(s.est_time_min)) : 0;
 
   return (
-    <div className="cnc-facing">
-      <div className="cnc-facing-controls">
-        <Step n={1} title={t("Cosa spiani")}>
+    <Wizard
+      steps={[
+        {
+          title: t("Cosa spiani"),
+          content: (
+            <>
           <div className="seg">
             <button type="button" className={kind === "grezzo" ? "active" : ""} onClick={() => chooseKind("grezzo")}>
               {t("Un pezzo grezzo")}
@@ -186,9 +190,15 @@ export default function FacingTab({
               ))}
             </select>
           </label>
-        </Step>
-
-        <Step n={2} title={t("Misure")}>
+            </>
+          ),
+        },
+        {
+          title: t("Misure"),
+          canNext: !!params,
+          blockedHint: t("Controlla le misure: lo spessore da ottenere deve essere più basso di quello di adesso."),
+          content: (
+            <>
           <div className="guided-row">
             <label>
               {t("Larghezza X (mm)")}
@@ -212,9 +222,13 @@ export default function FacingTab({
           <div className="muted small">
             {t("Misura lo spessore col calibro in più punti e usa il valore più alto: la precisione del risultato dipende da questa misura. Per arrivare al centesimo, la prima volta lascia 0,2 mm in più, poi misura e ripassa.")}
           </div>
-        </Step>
-
-        <Step n={3} title={t("Fresa")}>
+            </>
+          ),
+        },
+        {
+          title: t("Fresa"),
+          content: (
+            <>
           <label>
             {t("Diametro della fresa (mm)")}
             <select value={TOOLS.includes(Number(tool)) ? tool : "altro"} onChange={(e) => e.target.value !== "altro" && setTool(e.target.value)}>
@@ -256,11 +270,48 @@ export default function FacingTab({
             </div>
             <div className="muted small">{t("Lascia vuoto per usare i valori consigliati per il materiale.")}</div>
           </details>
-        </Step>
-      </div>
-
-      <div className="cnc-facing-stage">
-        <div className="panel">
+            </>
+          ),
+        },
+      ]}
+      changeNote={t("Se torni a un passo e cambi qualcosa, l'anteprima si aggiorna da sola: poi premi di nuovo «Prepara il lavoro».")}
+      final={{
+        title: t("Prepara e lavora"),
+        content: (
+          <>
+            <div className="panel guided-step">
+              <h3>
+                <span className="guided-n">4</span> {t("Prima di iniziare")}
+              </h3>
+          <ol className="account-steps">
+            <li>{t("Blocca il pezzo sul piano.")}</li>
+            <li>{t("Nella scheda «Macchina» porta la fresa sull'angolo anteriore sinistro del pezzo e azzera X e Y.")}</li>
+            <li>{t("Abbassa la fresa finché sfiora la superficie (un foglio di carta che si muove a fatica) e azzera Z.")}</li>
+          </ol>
+          <button className="btn btn-ghost" onClick={onGoMachine}>
+            {t("Apri la scheda Macchina")}
+          </button>
+          <button className="btn btn-primary" disabled={!params || !!error || busyJob} onClick={() => void prepare()}>
+            {busyJob ? t("Preparo il lavoro…") : t("Prepara il lavoro")}
+          </button>
+            </div>
+            {job && (
+          <RunPanel
+            process="cnc"
+            machineId={machineId}
+            jobId={job.id}
+            gcode={gcode}
+            filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
+            checklist={CHECKLIST.map((c) => t(c))}
+          />
+            )}
+          </>
+        ),
+      }}
+      aside={
+        <div className="gen-stage">
+          <div className="gen-follow">
+        <div className="panel gen-preview">
           <h3>
             {t("Anteprima")} {busyPreview && <span className="muted small">{t("aggiorno…")}</span>}
           </h3>
@@ -298,40 +349,17 @@ export default function FacingTab({
             </div>
           ))}
         </div>
-
-        <Step n={4} title={t("Prima di iniziare")}>
-          <ol className="account-steps">
-            <li>{t("Blocca il pezzo sul piano.")}</li>
-            <li>{t("Nella scheda «Macchina» porta la fresa sull'angolo anteriore sinistro del pezzo e azzera X e Y.")}</li>
-            <li>{t("Abbassa la fresa finché sfiora la superficie (un foglio di carta che si muove a fatica) e azzera Z.")}</li>
-          </ol>
-          <button className="btn btn-ghost" onClick={onGoMachine}>
-            {t("Apri la scheda Macchina")}
+          </div>
+          {job && (
+        <div className="panel">
+          <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
+            {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
           </button>
-          <button className="btn btn-primary" disabled={!params || !!error || busyJob} onClick={() => void prepare()}>
-            {busyJob ? t("Preparo il lavoro…") : t("Prepara il lavoro")}
-          </button>
-        </Step>
-
-        {job && (
-          <>
-            <RunPanel
-              process="cnc"
-              machineId={machineId}
-              jobId={job.id}
-              gcode={gcode}
-              filename={`${baseName(job.name)}${String(machine?.file_extension ?? ".nc")}`}
-              checklist={CHECKLIST.map((c) => t(c))}
-            />
-            <div className="panel">
-              <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
-                {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
-              </button>
-              {showGcode && <pre className="gcode">{gcode}</pre>}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+          {showGcode && <pre className="gcode">{gcode}</pre>}
+        </div>
+          )}
+        </div>
+      }
+    />
   );
 }
