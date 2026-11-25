@@ -2488,3 +2488,58 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
   cursor: pointer;
   font: inherit;
 }
+
+/* Indicatore "sta lavorando" (components/BusyIndicator, 2026-11-25) */
+.busy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.busy-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.busy-label { font-weight: 600; }
+.busy-time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.busy-spin {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: busy-turn 0.9s linear infinite;
+}
+.busy-bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+}
+.busy-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), #ffb27a, var(--accent));
+  background-size: 200% 100%;
+  animation: busy-shine 1.6s linear infinite;
+  transition: width 0.5s linear;
+}
+@keyframes busy-turn { to { transform: rotate(360deg); } }
+@keyframes busy-shine { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .busy-spin { animation-duration: 2.5s; }
+  .busy-fill { animation: none; }
+}
+.busy-spin-sm {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+  vertical-align: -1px;
+}

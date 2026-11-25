@@ -6,7 +6,8 @@ import { KindStep, Step } from "../../components/Guided";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
-import ImageAssist, { assistStyle } from "./ImageAssist";
+import ImageAssist, { assistStyle, lastSecs } from "./ImageAssist";
+import BusyIndicator from "../../components/BusyIndicator";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -27,6 +28,20 @@ function defaults(k: RetroKind): Values {
   const v: Values = {};
   for (const f of k.fields) v[f.key] = f.default;
   return v;
+}
+
+// quanto ci ha messo l'ultima anteprima di questa idea con questo dettaglio
+// (per la barra dell'attesa del modello 3D), solo su questo browser
+function previewKey(kind: string, values: Values): string {
+  return `orcaforge.preview.secs.${kind}.${values.quality ?? ""}`;
+}
+function readSecs(key: string): number | undefined {
+  try {
+    const v = Number(window.localStorage.getItem(key));
+    return v > 0 ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function visible(f: RetroField, values: Values): boolean {
@@ -64,6 +79,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   // 3D» niente anteprime (si sceglie tutto, poi si genera una volta sola)
   const [wstep, setWstep] = useState(2);
   const [generated, setGenerated] = useState(false);
+  // l'IA sta creando l'immagine (aiuto sotto la foto): l'anteprima lo mostra
+  const [imageBusy, setImageBusy] = useState(false);
 
   const alive = useRef(true);
   useEffect(() => {
@@ -128,8 +145,15 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     let cancelled = false;
     const h = window.setTimeout(async () => {
       setPreviewBusy(true);
+      const t0 = Date.now();
       try {
         const r = await api.retroPreview(request);
+        try {
+          // solo la prima creazione (gli aggiornamenti dopo sono più veloci)
+          if (!preview) window.localStorage.setItem(previewKey(request.kind, request.params), String((Date.now() - t0) / 1000));
+        } catch {
+          /* niente memoria del browser: la barra mostra solo il tempo */
+        }
         if (cancelled || !alive.current) return;
         setPreview(r);
         setPreviewError("");
@@ -213,6 +237,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             <ImageAssist
               key={`${kindId}:${f.key}:${uploads}`}
               style={assistStyle(f.assist) ?? undefined}
+              onBusy={setImageBusy}
               value={String(values[f.key] || "")}
               onChange={(b64, url) => {
                 setImageUrls((cur) => ({ ...cur, [f.key]: url }));
@@ -444,10 +469,21 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       <div className="gen-follow">
         <div className="panel gen-preview">
           <h3>
-            {t("Anteprima")} {previewBusy && <span className="muted small">{t("aggiorno…")}</span>}
+            {t("Anteprima")}{" "}
+            {previewBusy && preview && (
+              <span className="muted small">
+                <span className="busy-spin busy-spin-sm" aria-hidden="true" /> {t("aggiorno…")}
+              </span>
+            )}
           </h3>
           {previewError ? <div className="status-err">{previewError}</div> : null}
-          {preview ? (
+          {imageBusy ? (
+            <BusyIndicator
+              label={t("L'IA sta creando l'immagine…")}
+              expectedS={lastSecs()}
+              hint={t("Quando è pronta, l'immagine prende il posto della foto e puoi andare avanti.")}
+            />
+          ) : preview ? (
             <div style={previewError ? { opacity: 0.4 } : undefined}>
               <div className="photo-preview">
                 <div>
@@ -505,12 +541,11 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                 </div>
               </div>
             ) : photoFlow && !missingImage ? (
-              <div className="empty">
-                <div className="empty-title">{t("Creo il modello 3D…")}</div>
-                <div className="empty-sub">
-                  {t("Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.")}
-                </div>
-              </div>
+              <BusyIndicator
+                label={t("Creo il modello 3D…")}
+                expectedS={kind ? readSecs(previewKey(kind.id, values)) : undefined}
+                hint={t("Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.")}
+              />
             ) : missingImage ? (
               <div className="empty">
                 <div className="empty-title">{t("Carica un'immagine")}</div>

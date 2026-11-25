@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import OptionalModelGate from "../../components/OptionalModelGate";
+import BusyIndicator from "../../components/BusyIndicator";
 
 // Aiuto con l'IA sotto la foto di "Oggetto 3D da foto" (2026-11-24, engine
 // services/imagegen.py, FLUX.2 klein sul PC, modello facoltativo):
@@ -19,11 +20,22 @@ import OptionalModelGate from "../../components/OptionalModelGate";
 type Mode = "frontale" | "testo";
 export type AssistStyle = "oggetto" | "sagoma" | "disegno" | "foto";
 
+// quanto ci ha messo l'ultima immagine (per la barra dell'attesa), solo su questo browser
+const SECS_KEY = "orcaforge.imagegen.secs";
+export function lastSecs(): number {
+  try {
+    const v = Number(window.localStorage.getItem(SECS_KEY));
+    return v > 0 ? v : 60;
+  } catch {
+    return 60;
+  }
+}
+
 const STYLE_TEXT: Record<AssistStyle, { hint: string; placeholder: string; wait: string }> = {
   oggetto: {
     hint: "Va bene in italiano; in inglese viene ancora più preciso (es. «a stylized owl with big eyes»).",
     placeholder: "es. un gufo stilizzato con occhi grandi",
-    wait: "Attendi: l'anteprima 3D parte da sola quando l'immagine è pronta.",
+    wait: "Quando è pronta, l'immagine prende il posto della foto e puoi andare avanti.",
   },
   sagoma: {
     hint: "Viene il soggetto intero, di fronte, su fondo bianco: la sagoma si ritaglia bene.",
@@ -52,10 +64,13 @@ export default function ImageAssist({
   value,
   onChange,
   style = "oggetto",
+  onBusy,
 }: {
   value: string;
   onChange: (b64: string, url: string) => void;
   style?: AssistStyle;
+  /** la pagina mostra l'attesa anche nell'anteprima */
+  onBusy?: (busy: boolean) => void;
 }) {
   const txt = STYLE_TEXT[style];
   const front = style === "oggetto";
@@ -72,6 +87,7 @@ export default function ImageAssist({
   async function run(mode: Mode, seed: number) {
     setErr("");
     setBusy(mode);
+    onBusy?.(true);
     const source = mode === "frontale" ? original ?? value : undefined;
     try {
       const r = await api.imageGen({
@@ -84,11 +100,17 @@ export default function ImageAssist({
       if (original === null && value) setOriginal(value);
       setLast({ mode, seed });
       setSecs(r.seconds);
+      try {
+        window.localStorage.setItem(SECS_KEY, String(r.seconds));
+      } catch {
+        /* niente memoria del browser: si usa la stima di serie */
+      }
       onChange(r.image, "data:image/png;base64," + r.image);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
+      onBusy?.(false);
     }
   }
 
@@ -149,7 +171,13 @@ export default function ImageAssist({
               {busy === "testo" ? t("Sto creando l'immagine…") : t("Crea l'immagine")}
             </button>
           </div>
-          {busy && <div className="muted small">{t(txt.wait)}</div>}
+          {busy && (
+            <BusyIndicator
+              label={busy === "frontale" ? t("L'IA sta girando la foto…") : t("L'IA sta creando l'immagine…")}
+              expectedS={lastSecs()}
+              hint={t(txt.wait)}
+            />
+          )}
           {!busy && last && (
             <div className="small">
               {secs !== null && <span className="muted">{t("Fatta in {{s}} s.", { s: Math.round(secs) })} </span>}

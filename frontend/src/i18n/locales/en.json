@@ -4210,5 +4210,11 @@
   "Il modello 3D si crea alla fine": "The 3D model is created at the end",
   "Scegli forma e colori, poi premi «Crea il modello 3D»: lo creo una volta sola. Dopo, ogni modifica aggiorna l'anteprima da sola.": "Choose shape and colors, then press «Create the 3D model»: it's created just once. After that, every change updates the preview by itself.",
   "Creo il modello 3D…": "Creating the 3D model…",
-  "Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.": "On your PC it can take a few minutes, longer with Fine or Maximum detail."
+  "Sul tuo PC può volerci qualche minuto, di più con il dettaglio Fine o Massimo.": "On your PC it can take a few minutes, longer with Fine or Maximum detail.",
+  "{{s}} s": "{{s}} s",
+  "Di solito ci mette circa {{e}} s.": "It usually takes about {{e}} s.",
+  "Ci sta mettendo più del solito: è normale se il PC è occupato.": "It's taking longer than usual: that's normal if the PC is busy.",
+  "L'IA sta girando la foto…": "The AI is turning the photo…",
+  "L'IA sta creando l'immagine…": "The AI is creating the image…",
+  "Quando è pronta, l'immagine prende il posto della foto e puoi andare avanti.": "When it's ready, the image replaces the photo and you can go on."
 }
