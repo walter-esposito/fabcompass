@@ -307,6 +307,11 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       if (cur) cur.items.push(k);
       else g.push({ name: k.group, items: [k] });
     }
+    // «Stencil e decorazioni» accanto a «Cucina»: con i gruppi affiancati
+    // si recupera una riga (2026-11-25, richiesta dell'utente)
+    const st = g.findIndex((x) => x.name === "Stencil e decorazioni");
+    const cu = g.findIndex((x) => x.name === "Cucina");
+    if (st > cu + 1 && cu >= 0) g.splice(cu + 1, 0, ...g.splice(st, 1));
     return g;
   }, [kinds]);
 
