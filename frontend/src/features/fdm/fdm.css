@@ -863,3 +863,49 @@
 .gen-wizard > .panel .retro-kinds { flex-wrap: wrap; }
 .wizard-nav + .photo-soon { margin-top: 14px; }
 .gen-wizard > .panel .retro-kinds + .muted { margin-top: 8px; }
+
+/* Ritocca il modello 3D (oggetto 3D da foto, 2026-11-26) */
+.stl-preview-pick canvas {
+  cursor: crosshair;
+}
+.touch-up {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.touch-up details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 0.25rem 0;
+}
+.touch-up details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.touch-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+}
+.touch-row,
+.touch-tilt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.touch-row > span:first-child {
+  flex: 1 1 12rem;
+}
+.touch-tilt > span:first-child {
+  flex: 1 1 14rem;
+}
+.touch-tilt strong {
+  min-width: 3rem;
+  text-align: center;
+}

@@ -10,6 +10,8 @@ import OptionalModelGate from "../../components/OptionalModelGate";
 import ImageAssist, { assistStyle, lastSecs } from "./ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
 import BusyIndicator from "../../components/BusyIndicator";
+import TouchUp, { OP_COLOR, TOOL_OP, parseEdits, toField, toMm, type Edit, type Tool } from "./TouchUp";
+import type { Vec3 } from "./StlPreview";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -20,7 +22,8 @@ import BusyIndicator from "../../components/BusyIndicator";
 // 1 idea, 2 la foto, 3 forma e misure, 4 colori, 5 Stampalo; i colori in
 // una sola scelta (1-4) e, con «Presi dalla foto», campioni da guardare
 // (prima i selettori restavano modificabili e l'anteprima dopo li
-// sovrascriveva). Fra colori e stampa ci andranno i ritocchi a mano.
+// sovrascriveva). Dopo «Crea il modello 3D», nel passo finale, «Ritocca il
+// modello 3D» (TouchUp.tsx, 2026-11-26) per le idee che hanno i ritocchi.
 
 const AUTO_PREVIEW_MS = 700;
 const MAX_MB = 15;
@@ -82,6 +85,11 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [generated, setGenerated] = useState(false);
   // l'IA sta creando l'immagine (aiuto sotto la foto): l'anteprima lo mostra
   const [imageBusy, setImageBusy] = useState(false);
+  // ritocchi del modello 3D: cosa fa il clic, pennello (raggio mm) e i
+  // ritocchi già nell'anteprima mostrata (gli altri si vedono come sfere)
+  const [tool, setTool] = useState<Tool>("vista");
+  const [brush, setBrush] = useState(6);
+  const [appliedEdits, setAppliedEdits] = useState("");
 
   const alive = useRef(true);
   useEffect(() => {
@@ -123,10 +131,14 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     setAutoColors(false);
     setMulticolor(true);
     setGenerated(false);
+    setTool("vista");
+    setAppliedEdits("");
   }
 
   function set(key: string, v: string | number) {
-    setValues((cur) => ({ ...cur, [key]: v }));
+    // foto nuova: i ritocchi a mano erano per l'oggetto di prima
+    const photo = kind?.fields.some((f) => f.key === key && f.type === "image") && "edits" in values;
+    setValues((cur) => ({ ...cur, [key]: v, ...(photo ? { edits: "" } : {}) }));
   }
 
   // manca un'immagine obbligatoria (fra i campi visibili): niente anteprima
@@ -157,6 +169,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
         if (cancelled || !alive.current) return;
         setPreview(r);
         setPreviewError("");
+        setAppliedEdits(String(request.params.edits ?? ""));
         // colori presi dalla foto: li mostro (solo se cambiano, niente giri)
         if (r.colors && r.colors.join() !== colors.join()) setColors(r.colors);
         setAutoColors(!!r.colors);
@@ -353,7 +366,29 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   // la foto scelta (caricata o creata con l'IA): resta in vista in ogni passo
   const photoField = kind?.fields.find((f) => f.type === "image" && visible(f, values));
   const photoUrl = photoField && values[photoField.key] ? imageUrls[photoField.key] : undefined;
-  const shapeFields = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key));
+  const isTouch = (f: RetroField) => (f.section ?? "").startsWith("ritocchi");
+  const shapeFields = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key) && !isTouch(f));
+  const touchFields = kind ? kind.fields.filter(isTouch) : [];
+
+  // ---- ritocchi a mano: clic sul modello -> [op, x, y, z, r] nel modello
+  const frame = preview?.edit_frame ?? null;
+  const edits = parseEdits(values.edits);
+  const setEdits = (e: Edit[]) => set("edits", e.length ? JSON.stringify(e) : "");
+  const r4 = (x: number) => Math.round(x * 10000) / 10000;
+  const onPick =
+    touchFields.length > 0 && tool !== "vista" && frame && !previewError
+      ? (mm: Vec3) => {
+          const p = toField(frame, mm);
+          setEdits([...edits, [TOOL_OP[tool as Exclude<Tool, "vista">], r4(p[0]), r4(p[1]), r4(p[2]), r4(brush / frame.k)]]);
+        }
+      : undefined;
+  // sfere per i ritocchi non ancora nell'anteprima mostrata
+  const applied = new Set(parseEdits(appliedEdits).map((e) => e.join()));
+  const marks = frame
+    ? edits
+        .filter((e) => !applied.has(e.join()))
+        .map((e) => ({ p: toMm(frame, [e[1], e[2], e[3]]), r: e[4] * frame.k, color: OP_COLOR[e[0]] ?? "#888" }))
+    : undefined;
   const countOpts = kind
     ? Array.from(new Set(["1", ...(countField?.options?.map((o) => o[0]) ?? [String(kind.colors.length)])]))
     : [];
@@ -522,9 +557,19 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                   <StlPreview
                     stlB64={preview.parts[0]?.stl_b64 ?? ""}
                     parts={preview.parts.map((p) => ({ stlB64: p.stl_b64, colorHex: p.color }))}
-                    height="340px"
+                    height={touchFields.length ? "420px" : "340px"}
                     zUp={tall}
+                    onPick={onPick}
+                    marks={marks}
+                    keepView={touchFields.length > 0}
                   />
+                  {onPick && (
+                    <div className="muted small">
+                      {t("Clic sul modello: {{what}}. Trascina per girare la vista.", {
+                        what: tool === "togli" ? t("togli") : tool === "aggiungi" ? t("aggiungi") : t("liscia"),
+                      })}
+                    </div>
+                  )}
                 </div>
                 <figure>
                   <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
@@ -698,7 +743,30 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           header={kindStep}
           resetKey={kind.id}
           steps={wsteps}
-          final={{ title: t("Anteprima e stampa"), content: printPanel }}
+          final={{
+            title: t("Anteprima e stampa"),
+            content:
+              touchFields.length > 0 ? (
+                <>
+                  <TouchUp
+                    fields={touchFields}
+                    values={values}
+                    set={set}
+                    renderField={renderField}
+                    tool={tool}
+                    setTool={setTool}
+                    brush={brush}
+                    setBrush={setBrush}
+                    edits={edits}
+                    setEdits={setEdits}
+                    ready={!!frame && !previewError}
+                  />
+                  {printPanel}
+                </>
+              ) : (
+                printPanel
+              ),
+          }}
           finishLabel={photoFlow ? t("Crea il modello 3D") : undefined}
           onFinal={photoFlow ? () => setGenerated(true) : undefined}
           changeNote={

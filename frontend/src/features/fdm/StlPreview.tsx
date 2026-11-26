@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
@@ -40,6 +40,15 @@ export interface StlPart {
   colorHex: string;
 }
 
+// Ritocchi cliccati sul modello (2026-11-26, oggetto 3D da foto): punti e
+// raggi in mm, nelle coordinate della STL (prima di centratura e zUp).
+export type Vec3 = [number, number, number];
+export interface StlMark {
+  p: Vec3;
+  r: number;
+  color: string;
+}
+
 // base64 -> ArrayBuffer (stl_b64 e' base64 standard: atob basta).
 function base64ToArrayBuffer(b64: string): ArrayBuffer {
   const bin = atob(b64);
@@ -66,6 +75,9 @@ export default function StlPreview({
   parts,
   height = "420px",
   zUp = false,
+  onPick,
+  marks,
+  keepView = false,
 }: {
   stlB64: string;
   parts?: StlPart[];
@@ -73,8 +85,20 @@ export default function StlPreview({
   // Z del modello verso l'alto (pezzi stampati in piedi, es. litofanie):
   // senza, la Z punta verso chi guarda (pezzi piatti come portachiavi).
   zUp?: boolean;
+  // clic (non trascinamento) sul pezzo: il punto toccato, in mm della STL
+  onPick?: (p: Vec3) => void;
+  // sfere semitrasparenti (ritocchi in attesa dell'anteprima nuova)
+  marks?: StlMark[];
+  // a ogni anteprima nuova la vista resta dov'era (per ritoccare)
+  keepView?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+  const viewRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  // scena corrente, per aggiornare le sfere senza ricostruire tutto
+  const sceneRef = useRef<{ group: THREE.Group; toView: (p: Vec3) => THREE.Vector3; request: () => void } | null>(null);
+  const [sceneGen, setSceneGen] = useState(0);
 
   // Identificativo stabile del contenuto multi-pezzo (lunghezza + ultima
   // porzione + colore per pezzo): l'effetto si riesegue solo quando il
@@ -123,12 +147,16 @@ export default function StlPreview({
     // invariato). Multi-pezzo: bounding box COMBINATA di tutti i pezzi,
     // per mantenere la posizione relativa base/features.
     let sphere: THREE.Sphere;
+    // spostamento applicato (dopo lo zUp): per passare da mm della STL alla
+    // scena e ritorno (clic e sfere dei ritocchi)
+    const shift = new THREE.Vector3();
     if (geometries.length === 1) {
       const g = geometries[0];
       g.computeBoundingBox();
       if (g.boundingBox) {
         const center = new THREE.Vector3();
         g.boundingBox.getCenter(center);
+        shift.copy(center);
         g.translate(-center.x, -center.y, -center.z);
         g.computeBoundingSphere();
       }
@@ -141,6 +169,7 @@ export default function StlPreview({
       }
       const center = new THREE.Vector3();
       box.getCenter(center);
+      shift.copy(center);
       for (const g of geometries) g.translate(-center.x, -center.y, -center.z);
       // Bounding sphere combinata: centro a 0 (pezzi centrati sul centro
       // combinato), raggio = meta' della diagonale della box combinata.
@@ -153,6 +182,7 @@ export default function StlPreview({
     scene.background = new THREE.Color(BG);
 
     const materials: THREE.MeshStandardMaterial[] = [];
+    const meshes: THREE.Mesh[] = [];
     for (let i = 0; i < geometries.length; i++) {
       const material = new THREE.MeshStandardMaterial({
         color: spec[i].color,
@@ -164,8 +194,23 @@ export default function StlPreview({
         ...(i > 0 ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {}),
       });
       materials.push(material);
-      scene.add(new THREE.Mesh(geometries[i], material));
+      const mesh = new THREE.Mesh(geometries[i], material);
+      meshes.push(mesh);
+      scene.add(mesh);
     }
+    const X = new THREE.Vector3(1, 0, 0);
+    const toView = (p: Vec3) => {
+      const v = new THREE.Vector3(p[0], p[1], p[2]);
+      if (zUp) v.applyAxisAngle(X, -Math.PI / 2);
+      return v.sub(shift);
+    };
+    const fromView = (v: THREE.Vector3): Vec3 => {
+      const w = v.clone().add(shift);
+      if (zUp) w.applyAxisAngle(X, Math.PI / 2);
+      return [w.x, w.y, w.z];
+    };
+    const marksGroup = new THREE.Group();
+    scene.add(marksGroup);
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.9);
     const dir = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -188,6 +233,8 @@ export default function StlPreview({
       dist * 20 + sphere.radius * 4,
     );
     camera.position.copy(sphere.center).addScaledVector(VIEW_DIR, dist);
+    const saved = keepView ? viewRef.current : null;
+    if (saved) camera.position.copy(saved.pos);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     // dpr [1, 2]: devicePixelRatio clampato tra 1 e 2.
@@ -200,8 +247,28 @@ export default function StlPreview({
     // convergere l'inerzia.
     controls.enableDamping = true;
     controls.dampingFactor = 0.1;
-    controls.target.copy(sphere.center);
+    controls.target.copy(saved ? saved.target : sphere.center);
     controls.update();
+
+    // clic sul pezzo (senza trascinare: trascinare gira la vista)
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = down;
+      down = null;
+      if (!d || !pickRef.current || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (hit) pickRef.current(fromView(hit.point));
+    };
 
     // Resize del contenitore: riproiezione camera + resize renderer.
     // L'altezza fissa in px (come .viewer-wrap) impedisce il loop di
@@ -233,11 +300,24 @@ export default function StlPreview({
     };
     const ro = new ResizeObserver(onResize);
     ro.observe(container);
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointerup", onUp);
+    sceneRef.current = { group: marksGroup, toView, request };
+    setSceneGen((n) => n + 1);
     request();
 
     // Cleanup (unmount, cambio di stlB64/parts, doppio passo StrictMode):
     // si libera tutto cio' che e' stato creato qui.
     return () => {
+      viewRef.current = { pos: camera.position.clone(), target: controls.target.clone() };
+      sceneRef.current = null;
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerup", onUp);
+      for (const o of marksGroup.children) {
+        const m = o as THREE.Mesh;
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
       cancelAnimationFrame(raf);
       controls.removeEventListener("change", request);
       ro.disconnect();
@@ -248,7 +328,38 @@ export default function StlPreview({
       renderer.domElement.remove();
       scene.clear();
     };
+    // keepView si legge solo quando la scena nasce
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stlB64, partsKey, zUp]);
 
-  return <div ref={containerRef} className="stl-preview" style={{ height }} />;
+  // sfere dei ritocchi: si rifanno senza toccare pezzi e vista
+  const marksKey = (marks ?? []).map((m) => `${m.p.map((v) => v.toFixed(2)).join(",")}:${m.r.toFixed(2)}:${m.color}`).join("|");
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s) return;
+    for (const o of [...s.group.children]) {
+      const m = o as THREE.Mesh;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      s.group.remove(m);
+    }
+    for (const mk of marks ?? []) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(mk.r, 24, 16),
+        new THREE.MeshStandardMaterial({ color: mk.color, transparent: true, opacity: 0.5, depthWrite: false }),
+      );
+      mesh.position.copy(s.toView(mk.p));
+      s.group.add(mesh);
+    }
+    s.request();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marksKey, sceneGen]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={"stl-preview" + (onPick ? " stl-preview-pick" : "")}
+      style={{ height }}
+    />
+  );
 }

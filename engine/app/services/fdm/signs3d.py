@@ -522,6 +522,9 @@ class Model:
     auto_colors: bool = False
     # anteprima gia' pronta (es. litofania in controluce) al posto della vista
     image_png: Optional[bytes] = None
+    # oggetto 3D da foto: come passare dai mm del pezzo alle coordinate del
+    # modello (per i ritocchi cliccati sull'anteprima 3D)
+    edit_frame: Optional[dict] = None
 
 
 def view_png(model: "Model", max_px: int = 900) -> bytes:

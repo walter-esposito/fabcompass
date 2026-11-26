@@ -821,6 +821,123 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
     return wins, pal, counts
 
 
+# ------------------------------------------------------------ ritocchi 3D
+# (2026-11-26, richiesta dell'utente: modificare il 3D generato come nei
+# programmi che aggiustano le scansioni.) Tutto si fa sul CAMPO della forma
+# (lg, > 0 dentro), prima di estrarre la superficie: il pezzo resta sempre
+# chiuso e stampabile e le zone di colore seguono la forma ritoccata.
+# Ritocchi cliccati sull'anteprima: lista [op, x, y, z, r] in coordinate del
+# modello (cubo [-0,87, 0,87]^3, le stesse a ogni dettaglio e misura), op
+# 0 = togli, 1 = aggiungi, 2 = liscia.
+EDIT_OPS = ("togli", "aggiungi", "liscia")
+MAX_EDITS = 300
+# per sfocare il campo lo si taglia uguale dentro e fuori: fuori vale fino a
+# -10, dentro +4, e sfocato così com'è il pezzo dimagriva invece di lisciarsi
+CLIP = 3.0
+
+
+def parse_edits(raw) -> List[Tuple[int, float, float, float, float]]:
+    import json
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        raise ValueError("Ritocchi non validi: premi «Togli tutti» nei ritocchi a mano e riprova.") from None
+    out = []
+    for e in data if isinstance(data, list) else []:
+        try:
+            op, x, y, z, r = int(e[0]), float(e[1]), float(e[2]), float(e[3]), float(e[4])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if op not in (0, 1, 2) or not all(math.isfinite(v) for v in (x, y, z, r)):
+            continue
+        if max(abs(x), abs(y), abs(z)) > RADIUS + 0.2 or not 0.003 <= r <= 0.5:
+            continue
+        out.append((op, x, y, z, r))
+    if len(out) > MAX_EDITS:
+        raise ValueError(f"Al massimo {MAX_EDITS} ritocchi: togli i più vecchi.")
+    return out
+
+
+def _grad_scale(lg: np.ndarray) -> float:
+    """Quanto cambia il campo per passo della griglia vicino alla superficie:
+    serve per spostare la superficie di "tot passi" senza cambiare la scala
+    del campo (le fasce dei colori la usano)."""
+    g = np.sqrt(sum(a * a for a in np.gradient(lg)))
+    near = g[np.abs(lg) < 1.0]
+    return float(np.median(near)) if near.size else 1.0
+
+
+def touch_up(lg: np.ndarray, p: dict, edits, mm_per_unit: float) -> np.ndarray:
+    """I ritocchi sul campo (n^3 sul cubo intero). mm_per_unit: mm del pezzo
+    per unità del modello (stima), per gli spessori in mm."""
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    n = lg.shape[0]
+    h = 2 * RADIUS / (n - 1)
+    lg = lg.astype(np.float32, copy=True)
+    if p.get("sym") == "si":
+        # uguale a destra e a sinistra: y è la destra nella foto; specchio
+        # attorno al centro della sagoma
+        cols = np.flatnonzero((lg > 0).any(axis=(0, 2)))
+        if cols.size:
+            cj = (cols[0] + cols[-1]) / 2.0
+            ii, jj, kk = np.meshgrid(np.arange(n), 2 * cj - np.arange(n), np.arange(n), indexing="ij")
+            mir = map_coordinates(lg, [ii, jj, kk], order=1, mode="nearest").astype(np.float32)
+            lg = 0.5 * (lg + mir)
+    sm = float(p.get("smooth") or 0)
+    if sm > 0:
+        lg = gaussian_filter(np.clip(lg, -CLIP, CLIP),
+                             max(0.3, sm / max(1e-6, mm_per_unit * h)) * 0.9).astype(np.float32)
+    g0 = _grad_scale(lg)
+    th = float(p.get("thick") or 0)
+    if th:
+        # distanza vera dalla superficie (in passi): spostare il campo di
+        # TripoSR così com'è faceva venire fuori i suoi anelli (pancia del
+        # Barbapapa'). Vicino alla superficie la distanza fine la dà il campo.
+        from scipy.ndimage import distance_transform_edt
+        inside = lg > 0
+        sd = (distance_transform_edt(inside) - distance_transform_edt(~inside)).astype(np.float32)
+        near = np.abs(lg) < g0
+        sd[near] = lg[near] / g0
+        off = th / max(1e-6, mm_per_unit * h)
+        lg = (gaussian_filter(sd + np.float32(off), 0.7) * g0).astype(np.float32)
+    for op, x, y, z, r in edits:
+        rs = r / h
+        c = (np.array([x, y, z]) + RADIUS) / h
+        pad = rs + 3 + (2 * rs if op == 2 else 0)
+        i0 = np.maximum(np.floor(c - pad).astype(int), 0)
+        i1 = np.minimum(np.ceil(c + pad).astype(int) + 1, n)
+        if np.any(i1 <= i0):
+            continue
+        sl = tuple(slice(a, b) for a, b in zip(i0, i1))
+        ax = [np.arange(a, b, dtype=np.float32) - cc for a, b, cc in zip(i0, i1, c)]
+        d = np.sqrt(ax[0][:, None, None] ** 2 + ax[1][None, :, None] ** 2 + ax[2][None, None, :] ** 2)
+        s = (d - rs) * g0          # > 0 fuori dalla sfera, nella scala del campo
+        loc = lg[sl]
+        if op == 0:
+            lg[sl] = np.minimum(loc, s)
+        elif op == 1:
+            lg[sl] = np.maximum(loc, -s)
+        else:
+            w = np.clip(1.0 - d / max(rs, 1e-6), 0.0, 1.0) ** 0.7
+            blur = gaussian_filter(np.clip(loc, -CLIP, CLIP), max(1.0, rs / 2.5))
+            lg[sl] = loc * (1 - w) + blur * w
+    return lg
+
+
+def _rot(p: dict) -> np.ndarray:
+    """Raddrizza: inclina avanti/indietro (attorno a y, il davanti è +x),
+    di lato (attorno a x, + = verso destra) e gira attorno alla verticale."""
+    a = math.radians(float(p.get("tilt_f") or 0))
+    b = math.radians(-float(p.get("tilt_s") or 0))
+    c = math.radians(float(p.get("turn") or 0))
+    ry = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
+    rx = np.array([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]])
+    rz = np.array([[math.cos(c), -math.sin(c), 0], [math.sin(c), math.cos(c), 0], [0, 0, 1]])
+    return rz @ rx @ ry
+
+
 def _mesh(solid) -> S.Mesh:
     mm = solid.to_mesh()
     v = np.asarray(mm.vert_properties, np.float64)[:, :3]
@@ -857,23 +974,59 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     n = min(96, int(p["quality"])) if preview else int(p["quality"])
     grid, _col = fields_grid(tri, n)
     lg = log_field(grid)
+    H = float(p["height"])
+    frac = float(p["flat"]) / 100.0
+    edits = parse_edits(p.get("edits"))
+    rmat = _rot(p)
+    turned = not np.allclose(rmat, np.eye(3))
+    if edits or p.get("sym") == "si" or float(p.get("smooth") or 0) or float(p.get("thick") or 0):
+        rows = np.flatnonzero((lg > 0).any(axis=(0, 1)))
+        hz = (rows[-1] - rows[0] + 1) * 2 * RADIUS / (n - 1) if rows.size else 1.0
+        lg = touch_up(lg, p, edits, H / max(1e-6, hz * (1 - frac)))
     parts = _level_set(lg).decompose()
     if not parts:
         raise ValueError("Il modello non ha riconosciuto un oggetto: prova una foto con il soggetto "
-                         "intero, ben illuminato, su uno sfondo semplice.")
+                         "intero, ben illuminato, su uno sfondo semplice." if not edits else
+                         "Con questi ritocchi non resta niente: annulla l'ultimo ritocco.")
     solid = max(parts, key=lambda q: q.volume())
+    if p.get("pieces") == "tutti" and len(parts) > 1:
+        # anche i pezzi staccati (non le briciole): si stampano insieme
+        keep = [q for q in parts if q.volume() >= 0.02 * solid.volume()]
+        solid = m3.Manifold.batch_boolean(keep, m3.OpType.Add) if len(keep) > 1 else solid
+        if len(keep) > 1:
+            ctx.notes.append("Il pezzo è fatto di più parti staccate: si stampano insieme ma restano "
+                             "separate (incollale, o uniscile con «Aggiungi» nei ritocchi a mano).")
+    elif len(parts) > 1 and edits:
+        small = [q for q in parts if q is not solid and q.volume() >= 0.02 * solid.volume()]
+        if small:
+            ctx.notes.append("Dopo i ritocchi ci sono parti staccate dal pezzo principale: le ho tolte. "
+                             "Per tenerle scegli «Pezzi staccati: tienili».")
+
+    def turn(m):
+        if not turned:
+            return m
+        return m.transform(np.hstack([rmat, np.zeros((3, 1))]))
 
     # TripoSR: z in alto. Misure in mm e piedi sul piatto
-    lo, hi = solid.bounding_box()[:3], solid.bounding_box()[3:]
-    H = float(p["height"])
-    frac = float(p["flat"]) / 100.0
+    bb = turn(solid).bounding_box()
+    lo, hi = bb[:3], bb[3:]
+    # riquadro nelle coordinate del modello (prima di raddrizzare): lì si
+    # calcolano i colori. Col riquadro del pezzo girato l'oggetto usciva dalla
+    # griglia dei colori e manifold3d.level_set andava in crash
+    fbb = solid.bounding_box()
+    flo, fhi = fbb[:3], fbb[3:]
     # dopo il taglio sotto il pezzo resta alto esattamente H
     k = H / max(1e-6, (hi[2] - lo[2]) * (1 - frac))
     cut = (hi[2] - lo[2]) * k * frac
     lift = 2.0 - 0.3 if p["base"] == "basetta" else 0.0
+    ctr = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2])
+    # mm del pezzo = (R * punto - ctr) * k + (0, 0, lift - cut)
+    frame = {"rot": [[round(float(v), 6) for v in r] for r in rmat],
+             "c": [round(float(v), 6) for v in ctr], "k": round(float(k), 6),
+             "dz": round(float(lift - cut), 6)}
 
     def place(m):
-        m = m.translate((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])).scale((k, k, k))
+        m = turn(m).translate((-ctr[0], -ctr[1], -ctr[2])).scale((k, k, k))
         if cut > 0:
             # taglio piano sotto: appoggia bene e non serve la colla
             m = m.trim_by_plane((0, 0, 1), cut).translate((0, 0, -cut))
@@ -891,15 +1044,15 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         # a 120 mm un cubo 256 dava punti da 0,9 mm (bordi sfrangiati)
         # passo: fine per gli oggetti piccoli, più largo per i grandi, a parità
         # di punti (tempo): a 60 mm l'anteprima è fine quasi come il finale
-        size_mm = (np.asarray(hi) - np.asarray(lo)) * k
+        size_mm = (np.asarray(fhi) - np.asarray(flo)) * k
         vol = float(np.prod(size_mm + 1.0))
         if preview:
             step = max(COLOR_MM, float(np.cbrt(vol / PREVIEW_COLOR_POINTS)))
         else:
             step = max(MIN_COLOR_MM, float(np.cbrt(vol / FINAL_COLOR_POINTS)))
         hc = step / k
-        lo_b = np.maximum(np.asarray(lo) - 3 * hc, -RADIUS)
-        hi_b = np.minimum(np.asarray(hi) + 3 * hc, RADIUS)
+        lo_b = np.maximum(np.asarray(flo) - 3 * hc, -RADIUS)
+        hi_b = np.minimum(np.asarray(fhi) + 3 * hc, RADIUS)
         shp = np.ceil((hi_b - lo_b) / hc).astype(int) + 1
         if shp.prod() > MAX_COLOR_POINTS:
             hc *= float(np.cbrt(shp.prod() / MAX_COLOR_POINTS))
@@ -929,7 +1082,7 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
                 px = px[np.random.default_rng(3).choice(len(px), 200000, replace=False)]
             pal = np.asarray(fixed, np.float32) if fixed is not None else distinct_palette(px, ncol)
             rows = np.flatnonzero(pmask.any(1))
-            mm_px = float((hi[2] - lo[2]) * k) / max(1, rows[-1] - rows[0] + 1)
+            mm_px = float((fhi[2] - flo[2]) * k) / max(1, rows[-1] - rows[0] + 1)
             raw: list = []
             # righe e puntini larghi almeno ~2 punti della griglia dei colori:
             # più sottili, dopo la sfocatura dei bordi il colore intorno vince
@@ -959,7 +1112,11 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         for j in range(len(pal)):
             if j == base_c or counts[j] == 0:
                 continue
-            reg = solid ^ _level_set(wins[j], out=-1.0, box=box)
+            # la zona solo attorno al pezzo (lg > -1): dentro non cambia niente,
+            # ma non arriva ai bordi della griglia, dove manifold3d.level_set
+            # va in crash nativo (sfera di prova con i ritocchi, 2026-11-26)
+            reg = solid ^ _level_set(np.where(lg_c > -1.0, wins[j], -1.0).astype(np.float32),
+                                     out=-1.0, box=box)
             if taken is not None:
                 reg = reg - taken
             keep = [q for q in reg.decompose() if q.volume() * k ** 3 >= MIN_PIECE_MM3]
@@ -1002,8 +1159,11 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         # può essere il bianco degli occhi: 11 g di bianco buttati)
         process_set["support_filament"] = str(base_c + 1)
         process_set["support_interface_filament"] = str(base_c + 1)
+    if edits:
+        ctx.notes.append("Ci sono ritocchi a mano: restano anche se cambi misura, colori o dettaglio.")
     return _model(out, cols, [l for l, _c in DEFAULT_COLORS], ctx.notes,
-                  image_png=shown_png, process_set=process_set, auto_colors=auto and ncol > 1)
+                  image_png=shown_png, process_set=process_set, auto_colors=auto and ncol > 1,
+                  edit_frame=frame)
 
 
 DESC = ("SPERIMENTALE e facoltativo: da una foto di un oggetto, un modello 3D intero da stampare, "
@@ -1032,6 +1192,26 @@ S.KINDS["oggetto3d"] = {
         _choice("quality", "Dettaglio", "128",
                 [("96", "Veloce"), ("128", "Normale (consigliato)"), ("256", "Fine (circa 1 minuto)"),
                  ("512", "Massimo (circa 5 minuti)")]),
+        # ---- passo «Ritocca il modello 3D» (section "ritocchi")
+        _choice("sym", "Uguale a destra e a sinistra", "no", [("no", "Com'è"), ("si", "Sì, rendilo simmetrico")],
+                section="ritocchi",
+                help="Per figure e animali visti di fronte: corregge un occhio, un orecchio o una zampa venuti diversi dall'altro."),
+        _choice("thick", "Più grosso o più sottile", "0",
+                [("-0.6", "Più sottile"), ("0", "Com'è"), ("0.6", "Più grosso"), ("1.2", "Molto più grosso")],
+                section="ritocchi",
+                help="«Più grosso» rinforza le parti sottili (orecchie, code, zampe) che si romperebbero."),
+        _choice("smooth", "Superficie", "0",
+                [("0", "Com'è"), ("0.6", "Più liscia"), ("1.2", "Molto liscia")], section="ritocchi",
+                help="Toglie bozzi e righine. Assottiglia anche braccia e dettagli piccoli: guarda l'anteprima."),
+        _choice("pieces", "Pezzi staccati", "uno",
+                [("uno", "Toglili (consigliato)"), ("tutti", "Tienili")], section="ritocchi",
+                help="A volte il modello crea pezzetti che non toccano il resto: di solito sono errori."),
+        _f("tilt_f", "Inclina avanti (+) o indietro (−), gradi", "number", 0, min=-45, max=45, step=5,
+           section="ritocchi"),
+        _f("tilt_s", "Inclina a destra (+) o a sinistra (−), gradi", "number", 0, min=-45, max=45, step=5,
+           section="ritocchi"),
+        _f("turn", "Gira su se stesso, gradi", "number", 0, min=-180, max=180, step=15, section="ritocchi"),
+        _f("edits", "Ritocchi a mano", "text", "", max=20000, section="ritocchi_mano"),
     ],
 }
 S.BUILDERS["oggetto3d"] = build_oggetto

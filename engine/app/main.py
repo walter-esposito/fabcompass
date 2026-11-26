@@ -4508,6 +4508,7 @@ def fdm_retro_preview(body: RetroIn) -> dict:
         # colori scelti dal generatore (es. presi dalla foto): l'interfaccia li mostra
         "colors": m.colors if m.auto_colors else None,
         "filename": signs3d.filename(body.kind, body.params),
+        "edit_frame": m.edit_frame,
     }
 
 

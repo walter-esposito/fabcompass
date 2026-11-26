@@ -2049,6 +2049,9 @@ export interface RetroPreview {
   // colori scelti dall'engine (es. presi dalla foto); null = quelli inviati
   colors: string[] | null;
   filename: string;
+  /** oggetto 3D da foto: mm del pezzo = (rot · punto - c) · k + (0, 0, dz),
+   *  per i ritocchi cliccati sull'anteprima */
+  edit_frame?: { rot: number[][]; c: number[]; k: number; dz: number } | null;
 }
 
 // Laser (engine services/laser/ideas.py): preset per materiale e richieste

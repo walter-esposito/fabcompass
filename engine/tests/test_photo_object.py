@@ -259,3 +259,97 @@ def test_rosso_in_ombra_resta_rosso_e_righe_nere_fuori_dal_retro():
     labels = P.assign(px, pal).reshape(200, 200)
     black = hexes.index("#000000")
     assert P.line_colors(labels, mm_px=0.1, line_mm=1.4) == (black,)
+
+
+# ---- ritocchi 3D (2026-11-26): sul campo, il pezzo resta chiuso
+
+def _to_mm(frame, f):
+    r = np.asarray(frame["rot"])
+    return (r @ np.asarray(f) - np.asarray(frame["c"])) * frame["k"] + np.array([0, 0, frame["dz"]])
+
+
+def _to_field(frame, mm):
+    r = np.asarray(frame["rot"])
+    return r.T @ ((np.asarray(mm) - np.array([0, 0, frame["dz"]])) / frame["k"] + np.asarray(frame["c"]))
+
+
+def _size(m):
+    v = np.concatenate([pt.mesh[0] for pt in m.parts])
+    return v.max(0) - v.min(0)
+
+
+def _one(finto_img, **kw):
+    p = {"image": finto_img, "height": 50, "ncolors": "2", "palette": "miei", "flat": 0}
+    p.update(kw)
+    return S.build("oggetto3d", p, colors=["#ffffff", "#ff0000", "#00ff00", "#0000ff"], preview=True)
+
+
+def test_ritocchi_gomma_e_aggiungi_cliccati(finto):
+    import json
+    img = _foto()
+    m0 = _one(img)
+    fr = m0.edit_frame
+    # il punto più alto della sfera finta (centro z 0,1, raggio 0,4)
+    top = _to_mm(fr, [0, 0, 0.5])
+    assert top[2] == pytest.approx(50, abs=1.0)
+    assert np.allclose(_to_field(fr, top), [0, 0, 0.5], atol=1e-6)
+    r = 8.0 / fr["k"]                          # gomma da 8 mm
+    via = _one(img, edits=json.dumps([[0, 0, 0, 0.5, r]]))
+    lato = _one(img, edits=json.dumps([[1, 0, 0.4, 0.1, r]]))   # a destra (+y)
+    # l'altezza resta quella scelta (50 mm); a destra c'è il bozzo aggiunto
+    assert via.height == pytest.approx(50, abs=0.3)
+    assert _size(lato)[1] / _size(lato)[2] > _size(m0)[1] / _size(m0)[2] * 1.05
+    for m in (via, lato):
+        for pt in m.parts:
+            assert _closed(pt.mesh) and signed_volume(pt.mesh) > 0
+    assert any("ritocchi a mano" in n for n in via.notes)
+    liscia = _one(img, edits=json.dumps([[2, 0, 0, 0.5, r]]))
+    assert all(_closed(pt.mesh) for pt in liscia.parts)
+
+
+def test_ritocchi_sul_campo_buca_bozzo_liscia():
+    n = 96
+    lin = np.linspace(-P.RADIUS, P.RADIUS, n)
+    X, Y, Z = np.meshgrid(lin, lin, lin, indexing="ij")
+    lg = P.log_field(np.where(np.sqrt(X ** 2 + Y ** 2 + (Z - 0.1) ** 2) < 0.4, 1000.0, 1e-3))
+    mid = n // 2
+
+    def top(f):           # dove finisce il pieno sull'asse verticale
+        return lin[np.flatnonzero(f[mid, mid] > 0)[-1]]
+
+    buca = P.touch_up(lg, {}, [(0, 0, 0, 0.5, 0.12)], 65)
+    assert top(buca) == pytest.approx(0.38, abs=0.03)
+    bozzo = P.touch_up(lg, {}, [(1, 0, 0, 0.5, 0.12)], 65)
+    assert top(bozzo) == pytest.approx(0.62, abs=0.03)
+    # fuori dal pennello non cambia niente
+    assert np.allclose(buca[:, :, : n // 3], lg[:, :, : n // 3], atol=1e-5)
+    liscio = P.touch_up(buca, {}, [(2, 0, 0, 0.42, 0.15)], 65)
+    assert top(liscio) > top(buca)          # la buca si riempie un po'
+
+
+def test_ritocchi_spessore_raddrizza_simmetria(finto):
+    img = _foto()
+    m0 = _one(img)
+    grosso = _one(img, thick="1.2")
+    sottile = _one(img, thick="-0.6")
+    # l'altezza resta quella scelta: il pezzo più grosso nel modello si rimpicciolisce
+    assert grosso.edit_frame["k"] < m0.edit_frame["k"] * 0.98
+    assert sottile.edit_frame["k"] > m0.edit_frame["k"] * 1.005
+    storto = _one(img, tilt_f=30, turn=45, sym="si", smooth="1.2")
+    assert storto.height == pytest.approx(50, abs=0.5)
+    assert min(pt.mesh[0][:, 2].min() for pt in storto.parts) == pytest.approx(0, abs=1e-6)
+    fr = storto.edit_frame
+    assert np.allclose(_to_field(fr, _to_mm(fr, [0.1, -0.2, 0.3])), [0.1, -0.2, 0.3], atol=1e-6)
+    for pt in storto.parts:
+        assert _closed(pt.mesh)
+
+
+def test_ritocchi_non_validi_e_troppi(finto):
+    import json
+    with pytest.raises(ValueError, match="Ritocchi non validi"):
+        _one(_foto(), edits="{rotto")
+    with pytest.raises(ValueError, match="Al massimo"):
+        _one(_foto(), edits=json.dumps([[0, 0, 0, 0.5, 0.01]] * 301))
+    # voci strane si ignorano
+    m = _one(_foto(), edits=json.dumps([[7, 0, 0, 0, 0.1], ["x"], [0, 9, 9, 9, 0.1]]))
+    assert m.parts

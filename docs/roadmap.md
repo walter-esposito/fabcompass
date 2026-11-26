@@ -107,6 +107,17 @@ Si procede a passi, uno alla volta, con una prova vera dopo ognuno:
      (pancia gonfia, testa piatta).
 
   La scultura vera sul 3D resta fuori: difficile per chi non è esperto.
+- [x] **Ritocca il modello 3D** (2026-11-26, richiesta dell'utente: «modificare
+  il 3D come Bambu Scan o i programmi che aggiustano le scansioni»), per
+  l'oggetto 3D da foto, nel passo finale dopo «Crea il modello 3D»
+  (`TouchUp.tsx`, `photo_object.touch_up`): ritocchi a mano con un clic sul
+  modello (togli / aggiungi / liscia, pennello 6-24 mm, annulla), correzioni
+  veloci (simmetria, più grosso o sottile, superficie più liscia, pezzi
+  staccati) e raddrizza (inclina, gira). Tutto sul campo della forma: pezzo
+  sempre chiuso, colori che seguono. Provato su panda e Barbapapa' con
+  TripoSR vero (7-15 s per ritocco). Restano da fare i punti 1 e 3 del
+  passo C (pennello dei colori, profilo ridisegnato) e, se serve, i ritocchi
+  sulle STL importate.
 
 ## Blocchi / dipendenze esterne
 - **Makera Z1 Pro**: specifiche + post-processor ufficiale (da Makera Wiki).

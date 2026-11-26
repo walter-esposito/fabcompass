@@ -283,13 +283,21 @@ def test_scritte_con_immagine(kind, extra, pic):
     img = _sfumatura() if pic == "foto" else _logo()
     prog = I.build(kind, {"pic": pic, key: img, **extra}, MECPOW)
 
-    def burn(pr):
-        return sum(abs(g[2] - g[0]) for o in pr.ops if isinstance(o, R.RasterOp) for row in o.rows for g in row)
+    def segs(pr):
+        return [g for o in pr.ops if isinstance(o, R.RasterOp) for row in o.rows for g in row]
+
+    def burn(pr, keep=lambda g: True):
+        return sum(abs(g[2] - g[0]) for g in segs(pr) if keep(g))
     assert burn(prog) > 0
     if extra.get("text", "x"):
-        # con l'immagine si incide di piu' che con la sola scritta
+        # dove c'e' l'immagine si incide di piu' che con la sola scritta (in
+        # una delle due meta' della targa: con l'immagine sopra la scritta si
+        # rimpicciolisce, e in tutto si puo' incidere anche meno)
         plain = I.build(kind, {k: v for k, v in extra.items() if k != "pic_pos"}, MECPOW)
-        assert burn(prog) > burn(plain)
+        ys = [g[1] for g in segs(prog) + segs(plain)]
+        mid = (min(ys) + max(ys)) / 2
+        assert any(burn(prog, lambda g, s=s: (g[1] > mid) == s) > burn(plain, lambda g, s=s: (g[1] > mid) == s)
+                   for s in (True, False))
 
 
 def test_immagine_obbligatoria_se_scelta():
