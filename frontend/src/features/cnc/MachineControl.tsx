@@ -3,6 +3,7 @@ import Z1Camera from "./Z1Camera";
 import Z1Files from "./Z1Files";
 import FirstMoves, { firstMovesDone } from "./FirstMoves";
 import Z1Probe from "./Z1Probe";
+import GuidedJob from "./GuidedJob";
 import { useTranslation } from "react-i18next";
 import { api, type CncMachineStatus } from "../../api/client";
 import type { MachineProfile } from "../../types";
@@ -367,6 +368,12 @@ export default function MachineControl({
       </details>
 
       <Z1Probe machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
+
+      {/* Lavoro guidato (2026-11-27): sonda, pezzo, zeri, prova in aria, lavoro */}
+      <details className="panel first-moves guided-job">
+        <summary>{t("Lavoro guidato con la Z1: dalla sonda al pezzo finito")}</summary>
+        <GuidedJob machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
+      </details>
 
       <Z1Camera machineId={machineId} />
 

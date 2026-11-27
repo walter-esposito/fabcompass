@@ -353,6 +353,70 @@ class MakeraLink:
         self.command(f"G53 G0 Z{z1proto.SAFE_Z_MACHINE:g}", timeout=60.0)
         return self.status()
 
+    # -- lavoro guidato (2026-11-27): cambio utensile e zero Z con la sonda --
+    # M6 T<n>: la Z1 va alla posizione di cambio, si ferma nello stato "Tool"
+    # e aspetta "Continua" (M490.2); poi misura l'utensile col tastatore (e
+    # calibra la sonda se T0). Fonti: openspindle docs/touch-off.md ("M6 T0
+    # changes to the probe and calibrates it"), makera-z1-pendant (MIT,
+    # stato Tool e |T:| verificati sulla Z1), firmware MakeraZ1Firmware
+    # ATCHandler (M490.1/M493.2). Il firmware salta M6 per l'utensile che
+    # crede gia' montato: prima lo si "dimentica" (M493.2 T-1), come fa
+    # makera_play.
+
+    def tool_change(self, tool: int) -> dict:
+        st = self._require_idle("cambio utensile")
+        cur = (st.get("tool") or [None])[0]
+        if cur is not None and int(cur) == int(tool):
+            self.command("M493.2 T-1")
+        # la Z1 risponde solo a cambio finito: si manda senza aspettare
+        self.send_frame(z1proto.FRAME_TYPES["command"], f"M6 T{int(tool)}".encode("ascii"))
+        time.sleep(0.3)
+        return self.status()
+
+    def probe_z(self, max_depth: float = 30.0, feed: float = 150.0, retract: float = 5.0) -> dict:
+        """Zero Z del pezzo con la sonda montata: scende piano (G38.2) finche'
+        tocca, poi l'origine Z = il punto toccato, e risale. Se non tocca
+        entro max_depth l'origine NON cambia."""
+        from .autolevel import parse_prb
+
+        st = self._require_idle("tastatura")
+        tool = (st.get("tool") or [None])[0]
+        if tool is None or not (tool == 0 or tool == 9999 or tool >= 999990):
+            raise RuntimeError("nel mandrino non c'e' la sonda: montala prima (passo «Monta la sonda»)")
+        mpos, wpos = st.get("mpos") or [], st.get("wpos") or []
+        if len(mpos) < 3 or len(wpos) < 3:
+            raise RuntimeError("la macchina non dice dove si trova: riprova")
+        lo, _hi = z1proto.SOFT_LIMITS["Z"]
+        d = min(float(max_depth), mpos[2] - lo - 0.5)
+        if d < 1.0:
+            raise ValueError("la sonda e' gia' in fondo alla corsa: alzala prima di tastare")
+        try:
+            lines = self.command(f"G90 G38.2 Z{wpos[2] - d:.3f} F{float(feed):.0f}", timeout=120.0)
+        except RuntimeError as exc:
+            if "ALARM" in str(exc).upper():
+                raise RuntimeError(
+                    f"la sonda non ha toccato niente scendendo di {d:.0f} mm e la macchina e' andata "
+                    "in allarme: premi «Sblocca dopo l'allarme», avvicina la sonda al pezzo (5-10 mm "
+                    "sopra) e riprova. L'origine non e' cambiata.") from exc
+            raise
+        prb = None
+        for ln in lines:
+            prb = parse_prb(ln) or prb
+        if prb is None or not prb[3]:
+            raise RuntimeError(
+                f"la sonda non ha toccato niente scendendo di {d:.0f} mm: avvicinala al pezzo "
+                "(5-10 mm sopra) e controlla che il cavo sia collegato. L'origine non e' cambiata.")
+        now = self.status()
+        # quota attuale rispetto al punto toccato (la sonda puo' essersi
+        # fermata un filo dopo il contatto)
+        above = float((now.get("mpos") or mpos)[2]) - float(prb[2])
+        self.command(f"G10 L20 P0 Z{above:.3f}")
+        self.command(f"G91 G0 Z{float(retract):.3f}", timeout=30.0)
+        self.command("G90")
+        out = self.status()
+        out["probe_mz"] = float(prb[2])
+        return out
+
     def set_output(self, name: str, on: bool) -> dict:
         """Luce (M821/M822) o aspirazione (M851/M852)."""
         codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852")}

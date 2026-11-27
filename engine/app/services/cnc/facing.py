@@ -92,6 +92,8 @@ def build_moves(p: FacingParams) -> Tuple[List[Move], Dict]:
 
     mv: List[Move] = [
         Move(comment=f"Spianatura {p.width:g}x{p.length:g} mm"),
+        # la fresa da montare (la legge il lavoro guidato, come per le Idee)
+        Move(comment=f"OrcaForge - fresa piatta da {p.tool_dia:g} mm"),
         Move(comment=f"{p.stock_height:g} -> {p.final_height:g} mm, {len(zs)} passate"),
         Move(comment="Z0 = superficie del pezzo, X0Y0 = angolo ant. sx"),
         Move(g="G0", z=p.safe_z),

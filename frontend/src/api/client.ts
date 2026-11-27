@@ -493,6 +493,19 @@ export const api = {
       body: JSON.stringify({ path }),
     }),
   cncFilePlayState: (machineId: string) => http<Z1Play>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/play`),
+  // lavoro guidato (2026-11-27): LA MACCHINA SI MUOVE
+  cncToolChange: (machineId: string, tool: number) =>
+    http<CncMachineStatus>(`/api/cnc/machines/${encodeURIComponent(machineId)}/tool-change`, {
+      method: "POST",
+      body: JSON.stringify({ tool }),
+    }),
+  cncProbeZ: (machineId: string, maxDepth = 30, feed = 150) =>
+    http<CncMachineStatus & { probe_mz?: number }>(`/api/cnc/machines/${encodeURIComponent(machineId)}/probe-z`, {
+      method: "POST",
+      body: JSON.stringify({ max_depth: maxDepth, feed }),
+    }),
+  cncAirCut: (jobId: string, lift = 10) =>
+    http<Job>(`/api/cnc/jobs/${encodeURIComponent(jobId)}/aircut?lift=${lift}`, { method: "POST" }),
   cncToolConfirm: (machineId: string) =>
     http<CncMachineStatus>(`/api/cnc/machines/${encodeURIComponent(machineId)}/tool-confirm`, { method: "POST" }),
   cncSetConnection: (machineId: string, host: string, port = 2222) =>

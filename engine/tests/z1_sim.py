@@ -87,6 +87,10 @@ class Z1Sim:
         self._feed_override = 100.0
         self._spindle_override = 100.0
         self._tool = 1
+        self._tool_target = 0
+        # lavoro guidato: quota MACCHINA della superficie del pezzo per G38.2
+        # (None = niente sotto: la sonda non tocca e va in allarme)
+        self.probe_surface_mz: float | None = None
         self._spindle_on = False
         self._lines_played = 0
         self._commands_seen: list[str] = []
@@ -290,6 +294,33 @@ class Z1Sim:
                 self._send_info(["ok"])
         elif cmd.startswith("$J"):
             self._send_info(["ok"])
+        elif re.match(r"^M0*6\s+T(-?\d+)$", cmd, re.I):
+            # cambio utensile: va al cambio e aspetta "Continua" (niente ok
+            # finche' non si conferma, come la Z1)
+            self._tool_target = int(re.match(r"^M0*6\s+T(-?\d+)$", cmd, re.I).group(1))
+            self._tool = -1
+            self._state = "Tool"
+        elif cmd == "M490.2":
+            if self._state == "Tool":
+                self._tool = self._tool_target
+                self._state = "Idle"
+            self._send_info(["ok"])
+        elif re.match(r"^M493\.2\s+T(-?\d+)$", cmd, re.I):
+            self._tool = int(re.match(r"^M493\.2\s+T(-?\d+)$", cmd, re.I).group(1))
+            self._send_info(["ok"])
+        elif re.match(r"^G90 G38\.2 Z(-?[\d.]+) F", cmd):
+            target_w = float(re.match(r"^G90 G38\.2 Z(-?[\d.]+) F", cmd).group(1))
+            target_m = target_w + self._offset[2]
+            surf = self.probe_surface_mz
+            if surf is None or surf < target_m:
+                self._mpos[2] = target_m
+                self._wpos[2] = target_m - self._offset[2]
+                self.halt(3, "ALARM: Probe fail")
+                return
+            self._mpos[2] = surf + 0.02          # si ferma un filo dopo il contatto
+            self._wpos[2] = self._mpos[2] - self._offset[2]
+            m = self._mpos
+            self._send_info([f"[PRB:{m[0]:.3f},{m[1]:.3f},{surf:.3f}:1]", "ok"])
         elif cmd == "suspend":
             self._do_suspend()
         elif cmd == "resume":
@@ -414,7 +445,7 @@ class Z1Sim:
             f"|WPos:{w[0]:.4f},{w[1]:.4f},{w[2]:.4f},0.0000,0.0000"
             f"|F:0.0,6000.0,{self._feed_override:.1f}"
             f"|S:0.0,0.0,{self._spindle_override:.1f},0,32.5,38.1,0,0,0,0"
-            f"|T:{self._tool},0.000,0|L:0, 0, 0, 0.0, 100.0"
+            f"|T:{self._tool},0.000,{self._tool_target}|L:0, 0, 0, 0.0, 100.0"
         )
         # campi opzionali: P solo in Run/Pause, H solo in Alarm (poi C)
         if self._state in ("Run", "Pause"):

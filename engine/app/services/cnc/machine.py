@@ -379,6 +379,14 @@ def machine_safe_z(machine) -> dict:
     return _with_link(machine, lambda l: l.safe_z())
 
 
+def machine_tool_change(machine, tool: int) -> dict:
+    return _with_link(machine, lambda l: l.tool_change(tool))
+
+
+def machine_probe_z(machine, max_depth: float, feed: float) -> dict:
+    return _with_link(machine, lambda l: l.probe_z(max_depth, feed))
+
+
 def machine_set_output(machine, name: str, on: bool) -> dict:
     return _with_link(machine, lambda l: l.set_output(name, on))
 

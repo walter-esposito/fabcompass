@@ -763,6 +763,59 @@ def cnc_machine_safe_z(machine_id: str) -> dict:
     return _machine_call(machine_id, cnc_machine.machine_safe_z)
 
 
+class CncToolIn(BaseModel):
+    tool: int                  # 0 = sonda cablata, 1..99 = fresa
+
+
+class CncProbeIn(BaseModel):
+    max_depth: float = 30.0    # mm al massimo verso il basso
+    feed: float = 150.0        # mm/min
+
+
+@app.post("/api/cnc/machines/{machine_id}/tool-change")
+def cnc_machine_tool_change(machine_id: str, body: CncToolIn) -> dict:
+    """LA MACCHINA SI MUOVE: M6 T<n>, va al cambio utensile e aspetta
+    «Continua» (tool-confirm)."""
+    if not 0 <= body.tool <= 99:
+        raise HTTPException(status_code=422, detail="utensile da 0 (sonda) a 99")
+    return _machine_call(machine_id, lambda m: cnc_machine.machine_tool_change(m, body.tool))
+
+
+@app.post("/api/cnc/machines/{machine_id}/probe-z")
+def cnc_machine_probe_z(machine_id: str, body: CncProbeIn) -> dict:
+    """LA MACCHINA SI MUOVE: la sonda scende finche' tocca il pezzo e lo
+    zero Z del lavoro diventa quel punto."""
+    if not 1.0 <= body.max_depth <= 60.0 or not 20.0 <= body.feed <= 400.0:
+        raise HTTPException(status_code=422, detail="profondita' 1-60 mm, velocita' 20-400 mm/min")
+    return _machine_call(machine_id, lambda m: cnc_machine.machine_probe_z(m, body.max_depth, body.feed))
+
+
+@app.post("/api/cnc/jobs/{job_id}/aircut", status_code=201)
+def cnc_job_aircut(job_id: str, lift: float = 10.0) -> dict:
+    """Prova in aria: lo stesso lavoro alzato di `lift` mm e senza mandrino,
+    per vedere il percorso sopra il pezzo prima di lavorarlo davvero."""
+    from .services.cnc import aircut
+
+    job = _JOBS.get(job_id)
+    if not job or job.process != Process.CNC or not job.gcode_path or not Path(job.gcode_path).exists():
+        raise HTTPException(status_code=404, detail="lavoro CNC non trovato")
+    if not 3.0 <= lift <= 50.0:
+        raise HTTPException(status_code=422, detail="alzata da 3 a 50 mm")
+    gcode = aircut.air_gcode(Path(job.gcode_path).read_text(encoding="utf-8"), lift)
+    new_id = uuid.uuid4().hex[:8]
+    gfile = GCODE_DIR / f"{new_id}.nc"
+    gfile.write_text(gcode, encoding="utf-8")
+    air = job.model_copy(deep=True)
+    air.id = new_id
+    air.name = f"aria-{job.name}"
+    air.gcode_path = str(gfile)
+    air.created = _now()
+    air.status = JobStatus.READY
+    _JOBS[new_id] = air
+    _prune_jobs()
+    return _job_payload(air, include_preview=False)
+
+
 @app.post("/api/cnc/machines/{machine_id}/output")
 def cnc_machine_output(machine_id: str, body: CncOutputIn) -> dict:
     """Accende/spegne luce o aspirazione."""
