@@ -6,6 +6,7 @@ import { RunPanel, WarningList, baseName } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
 // ToolpathViewer e' condiviso col percorso CNC: qui si riusa in modalita' laser.
 import ToolpathViewer from "../cnc/ToolpathViewer";
+import BambuSuiteExport from "./BambuSuiteExport";
 import FrameButton from "./FrameButton";
 
 // Generatore di casse (laser): da larghezza/profondita'/altezza + spessore
@@ -478,6 +479,17 @@ export default function BoxGenerator() {
                 )}
               </div>
               {previewError && <div className="status-err">{previewError}</div>}
+              {preview && (
+                <BambuSuiteExport
+                  getSvg={async () => new Blob([shown?.svg ?? preview.svg], { type: "image/svg+xml" })}
+                  filename={
+                    sheets.length > 1
+                      ? preview.filename.replace(/\.svg$/i, "") + `_foglio${shownIdx + 1}.svg`
+                      : preview.filename
+                  }
+                  disabled={!!previewError}
+                />
+              )}
             </div>
             </div>
             {job && job.preview && (

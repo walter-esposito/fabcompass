@@ -579,6 +579,100 @@ def program_png(prog: Program, sheet: Optional[Tuple[float, float]] = None, max_
     return buf.getvalue()
 
 
+# ============================================ SVG per Bambu Suite / MakerWorld
+
+# Colori come quelli che Bambu Suite usa per le lavorazioni nei suoi .lac
+# (lac2svg / OpenPrintHQ: taglio "244 67 54", linea "33 150 243", pieno
+# "33 33 33"): importato l'SVG, i colori dicono cosa fare con ogni parte.
+SVG_CUT = "#F44336"
+SVG_LINE = "#2196F3"
+SVG_FILL = "#212121"
+SVG_PX_MM = 10.0          # incisioni a toni: 0,1 mm per pixel
+SVG_MAX_PX = 6000
+
+
+def _svg_d(paths: Sequence[Path], X0: float, Y1: float, close: bool) -> str:
+    out = []
+    for p in paths:
+        if len(p) < 2:
+            continue
+        pts = " L ".join(f"{x - X0:.3f} {Y1 - y:.3f}" for x, y in p)
+        out.append("M " + pts + (" Z" if close else ""))
+    return " ".join(out)
+
+
+def program_svg(prog: Program, title: str = "OrcaForge") -> str:
+    """Il lavoro come SVG in millimetri, da aprire in Bambu Suite (e da lì
+    salvare il .lac per MakerWorld) o in LightBurn/xTool Creative Space:
+    - incisioni piene (una sola potenza: scritte, disegni) -> forme nere;
+    - incisioni a toni (foto a puntini, sfumature) -> immagine in grigi
+      (più scuro = più bruciato), già retinata come la incide OrcaForge;
+    - incisioni di linee -> tratti blu; tagli -> tratti rossi.
+    Potenze e velocità non passano: ogni programma usa le sue per il
+    materiale scelto."""
+    import base64
+    from xml.sax.saxutils import escape
+    x0, y0, x1, y1 = prog.bounds()
+    W, H = max(0.1, x1 - x0), max(0.1, y1 - y0)
+    body: List[str] = []
+    for i, op in enumerate(prog.ops):
+        if isinstance(op, RasterOp):
+            segs = [s for row in op.rows for s in row]
+            if not segs:
+                continue
+            sx0 = min(min(s[0], s[2]) for s in segs) - 0.2
+            sx1 = max(max(s[0], s[2]) for s in segs) + 0.2
+            sy0 = min(min(s[1], s[3]) for s in segs) - 0.2
+            sy1 = max(max(s[1], s[3]) for s in segs) + 0.2
+            k = min(SVG_PX_MM, SVG_MAX_PX / max(sx1 - sx0, sy1 - sy0))
+            Wn, Hn = max(1, int(math.ceil((sx1 - sx0) * k))), max(1, int(math.ceil((sy1 - sy0) * k)))
+            A = _raster_power(Program([op]), sx0, sy1, Wn, Hn, k)
+            powers = np.array([s[4] for s in segs])
+            if float(powers.max() - powers.min()) < 0.5:
+                loops = mask_contours(A > 0, 1.0 / k, sx0, sy1)
+                # una foto retinata a puntini ha una sola potenza ma migliaia
+                # di forme minuscole: quella resta un'immagine
+                areas = np.abs([signed_area(p) for p in loops]) if loops else np.zeros(0)
+                if loops and len(loops) <= 3000 and float(np.median(areas)) >= 0.3:
+                    body.append(f'  <path id="incisione-{i + 1}" fill="{SVG_FILL}" fill-rule="evenodd" '
+                                f'stroke="none" d="{_svg_d(loops, x0, y1, True)}"/>')
+                    continue
+                if not loops:
+                    continue
+            # toni, non la potenza del nostro laser: il punto più bruciato è nero
+            tone = np.clip(A / max(1e-6, float(powers.max())), 0, 1)
+            if float(powers.max() - powers.min()) < 0.5:
+                # foto già retinata (puntini a potenza unica): sfocata appena
+                # torna a toni di grigio, che Bambu Suite & co. retinano a modo
+                # loro (i puntini da 0,1 mm del nostro laser non sono i loro)
+                from scipy.ndimage import gaussian_filter
+                tone = np.clip(gaussian_filter(tone, 0.25 * k) * 1.0, 0, 1)
+            gray = (255 - tone * 255).astype(np.uint8)
+            buf = io.BytesIO()
+            Image.fromarray(gray, "L").save(buf, "PNG", optimize=True)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            body.append(f'  <image id="incisione-{i + 1}" x="{sx0 - x0:.3f}" y="{y1 - sy1:.3f}" '
+                        f'width="{Wn / k:.3f}" height="{Hn / k:.3f}" preserveAspectRatio="none" '
+                        f'xlink:href="data:image/png;base64,{b64}"/>')
+        elif isinstance(op, VectorOp):
+            col = SVG_CUT if op.kind == "cut" else SVG_LINE
+            name = "taglio" if op.kind == "cut" else "linee"
+            closed = [p for p in op.paths if len(p) > 2 and p[0] == p[-1]]
+            opened = [p for p in op.paths if not (len(p) > 2 and p[0] == p[-1])]
+            d = " ".join(x for x in (_svg_d([p[:-1] for p in closed], x0, y1, True),
+                                     _svg_d(opened, x0, y1, False)) if x)
+            if d:
+                body.append(f'  <path id="{name}-{i + 1}" fill="none" stroke="{col}" '
+                            f'stroke-width="0.1" d="{d}"/>')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'width="{W:.3f}mm" height="{H:.3f}mm" viewBox="0 0 {W:.3f} {H:.3f}">\n'
+            f'  <title>{escape(title)}</title>\n'
+            '  <desc>OrcaForge: nero = incisione piena, immagine = incisione a toni, '
+            'blu = incisione di linee, rosso = taglio.</desc>\n'
+            + "\n".join(body) + "\n</svg>\n")
+
+
 # ======================================================= prova del riquadro
 
 def frame_gcode(bounds: Tuple[float, float, float, float], machine: dict, mode: str = "spento",

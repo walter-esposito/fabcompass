@@ -1581,6 +1581,22 @@ def laser_ideas_preview(body: LaserIdeaIn) -> dict:
             "est_time_min": round(minutes, 1), "notes": prog.notes}
 
 
+@app.post("/api/laser/ideas/svg")
+def laser_ideas_svg(body: LaserIdeaIn) -> Response:
+    """Lo stesso lavoro come SVG (mm) da aprire in Bambu Suite, salvare come
+    .lac e caricare su MakerWorld (o in LightBurn / xTool): colori per
+    lavorazione, vedi laser_raster.program_svg."""
+    machine = _laser_machine(body.machine_id)
+    try:
+        prog, _placed, _sheet = _laser_idea_program(body, machine)
+        svg = laser_raster.program_svg(prog, f"OrcaForge - {body.kind}")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    name = re.sub(r"[^a-z0-9_-]+", "_", body.kind.lower()) or "laser"
+    return Response(content=svg, media_type="image/svg+xml", headers={
+        "Content-Disposition": f'attachment; filename="orcaforge_{name}.svg"'})
+
+
 @app.post("/api/laser/ideas/job", status_code=201)
 async def create_laser_idea_job(body: LaserIdeaIn) -> dict:
     machine = _laser_machine(body.machine_id)

@@ -303,3 +303,46 @@ def test_scritte_con_immagine(kind, extra, pic):
 def test_immagine_obbligatoria_se_scelta():
     with pytest.raises(ValueError):
         I.build("scritta", {"pic": "foto"}, MECPOW)
+
+
+# ---- SVG per Bambu Suite / MakerWorld (2026-11-27)
+
+def _svg_parts(svg):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    return root, root.findall(f"{ns}path"), root.findall(f"{ns}image")
+
+
+def test_svg_colori_per_lavorazione_e_misure():
+    prog = I.build("portachiavi", {}, MECPOW)
+    root, paths, imgs = _svg_parts(R.program_svg(prog, "prova"))
+    x0, y0, x1, y1 = prog.bounds()
+    assert root.get("width") == f"{x1 - x0:.3f}mm" and root.get("viewBox").startswith("0 0 ")
+    fills = [p for p in paths if p.get("fill") == R.SVG_FILL]
+    cuts = [p for p in paths if p.get("stroke") == R.SVG_CUT]
+    assert fills and cuts and not imgs
+    # tutto dentro il riquadro
+    import re
+    nums = [float(v) for p in paths for v in re.findall(r"-?\d+\.\d+", p.get("d"))]
+    assert min(nums) >= -0.5 and max(nums) <= max(x1 - x0, y1 - y0) + 0.5
+
+
+def test_svg_foto_diventa_immagine_a_toni():
+    import base64, io
+    from PIL import Image
+    prog = I.build("scritta", {"pic": "foto", "pic_photo": _sfumatura()}, MECPOW)
+    _root, _paths, imgs = _svg_parts(R.program_svg(prog))
+    assert len(imgs) == 1
+    href = imgs[0].get("{http://www.w3.org/1999/xlink}href")
+    im = Image.open(io.BytesIO(base64.b64decode(href.split(",", 1)[1])))
+    a = np.asarray(im)
+    assert a.min() < 100 and a.max() == 255      # bruciato e bianco
+
+
+def test_api_svg_scaricabile():
+    from fastapi.testclient import TestClient
+    r = TestClient(main_mod.app).post("/api/laser/ideas/svg", json={"kind": "scritta", "params": {"text": "Ciao"}})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert 'filename="orcaforge_scritta.svg"' in r.headers["content-disposition"]
+    assert R.SVG_CUT in r.text or R.SVG_FILL in r.text

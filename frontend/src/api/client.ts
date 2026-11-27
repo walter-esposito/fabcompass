@@ -572,6 +572,16 @@ export const api = {
     }),
 
   // Laser: idee, foto, griglia di prova, copie/incastro, prova del riquadro (2026-11-21)
+  // lo stesso lavoro come SVG per Bambu Suite / MakerWorld (2026-11-27)
+  laserIdeaSvg: async (r: LaserIdeaRequest): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/laser/ideas/svg`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(r),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
   laserIdeaKinds: () => http<{ kinds: RetroKind[] }>("/api/laser/ideas/kinds"),
   laserPresets: (machineId: string) =>
     http<{ materials: LaserPreset[]; s_max?: number | null }>(`/api/laser/presets?machine_id=${encodeURIComponent(machineId)}`),

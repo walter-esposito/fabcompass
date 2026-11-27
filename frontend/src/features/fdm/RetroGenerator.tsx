@@ -602,6 +602,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                 <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>
                   {downloadBusy ? t("Preparo il file…") : t("3MF completo ({{name}})", { name: preview.filename })}
                 </button>
+                <div className="muted small">
+                  {t("Per MakerWorld: apri il 3MF in Bambu Studio, scegli la stampante Bambu e premi «Salva progetto». Quel file si carica come profilo di stampa, con le foto vere del pezzo stampato.")}
+                </div>
               </details>
             </div>
           ) : !previewError ? (
