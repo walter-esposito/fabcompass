@@ -4523,5 +4523,7 @@
   "La sonda tocca il pezzo": "The probe touches the stock",
   "La sonda scende piano, tocca la superficie e risale: lì è Z0.": "The probe goes down slowly, touches the surface and goes back up: that is Z0.",
   "leva": "lever",
-  "Lavoro guidato con la Z1: dalla sonda al pezzo finito": "Guided job with the Z1: from the probe to the finished piece"
+  "Lavoro guidato con la Z1: dalla sonda al pezzo finito": "Guided job with the Z1: from the probe to the finished piece",
+  "File pronto: vai al risultato ↓": "File ready: go to the result ↓",
+  "Scarica o invia alla stampante ↓": "Download or send to the printer ↓"
 }

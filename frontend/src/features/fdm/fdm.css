@@ -909,3 +909,12 @@
   min-width: 3rem;
   text-align: center;
 }
+
+/* Stampalo: salti verso il risultato e verso download/checklist (2026-11-29) */
+.gen-print-jump {
+  align-self: flex-start;
+  margin: 0.4rem 0;
+}
+.gen-print-result {
+  scroll-margin-top: 0.75rem;
+}

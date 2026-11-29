@@ -135,6 +135,18 @@ export default function GeneratorPrint({
   const machine = machines.find((m) => m.id === machineId);
   const done = job?.status === "ready" && preview !== null;
 
+  // a preparazione finita il risultato compare SOTTO, spesso fuori dallo
+  // schermo: si scorre da soli fin lì (2026-11-29, richiesta dell'utente:
+  // «scende tutto giù e non si capisce che bisogna scorrere")
+  const resultRef = useRef<HTMLDivElement | null>(null);
+  const runRef = useRef<HTMLDivElement | null>(null);
+  const goTo = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  useEffect(() => {
+    if (!done) return;
+    const el = resultRef.current;
+    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) goTo(el);
+  }, [done, job?.id]);
+
   return (
     <div className="gen-print">
       <Step n={step} title={title ?? t("Stampalo")}>
@@ -196,6 +208,11 @@ export default function GeneratorPrint({
           </div>
         )}
         {error && <div className="status-err">{error}</div>}
+        {done && (
+          <button type="button" className="btn btn-secondary gen-print-jump" onClick={() => goTo(resultRef.current)}>
+            {t("File pronto: vai al risultato ↓")}
+          </button>
+        )}
         {done && filamentChoice && preparedWith !== null && filament && preparedWith !== filament && (
           <div className="status-warn">
             {t("Hai cambiato filamento: premi «Rifai la preparazione», il file sotto è ancora per {{f}}.", { f: preparedWith || t("il filamento predefinito") })}
@@ -204,9 +221,13 @@ export default function GeneratorPrint({
       </Step>
 
       {done && job && preview && (
-        <div className="panel gen-print-result">
+        <div className="panel gen-print-result" ref={resultRef}>
           <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
+          <button type="button" className="btn btn-primary gen-print-jump" onClick={() => goTo(runRef.current)}>
+            {t("Scarica o invia alla stampante ↓")}
+          </button>
           <FdmResultViewer preview={preview} jobId={job.id} machine={machine} colorHints={colors ?? undefined} />
+          <div ref={runRef} />
           <RunPanel
             process="fdm"
             machineId={job.machine_id}
