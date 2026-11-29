@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import (
     FileResponse,
     JSONResponse,
@@ -4058,6 +4058,59 @@ def _launch(cmd: List[str]) -> None:
     subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, close_fds=True,
                      creationflags=flags if sys.platform == "win32" else 0)
+
+
+# --- «Disegna un pezzo con Claude Code» (2026-11-29) ------------------------
+# OrcaForge prepara Documenti/OrcaForge/Pezzi su misura con un CLAUDE.md
+# scritto dai dati veri delle stampanti; Claude Code (dell'utente) disegna in
+# OpenSCAD e fa preparare la stampa a OrcaForge (POST /api/fdm/jobs). Vedi
+# services/claude_workspace.py.
+
+
+class ClaudeWorkspaceIn(BaseModel):
+    machine_ids: List[str] = []
+    material: str = "PLA"
+    ui_url: str = "http://localhost:5173"
+
+
+@app.get("/api/claude/workspace")
+def claude_workspace_state() -> dict:
+    from .services import claude_workspace, openscad
+    d = claude_workspace.folder(EXPORT_DIR)
+    return {"folder": str(d), "exists": (d / claude_workspace.FILE).exists(),
+            "openscad": openscad.find(), "openscad_url": openscad.DOWNLOAD_URL}
+
+
+@app.post("/api/claude/workspace")
+async def claude_workspace_create(body: ClaudeWorkspaceIn, request: Request) -> dict:
+    from .services import claude_workspace, openscad
+    ids = [i for i in body.machine_ids if i in MACHINES and MACHINES[i].process == Process.FDM]
+    if not ids:
+        raise HTTPException(status_code=422, detail="Scegli almeno una stampante 3D.")
+    if not re.fullmatch(r"https?://[A-Za-z0-9.\-:\[\]]+", body.ui_url.rstrip("/")):
+        raise HTTPException(status_code=422, detail="indirizzo della pagina non valido")
+    machines = [MACHINES[i].model_dump() for i in ids]
+    presets = {}
+    for i in ids:
+        try:
+            presets[i] = (await asyncio.to_thread(_fdm_presets, MACHINES[i])).get("process") or []
+        except Exception:
+            presets[i] = []
+    engine_url = str(request.base_url).rstrip("/")
+    text = claude_workspace.build(machines, presets, engine_url, body.ui_url.rstrip("/"),
+                                  openscad.find(), (body.material or "PLA")[:30])
+    out = await asyncio.to_thread(claude_workspace.write, claude_workspace.folder(EXPORT_DIR), text)
+    return {**out, "openscad": openscad.find()}
+
+
+@app.post("/api/claude/workspace/open")
+def claude_workspace_open() -> dict:
+    from .services import claude_workspace
+    d = claude_workspace.folder(EXPORT_DIR)
+    d.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        _launch(["explorer", str(d)])
+    return {"folder": str(d)}
 
 
 @app.post("/api/fdm/jobs/{job_id}/handoff")

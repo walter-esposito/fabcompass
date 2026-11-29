@@ -21,6 +21,8 @@ import BumpGenerator from "./BumpGenerator";
 import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
 import RecentPrints, { printName } from "./RecentPrints";
+import ClaudeWorkspace from "./ClaudeWorkspace";
+import { useSearchParams } from "react-router-dom";
 import { useDeepLink } from "../../components/deepLink";
 import MissingMachineLink from "../profiles/MissingMachineLink";
 import MixColor from "./MixColor";
@@ -193,6 +195,22 @@ export default function FdmPage() {
 
   // Riapre una stampa gia' preparata (salvata dal motore): anteprima,
   // G-code e controlli senza rifare la preparazione.
+  // /fdm?job=<id>: stampa preparata da fuori (Claude Code, «Disegna un
+  // pezzo con Claude Code»): si apre come una stampa recente
+  const [sp] = useSearchParams();
+  const linkJob = sp.get("job");
+  useEffect(() => {
+    if (!linkJob) return;
+    api
+      .fdmJob(linkJob)
+      .then((j) => {
+        if (j.status === "ready" || j.status === "sent") void openJob(j);
+        else setError(j.status === "error" ? (j.error ?? t("La preparazione non è riuscita.")) : t("La stampa è ancora in preparazione: riapri il link fra poco."));
+      })
+      .catch(() => setError(t("Stampa non trovata: forse è stata tolta dall'elenco.")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkJob]);
+
   async function openJob(j: FdmJob) {
     setGoTo({ step: 3, seq: Date.now() });
     setError("");
@@ -325,6 +343,7 @@ export default function FdmPage() {
               <div className="muted">{t("Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.")}</div>
               {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
             </div>
+            {!file && !job && <ClaudeWorkspace machines={machines} machineId={machineId} />}
                   </>
                 ),
               },

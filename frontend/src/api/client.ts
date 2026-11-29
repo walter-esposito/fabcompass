@@ -683,6 +683,15 @@ export const api = {
   // ?support_type=normal|tree (solo se supports=on); l'engine persiste
   // la scelta sullo job in "process_overrides".
   // ------------------------------------------------------------------
+  // «Disegna un pezzo con Claude Code» (2026-11-29)
+  claudeWorkspace: () =>
+    http<{ folder: string; exists: boolean; openscad: string | null; openscad_url: string }>("/api/claude/workspace"),
+  claudeWorkspaceCreate: (machineIds: string[], material: string, uiUrl: string) =>
+    http<{ path: string; file: string; backup: string | null; openscad: string | null }>("/api/claude/workspace", {
+      method: "POST",
+      body: JSON.stringify({ machine_ids: machineIds, material, ui_url: uiUrl }),
+    }),
+  claudeWorkspaceOpen: () => http<{ folder: string }>("/api/claude/workspace/open", { method: "POST" }),
   fdmJobs: () => http<FdmJob[]>("/api/fdm/jobs"),
   fdmJob: (id: string) => http<FdmJob>(`/api/fdm/jobs/${id}`),
   // Le stampe preparate sono salvate su disco dal motore (restano dopo un
