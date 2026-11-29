@@ -24,3 +24,6 @@ FullControl>=0.1.2
 # Ritaglio del soggetto dalle foto (sagome, formine): modello U2-Net
 # scaricato una volta in ~/.orcaforge/models. onnxruntime: licenza MIT
 onnxruntime>=1.17
+# Filtri e distanze sulle griglie (oggetto 3D da foto, ritocchi, foto
+# laser, sagome): era usato ma mancava qui. Licenza BSD-3-Clause
+scipy>=1.11
