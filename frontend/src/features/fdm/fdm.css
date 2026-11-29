@@ -1000,3 +1000,82 @@
   font-weight: 600;
   padding: 0 0.3rem;
 }
+
+/* Claude Code dentro OrcaForge: chat «Descrivi il pezzo» (2026-11-29) */
+.claude-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.claude-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.claude-ev {
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+.claude-ev-user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 0.4rem 0.6rem;
+  border-radius: 10px 10px 2px 10px;
+  background: var(--accent, #f97316);
+  color: #fff;
+}
+.claude-ev-text {
+  align-self: flex-start;
+  max-width: 90%;
+  padding: 0.4rem 0.6rem;
+  border-radius: 10px 10px 10px 2px;
+  background: rgba(127, 127, 127, 0.18);
+}
+.claude-ev-step,
+.claude-ev-wait {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  padding-left: 0.3rem;
+}
+.claude-img img {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 8px;
+  background: #fff;
+}
+.claude-img {
+  margin: 0;
+}
+.claude-result,
+.claude-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.claude-examples .btn {
+  text-align: left;
+  white-space: normal;
+}
+.claude-input {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.claude-input textarea {
+  width: 100%;
+  resize: vertical;
+}
+.claude-expert {
+  margin-top: 0.4rem;
+}
+.claude-expert > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}

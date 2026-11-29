@@ -52,7 +52,7 @@ def test_api_crea_la_cartella(tmp_path, monkeypatch):
     assert r.status_code == 200, r.text
     text = (tmp_path / "Pezzi su misura" / "CLAUDE.md").read_text(encoding="utf-8")
     assert "Snapmaker U1" in text and "Bambu Lab A1 Mini" in text
-    assert "http://testserver/api/fdm/jobs" in text
+    assert "http://testserver:80/api/fdm/jobs" in text
     assert c.get("/api/claude/workspace").json()["exists"] is True
     assert c.post("/api/claude/workspace", json={"machine_ids": ["makera_z1pro"]}).status_code == 422
     assert c.post("/api/claude/workspace", json={"machine_ids": ["snapmaker_u1"],

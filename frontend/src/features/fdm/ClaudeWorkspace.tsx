@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { FdmMachine } from "./types";
+import ClaudeChat from "./ClaudeChat";
 
 // «Non hai il modello? Fallo disegnare a Claude Code» (2026-11-29, idea dal
 // video di Thehandymandad: Claude Code + OpenSCAD + CLAUDE.md). OrcaForge
@@ -33,7 +34,17 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-export default function ClaudeWorkspace({ machines, machineId }: { machines: FdmMachine[]; machineId: string }) {
+export default function ClaudeWorkspace({
+  machines,
+  machineId,
+  onJob,
+  onScad,
+}: {
+  machines: FdmMachine[];
+  machineId: string;
+  onJob: (jobId: string) => void;
+  onScad: (file: File) => void;
+}) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ folder: string; exists: boolean; openscad: string | null; openscad_url: string } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -92,12 +103,12 @@ export default function ClaudeWorkspace({ machines, machineId }: { machines: Fdm
 
   return (
     <details className="claude-ws">
-      <summary>{t("Non hai il modello? Fallo disegnare a Claude Code")}</summary>
+      <summary>{t("Non hai il modello? Descrivilo e lo disegna Claude")}</summary>
+      <ClaudeChat machines={machines} onJob={onJob} onScad={onScad} />
+      <details className="claude-expert">
+        <summary>{t("Per esperti: le stampanti nel CLAUDE.md e Claude Code dal terminale")}</summary>
       <div className="muted small">
         {t("Scrivi a Claude cosa ti serve: lo disegna in OpenSCAD con le misure modificabili, lo controlla, e OrcaForge prepara la stampa con il profilo della tua stampante. Niente CAD da imparare.")}
-      </div>
-      <div className="hint-warn small">
-        {t("Serve Claude Code, che richiede un abbonamento Claude a pagamento (Pro o superiore). OpenSCAD e OrcaForge sono gratuiti.")}
       </div>
 
       <ol className="claude-ws-steps">
@@ -184,6 +195,7 @@ export default function ClaudeWorkspace({ machines, machineId }: { machines: Fdm
           </div>
         </li>
       </ol>
+      </details>
     </details>
   );
 }

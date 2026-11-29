@@ -4073,6 +4073,17 @@ class ClaudeWorkspaceIn(BaseModel):
     ui_url: str = "http://localhost:5173"
 
 
+def _engine_url(request: Request) -> str:
+    """Indirizzo vero del motore (non quello della pagina, che dal browser
+    passa per il proxy di Vite): lo stesso nel CLAUDE.md e nei permessi di
+    Claude, altrimenti il controllo della stampa viene bloccato."""
+    server = request.scope.get("server")
+    if server and server[0] and server[1]:
+        host = "127.0.0.1" if server[0] in ("0.0.0.0", "::") else server[0]
+        return f"http://{host}:{server[1]}"
+    return str(request.base_url).rstrip("/")
+
+
 @app.get("/api/claude/workspace")
 def claude_workspace_state() -> dict:
     from .services import claude_workspace, openscad
@@ -4096,11 +4107,104 @@ async def claude_workspace_create(body: ClaudeWorkspaceIn, request: Request) -> 
             presets[i] = (await asyncio.to_thread(_fdm_presets, MACHINES[i])).get("process") or []
         except Exception:
             presets[i] = []
-    engine_url = str(request.base_url).rstrip("/")
+    engine_url = _engine_url(request)
     text = claude_workspace.build(machines, presets, engine_url, body.ui_url.rstrip("/"),
                                   openscad.find(), (body.material or "PLA")[:30])
     out = await asyncio.to_thread(claude_workspace.write, claude_workspace.folder(EXPORT_DIR), text)
     return {**out, "openscad": openscad.find()}
+
+
+# --- Claude Code dentro OrcaForge (2026-11-29) -----------------------------
+# Chat «Descrivi il pezzo»: OrcaForge avvia Claude Code dell'utente senza
+# finestra nella cartella «Pezzi su misura» (services/claude_runner.py).
+
+
+class ClaudeAskIn(BaseModel):
+    prompt: str
+    session: Optional[str] = None
+    machine_ids: List[str] = []
+    ui_url: str = "http://localhost:5173"
+
+
+@app.get("/api/claude/status")
+def claude_status() -> dict:
+    from .services import claude_runner, claude_workspace, openscad
+    d = claude_workspace.folder(EXPORT_DIR)
+    return {"claude": claude_runner.find_claude(), "logged_in": claude_runner.logged_in(),
+            "openscad": openscad.find(), "openscad_url": openscad.DOWNLOAD_URL,
+            "folder": str(d), "workspace": (d / claude_workspace.FILE).exists()}
+
+
+@app.post("/api/claude/login")
+def claude_login() -> dict:
+    """Apre Claude Code in una finestra, solo per fare l'accesso la prima volta."""
+    from .services import claude_runner, claude_workspace
+    exe = claude_runner.find_claude()
+    if not exe:
+        raise HTTPException(status_code=409, detail="Claude Code non è installato su questo PC.")
+    d = claude_workspace.folder(EXPORT_DIR)
+    d.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        subprocess.Popen(["cmd", "/c", "start", "Claude Code", "cmd", "/k", exe], cwd=str(d),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        _launch([exe])
+    return {"ok": True}
+
+
+@app.post("/api/claude/ask")
+async def claude_ask(body: ClaudeAskIn, request: Request) -> dict:
+    from .services import claude_runner, claude_workspace, openscad
+    d = claude_workspace.folder(EXPORT_DIR)
+    if not (d / claude_workspace.FILE).exists() or body.machine_ids:
+        await claude_workspace_create(ClaudeWorkspaceIn(
+            machine_ids=body.machine_ids or [m for m in ("snapmaker_u1", "fdm_generic") if m in MACHINES],
+            ui_url=body.ui_url), request)
+    try:
+        return await asyncio.to_thread(claude_runner.start, body.prompt, d, _engine_url(request),
+                                       body.session, openscad.find())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/claude/runs/{run_id}")
+def claude_run(run_id: str) -> dict:
+    from .services import claude_runner, claude_workspace
+    try:
+        run = claude_runner.get(run_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="lavoro di Claude non trovato") from None
+    files = claude_runner.recent_files(claude_workspace.folder(EXPORT_DIR), run["started"])
+    jobs = []
+    for jid in run["jobs"]:
+        j = _JOBS.get(jid)
+        if j is not None and j.process == Process.FDM:
+            jobs.append({"id": jid, "status": j.status.value if hasattr(j.status, "value") else str(j.status),
+                         "name": j.name, "error": j.error})
+    return {**run, "images": files.get(".png", []), "scad": files.get(".scad", []), "job_info": jobs}
+
+
+@app.post("/api/claude/runs/{run_id}/stop")
+def claude_run_stop(run_id: str) -> dict:
+    from .services import claude_runner
+    try:
+        return claude_runner.stop(run_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="lavoro di Claude non trovato") from None
+
+
+@app.get("/api/claude/file")
+def claude_file(path: str) -> Response:
+    """Foto del pezzo (.png) o disegno (.scad) creati da Claude nella cartella."""
+    from .services import claude_workspace
+    base = claude_workspace.folder(EXPORT_DIR).resolve()
+    f = (base / path).resolve()
+    if base not in f.parents or f.suffix.lower() not in (".png", ".scad") or not f.is_file():
+        raise HTTPException(status_code=404, detail="file non trovato")
+    media = "image/png" if f.suffix.lower() == ".png" else "text/plain; charset=utf-8"
+    return Response(content=f.read_bytes(), media_type=media,
+                    headers={"Cache-Control": "no-store",
+                             "Content-Disposition": f'inline; filename="{f.name}"'})
 
 
 # --- File OpenSCAD con le misure modificabili (2026-11-29) ------------------

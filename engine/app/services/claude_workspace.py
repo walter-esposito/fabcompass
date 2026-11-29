@@ -86,7 +86,8 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
         f"- Materiale che uso di solito: {material}.",
         "",
         "## I programmi sul mio computer",
-        (f"- OpenSCAD: `{openscad}`" if openscad else
+        (f"- OpenSCAD: chiamalo semplicemente `openscad` (quando lavori da OrcaForge è già nel PATH); "
+         f"se il comando non c'è, il percorso completo è `{openscad}`" if openscad else
          "- OpenSCAD: NON ancora installato. Dimmi di scaricarlo da https://openscad.org/downloads.html "
          "(gratuito) e fermati finché non l'ho installato."),
         f"- OrcaForge (prepara la stampa, ha già i profili delle mie stampanti): motore su `{engine_url}`.",

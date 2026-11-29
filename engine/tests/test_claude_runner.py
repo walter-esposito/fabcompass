@@ -1,0 +1,124 @@
+"""Claude Code dentro OrcaForge (2026-11-29): l'uscita stream-json diventa
+passi leggibili, il lavoro di stampa preparato viene riconosciuto, i
+permessi restano stretti. Claude Code vero non serve: il processo e' finto."""
+
+import io
+import json
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main as main_mod
+from app.services import claude_runner as CR
+
+EVENTS = [
+    {"type": "system", "subtype": "init", "session_id": "abcd1234-0000-1111-2222-333344445555"},
+    {"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "Ok, disegno la vite M8 lunga 30 mm."},
+        {"type": "tool_use", "name": "Write", "input": {"file_path": "C:/x/vite-m8/vite-m8.scad", "content": "..."}}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": "cd vite-m8 && openscad -o vite-m8.stl vite-m8.scad"}}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": "openscad -o vite-m8.png --imgsize=900,700 vite-m8.scad"}},
+        {"type": "tool_use", "name": "Read", "input": {"file_path": "vite-m8.png"}}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": 'curl -s -F "file=@vite-m8.stl" -F "machine_id=snapmaker_u1" "http://127.0.0.1:8000/api/fdm/jobs"'}}]}},
+    {"type": "user", "message": {"content": [
+        {"type": "tool_result", "content": '{"id":"deadbeef","name":"fdm_deadbeef_vite-m8.stl","status":"draft"}'}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "Pronto! Ho scelto 0.20 Standard.\nORCAFORGE_JOB=deadbeef"}]}},
+    {"type": "result", "subtype": "success", "result": "Pronto!\nORCAFORGE_JOB=deadbeef",
+     "session_id": "abcd1234-0000-1111-2222-333344445555", "total_cost_usd": 0.12, "is_error": False},
+]
+
+
+class FakeProc:
+    seen = {}
+
+    def __init__(self, cmd, cwd=None, env=None, **kw):
+        FakeProc.seen = {"cmd": cmd, "cwd": cwd, "env": env}
+        self.stdin = io.BytesIO()
+        self.stdin.close = lambda: FakeProc.seen.update(prompt=self.stdin.getvalue().decode())
+        self.stdout = io.BytesIO(("\n".join(json.dumps(e) for e in EVENTS) + "\n").encode())
+        self.stderr = io.BytesIO(b"")
+        self.pid = 1
+
+    def wait(self):
+        return 0
+
+
+@pytest.fixture
+def fake(monkeypatch, tmp_path):
+    CR._RUNS.clear()
+    monkeypatch.setattr(CR, "find_claude", lambda: "claude")
+    monkeypatch.setattr(CR.subprocess, "Popen", FakeProc)
+    return tmp_path
+
+
+def _wait(rid):
+    for _ in range(100):
+        r = CR.get(rid)
+        if r["phase"] != "running":
+            return r
+        time.sleep(0.02)
+    raise AssertionError("non finisce")
+
+
+def test_passi_leggibili_e_lavoro_riconosciuto(fake):
+    r = CR.start("Fammi una vite M8", fake, "http://127.0.0.1:8000", None, r"C:\OpenSCAD\openscad.com")
+    r = _wait(r["id"])
+    assert r["phase"] == "done" and r["jobs"] == ["deadbeef"] and r["cost"] == 0.12
+    assert r["session"].startswith("abcd1234")
+    texts = [(e["kind"], e["text"]) for e in r["events"]]
+    assert texts[0] == ("user", "Fammi una vite M8")
+    assert ("step", "Disegna il pezzo") in texts
+    assert any(e.get("file") == "vite-m8.scad" for e in r["events"])
+    assert ("step", "OpenSCAD crea il pezzo 3D") in texts
+    assert ("step", "Fa una foto del pezzo") in texts
+    assert ("step", "Guarda la foto del pezzo per controllarlo") in texts
+    assert ("step", "Chiede a OrcaForge di preparare la stampa") in texts
+    assert ("text", "Pronto! Ho scelto 0.20 Standard.") in texts       # il segnale non si mostra
+    cmd = FakeProc.seen["cmd"]
+    assert cmd[1] == "-p" and "--resume" not in cmd and FakeProc.seen["prompt"] == "Fammi una vite M8"
+    allowed = cmd[cmd.index("--allowedTools") + 1]
+    assert "Bash(openscad:*)" in allowed and "Bash(curl -s -F:*)" in allowed
+    assert "Bash(curl:*)" not in allowed and "WebFetch" not in allowed
+    assert cmd[cmd.index("--permission-mode") + 1] == "acceptEdits"
+    assert "PowerShell" in cmd[cmd.index("--disallowedTools") + 1]
+    assert "Bash(curl -s http://127.0.0.1:8000/api/fdm/jobs/*)" in allowed
+    assert FakeProc.seen["env"]["PATH"].startswith(r"C:\OpenSCAD")
+    assert FakeProc.seen["cwd"] == str(fake)
+
+
+def test_risposta_nella_stessa_conversazione(fake):
+    r = _wait(CR.start("prima", fake, "http://e", None)["id"])
+    CR.start("la lunghezza è 40 mm", fake, "http://e", r["session"])
+    cmd = FakeProc.seen["cmd"]
+    assert cmd[cmd.index("--resume") + 1] == r["session"]
+
+
+def test_controlli(fake):
+    with pytest.raises(ValueError, match="Scrivi"):
+        CR.start("  ", fake, "http://e")
+    with pytest.raises(ValueError, match="non valida"):
+        CR.start("ciao", fake, "http://e", "x; rm -rf")
+
+
+def test_api_chat_e_file_solo_nella_cartella(fake, monkeypatch):
+    monkeypatch.setattr(main_mod, "EXPORT_DIR", fake)
+    monkeypatch.setattr(main_mod, "_fdm_presets", lambda m: {"process": []})
+    c = TestClient(main_mod.app)
+    st = c.get("/api/claude/status").json()
+    assert st["claude"] == "claude" and st["workspace"] is False
+    r = c.post("/api/claude/ask", json={"prompt": "una vite"})
+    assert r.status_code == 200, r.text
+    assert (fake / "Pezzi su misura" / "CLAUDE.md").exists()     # creato da solo
+    rid = r.json()["id"]
+    _wait(rid)
+    (fake / "Pezzi su misura" / "vite.png").write_bytes(b"\x89PNG")
+    j = c.get(f"/api/claude/runs/{rid}").json()
+    assert j["phase"] == "done" and "vite.png" in j["images"]
+    assert c.get("/api/claude/file", params={"path": "vite.png"}).status_code == 200
+    assert c.get("/api/claude/file", params={"path": "../secret.png"}).status_code == 404
+    assert c.get("/api/claude/file", params={"path": "CLAUDE.md"}).status_code == 404

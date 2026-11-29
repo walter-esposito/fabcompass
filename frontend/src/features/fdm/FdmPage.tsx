@@ -366,7 +366,22 @@ export default function FdmPage() {
               )}
               {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
             </div>
-            {!file && !job && !scadFile && <ClaudeWorkspace machines={machines} machineId={machineId} />}
+            {!file && !job && !scadFile && (
+              <ClaudeWorkspace
+                machines={machines}
+                machineId={machineId}
+                onJob={(id) =>
+                  void api
+                    .fdmJob(id)
+                    .then((j) => openJob(j))
+                    .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                }
+                onScad={(f) => {
+                  setScadFile(f);
+                  setFile(null);
+                }}
+              />
+            )}
                   </>
                 ),
               },

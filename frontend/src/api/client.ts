@@ -700,6 +700,20 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return { blob: await res.blob(), seconds: Number(res.headers.get("x-render-seconds") || 0) };
   },
+  // Claude Code dentro OrcaForge: chat «Descrivi il pezzo» (2026-11-29)
+  claudeStatus: () =>
+    http<{ claude: string | null; logged_in: boolean; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
+      "/api/claude/status",
+    ),
+  claudeLogin: () => http<{ ok: boolean }>("/api/claude/login", { method: "POST" }),
+  claudeAsk: (prompt: string, session: string | null, machineIds: string[]) =>
+    http<ClaudeRun>("/api/claude/ask", {
+      method: "POST",
+      body: JSON.stringify({ prompt, session, machine_ids: machineIds, ui_url: window.location.origin }),
+    }),
+  claudeRun: (id: string) => http<ClaudeRun>(`/api/claude/runs/${encodeURIComponent(id)}`),
+  claudeStop: (id: string) => http<ClaudeRun>(`/api/claude/runs/${encodeURIComponent(id)}/stop`, { method: "POST" }),
+  claudeFileUrl: (path: string) => `${BASE}/api/claude/file?path=${encodeURIComponent(path)}`,
   // «Disegna un pezzo con Claude Code» (2026-11-29)
   claudeWorkspace: () =>
     http<{ folder: string; exists: boolean; openscad: string | null; openscad_url: string }>("/api/claude/workspace"),
@@ -2192,4 +2206,19 @@ export interface ScadInfo {
   params: ScadParam[];
   openscad: string | null;
   openscad_url: string;
+}
+
+// Claude Code dentro OrcaForge: un giro di lavoro (una richiesta o risposta)
+export interface ClaudeRun {
+  id: string;
+  phase: "running" | "done" | "error" | "stopped";
+  events: { kind: "user" | "text" | "step"; text: string; file?: string }[];
+  session: string | null;
+  jobs: string[];
+  started: number;
+  error: string | null;
+  cost: number | null;
+  images?: string[];
+  scad?: string[];
+  job_info?: { id: string; status: string; name: string; error: string | null }[];
 }
