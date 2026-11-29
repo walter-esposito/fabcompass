@@ -12,12 +12,13 @@ loro codice sorgente, quindi restano opere distinte con le proprie licenze.
 Questo file serve a dare credito e a indicare dove trovare ciascun progetto e la
 sua licenza. Va installato dall'utente separatamente dove indicato.
 
-## Strumenti di slicing (invocati come programma esterno)
+## Strumenti di slicing e modellazione (invocati come programma esterno)
 
 | Progetto | Uso in OrcaForge | Licenza |
 | --- | --- | --- |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) | Motore di slicing FDM (CLI) | AGPL-3.0 |
 | Anycubic Slicer Next | Slicing per stampanti Anycubic chiuse (fork di OrcaSlicer) | AGPL-3.0 |
+| [OpenSCAD](https://openscad.org) | Crea l'STL dai file .scad con le misure modificabili (installato a parte dall'utente, non incluso) | GPL-2.0 o successiva |
 
 > I profili macchina in `engine/profiles/` sono scritti da OrcaForge e si
 > limitano a **richiamare per nome** i preset forniti dallo slicer installato;

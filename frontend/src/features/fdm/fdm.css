@@ -977,3 +977,26 @@
   font-size: 0.8rem;
   word-break: break-all;
 }
+
+/* File OpenSCAD con le misure modificabili (2026-11-29) */
+.scad-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.scad-custom h4 {
+  margin: 0;
+}
+.scad-group {
+  border: 1px solid var(--border, #2a3140);
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.scad-group legend {
+  font-weight: 600;
+  padding: 0 0.3rem;
+}

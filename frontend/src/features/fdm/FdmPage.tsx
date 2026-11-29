@@ -22,6 +22,7 @@ import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
 import RecentPrints, { printName } from "./RecentPrints";
 import ClaudeWorkspace from "./ClaudeWorkspace";
+import ScadCustomizer from "./ScadCustomizer";
 import { useSearchParams } from "react-router-dom";
 import { useDeepLink } from "../../components/deepLink";
 import MissingMachineLink from "../profiles/MissingMachineLink";
@@ -39,6 +40,8 @@ const FDM_CHECKLIST = [
 export default function FdmPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
+  // file OpenSCAD scelto: le sue misure si cambiano prima di stampare
+  const [scadFile, setScadFile] = useState<File | null>(null);
   const [machineId, setMachineId] = useState("");
   const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "gcodegen" | "texture" | "colori" | "calibra">("stampa");
   const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "gcodegen", "texture", "colori", "calibra"] as const, setTab);
@@ -329,21 +332,41 @@ export default function FdmPage() {
                   <>
             <div className="fdm-file">
               <label>
-                {t("Modello 3D (.3mf / .stl / .obj / .ply)")}
+                {t("Modello 3D (.3mf / .stl / .obj / .ply / .scad)")}
                 <input
                   type="file"
                   ref={fileInputRef}
-                  accept=".3mf,.stl,.obj,.ply"
+                  accept=".3mf,.stl,.obj,.ply,.scad"
                   onChange={(e) => {
-                    setFile(e.target.files?.[0] ?? null);
+                    const f = e.target.files?.[0] ?? null;
+                    // .scad (OpenSCAD): prima le misure, poi l'STL diventa il modello
+                    if (f && /\.scad$/i.test(f.name)) {
+                      setScadFile(f);
+                      setFile(null);
+                    } else {
+                      setScadFile(null);
+                      setFile(f);
+                    }
                     setSourceMeta(null);
                   }}
                 />
               </label>
-              <div className="muted">{t("Formati: .3mf, .stl, .obj, .ply. Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.")}</div>
+              <div className="muted">{t("Formati: .3mf, .stl, .obj, .ply e i file OpenSCAD .scad (con le misure modificabili). Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.")}</div>
+              {scadFile && (
+                <ScadCustomizer
+                  file={scadFile}
+                  onModel={(stl) => {
+                    setFile(stl);
+                    setJob(null);
+                    setPreview(null);
+                    setGcode("");
+                    setChecks(null);
+                  }}
+                />
+              )}
               {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
             </div>
-            {!file && !job && <ClaudeWorkspace machines={machines} machineId={machineId} />}
+            {!file && !job && !scadFile && <ClaudeWorkspace machines={machines} machineId={machineId} />}
                   </>
                 ),
               },

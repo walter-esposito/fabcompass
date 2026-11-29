@@ -683,6 +683,23 @@ export const api = {
   // ?support_type=normal|tree (solo se supports=on); l'engine persiste
   // la scelta sullo job in "process_overrides".
   // ------------------------------------------------------------------
+  // File OpenSCAD con le misure modificabili (2026-11-29)
+  scadParse: async (file: File): Promise<ScadInfo> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/scad/parse`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as ScadInfo;
+  },
+  scadRender: async (id: string, values: Record<string, string | number | boolean>): Promise<{ blob: Blob; seconds: number }> => {
+    const res = await fetch(`${BASE}/api/scad/${encodeURIComponent(id)}/render`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values }),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return { blob: await res.blob(), seconds: Number(res.headers.get("x-render-seconds") || 0) };
+  },
   // «Disegna un pezzo con Claude Code» (2026-11-29)
   claudeWorkspace: () =>
     http<{ folder: string; exists: boolean; openscad: string | null; openscad_url: string }>("/api/claude/workspace"),
@@ -2154,4 +2171,25 @@ export interface MixSpec {
   gradient: boolean;
   range: number[];
   sublayer: boolean;
+}
+
+// File OpenSCAD: le variabili in cima al file (convenzione del Customizer)
+export interface ScadParam {
+  name: string;
+  label: string;
+  type: "number" | "text" | "bool" | "choice";
+  default: string | number | boolean;
+  group: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: [string, string][];
+  quoted?: boolean;
+}
+export interface ScadInfo {
+  id: string;
+  name: string;
+  params: ScadParam[];
+  openscad: string | null;
+  openscad_url: string;
 }

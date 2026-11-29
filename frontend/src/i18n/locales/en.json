@@ -4552,5 +4552,17 @@
   "Quando il pezzo è pronto Claude fa preparare la stampa a OrcaForge e ti dà un link: aprilo e trovi anteprima, grammi, costo e checklist. La stampa la avvii tu: Claude non la manda mai da solo. La trovi anche in «Stampe recenti».": "When the part is ready Claude has OrcaForge prepare the print and gives you a link: open it to find preview, grams, cost and checklist. You start the print: Claude never sends it on its own. You also find it in “Recent prints”.",
   "La stampa è ancora in preparazione: riapri il link fra poco.": "The print is still being prepared: open the link again shortly.",
   "Stampa non trovata: forse è stata tolta dall'elenco.": "Print not found: maybe it was removed from the list.",
-  "Ho segnato quelle delle tue ultime stampe. La prima spuntata è quella che Claude usa se non gli dici quale.": "I ticked the ones from your latest prints. The first ticked is the one Claude uses if you do not say which."
+  "Ho segnato quelle delle tue ultime stampe. La prima spuntata è quella che Claude usa se non gli dici quale.": "I ticked the ones from your latest prints. The first ticked is the one Claude uses if you do not say which.",
+  "Leggo il file OpenSCAD…": "Reading the OpenSCAD file…",
+  "Le misure del pezzo": "The part's measurements",
+  "Per creare il modello serve OpenSCAD (gratuito):": "To create the model you need OpenSCAD (free):",
+  "scaricalo dal sito di OpenSCAD": "download it from the OpenSCAD website",
+  ", installalo e ricarica il file.": ", install it and load the file again.",
+  "Questo file non ha misure da cambiare in cima (variabili come «larghezza = 40;»): si stampa così com'è.": "This file has no measurements to change at the top (variables like “width = 40;”): it prints as it is.",
+  "OpenSCAD crea il modello…": "OpenSCAD is creating the model…",
+  "Crea il modello con queste misure": "Create the model with these measurements",
+  "Hai cambiato le misure: premi «Crea il modello con queste misure».": "You changed the measurements: press “Create the model with these measurements”.",
+  "Modello pronto ({{s}} s): premi «Avanti» per scegliere la stampante.": "Model ready ({{s}} s): press “Next” to choose the printer.",
+  "Modello 3D (.3mf / .stl / .obj / .ply / .scad)": "3D model (.3mf / .stl / .obj / .ply / .scad)",
+  "Formati: .3mf, .stl, .obj, .ply e i file OpenSCAD .scad (con le misure modificabili). Le impostazioni di stampa sono sempre quelle della stampante che scegli al passo 2.": "Formats: .3mf, .stl, .obj, .ply and OpenSCAD .scad files (with editable measurements). Print settings are always those of the printer you choose in step 2."
 }

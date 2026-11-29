@@ -4103,6 +4103,71 @@ async def claude_workspace_create(body: ClaudeWorkspaceIn, request: Request) -> 
     return {**out, "openscad": openscad.find()}
 
 
+# --- File OpenSCAD con le misure modificabili (2026-11-29) ------------------
+# Il .scad si salva in DESIGNS_DIR/scad_<id>/; le variabili in cima al file
+# (convenzione del Customizer) diventano caselle; OpenSCAD (installato a
+# parte) crea l'STL con -D nome=valore, poi si stampa come ogni modello.
+
+_SCAD_MAX = 2 * 1024 * 1024
+
+
+def _scad_dir(scad_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{10}", scad_id):
+        raise HTTPException(status_code=404, detail="file OpenSCAD non trovato")
+    d = DESIGNS_DIR / f"scad_{scad_id}"
+    if not d.is_dir():
+        raise HTTPException(status_code=404, detail="file OpenSCAD non trovato: ricaricalo")
+    return d
+
+
+@app.post("/api/scad/parse")
+async def scad_parse(file: UploadFile = File(...)) -> dict:
+    from .services import openscad
+    data = await file.read(_SCAD_MAX + 1)
+    if len(data) > _SCAD_MAX:
+        raise HTTPException(status_code=422, detail="file OpenSCAD troppo grande (massimo 2 MB)")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(file.filename or "pezzo.scad").stem)[:60] or "pezzo"
+    scad_id = uuid.uuid4().hex[:10]
+    d = DESIGNS_DIR / f"scad_{scad_id}"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{stem}.scad").write_text(text, encoding="utf-8")
+    params = openscad.parse_params(text)
+    return {"id": scad_id, "name": stem, "params": params, "openscad": openscad.find(),
+            "openscad_url": openscad.DOWNLOAD_URL}
+
+
+class ScadRenderIn(BaseModel):
+    values: Dict[str, Any] = {}
+
+
+@app.post("/api/scad/{scad_id}/render")
+async def scad_render(scad_id: str, body: ScadRenderIn) -> Response:
+    from .services import openscad
+    d = _scad_dir(scad_id)
+    scad = next(d.glob("*.scad"), None)
+    if scad is None:
+        raise HTTPException(status_code=404, detail="file OpenSCAD non trovato: ricaricalo")
+    exe = openscad.find()
+    if not exe:
+        raise HTTPException(status_code=409, detail="OpenSCAD non è installato: scaricalo gratis da "
+                                                    + openscad.DOWNLOAD_URL)
+    params = openscad.parse_params(scad.read_text(encoding="utf-8"))
+    out = d / f"{scad.stem}.stl"
+    if out.exists():
+        out.unlink()
+    try:
+        info = await asyncio.to_thread(openscad.render, exe, scad, params, body.values, out)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=out.read_bytes(), media_type="model/stl", headers={
+        "Content-Disposition": f'attachment; filename="{scad.stem}.stl"',
+        "X-Render-Seconds": str(info["seconds"])})
+
+
 @app.post("/api/claude/workspace/open")
 def claude_workspace_open() -> dict:
     from .services import claude_workspace
