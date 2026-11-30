@@ -11,6 +11,7 @@ import CncPage from "./features/cnc/CncPage";
 import CompatibilityPage from "./features/compat/CompatibilityPage";
 import FdmPage from "./features/fdm/FdmPage";
 import GuidaPage from "./features/guida/GuidaPage";
+import FirstRun from "./features/guida/FirstRun";
 import ImportPage from "./features/import/ImportPage";
 import LaserPage from "./features/laser/LaserPage";
 import ProfilesPage from "./features/profiles/ProfilesPage";
@@ -155,6 +156,7 @@ export default function App() {
         </div>
       </aside>
       <main className="content">
+        <FirstRun />
         <Routes>
           <Route path="/" element={<Navigate to="/guida" replace />} />
           <Route path="/guida" element={<GuidaPage />} />

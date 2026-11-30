@@ -16,6 +16,7 @@ import "./guida.css";
 import { GoldenRules, RecipeCatalog } from "./RecipeCatalog";
 import IntentSearch from "./IntentSearch";
 import MissingMachineLink from "../profiles/MissingMachineLink";
+import { openSetup } from "./FirstRun";
 
 // Wizard onboarding (wave 6-3): 5 step dall'avvio della macchina
 // all'invio. Solo riuso di componenti esistenti (ConnectionsPanel,
@@ -165,6 +166,13 @@ export default function GuidaPage() {
       </div>
 
       <IntentSearch />
+
+      <p className="muted small">
+        {t("Appena installato? Controlla che sul PC ci sia tutto:")}{" "}
+        <button type="button" className="link-btn" onClick={openSetup}>
+          {t("guida al primo avvio")}
+        </button>
+      </p>
 
       <h2>{t("Da dove inizio?")}</h2>
       <p className="muted">

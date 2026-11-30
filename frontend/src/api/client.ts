@@ -701,6 +701,7 @@ export const api = {
     return { blob: await res.blob(), seconds: Number(res.headers.get("x-render-seconds") || 0) };
   },
   // Claude Code dentro OrcaForge: chat «Descrivi il pezzo» (2026-11-29)
+  setup: () => http<SetupStatus>("/api/setup"),
   claudeStatus: () =>
     http<{ claude: string | null; logged_in: boolean; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
       "/api/claude/status",
@@ -2211,6 +2212,19 @@ export interface ScadInfo {
 
 // Claude Code dentro OrcaForge: un giro di lavoro (una richiesta o risposta)
 // area: stampa 3D, oppure disegni 2D per laser e CNC (2026-11-30)
+// Guida al primo avvio: cosa c'e' su questo PC (GET /api/setup)
+export type SetupStatus = {
+  version: string;
+  installed: boolean;
+  orcaslicer: string | null;
+  orcaslicer_url: string;
+  openscad: string | null;
+  openscad_url: string;
+  claude: string | null;
+  claude_logged_in: boolean;
+  claude_url: string;
+};
+
 export type ClaudeArea = "fdm" | "laser" | "cnc";
 export interface ClaudeRun {
   area?: ClaudeArea;

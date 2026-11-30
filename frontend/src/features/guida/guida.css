@@ -300,3 +300,67 @@
   margin: 0 12px 10px;
   text-align: left;
 }
+
+/* Guida al primo avvio (FirstRun.tsx, 2026-11-30) */
+.intent-modal.firstrun {
+  width: min(640px, 100%);
+  padding: 20px 22px;
+}
+.firstrun-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.intent-modal.firstrun h2 {
+  margin: 6px 0 10px;
+}
+.firstrun-note {
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 10px 0;
+}
+.firstrun-note p {
+  margin: 4px 0 0;
+}
+.firstrun-tools,
+.firstrun-go {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.firstrun-tools li,
+.firstrun-go li {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.firstrun-tools li.missing {
+  border-color: var(--warn);
+}
+.firstrun-tool-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 2px;
+}
+.firstrun-tools .small + .small {
+  margin-top: 4px;
+}
+.firstrun-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.firstrun-go a,
+.firstrun-tools a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.firstrun-go a:hover,
+.firstrun-tools a:hover {
+  text-decoration: underline;
+}

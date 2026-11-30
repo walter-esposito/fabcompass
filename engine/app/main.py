@@ -4148,6 +4148,32 @@ def claude_status() -> dict:
             "folder": str(d), "workspace": (d / claude_workspace.FILE).exists()}
 
 
+ORCASLICER_URL = "https://github.com/SoftFever/OrcaSlicer/releases/latest"
+
+
+@app.get("/api/setup")
+def setup_status() -> dict:
+    """Guida al primo avvio (beta, 2026-11-30): cosa c'e' su questo PC e
+    cosa manca. OrcaSlicer serve per la stampa 3D; OpenSCAD e Claude Code
+    sono facoltativi (misure modificabili, «Descrivilo e lo disegna Claude»)."""
+    from . import __version__
+    from .services import claude_runner, openscad
+    from .services.fdm import slicer as fdm_slicer
+    orca = None
+    for m in MACHINES.values():
+        cfg = fdm_slicer._slicer_cfg(m)
+        if getattr(m.process, "value", m.process) == "fdm" and not cfg.get("required"):
+            orca = fdm_slicer.find_slicer(m)
+            if orca:
+                break
+    claude = claude_runner.find_claude()
+    return {"version": __version__, "installed": bool(getattr(sys, "frozen", False)),
+            "orcaslicer": orca, "orcaslicer_url": ORCASLICER_URL,
+            "openscad": openscad.find(), "openscad_url": openscad.DOWNLOAD_URL,
+            "claude": claude, "claude_logged_in": bool(claude) and claude_runner.logged_in(),
+            "claude_url": "https://claude.com/product/claude-code"}
+
+
 @app.post("/api/claude/login")
 def claude_login() -> dict:
     """Apre Claude Code in una finestra, solo per fare l'accesso la prima volta."""

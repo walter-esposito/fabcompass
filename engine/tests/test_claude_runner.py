@@ -189,3 +189,15 @@ def test_segnale_disegno(fake, monkeypatch):
     assert ("text", "Fatto!") in [(e["kind"], e["text"]) for e in r["events"]]
     with pytest.raises(ValueError, match="area"):
         CR.start("x", fake, "http://e", None, None, "robot")
+
+
+def test_setup_primo_avvio():
+    from app.main import app
+    r = TestClient(app).get("/api/setup")
+    assert r.status_code == 200
+    d = r.json()
+    for k in ("version", "installed", "orcaslicer", "orcaslicer_url", "openscad", "openscad_url",
+              "claude", "claude_logged_in", "claude_url"):
+        assert k in d
+    assert d["installed"] is False
+    assert d["orcaslicer_url"].startswith("https://")
