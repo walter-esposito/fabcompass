@@ -21,8 +21,12 @@ FOLDER = "Pezzi su misura"
 FILE = "CLAUDE.md"
 
 
-def folder(export_dir: Path) -> Path:
-    return export_dir / FOLDER
+# laser e CNC (2026-11-30): ognuno nella sua cartella col suo CLAUDE.md
+AREAS = {"fdm": FOLDER, "laser": "Disegni laser", "cnc": "Disegni CNC"}
+
+
+def folder(export_dir: Path, area: str = "fdm") -> Path:
+    return export_dir / AREAS.get(area, FOLDER)
 
 
 def _fmt(v) -> str:
@@ -137,6 +141,91 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
         "## Misure da cambiare dopo",
         "Il file `.scad` lo posso aprire anche io in OrcaForge (Stampa un modello): mi mostra le variabili in "
         "cima al file come caselle e posso cambiarle senza richiedertelo.",
+    ]
+    return "\n".join(L) + "\n"
+
+
+def build_flat(area: str, machines: List[dict], engine_url: str, openscad: Optional[str]) -> str:
+    """CLAUDE.md per i disegni 2D del laser o della CNC (2026-11-30)."""
+    laser = area == "laser"
+    today = _dt.date.today().isoformat()
+    what = "laser" if laser else "CNC (fresatrice)"
+    L: List[str] = [
+        f"# CLAUDE.md — i miei disegni per il {what}",
+        "",
+        MARKER,
+        f"Scritto da OrcaForge il {today}: lo riscrive da solo ogni volta che chiedi un disegno da OrcaForge.",
+        "",
+        "## Le mie macchine",
+    ]
+    for m in machines:
+        bed = m.get("bed") or {}
+        L.append(f"- **{m.get('name')}**: area di lavoro {_fmt(bed.get('x'))} × {_fmt(bed.get('y'))} mm")
+    if not machines:
+        L.append("- (nessuna macchina configurata: tieni il disegno entro 200 × 200 mm)")
+    L += [
+        "",
+        "## I programmi sul mio computer",
+        (f"- OpenSCAD: chiamalo semplicemente `openscad` (quando lavori da OrcaForge è già nel PATH); "
+         f"se il comando non c'è, il percorso completo è `{openscad}`" if openscad else
+         "- OpenSCAD: NON ancora installato. Dimmi di scaricarlo da https://openscad.org/downloads.html "
+         "(gratuito) e fermati finché non l'ho installato."),
+        f"- OrcaForge: motore su `{engine_url}`. È OrcaForge che poi prepara il lavoro per la macchina.",
+        "",
+        "## Come lavori",
+        "- Tutte le misure sono in millimetri. Il disegno è **2D** (square, circle, polygon, text, offset…): "
+        "niente linear_extrude.",
+        "- Le misure come variabili in cima al file, con un nome chiaro e un commento accanto che dice cos'è.",
+        "- Ogni disegno in una sua sottocartella con un nome chiaro senza spazi (per esempio "
+        "`targa-cane/targa-cane.scad`).",
+        "- Le linee da **tagliare** (contorno del pezzo e fori) e quelle da **incidere** (scritte, decorazioni) "
+        "vanno separate. Nel file metti in cima `parte = 0; // 0 = tutto, 1 = da tagliare, 2 = da incidere` "
+        "e in fondo:",
+        "```",
+        "module taglio() { /* contorno e fori */ }",
+        "module incisione() { /* scritte e decorazioni */ }",
+        "if (parte == 1) taglio();",
+        "else if (parte == 2) incisione();",
+        "else { taglio(); incisione(); }",
+        "```",
+        "- Per le scritte usa `text(..., font=\"Liberation Sans:style=Bold\", halign=\"center\", valign=\"center\")`.",
+        "- Metti `$fn = 64;` in cima al file: cerchi e angoli arrotondati vengono lisci.",
+    ]
+    if laser:
+        L += [
+            "- Il laser brucia circa 0,15 mm di materiale: per gli incastri (scatole, pezzi da infilare) metti "
+            "una variabile `gioco = 0.1` e chiedimi lo spessore del materiale.",
+            "- Scritte da incidere alte almeno 4 mm; linee sottili almeno 0,5 mm se devono restare in piedi.",
+            "- Per le scatole con incastri a dita OrcaForge ha già un generatore (Laser → Idee → Scatola): "
+            "se mi serve solo una scatola, dimmelo.",
+        ]
+    else:
+        L += [
+            "- La fresa è tonda: gli angoli interni non possono essere più stretti del suo raggio. Usa "
+            "`fresa = 3.175; // diametro della fresa` e arrotonda gli angoli interni con "
+            "`offset(r=-fresa/2) offset(delta=fresa/2)` applicato al pezzo intero (fori compresi).",
+            "- Fori almeno 0,5 mm più grandi della fresa; pezzi distanti fra loro almeno 2 volte la fresa.",
+            "- Scritte da incidere alte almeno 6 mm, con tratti larghi almeno quanto la fresa da incisione.",
+            "- Chiedimi lo spessore del materiale se il pezzo deve incastrarsi in qualcosa.",
+        ]
+    L += [
+        "- Se una misura non te l'ho data, chiedimela: non inventarla.",
+        "",
+        "## Prima di dirmi che è pronto",
+        "1. Esporta le due parti (salta quella che non c'è):",
+        "   `openscad -D parte=1 -o taglio.svg pezzo.scad` e `openscad -D parte=2 -o incisione.svg pezzo.scad`",
+        "2. Fai unire e controllare il disegno a OrcaForge (le parti sono relative a questa cartella):",
+        "```",
+        f'curl -s "{engine_url}/api/claude/drawing?area={area}&out=nome/nome.svg&cut=nome/taglio.svg&engrave=nome/incisione.svg"',
+        "```",
+        "   Risponde con le misure, il numero di forme e gli avvisi, e crea `nome/nome.png`: la foto del "
+        "disegno come lo vede la macchina (rosso = taglio, blu = incisione). **Guardala** e correggi se "
+        "qualcosa non torna; leggi gli avvisi.",
+        "3. Quando è giusto, scrivi su una riga da sola `ORCAFORGE_DRAWING=nome/nome.svg`.",
+        "",
+        "Potenza, velocità, profondità e la fresa li sceglie la persona in OrcaForge nei passi successivi: "
+        "tu puoi solo consigliarli in una riga. **Non comandare mai la macchina** e non usare altri indirizzi "
+        "di OrcaForge oltre a `/api/claude/drawing`.",
     ]
     return "\n".join(L) + "\n"
 

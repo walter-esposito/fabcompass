@@ -706,14 +706,15 @@ export const api = {
       "/api/claude/status",
     ),
   claudeLogin: () => http<{ ok: boolean }>("/api/claude/login", { method: "POST" }),
-  claudeAsk: (prompt: string, session: string | null, machineIds: string[]) =>
+  claudeAsk: (prompt: string, session: string | null, machineIds: string[], area: ClaudeArea = "fdm") =>
     http<ClaudeRun>("/api/claude/ask", {
       method: "POST",
-      body: JSON.stringify({ prompt, session, machine_ids: machineIds, ui_url: window.location.origin }),
+      body: JSON.stringify({ prompt, session, machine_ids: machineIds, ui_url: window.location.origin, area }),
     }),
   claudeRun: (id: string) => http<ClaudeRun>(`/api/claude/runs/${encodeURIComponent(id)}`),
   claudeStop: (id: string) => http<ClaudeRun>(`/api/claude/runs/${encodeURIComponent(id)}/stop`, { method: "POST" }),
-  claudeFileUrl: (path: string) => `${BASE}/api/claude/file?path=${encodeURIComponent(path)}`,
+  claudeFileUrl: (path: string, area: ClaudeArea = "fdm") =>
+    `${BASE}/api/claude/file?path=${encodeURIComponent(path)}&area=${area}`,
   // «Disegna un pezzo con Claude Code» (2026-11-29)
   claudeWorkspace: () =>
     http<{ folder: string; exists: boolean; openscad: string | null; openscad_url: string }>("/api/claude/workspace"),
@@ -2209,7 +2210,11 @@ export interface ScadInfo {
 }
 
 // Claude Code dentro OrcaForge: un giro di lavoro (una richiesta o risposta)
+// area: stampa 3D, oppure disegni 2D per laser e CNC (2026-11-30)
+export type ClaudeArea = "fdm" | "laser" | "cnc";
 export interface ClaudeRun {
+  area?: ClaudeArea;
+  drawings?: string[];
   id: string;
   phase: "running" | "done" | "error" | "stopped";
   events: { kind: "user" | "text" | "step"; text: string; file?: string }[];

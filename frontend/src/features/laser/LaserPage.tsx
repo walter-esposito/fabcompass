@@ -4,6 +4,7 @@ import { useDeepLink } from "../../components/deepLink";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import ImageToLines, { type TracePreview } from "../../components/ImageToLines";
+import ClaudeChat from "../fdm/ClaudeChat";
 import NestShapes from "../../components/NestShapes";
 import { api } from "../../api/client";
 import type {
@@ -301,6 +302,16 @@ export default function LaserPage() {
               setSourceMeta(null);
             }}
           />
+          <details className="img2lines claude-draw">
+            <summary>{t("Non hai il disegno? Descrivilo e lo disegna Claude")}</summary>
+            <ClaudeChat
+              area="laser"
+              onDrawing={(f) => {
+                setFile(f);
+                setSourceMeta(null);
+              }}
+            />
+          </details>
                 </>
               ),
             },

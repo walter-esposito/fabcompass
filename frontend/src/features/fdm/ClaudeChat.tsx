@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type ClaudeRun } from "../../api/client";
+import { api, type ClaudeArea, type ClaudeRun } from "../../api/client";
 import type { FdmMachine } from "./types";
 
 // «Descrivi il pezzo e lo disegna Claude» (2026-11-29, richiesta dell'utente:
@@ -9,12 +9,37 @@ import type { FdmMachine } from "./types";
 // (engine services/claude_runner.py): qui si vedono i passi, la foto del
 // pezzo, le domande di Claude (si risponde nella stessa chat) e alla fine
 // «Vedi l'anteprima e stampa» o «Cambia le misure» nel file OpenSCAD.
+// 2026-11-30: anche Laser e CNC (area): Claude disegna in 2D, OrcaForge
+// unisce taglio (rosso) e incisione (blu) e «Usa questo disegno» lo porta
+// al passo 1 della pagina. Claude non comanda mai la macchina.
 
-const EXAMPLES = [
-  "Una vite M8 lunga 30 mm con il suo dado, che si avvitino a mano.",
-  "Un gancio da parete per appendere un asciugamano, da fissare con due viti da 4 mm.",
-  "Una scatolina 60 × 40 × 25 mm con coperchio a incastro.",
-];
+const EXAMPLES: Record<ClaudeArea, string[]> = {
+  fdm: [
+    "Una vite M8 lunga 30 mm con il suo dado, che si avvitino a mano.",
+    "Un gancio da parete per appendere un asciugamano, da fissare con due viti da 4 mm.",
+    "Una scatolina 60 × 40 × 25 mm con coperchio a incastro.",
+  ],
+  laser: [
+    "Una targhetta 80 × 40 mm con gli angoli arrotondati, due fori da 4 mm e la scritta «FUFFI» incisa.",
+    "Un sottobicchiere tondo da 90 mm con una foglia incisa al centro, in compensato da 3 mm.",
+    "Un portachiavi a forma di cuore largo 40 mm con il foro per l'anello e le iniziali «W E».",
+  ],
+  cnc: [
+    "Una piastra 100 × 60 mm in alluminio da 5 mm con quattro fori da 5,5 mm agli angoli, a 8 mm dai bordi.",
+    "Un'insegna 150 × 50 mm in legno con la scritta «OFFICINA» incisa e il contorno da ritagliare.",
+    "Una staffa a L piatta 80 × 50 mm, larga 20 mm, con due asole da 6 × 15 mm.",
+  ],
+};
+const INTRO: Record<ClaudeArea, string> = {
+  fdm: "Scrivi cosa ti serve, con le misure che conosci e a cosa serve. Claude lo disegna, lo controlla e OrcaForge prepara la stampa: non serve uscire da qui.",
+  laser: "Scrivi cosa vuoi tagliare o incidere, con le misure e il materiale. Claude fa il disegno, OrcaForge lo controlla (rosso = taglio, blu = incisione) e lo usi qui con un clic.",
+  cnc: "Scrivi il pezzo da fresare, con le misure, il materiale e lo spessore. Claude fa il disegno, OrcaForge lo controlla (rosso = ritaglio, blu = incisione) e lo usi qui con un clic.",
+};
+const FOOTER: Record<ClaudeArea, string> = {
+  fdm: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Pezzi su misura» e non manda mai in stampa: la stampa la avvii tu.",
+  laser: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Disegni laser» e non comanda mai il laser: potenza, velocità e avvio li scegli tu nei passi.",
+  cnc: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Disegni CNC» e non comanda mai la fresatrice: frese, profondità e avvio li scegli tu nei passi.",
+};
 const POLL_MS = 1000;
 
 // grassetto **così** e `codice` come li scrive Claude, senza asterischi
@@ -36,13 +61,17 @@ function Md({ text }: { text: string }) {
 }
 
 export default function ClaudeChat({
-  machines,
+  area = "fdm",
+  machines = [],
   onJob,
   onScad,
+  onDrawing,
 }: {
-  machines: FdmMachine[];
-  onJob: (jobId: string) => void;
-  onScad: (file: File) => void;
+  area?: ClaudeArea;
+  machines?: FdmMachine[];
+  onJob?: (jobId: string) => void;
+  onScad?: (file: File) => void;
+  onDrawing?: (file: File) => void;
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<Awaited<ReturnType<typeof api.claudeStatus>> | null>(null);
@@ -89,7 +118,7 @@ export default function ClaudeChat({
     try {
       // stampanti: al primo messaggio quelle delle ultime stampe
       let ids: string[] = [];
-      if (!status?.workspace) {
+      if (area === "fdm" && !status?.workspace) {
         const js = await api.fdmJobs().catch(() => []);
         for (const j of [...js].sort((a, b) => (b.created || "").localeCompare(a.created || ""))) {
           if ((j.status === "ready" || j.status === "sent") && machines.some((x) => x.id === j.machine_id) && !ids.includes(j.machine_id))
@@ -99,7 +128,7 @@ export default function ClaudeChat({
         if (!ids.length && machines[0]) ids = [machines[0].id];
       }
       if (run) setHistory((h) => [...h, run]);
-      const r = await api.claudeAsk(m, run?.session ?? null, ids);
+      const r = await api.claudeAsk(m, run?.session ?? null, ids, area);
       setRun(r);
       setText("");
       void loadStatus();
@@ -112,7 +141,18 @@ export default function ClaudeChat({
     try {
       const res = await fetch(api.claudeFileUrl(path));
       const blob = await res.blob();
-      onScad(new File([blob], path.split("/").pop() || "pezzo.scad", { type: "text/plain" }));
+      onScad?.(new File([blob], path.split("/").pop() || "pezzo.scad", { type: "text/plain" }));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function useDrawing(path: string) {
+    try {
+      const res = await fetch(api.claudeFileUrl(path, area));
+      if (!res.ok) throw new Error(t("Disegno non trovato: chiedi a Claude di rifarlo."));
+      const blob = await res.blob();
+      onDrawing?.(new File([blob], path.split("/").pop() || "disegno.svg", { type: "image/svg+xml" }));
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -129,13 +169,14 @@ export default function ClaudeChat({
   const job = run?.job_info?.[run.job_info.length - 1];
   const scad = run?.scad?.[0];
   const image = run?.images?.[0];
+  const drawing = run?.drawings?.[run.drawings.length - 1];
   const secs = run ? Math.max(0, Math.round(now / 1000 - run.started)) : 0;
   const notLogged = run?.phase === "error" && /accesso|login/i.test(run.error ?? "");
 
   return (
     <div className="claude-chat">
       <div className="muted small">
-        {t("Scrivi cosa ti serve, con le misure che conosci e a cosa serve. Claude lo disegna, lo controlla e OrcaForge prepara la stampa: non serve uscire da qui.")}
+        {t(INTRO[area])}
       </div>
 
       {status && !status.claude && (
@@ -192,12 +233,23 @@ export default function ClaudeChat({
 
       {image && (
         <figure className="claude-img">
-          <img src={`${api.claudeFileUrl(image)}&v=${encodeURIComponent(String(run?.events.length ?? 0))}`} alt="" />
-          <figcaption className="muted small">{t("La foto del pezzo fatta da Claude per controllarlo")}</figcaption>
+          <img src={`${api.claudeFileUrl(image, area)}&v=${encodeURIComponent(String(run?.events.length ?? 0))}`} alt="" />
+          <figcaption className="muted small">
+            {area === "fdm" ? t("La foto del pezzo fatta da Claude per controllarlo") : t("Il disegno come lo vedrà la macchina: rosso = taglio, blu = incisione")}
+          </figcaption>
         </figure>
       )}
 
-      {job && (
+      {drawing && !running && onDrawing && (
+        <div className="claude-result">
+          <button type="button" className="btn btn-primary" onClick={() => void useDrawing(drawing)}>
+            {t("Usa questo disegno")}
+          </button>
+          <span className="muted small">{t("Lo carica qui al passo 1: poi scegli macchina, materiale e operazioni come sempre.")}</span>
+        </div>
+      )}
+
+      {job && onJob && (
         <div className="claude-result">
           {job.status === "ready" || job.status === "sent" ? (
             <button type="button" className="btn btn-primary" onClick={() => onJob(job.id)}>
@@ -210,7 +262,7 @@ export default function ClaudeChat({
               <span className="busy-spin busy-spin-sm" aria-hidden="true" /> {t("OrcaForge sta preparando la stampa…")}
             </div>
           )}
-          {scad && !running && (
+          {scad && !running && onScad && (
             <button type="button" className="btn btn-secondary" onClick={() => void openScad(scad)}>
               {t("Cambia le misure in OrcaForge")}
             </button>
@@ -221,7 +273,7 @@ export default function ClaudeChat({
       {all.length === 0 && (
         <div className="claude-examples">
           <span className="muted small">{t("Per esempio:")}</span>
-          {EXAMPLES.map((x) => (
+          {EXAMPLES[area].map((x) => (
             <button key={x} type="button" className="btn btn-ghost" onClick={() => setText(t(x))}>
               {t(x)}
             </button>
@@ -235,7 +287,7 @@ export default function ClaudeChat({
           value={text}
           maxLength={4000}
           disabled={running || !!missing}
-          placeholder={all.length ? t("Rispondi a Claude o chiedi una modifica…") : t("Descrivi il pezzo che ti serve…")}
+          placeholder={all.length ? t("Rispondi a Claude o chiedi una modifica…") : area === "fdm" ? t("Descrivi il pezzo che ti serve…") : t("Descrivi il disegno che ti serve…")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(text);
@@ -260,7 +312,7 @@ export default function ClaudeChat({
       </div>
       {err && <div className="status-err small">{err}</div>}
       <div className="muted small">
-        {t("Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Pezzi su misura» e non manda mai in stampa: la stampa la avvii tu.")}
+        {t(FOOTER[area])}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ passi leggibili, il lavoro di stampa preparato viene riconosciuto, i
 permessi restano stretti. Claude Code vero non serve: il processo e' finto."""
 
 import io
+import sys
 import json
 import time
 
@@ -122,3 +123,69 @@ def test_api_chat_e_file_solo_nella_cartella(fake, monkeypatch):
     assert c.get("/api/claude/file", params={"path": "vite.png"}).status_code == 200
     assert c.get("/api/claude/file", params={"path": "../secret.png"}).status_code == 404
     assert c.get("/api/claude/file", params={"path": "CLAUDE.md"}).status_code == 404
+
+
+# --- laser e CNC (2026-11-30) -------------------------------------------------
+
+# come li esporta OpenSCAD: Y negativa, viewBox sull'ingombro, nessun colore
+CUT_SVG = ('<svg width="80mm" height="40mm" viewBox="10 -45 80 40" xmlns="http://www.w3.org/2000/svg">'
+           '<path d="M 10,-5 L 90,-5 L 90,-45 L 10,-45 z M 20,-20 L 24,-20 L 24,-24 L 20,-24 z"/></svg>')
+ENG_SVG = ('<svg width="20mm" height="10mm" viewBox="40 -30 20 10" xmlns="http://www.w3.org/2000/svg">'
+           '<path d="M 40,-20 L 60,-20 L 60,-30 L 40,-30 z"/></svg>')
+
+
+def test_disegno_unito_allineato_e_colorato(tmp_path):
+    from app.services import claude_drawing
+    from app.services.cnc.pipeline import load_shapes, role_of
+
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t" / "taglio.svg").write_text(CUT_SVG)
+    (tmp_path / "t" / "incisione.svg").write_text(ENG_SVG)
+    r = claude_drawing.make(tmp_path, "t/targa.svg", "t/taglio.svg", "t/incisione.svg", bed=(200, 200))
+    assert (r["width_mm"], r["height_mm"]) == (80, 40)
+    assert (r["cut_shapes"], r["engrave_shapes"], r["warnings"]) == (2, 1, [])
+    assert (tmp_path / "t" / "targa.png").exists()
+    sh = load_shapes(tmp_path / "t" / "targa.svg")      # come lo legge il laser/CNC
+    eng = [s for s in sh if role_of(s) == "engrave"][0][0]
+    xs, ys = [p[0] for p in eng], [p[1] for p in eng]
+    # l'incisione resta dove era rispetto al taglio (non spostata nell'angolo)
+    assert (min(xs), max(xs), min(ys), max(ys)) == pytest.approx((30, 50, 15, 25), abs=0.01)
+    assert sorted(role_of(s) for s in sh) == ["cut", "cut", "engrave"]
+    with pytest.raises(ValueError):
+        claude_drawing.make(tmp_path, "../fuori.svg", "t/taglio.svg")
+    big = claude_drawing.make(tmp_path, "t/b.svg", "t/taglio.svg", bed=(50, 50))
+    assert "non entra" in big["warnings"][0]
+
+
+def test_laser_permessi_e_cartella(fake, monkeypatch):
+    monkeypatch.setattr(main_mod, "EXPORT_DIR", fake)
+    c = TestClient(main_mod.app)
+    r = c.post("/api/claude/ask", json={"prompt": "una targhetta", "area": "laser"})
+    assert r.status_code == 200, r.text
+    md = (fake / "Disegni laser" / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "/api/claude/drawing?area=laser" in md and "parte == 1" in md
+    assert FakeProc.seen["cwd"] == str(fake / "Disegni laser")
+    cmd = FakeProc.seen["cmd"]
+    allowed = cmd[cmd.index("--allowedTools") + 1]
+    assert "/api/claude/drawing?*" in allowed and "/api/fdm/jobs" not in allowed and "curl -s -F" not in allowed
+    assert "ORCAFORGE_DRAWING" in cmd[cmd.index("--append-system-prompt") + 1]
+    _wait(r.json()["id"])
+    # l'API del disegno lavora solo nella sua cartella
+    d = fake / "Disegni laser" / "t"
+    d.mkdir()
+    (d / "taglio.svg").write_text(CUT_SVG)
+    j = c.get("/api/claude/drawing", params={"area": "laser", "out": "t/x.svg", "cut": "t/taglio.svg"})
+    assert j.status_code == 200 and j.json()["drawing"] == "t/x.svg"
+    assert c.get("/api/claude/file", params={"path": "t/x.svg", "area": "laser"}).headers["content-type"].startswith("image/svg")
+    assert c.get("/api/claude/drawing", params={"area": "fdm", "out": "x.svg", "cut": "t/taglio.svg"}).status_code == 422
+
+
+def test_segnale_disegno(fake, monkeypatch):
+    ev = [{"type": "user", "message": {"content": [{"type": "tool_result", "content": '{"drawing":"t/x.svg","png":"t/x.png"}'}]}},
+          {"type": "assistant", "message": {"content": [{"type": "text", "text": "Fatto!\nORCAFORGE_DRAWING=t/y.svg"}]}}]
+    monkeypatch.setattr(sys.modules[__name__], "EVENTS", ev)
+    r = _wait(CR.start("x", fake, "http://e", None, None, "cnc")["id"])
+    assert r["drawings"] == ["t/x.svg", "t/y.svg"] and r["area"] == "cnc"
+    assert ("text", "Fatto!") in [(e["kind"], e["text"]) for e in r["events"]]
+    with pytest.raises(ValueError, match="area"):
+        CR.start("x", fake, "http://e", None, None, "robot")

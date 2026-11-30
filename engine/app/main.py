@@ -4124,6 +4124,19 @@ class ClaudeAskIn(BaseModel):
     session: Optional[str] = None
     machine_ids: List[str] = []
     ui_url: str = "http://localhost:5173"
+    area: str = "fdm"           # "laser" / "cnc": disegni 2D (2026-11-30)
+
+
+def _flat_machines(area: str) -> list:
+    proc = Process.LASER if area == "laser" else Process.CNC
+    return [m.model_dump() for m in MACHINES.values() if m.process == proc]
+
+
+def _flat_bed(area: str):
+    beds = [(float((m.get("bed") or {}).get("x") or 0), float((m.get("bed") or {}).get("y") or 0))
+            for m in _flat_machines(area)]
+    beds = [b for b in beds if b[0] > 0 and b[1] > 0]
+    return max(beds, key=lambda b: b[0] * b[1]) if beds else None
 
 
 @app.get("/api/claude/status")
@@ -4155,6 +4168,16 @@ def claude_login() -> dict:
 @app.post("/api/claude/ask")
 async def claude_ask(body: ClaudeAskIn, request: Request) -> dict:
     from .services import claude_runner, claude_workspace, openscad
+    if body.area in ("laser", "cnc"):
+        d = claude_workspace.folder(EXPORT_DIR, body.area)
+        text = claude_workspace.build_flat(body.area, _flat_machines(body.area), _engine_url(request),
+                                           openscad.find())
+        await asyncio.to_thread(claude_workspace.write, d, text)
+        try:
+            return await asyncio.to_thread(claude_runner.start, body.prompt, d, _engine_url(request),
+                                           body.session, openscad.find(), body.area)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     d = claude_workspace.folder(EXPORT_DIR)
     if not (d / claude_workspace.FILE).exists() or body.machine_ids:
         await claude_workspace_create(ClaudeWorkspaceIn(
@@ -4174,14 +4197,22 @@ def claude_run(run_id: str) -> dict:
         run = claude_runner.get(run_id)
     except KeyError:
         raise HTTPException(status_code=404, detail="lavoro di Claude non trovato") from None
-    files = claude_runner.recent_files(claude_workspace.folder(EXPORT_DIR), run["started"])
+    base = claude_workspace.folder(EXPORT_DIR, run.get("area", "fdm"))
+    files = claude_runner.recent_files(base, run["started"])
+    drawings = [p for p in run.get("drawings", []) if (base / p).is_file()]
     jobs = []
     for jid in run["jobs"]:
         j = _JOBS.get(jid)
         if j is not None and j.process == Process.FDM:
             jobs.append({"id": jid, "status": j.status.value if hasattr(j.status, "value") else str(j.status),
                          "name": j.name, "error": j.error})
-    return {**run, "images": files.get(".png", []), "scad": files.get(".scad", []), "job_info": jobs}
+    images = files.get(".png", [])
+    if drawings:   # la foto del disegno come lo vede la macchina, prima di tutto
+        png = drawings[-1][:-4] + ".png"
+        if (base / png).is_file():
+            images = [png] + [i for i in images if i != png]
+    return {**run, "images": images, "scad": files.get(".scad", []), "job_info": jobs,
+            "drawings": drawings}
 
 
 @app.post("/api/claude/runs/{run_id}/stop")
@@ -4194,17 +4225,38 @@ def claude_run_stop(run_id: str) -> dict:
 
 
 @app.get("/api/claude/file")
-def claude_file(path: str) -> Response:
-    """Foto del pezzo (.png) o disegno (.scad) creati da Claude nella cartella."""
+def claude_file(path: str, area: str = "fdm") -> Response:
+    """Foto del pezzo (.png), disegno (.scad) o disegno 2D (.svg) creati da
+    Claude nella sua cartella."""
     from .services import claude_workspace
-    base = claude_workspace.folder(EXPORT_DIR).resolve()
-    f = (base / path).resolve()
-    if base not in f.parents or f.suffix.lower() not in (".png", ".scad") or not f.is_file():
+    if area not in claude_workspace.AREAS:
         raise HTTPException(status_code=404, detail="file non trovato")
-    media = "image/png" if f.suffix.lower() == ".png" else "text/plain; charset=utf-8"
+    base = claude_workspace.folder(EXPORT_DIR, area).resolve()
+    f = (base / path).resolve()
+    if base not in f.parents or f.suffix.lower() not in (".png", ".scad", ".svg") or not f.is_file():
+        raise HTTPException(status_code=404, detail="file non trovato")
+    media = {".png": "image/png", ".svg": "image/svg+xml"}.get(f.suffix.lower(), "text/plain; charset=utf-8")
     return Response(content=f.read_bytes(), media_type=media,
                     headers={"Cache-Control": "no-store",
                              "Content-Disposition": f'inline; filename="{f.name}"'})
+
+
+@app.get("/api/claude/drawing")
+def claude_drawing(area: str, out: str, cut: Optional[str] = None, engrave: Optional[str] = None,
+                   src: Optional[str] = None) -> dict:
+    """Lo usa Claude (laser/CNC): unisce le linee da tagliare (rosse) e da
+    incidere (blu) in un SVG in mm e fa la foto di come lo vede la macchina.
+    Solo file .svg dentro la cartella dei disegni; non crea lavori."""
+    from .services import claude_drawing, claude_workspace
+    if area not in ("laser", "cnc"):
+        raise HTTPException(status_code=422, detail="area: laser o cnc")
+    try:
+        return claude_drawing.make(claude_workspace.folder(EXPORT_DIR, area), out, cut, engrave, src,
+                                   _flat_bed(area))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # SVG illeggibile
+        raise HTTPException(status_code=422, detail=f"disegno non leggibile: {exc}") from exc
 
 
 # --- File OpenSCAD con le misure modificabili (2026-11-29) ------------------

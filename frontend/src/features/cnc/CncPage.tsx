@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import ImageToLines, { type TracePreview } from "../../components/ImageToLines";
+import ClaudeChat from "../fdm/ClaudeChat";
 import NestShapes from "../../components/NestShapes";
 import AutolevelPanel from "./AutolevelPanel";
 import SimulatePanel from "./SimulatePanel";
@@ -1012,6 +1013,16 @@ export default function CncPage() {
               setSourceMeta(null);
             }}
           />
+          <details className="img2lines claude-draw">
+            <summary>{t("Non hai il disegno? Descrivilo e lo disegna Claude")}</summary>
+            <ClaudeChat
+              area="cnc"
+              onDrawing={(f) => {
+                setFile(f);
+                setSourceMeta(null);
+              }}
+            />
+          </details>
           <Why>
             <Trans
               i18nKey="cnc.whyDesign"

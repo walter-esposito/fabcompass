@@ -30,6 +30,10 @@ MAX_RUNS = 20
 MAX_TURNS = "40"
 JOB_MARK = re.compile(r"ORCAFORGE_JOB\s*=\s*([0-9a-f]{8})")
 JOB_JSON = re.compile(r'"id"\s*:\s*"([0-9a-f]{8})"\s*,\s*"name"\s*:\s*"fdm_')
+# laser e CNC (2026-11-30): il disegno unito e controllato da /api/claude/drawing
+DRAW_MARK = re.compile(r"ORCAFORGE_DRAWING\s*=\s*([\w./-]+\.svg)")
+DRAW_JSON = re.compile(r'"drawing"\s*:\s*"([^"]+\.svg)"')
+AREAS = ("fdm", "laser", "cnc")
 
 SYSTEM_EXTRA = (
     "Stai lavorando dentro OrcaForge per una persona che non è esperta di 3D: scrivi messaggi brevi, "
@@ -43,6 +47,26 @@ SYSTEM_EXTRA = (
     "mostra l'anteprima. Usa comandi semplici, uno alla volta, con percorsi relativi a questa cartella "
     "(niente cicli for, niente cd con altri comandi)."
 )
+
+SYSTEM_FLAT = (
+    "Stai lavorando dentro OrcaForge per una persona che non è esperta di {what}: scrivi messaggi brevi, "
+    "in italiano semplice, senza gergo. Segui il CLAUDE.md di questa cartella: il disegno è 2D in "
+    "OpenSCAD, con le linee da tagliare separate da quelle da incidere, e lo fai unire e controllare da "
+    "OrcaForge con /api/claude/drawing. Se ti manca una misura importante chiedila e fermati (la persona "
+    "risponde nella stessa chat). Quando il disegno è giusto scrivi, su una riga da sola, "
+    "ORCAFORGE_DRAWING=<percorso del .svg unito> e hai finito: OrcaForge mostra da solo il pulsante per "
+    "usarlo. Non comandare mai la macchina, non aprire programmi con finestre e non dire alla persona di "
+    "aprire indirizzi web o file. Usa comandi semplici, uno alla volta, con percorsi relativi a questa "
+    "cartella (niente cicli for, niente cd con altri comandi)."
+)
+
+
+def system_prompt(area: str) -> str:
+    if area == "laser":
+        return SYSTEM_FLAT.format(what="laser")
+    if area == "cnc":
+        return SYSTEM_FLAT.format(what="CNC")
+    return SYSTEM_EXTRA
 
 
 def find_claude() -> Optional[str]:
@@ -62,11 +86,16 @@ def logged_in() -> bool:
     return (Path.home() / ".claude" / ".credentials.json").exists()
 
 
-def _allowed(engine_url: str) -> str:
+def _allowed(engine_url: str, area: str = "fdm") -> str:
     u = engine_url.rstrip("/")
+    base = ["Read", "Write", "Edit", "Glob", "Grep",
+            "Bash(openscad:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cd:*)"]
+    if area in ("laser", "cnc"):
+        # solo unire e controllare il disegno: nessun lavoro, nessuna macchina
+        return ",".join(base + [f"Bash(curl -s \"{u}/api/claude/drawing?*)",
+                                f"Bash(curl -s {u}/api/claude/drawing?*)"])
     return ",".join([
-        "Read", "Write", "Edit", "Glob", "Grep",
-        "Bash(openscad:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cd:*)",
+        *base,
         "Bash(curl -s -F:*)",                 # POST /api/fdm/jobs (preparare)
         # leggere lo stato: "…/jobs/:*" non scatta (dopo /jobs/ non c'e' uno
         # spazio ma l'id): serve il carattere jolly (visto nel registro di Claude Code)
@@ -95,6 +124,10 @@ def _friendly(name: str, inp: dict) -> Optional[str]:
         return None
     if name == "Bash":
         c = str(inp.get("command", ""))
+        if "/api/claude/drawing" in c:
+            return "OrcaForge controlla il disegno come lo vedrà la macchina"
+        if "openscad" in c and ".svg" in c:
+            return "OpenSCAD crea il disegno 2D"
         if "openscad" in c and ".png" in c:
             return "Fa una foto del pezzo"
         if "openscad" in c and ".stl" in c:
@@ -117,7 +150,9 @@ def _result_text(block) -> str:
 
 
 def start(prompt: str, workdir: Path, engine_url: str, session: Optional[str] = None,
-          openscad: Optional[str] = None) -> dict:
+          openscad: Optional[str] = None, area: str = "fdm") -> dict:
+    if area not in AREAS:
+        raise ValueError("area non valida")
     exe = find_claude()
     if not exe:
         raise ValueError("Claude Code non è installato su questo PC.")
@@ -132,9 +167,9 @@ def start(prompt: str, workdir: Path, engine_url: str, session: Optional[str] = 
         if any(r["phase"] == "running" for r in _RUNS.values()):
             raise ValueError("Claude sta già lavorando: aspetta che finisca o fermalo.")
     cmd = [exe, "-p", "--output-format", "stream-json", "--verbose",
-           "--permission-mode", "acceptEdits", "--allowedTools", _allowed(engine_url),
+           "--permission-mode", "acceptEdits", "--allowedTools", _allowed(engine_url, area),
            "--disallowedTools", DISALLOWED,
-           "--max-turns", MAX_TURNS, "--append-system-prompt", SYSTEM_EXTRA]
+           "--max-turns", MAX_TURNS, "--append-system-prompt", system_prompt(area)]
     if session:
         cmd += ["--resume", session]
     env = dict(os.environ)
@@ -145,7 +180,7 @@ def start(prompt: str, workdir: Path, engine_url: str, session: Optional[str] = 
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
     rid = uuid.uuid4().hex[:10]
     run = {"id": rid, "phase": "running", "events": [{"kind": "user", "text": prompt}],
-           "session": session, "jobs": [], "started": time.time(), "result": None,
+           "session": session, "jobs": [], "drawings": [], "area": area, "started": time.time(), "result": None,
            "error": None, "cost": None, "_proc": proc}
     with _LOCK:
         _RUNS[rid] = run
@@ -155,6 +190,15 @@ def start(prompt: str, workdir: Path, engine_url: str, session: Optional[str] = 
     proc.stdin.close()
     threading.Thread(target=_pump, args=(run,), daemon=True, name=f"claude-{rid}").start()
     return public(run)
+
+
+def _add_drawing(run: dict, rel: str) -> None:
+    rel = rel.replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    if rel in run["drawings"]:
+        run["drawings"].remove(rel)
+    run["drawings"].append(rel)          # l'ultimo e' quello buono
 
 
 def _add_job(run: dict, jid: str) -> None:
@@ -189,7 +233,9 @@ def _pump(run: dict) -> None:
                     txt = b["text"].strip()
                     for m in JOB_MARK.finditer(txt):
                         _add_job(run, m.group(1))
-                    clean = JOB_MARK.sub("", txt).strip()
+                    for m in DRAW_MARK.finditer(txt):
+                        _add_drawing(run, m.group(1))
+                    clean = DRAW_MARK.sub("", JOB_MARK.sub("", txt)).strip()
                     if clean:
                         run["events"].append({"kind": "text", "text": clean})
                 elif b.get("type") == "tool_use":
@@ -203,14 +249,19 @@ def _pump(run: dict) -> None:
         elif t == "user":
             for b in (ev.get("message") or {}).get("content") or []:
                 if isinstance(b, dict) and b.get("type") == "tool_result":
-                    for m in JOB_JSON.finditer(_result_text(b)):
+                    rt = _result_text(b)
+                    for m in JOB_JSON.finditer(rt):
                         _add_job(run, m.group(1))
+                    for m in DRAW_JSON.finditer(rt):
+                        _add_drawing(run, m.group(1))
         elif t == "result":
             run["session"] = ev.get("session_id") or run["session"]
             run["cost"] = ev.get("total_cost_usd")
             res = str(ev.get("result") or "")
             for m in JOB_MARK.finditer(res):
                 _add_job(run, m.group(1))
+            for m in DRAW_MARK.finditer(res):
+                _add_drawing(run, m.group(1))
             if ev.get("is_error") or (ev.get("subtype") not in (None, "success")):
                 run["error"] = res or str(ev.get("subtype"))
     code = proc.wait()
