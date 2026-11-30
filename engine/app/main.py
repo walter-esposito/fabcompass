@@ -7045,3 +7045,26 @@ async def printer_camera_stream(machine_id: str, camera: Optional[str] = None) -
         media_type=f"multipart/x-mixed-replace; boundary={_CAMERA_BOUNDARY}",
         headers={"Cache-Control": "no-store"},
     )
+
+
+# --- La pagina di OrcaForge servita dal motore (beta con installatore) -----
+# Nella versione installata non c'e' Vite: il motore serve anche la pagina
+# (frontend/dist, cartella in ORCAFORGE_UI_DIR) dallo stesso indirizzo delle
+# API, cosi' non servono CORS ne' un secondo server. Tutto cio' che non e'
+# /api o un file vero torna index.html (i link come /fdm?job=… funzionano).
+# Va registrata per ULTIMA: le rotte delle API hanno la precedenza.
+_UI_DIR = Path(os.environ["ORCAFORGE_UI_DIR"]) if os.environ.get("ORCAFORGE_UI_DIR") else None
+
+
+if _UI_DIR is not None and (_UI_DIR / "index.html").is_file():
+    @app.get("/{path:path}", include_in_schema=False)
+    def _ui(path: str) -> Response:
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        base = _UI_DIR.resolve()
+        f = (base / path).resolve() if path else base / "index.html"
+        if not path or base not in f.parents or not f.is_file():
+            f = base / "index.html"
+        media = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+        cache = "no-store" if f.name == "index.html" else "public, max-age=31536000, immutable"
+        return Response(content=f.read_bytes(), media_type=media, headers={"Cache-Control": cache})

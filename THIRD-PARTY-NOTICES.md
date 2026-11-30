@@ -104,6 +104,13 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   License 1.1; file e licenze in `engine/app/services/fdm/fonts/`.
 - **Frontend (JavaScript/TypeScript):** React, Vite, React Router — licenza MIT.
 - **Desktop:** Tauri — licenza MIT / Apache-2.0.
+- **Calcolo (griglie, distanze, filtri):** NumPy, SciPy — licenza BSD-3-Clause;
+  trimesh e svgpathtools — MIT; segno — BSD; FullControl — GPL-3.0
+  (compatibile con la AGPL-3.0 di OrcaForge).
+- **Installatore Windows:** il motore è impacchettato con
+  [PyInstaller](https://pyinstaller.org) (GPL-2.0 con eccezione per i
+  programmi impacchettati, che restano sotto la loro licenza); l'installatore
+  è fatto con NSIS (licenza zlib) tramite Tauri.
 
 L'elenco completo e aggiornato delle dipendenze dirette è in
 `engine/requirements*.txt` e `frontend/package.json`.

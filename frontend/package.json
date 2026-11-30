@@ -1,7 +1,7 @@
 {
   "name": "orcaforge-frontend",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0-beta",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,7 +18,7 @@
   "dependencies": {
     "@capacitor/core": "^7.0.0",
     "@react-three/fiber": "^8.17.10",
-    "@tauri-apps/api": "^2.1.0",
+    "@tauri-apps/api": "^2.13.0",
     "i18next": "^26.7.1",
     "i18next-browser-languagedetector": "^8.3.0",
     "react": "^18.3.1",
@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@types/three": "^0.169.0",

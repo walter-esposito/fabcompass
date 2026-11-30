@@ -1,0 +1,59 @@
+# -*- mode: python ; coding: utf-8 -*-
+# Motore di OrcaForge come programma a se' (beta, 2026-11-30).
+#
+#   cd frontend && npm run build          (la pagina: frontend/dist)
+#   cd engine && .venv\Scripts\python -m PyInstaller orcaforge-engine.spec --noconfirm
+#
+# Esce engine/dist/orcaforge-engine/ (cartella, avvio veloce: niente
+# scompattamento a ogni apertura). Tauri la mette nell'installatore.
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+HERE = Path(SPECPATH)
+UI = HERE.parent / "frontend" / "dist"
+if not (UI / "index.html").is_file():
+    raise SystemExit("Manca frontend/dist: prima esegui «npm run build» in frontend.")
+
+datas = [
+    (str(HERE / "profiles"), "profiles"),
+    (str(HERE / "app" / "services" / "fdm" / "fonts"), "app/services/fdm/fonts"),
+    (str(HERE / "app" / "services" / "connections" / "certs"), "app/services/connections/certs"),
+    (str(UI), "ui"),
+]
+binaries = []
+# app: molte importazioni sono dentro le funzioni (from .services import …)
+hiddenimports = collect_submodules("app") + [
+    "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.loops.asyncio",
+    "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl", "uvicorn.protocols.http.httptools_impl",
+    "uvicorn.protocols.websockets.auto", "uvicorn.protocols.websockets.websockets_impl",
+    "uvicorn.lifespan.on", "multipart", "python_multipart",
+]
+# librerie con file dati o librerie native proprie
+for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fullcontrol", "segno", "paho"):
+    d, b, h = collect_all(pkg)
+    datas += d
+    binaries += b
+    hiddenimports += h
+
+a = Analysis(
+    [str(HERE / "orcaforge_engine.py")],
+    pathex=[str(HERE)],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    excludes=["pytest", "_pytest", "py_spy", "tkinter", "matplotlib", "IPython", "PyInstaller"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="orcaforge-engine",
+    console=False,          # nessuna finestra nera: lo avvia la finestra di OrcaForge
+    icon=str(HERE.parent / "frontend" / "src-tauri" / "icons" / "icon.ico"),
+    upx=False,
+)
+coll = COLLECT(exe, a.binaries, a.datas, name="orcaforge-engine", upx=False)

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrcaForge</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #0f1218; color: #e6e8ee; font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+         display: flex; align-items: center; justify-content: center; text-align: center; }
+  .ring { width: 72px; height: 72px; border-radius: 50%; border: 10px solid #ff7a29; border-top-color: transparent;
+          margin: 0 auto 24px; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 0; color: #9aa3b2; max-width: 460px; }
+  #err { display: none; color: #ff8a80; margin-top: 18px; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="ring" aria-hidden="true"></div>
+    <h1>OrcaForge si sta avviando…</h1>
+    <p>La prima volta ci vuole qualche secondo in più. Se Windows chiede il permesso per la rete, rispondi «Consenti»: serve a trovare le tue macchine.</p>
+    <p id="err">Il motore di OrcaForge non è partito. Chiudi e riapri OrcaForge; se succede ancora, il registro è in %USERPROFILE%\.orcaforge\logs\engine.log.</p>
+  </div>
+  <script>
+    // la finestra Tauri porta qui la pagina vera quando il motore risponde;
+    // se dopo 90 secondi siamo ancora qui, lo diciamo
+    setTimeout(function () { document.getElementById("err").style.display = "block"; }, 90000);
+  </script>
+</body>
+</html>
