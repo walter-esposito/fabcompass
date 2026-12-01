@@ -3,6 +3,8 @@ facoltativo "imagegen"). Il programma vero (stable-diffusion.cpp) e i 5 GB di
 modello non si usano mai nei test: subprocess.run finto che scrive un PNG."""
 
 import base64
+
+import numpy as np
 import io
 
 import pytest
@@ -182,8 +184,74 @@ def test_ogni_campo_immagine_ha_il_suo_stile():
                 if f["type"] == "image":
                     seen[k["id"]] = f.get("assist")
     for v in seen.values():
-        assert v is None or v in G.TEXT_STYLES
+        assert v is None or v in G.TEXT_STYLES or v == "pupazzetto"
     assert seen["formina"] == seen["stencil"] == seen["timbro"] == "disegno"
     assert seen["lampada"] == seen["rilievo"] == seen["foto"] == "foto"
     # la foto vera dei propri attrezzi non si inventa
     assert seen["attrezzi"] is None
+
+
+def test_pupazzetto_nomina_solo_i_dettagli_scelti():
+    # provato il 2026-12-01: "barba o occhiali, se ci sono" li metteva a tutti
+    d = G.figurine_details({"chi": "donna", "capelli": "coda", "colore": "castani", "occhiali": "si",
+                            "barba": "no"})
+    assert d == " Details: a woman with brown long hair tied in a ponytail, glasses."
+    assert "beard" not in d
+    assert G.figurine_details({}) == ""
+    assert "beard" not in G.FIGURINE_PROMPT and "glasses" not in G.FIGURINE_PROMPT
+    u = G.figurine_details({"chi": "uomo", "capelli": "calvo", "barba": "corta", "altro": 'cappello "rosso"'})
+    assert u.startswith(" Details: a man with bald head, no hair, a short beard.")
+    assert "cappello 'rosso'" in u
+    with pytest.raises(ValueError):
+        G.figurine_details({"chi": "drago"})
+    with pytest.raises(ValueError):
+        G.figurine_details({"naso": "grande"})
+
+
+def test_api_pupazzetto(monkeypatch):
+    seen = {}
+
+    def fake(prompt, ref=None, seed=42):
+        seen.update(prompt=prompt, ref=ref, seed=seed)
+        return _png()
+
+    monkeypatch.setattr(G, "generate", fake)
+    c = TestClient(app)
+    foto = base64.b64encode(_png((10, 10, 10))).decode()
+    r = c.post("/api/fdm/imagegen", json={"mode": "pupazzetto", "image": foto, "seed": 3,
+                                          "details": {"chi": "uomo", "barba": "corta"}})
+    assert r.status_code == 200 and r.json()["image"]
+    assert "vinyl toy figure" in seen["prompt"] and "a man with a short beard" in seen["prompt"]
+    assert seen["ref"] == base64.b64decode(foto) and seen["seed"] == 3
+    assert c.post("/api/fdm/imagegen", json={"mode": "pupazzetto"}).status_code == 400
+    assert c.post("/api/fdm/imagegen", json={"mode": "pupazzetto", "image": foto,
+                                             "details": {"chi": "drago"}}).status_code == 400
+
+
+def test_idea_pupazzetto():
+    from app.services.fdm import signs3d as S
+    k = S.KINDS["pupazzetto"]
+    f = {x["key"]: x for x in k["fields"]}
+    assert f["image"]["assist"] == "pupazzetto" and f["base"]["default"] == "basetta"
+    assert f["ncolors"]["default"] == "4" and k["model"] == "triposr" and k["group"] == "Dalle foto"
+    # l'oggetto 3D resta com'era
+    assert next(x for x in S.KINDS["oggetto3d"]["fields"] if x["key"] == "image")["assist"] == "oggetto"
+
+
+def test_colori_del_pupazzetto_solo_nel_pupazzetto(monkeypatch):
+    # luminosità e retro regolati per il pupazzetto (luce uniforme), non per
+    # l'oggetto 3D e il rilievo dalle foto vere
+    from app.services.fdm import photo_object as P
+    seen = []
+    monkeypatch.setattr(P, "build_oggetto", lambda p, c, pr: seen.append(
+        (P._t("L_WEIGHT"), P._t("BACK_MIN_SHARE"))) or "ok")
+    assert P.build_pupazzetto({}, [], True) == "ok"
+    assert seen == [(P.FIGURINE_TUNE["L_WEIGHT"], P.FIGURINE_TUNE["BACK_MIN_SHARE"])]
+    assert P._t("L_WEIGHT") == P.L_WEIGHT == 0.35 and P._t("BACK_MIN_SHARE") == P.BACK_MIN_SHARE
+    # snap_filaments usa la luminosità piena e poi rimette quella di prima
+    tok = P._TUNE.set({"L_WEIGHT": 0.6})
+    try:
+        P.snap_filaments(np.array([[200, 30, 30]], np.float32))
+        assert P._t("L_WEIGHT") == 0.6
+    finally:
+        P._TUNE.reset(tok)

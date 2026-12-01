@@ -17,8 +17,34 @@ import BusyIndicator from "../../components/BusyIndicator";
 // rilievi; "sagoma" per il soggetto intero. "Mettila di fronte" solo per
 // l'oggetto 3D.
 
-type Mode = "frontale" | "testo";
-export type AssistStyle = "oggetto" | "sagoma" | "disegno" | "foto";
+type Mode = "frontale" | "testo" | "pupazzetto";
+export type AssistStyle = "oggetto" | "sagoma" | "disegno" | "foto" | "pupazzetto";
+
+// Pupazzetto da foto (2026-12-01): com'è la persona, a pulsanti. Senza
+// questi dettagli il modello perde la persona (provato: un uomo diventato
+// donna); l'engine nomina SOLO quelli scelti (imagegen.FIGURINE_DETAILS).
+const FIG_ROWS: { key: string; label: string; options: [string, string][] }[] = [
+  {
+    key: "chi",
+    label: "Chi è",
+    options: [["donna", "Donna"], ["uomo", "Uomo"], ["ragazza", "Ragazza"], ["ragazzo", "Ragazzo"],
+      ["bambina", "Bambina"], ["bambino", "Bambino"]],
+  },
+  {
+    key: "capelli",
+    label: "Capelli",
+    options: [["corti", "Corti"], ["medi", "Medi"], ["lunghi", "Lunghi sciolti"], ["coda", "Coda"],
+      ["raccolti", "Raccolti"], ["ricci", "Ricci"], ["calvo", "Senza capelli"]],
+  },
+  {
+    key: "colore",
+    label: "Colore dei capelli",
+    options: [["neri", "Neri"], ["castani", "Castani"], ["biondi", "Biondi"], ["rossi", "Rossi"],
+      ["grigi", "Grigi"], ["bianchi", "Bianchi"]],
+  },
+  { key: "barba", label: "Barba", options: [["no", "No"], ["corta", "Corta"], ["lunga", "Lunga"], ["baffi", "Solo baffi"]] },
+  { key: "occhiali", label: "Occhiali", options: [["no", "No"], ["si", "Sì"]] },
+];
 
 // quanto ci ha messo l'ultima immagine (per la barra dell'attesa), solo su questo browser
 const SECS_KEY = "orcaforge.imagegen.secs";
@@ -52,6 +78,11 @@ const STYLE_TEXT: Record<AssistStyle, { hint: string; placeholder: string; wait:
     placeholder: "es. un cane che sorride, primo piano",
     wait: "Attendi: quando è pronta, l'immagine prende il posto della foto.",
   },
+  pupazzetto: {
+    hint: "Altri dettagli da tenere, se servono (facoltativo)",
+    placeholder: "es. cappello rosso, orecchini, maglia a righe",
+    wait: "Quando è pronto, il pupazzetto prende il posto della foto e sotto vedi il modello 3D.",
+  },
 };
 
 /** lo stile dal campo dell'engine ("assist"); "imagegen" = vecchio nome dell'oggetto 3D */
@@ -74,6 +105,8 @@ export default function ImageAssist({
 }) {
   const txt = STYLE_TEXT[style];
   const front = style === "oggetto";
+  const figure = style === "pupazzetto";
+  const [fig, setFig] = useState<Record<string, string>>({ barba: "no", occhiali: "no" });
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -88,12 +121,13 @@ export default function ImageAssist({
     setErr("");
     setBusy(mode);
     onBusy?.(true);
-    const source = mode === "frontale" ? original ?? value : undefined;
+    const source = mode === "frontale" || mode === "pupazzetto" ? original ?? value : undefined;
     try {
       const r = await api.imageGen({
         mode,
         image: source,
         prompt: mode === "testo" ? prompt : undefined,
+        details: mode === "pupazzetto" ? { ...fig, ...(prompt.trim() ? { altro: prompt.trim() } : {}) } : undefined,
         style: mode === "testo" ? style : undefined,
         seed,
       });
@@ -123,9 +157,11 @@ export default function ImageAssist({
   }
 
   return (
-    <details className="image-assist">
+    <details className="image-assist" open={figure || undefined}>
       <summary>
-        {front
+        {figure
+          ? t("Trasforma la foto in un pupazzetto con l'IA")
+          : front
           ? t("Aiutati con l'IA: mettila di fronte o creala da una descrizione (facoltativo)")
           : t("Non hai l'immagine giusta? Creala con l'IA da una descrizione (facoltativo)")}
       </summary>
@@ -150,6 +186,31 @@ export default function ImageAssist({
             </span>
           </div>
           )}
+          {figure && (
+            <div className="fig-details">
+              <div className="muted small">
+                {t("Dì com'è la persona: senza questi dettagli l'IA tira a indovinare (barba, occhiali, capelli…).")}
+              </div>
+              {FIG_ROWS.map((row) => (
+                <div key={row.key} className="fig-row">
+                  <span className="fig-label">{t(row.label)}</span>
+                  <div className="seg fig-seg">
+                    {row.options.map(([v, l]) => (
+                      <button
+                        key={v}
+                        type="button"
+                        className={fig[row.key] === v ? "active" : undefined}
+                        onClick={() => setFig((cur) => ({ ...cur, [row.key]: v }))}
+                      >
+                        {t(l)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {!figure && (
           <label>
             {front ? t("Oppure descrivi cosa vuoi stampare") : t("Descrivi l'immagine che ti serve")}
             <input
@@ -160,20 +221,57 @@ export default function ImageAssist({
               onChange={(e) => setPrompt(e.target.value)}
             />
           </label>
-          <div className="muted small">{t(txt.hint)}</div>
+          )}
+          {figure && (
+            <label>
+              {t(txt.hint)}
+              <input
+                type="text"
+                value={prompt}
+                maxLength={200}
+                placeholder={t(txt.placeholder)}
+                onChange={(e) => setPrompt(e.target.value)}
+              />
+            </label>
+          )}
+          {!figure && <div className="muted small">{t(txt.hint)}</div>}
           <div>
-            <button
-              type="button"
-              className="btn"
-              disabled={!prompt.trim() || busy !== null}
-              onClick={() => void run("testo", 42)}
-            >
-              {busy === "testo" ? t("Sto creando l'immagine…") : t("Crea l'immagine")}
-            </button>
+            {figure ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!(original ?? value) || !fig.chi || busy !== null}
+                  onClick={() => void run("pupazzetto", 42)}
+                >
+                  {busy === "pupazzetto" ? t("Sto creando il pupazzetto…") : t("Crea il pupazzetto")}
+                </button>{" "}
+                {!(original ?? value) ? (
+                  <span className="muted small">{t("Prima carica la foto qui sopra.")}</span>
+                ) : !fig.chi ? (
+                  <span className="muted small">{t("Scegli almeno «Chi è».")}</span>
+                ) : null}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                disabled={!prompt.trim() || busy !== null}
+                onClick={() => void run("testo", 42)}
+              >
+                {busy === "testo" ? t("Sto creando l'immagine…") : t("Crea l'immagine")}
+              </button>
+            )}
           </div>
           {busy && (
             <BusyIndicator
-              label={busy === "frontale" ? t("L'IA sta girando la foto…") : t("L'IA sta creando l'immagine…")}
+              label={
+                busy === "frontale"
+                  ? t("L'IA sta girando la foto…")
+                  : busy === "pupazzetto"
+                  ? t("L'IA sta disegnando il pupazzetto…")
+                  : t("L'IA sta creando l'immagine…")
+              }
               expectedS={lastSecs()}
               hint={t(txt.wait)}
             />

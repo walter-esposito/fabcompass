@@ -181,6 +181,67 @@ def from_text(description: str, seed: int = 42, style: str = "oggetto") -> bytes
     return generate(head.format(d=d) + tail, seed=seed)
 
 
+# Pupazzetto da foto (2026-12-01): la persona della foto diventa una
+# figurina di vinile con la testa grande, intera e di fronte, poi TripoSR.
+# Provato su persone generate: senza dettagli il modello piccolo perde la
+# persona (un uomo e' diventato una donna, niente occhiali ne' barba); se si
+# nominano "barba o occhiali, se ci sono" li mette a tutti. Quindi i
+# dettagli li sceglie l'utente (pulsanti) e si nominano SOLO quelli scelti.
+FIGURINE_PROMPT = (
+    "Turn the person in the reference image into a cute stylized vinyl toy figure that clearly looks like them: "
+    "same face, same hairstyle, same hair length and hair color, same skin tone, same clothes and colors.{extra} "
+    "Figure style: oversized head about as big as the body, small simple body, standing straight on both feet, "
+    "whole figure fully visible from head to feet, front view, centered, large simple dark eyes, smooth matte "
+    "plastic, simple clean shapes, plain white background, soft even studio lighting, no shadows")
+
+FIGURINE_DETAILS = {
+    "chi": {"donna": "a woman", "uomo": "a man", "bambina": "a little girl", "bambino": "a little boy",
+            "ragazza": "a teenage girl", "ragazzo": "a teenage boy"},
+    "capelli": {"corti": "short hair", "medi": "medium length hair", "lunghi": "long loose hair",
+                "coda": "long hair tied in a ponytail", "raccolti": "hair tied up in a bun",
+                "ricci": "curly hair", "calvo": "bald head, no hair"},
+    "colore": {"neri": "black", "castani": "brown", "biondi": "blonde", "rossi": "red", "grigi": "gray",
+               "bianchi": "white"},
+    "barba": {"no": "", "corta": "a short beard", "lunga": "a long beard", "baffi": "a mustache"},
+    "occhiali": {"no": "", "si": "glasses"},
+}
+
+
+def figurine_details(d: Optional[dict]) -> str:
+    """Dettagli scelti dall'utente -> frase inglese (solo quelli scelti:
+    nominare "barba" o "occhiali" li fa comparire)."""
+    d = d or {}
+    for k, v in d.items():
+        if k == "altro":
+            continue
+        if k not in FIGURINE_DETAILS or (v and v not in FIGURINE_DETAILS[k]):
+            raise ValueError(f"Dettaglio non valido: {k}")
+    who = FIGURINE_DETAILS["chi"].get(d.get("chi") or "", "a person")
+    with_ = []
+    hair = FIGURINE_DETAILS["capelli"].get(d.get("capelli") or "")
+    col = FIGURINE_DETAILS["colore"].get(d.get("colore") or "")
+    if hair and d.get("capelli") != "calvo":
+        with_.append(f"{col} {hair}".strip() if col else hair)
+    elif hair:
+        with_.append(hair)
+    elif col:
+        with_.append(f"{col} hair")
+    for k in ("barba", "occhiali"):
+        x = FIGURINE_DETAILS[k].get(d.get(k) or "")
+        if x:
+            with_.append(x)
+    out = f" Details: {who}" + (" with " + ", ".join(with_) if with_ else "") + "."
+    extra = " ".join(str(d.get("altro") or "").split())[:200].replace('"', "'")
+    if extra:
+        out += f' Also, described in Italian or English: "{extra}".'
+    return out if (d.get("chi") or with_ or extra) else ""
+
+
+def figurine(photo: bytes, details: Optional[dict] = None, seed: int = 42) -> bytes:
+    """La persona della foto come pupazzetto con la testa grande."""
+    return generate(FIGURINE_PROMPT.format(extra=figurine_details(details)), ref=photo, seed=seed)
+
+
 def timed(fn, *args, **kw):
     t = time.time()
     png = fn(*args, **kw)

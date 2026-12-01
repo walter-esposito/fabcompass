@@ -1239,7 +1239,7 @@ export const api = {
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}/download`, { method: "POST" }),
   optionalModelRemove: (id: string) =>
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  imageGen: (r: { mode: "frontale" | "testo"; image?: string; prompt?: string; style?: string; seed?: number }) =>
+  imageGen: (r: { mode: "frontale" | "testo" | "pupazzetto"; image?: string; prompt?: string; style?: string; seed?: number; details?: Record<string, string> }) =>
     http<ImageGenResult>("/api/fdm/imagegen", { method: "POST", body: JSON.stringify(r) }),
   retroPreview: (r: RetroRequest) =>
     http<RetroPreview>("/api/fdm/retro/preview", { method: "POST", body: JSON.stringify(r) }),

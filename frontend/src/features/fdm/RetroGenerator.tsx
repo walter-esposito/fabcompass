@@ -356,7 +356,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       ? t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}} nell'ordine indicato. Con una stampante a un solo colore scegli «Un colore».", { n: nColors })
       : t("Un solo filamento: le scritte e i disegni restano in rilievo, si vedono per l'ombra.")
     : undefined;
-  const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada" || kind?.id === "oggetto3d";
+  const tall = kind?.id === "controller" || kind?.id === "vaso" || kind?.id === "lampada" || kind?.id === "oggetto3d" || kind?.id === "pupazzetto";
 
   // idee da foto: pagina a passi, colori in una sola scelta
   const countField = kind?.colors_field ? kind.fields.find((f) => f.key === kind.colors_field) : undefined;
@@ -576,7 +576,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                   <figcaption className="muted small">
                     {kind?.id === "controller"
                       ? t("La scritta sul davanti")
-                      : kind?.id === "oggetto3d"
+                      : kind?.id === "oggetto3d" || kind?.id === "pupazzetto"
                       ? t("La foto come la vede il modello")
                       : kind?.id === "lampada"
                         ? t("Come apparirà accesa (simulazione)")

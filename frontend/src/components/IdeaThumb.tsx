@@ -25,6 +25,7 @@ const THUMBS: Record<string, Record<string, string>> = {
     stencil: "tool-stencil",
     rilievo: "tool-fdm-rilievo",
     oggetto3d: "tool-fdm-oggetto3d",
+    pupazzetto: "tool-fdm-pupazzetto",
   },
   cnc: {
     scritta: "cnc-insegna",

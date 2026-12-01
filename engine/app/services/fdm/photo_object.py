@@ -523,7 +523,8 @@ def front_labels(lg: np.ndarray, cam, plab: np.ndarray, box=None,
 # se sono vicini (il bianco degli occhi in foto esce rosato, il rosa spento)
 FILAMENTS = ["#ffffff", "#000000", "#8e9089", "#d1d3d5", "#c12e1f", "#ff6a13", "#f4ee2a",
              "#00ae42", "#164b35", "#0a2989", "#0086d6", "#5e43b7", "#f55a74", "#e8afcf",
-             "#ec008c", "#f7e6de", "#9d432c", "#e4bd68", "#a6a9aa", "#7c4b00"]
+             "#ec008c", "#f7e6de", "#9d432c", "#e4bd68", "#a6a9aa", "#7c4b00",
+             "#f2c4a0"]   # pelle (2026-12-01, pupazzetto: prima la pelle finiva sull'oro, giallo)
 SNAP_DE = 30.0
 
 
@@ -531,12 +532,11 @@ def snap_filaments(cols: np.ndarray) -> np.ndarray:
     """Ogni colore al filamento comune più vicino (distanza Lab < SNAP_DE),
     senza che due colori finiscano sullo stesso filamento."""
     fil = cutout.parse_hex(FILAMENTS)
-    old = L_WEIGHT
-    globals()["L_WEIGHT"] = 1.0
+    tok = _TUNE.set({**(_TUNE.get() or {}), "L_WEIGHT": 1.0})
     try:
         a, b = _lab(cols), _lab(fil)
     finally:
-        globals()["L_WEIGHT"] = old
+        _TUNE.reset(tok)
     d = np.sqrt(((a[:, None, :] - b[None]) ** 2).sum(-1))
     # quasi senza tinta: chiaro = bianco, scuro = nero (in foto il bianco
     # esce grigio chiaro e un ricamo nero sottile grigio scuro)
@@ -557,6 +557,31 @@ def snap_filaments(cols: np.ndarray) -> np.ndarray:
 
 
 L_WEIGHT = 0.35   # quanto conta la luminosità nella distanza fra colori
+# Pupazzetto: con 5 colori veri (pelle, capelli, maglia, pantaloni, scarpe)
+# e 4 filamenti si unisce per primo il colore piccolo e simile (Ward: costo
+# = distanza² x n1·n2/(n1+n2)), non la coppia più vicina a ogni costo: le
+# scarpe (5%) restavano e la pelle (26%) spariva nell'azzurro.
+PALETTE_WARD = False
+# Pupazzetto: confini fra i colori ammorbiditi di tanti mm (0 = come prima,
+# mezzo punto di griglia): i colori sono pochi e pieni, le isole piccole
+# (puntini blu sulla camicia, pelle sui pantaloni) sono errori e prendono
+# il colore attorno.
+REGION_MM = 0.0
+# Pupazzetto: colore proposto = il colore medio della zona (l'immagine non
+# ha ombre); con la "metà più chiara" la camicia a quadretti bianchi e
+# azzurri usciva grigio chiaro.
+SHOWN_MEAN = False
+
+# Regolazioni diverse per un tipo di idea (2026-12-01, pupazzetto): valgono
+# solo dentro quella costruzione (contextvar: due richieste insieme non si
+# disturbano). _t("NOME") = la regolazione attiva o la costante del modulo.
+import contextvars as _cv
+_TUNE: "_cv.ContextVar[dict | None]" = _cv.ContextVar("photo_object_tune", default=None)
+
+
+def _t(name: str):
+    d = _TUNE.get()
+    return d[name] if d and name in d else globals()[name]
 
 
 def _lab(rgb: np.ndarray) -> np.ndarray:
@@ -572,7 +597,7 @@ def _lab(rgb: np.ndarray) -> np.ndarray:
     L = 116 * f[..., 1] - 16
     A = 500 * (f[..., 0] - f[..., 1])
     B = 200 * (f[..., 1] - f[..., 2])
-    return np.stack([L * L_WEIGHT, A, B], -1)
+    return np.stack([L * _t("L_WEIGHT"), A, B], -1)
 
 
 def line_colors(lab: np.ndarray, mm_px: float, line_mm: float = 2 * LINE_MM) -> Tuple[int, ...]:
@@ -630,11 +655,13 @@ def shown_colors(img: np.ndarray, raw: np.ndarray, pal: np.ndarray) -> np.ndarra
     sfumati col rosso: usciva un bordeaux invece del nero)."""
     lum = img @ np.array([0.299, 0.587, 0.114], np.float32)
     show = np.asarray(pal, np.float32).copy()
+    if _t("SHOWN_MEAN"):
+        return show
     for j in range(len(pal)):
         sel = raw == j
         if sel.sum() < 20:
             continue
-        if _lab(pal[j])[0] / L_WEIGHT < DARK_L:
+        if _lab(pal[j])[0] / _t("L_WEIGHT") < DARK_L:
             show[j] = np.median(img[sel], axis=0)
         else:
             show[j] = img[sel & (lum >= np.median(lum[sel]))].mean(0)
@@ -646,7 +673,7 @@ def _shade_of(m, lit, dark) -> bool:
     """m è lit in ombra (verso dark, quasi nero)? Stessa tinta di lit, più
     scuro di lit, e con colore abbastanza da avere una tinta."""
     lm, ll, ld = _lab(m), _lab(lit), _lab(dark)
-    if ld[0] / L_WEIGHT >= DARK_L or lm[0] >= ll[0]:
+    if ld[0] / _t("L_WEIGHT") >= DARK_L or lm[0] >= ll[0]:
         return False
     cm, cl = math.hypot(lm[1], lm[2]), math.hypot(ll[1], ll[2])
     if cm < 10 or cl < 10:
@@ -706,7 +733,8 @@ def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
 
     while len(groups) > k:
         small = [i for i, g in enumerate(groups) if g[1] < tiny]
-        mix = None if small else mixture()
+        ward = _t("PALETTE_WARD")
+        mix = None if small or ward else mixture()
         if small:
             i = small[0]
             j = min((q for q in range(len(groups)) if q != i),
@@ -718,6 +746,8 @@ def distinct_palette(a: np.ndarray, k: int) -> np.ndarray:
             for x in range(len(groups)):
                 for y in range(x + 1, len(groups)):
                     d = ((_lab(groups[x][0]) - _lab(groups[y][0])) ** 2).sum()
+                    if ward:
+                        d *= groups[x][1] * groups[y][1] / (groups[x][1] + groups[y][1])
                     if best is None or d < best[0]:
                         best = (d, x, y)
             _d, i, j = best
@@ -742,7 +772,8 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
                   front: "np.ndarray | None" = None,
                   shell: "float | None" = None,
                   soft: "np.ndarray | None" = None,
-                  no_back: "Tuple[int, ...]" = ()) -> Tuple[np.ndarray, np.ndarray, List[int]]:
+                  no_back: "Tuple[int, ...]" = (),
+                  sigma: float = 0.5) -> Tuple[np.ndarray, np.ndarray, List[int]]:
     """Divide lo spazio in k zone di colore.
 
     Il colore conta solo vicino alla superficie (fascia |lg| < 1,5): lì
@@ -772,11 +803,11 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
         fcount = np.bincount(front[seen], minlength=len(pal))
         main = int(fcount.argmax())
         dl = ((_lab(c)[:, None, :] - _lab(cal)[None]) ** 2).sum(-1)
-        dl[:, main] *= BACK_MAIN_BIAS
+        dl[:, main] *= _t("BACK_MAIN_BIAS")
         # sul retro solo i colori che sul davanti coprono una parte vera: i
         # dettagli piccoli (righe, pupille) il modello non li vede, la sua
         # "versione" del nero è un rosa scuro e le ombre del retro ci finirebbero
-        dl[:, fcount < BACK_MIN_SHARE * seen.sum()] = np.inf
+        dl[:, fcount < _t("BACK_MIN_SHARE") * seen.sum()] = np.inf
         # né i colori fatti di righe (la ragnatela nera: il 20% del davanti,
         # ma sul retro diventava una macchia nera dove il rosso è in ombra)
         for j in no_back:
@@ -810,7 +841,7 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
             q = oh[:, j][near]
             if shell is not None:
                 q[deep] = 1.0 if j == int(np.argmax(counts)) else 0.0
-            ind.append(gaussian_filter(q, 0.5))
+            ind.append(gaussian_filter(q, sigma))
         ind = np.stack(ind)
     else:
         ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 0.6) for j in range(len(pal))])
@@ -1090,7 +1121,8 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
             plab = photo_labels(photo, pmask, pal, mm_px, raw, max(LINE_MM, LINE_STEPS * step))
             flab, fsoft = front_labels(lg_c, cam, plab, box, (shell_mm + 1.0) / k)
             wins, pal, counts = color_regions(lg_c, col, ncol, pal, flab,
-                                              shell, fsoft, line_colors(raw[0], mm_px * photo.shape[0] / raw[0].shape[0]))
+                                              shell, fsoft, line_colors(raw[0], mm_px * photo.shape[0] / raw[0].shape[0]),
+                                              sigma=max(0.5, _t("REGION_MM") / step))
             if auto:
                 # colori da proporre: di ogni zona della foto la metà più
                 # chiara dei pixel (le ombre non sono il colore dell'oggetto)
@@ -1215,3 +1247,62 @@ S.KINDS["oggetto3d"] = {
     ],
 }
 S.BUILDERS["oggetto3d"] = build_oggetto
+
+
+# Pupazzetto da foto (2026-12-01): la foto di una persona diventa una
+# figurina con la testa grande (FLUX.2 klein, services/imagegen.figurine),
+# poi lo stesso modello 3D di "oggetto3d" (TripoSR) con i suoi colori e
+# ritocchi. Di serie: 80 mm, 4 colori (pelle, capelli, vestiti, scarpe),
+# basetta (in piedi su due gambe sottili cade).
+def _figurine_fields():
+    import copy
+    out = []
+    for f in S.KINDS["oggetto3d"]["fields"]:
+        f = copy.deepcopy(f)
+        if f["key"] == "image":
+            f["label"] = "Foto della persona"
+            f["help"] = ("Va bene anche un selfie: viso ben illuminato e visto di fronte. Poi dì com'è la persona "
+                         "e premi «Crea il pupazzetto»: il pupazzetto prende il posto della foto.")
+            f["assist"] = "pupazzetto"
+        elif f["key"] == "height":
+            f["default"] = 80
+        elif f["key"] == "ncolors":
+            f["default"] = "4"
+        elif f["key"] == "base":
+            f["default"] = "basetta"
+        elif f["key"] == "smooth":
+            f["default"] = "0.6"      # pelle liscia da giocattolo: senza, piena di bozzi
+        elif f["key"] == "quality":
+            f["default"] = "256"      # superficie più regolare (circa 1 minuto)
+        out.append(f)
+    return out
+
+
+S.KINDS["pupazzetto"] = {
+    "label": "Pupazzetto da foto (sperimentale)", "group": "Dalle foto",
+    "desc": ("SPERIMENTALE e facoltativo: dalla foto di una persona, un pupazzetto con la testa grande da "
+             "stampare a colori. L'IA disegna il pupazzetto, poi il PC ne fa il modello 3D. Servono i due "
+             "modelli facoltativi (immagini ~5 GB, 3D 434 MB); la foto non esce dal PC."),
+    "colors": DEFAULT_COLORS,
+    "colors_field": "ncolors",
+    "model": MODEL,
+    "fields": _figurine_fields(),
+}
+# Colori del pupazzetto (provato il 2026-12-01 su due figure generate):
+# immagine a luce uniforme e colori pieni. Con le regole delle foto vere
+# (luminosità che conta poco, retro col colore principale) i capelli
+# castani diventavano color pelle e la camicia prendeva due azzurri al posto
+# del grigio di capelli e barba.
+FIGURINE_TUNE = {"L_WEIGHT": 0.6, "BACK_MAIN_BIAS": 0.7, "BACK_MIN_SHARE": 0.04, "PALETTE_WARD": True,
+                 "REGION_MM": 1.0, "SHOWN_MEAN": True}
+
+
+def build_pupazzetto(p: dict, colors: List[str], preview: bool) -> S.Model:
+    tok = _TUNE.set(dict(FIGURINE_TUNE))
+    try:
+        return build_oggetto(p, colors, preview)
+    finally:
+        _TUNE.reset(tok)
+
+
+S.BUILDERS["pupazzetto"] = build_pupazzetto

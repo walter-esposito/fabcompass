@@ -4850,6 +4850,7 @@ class ImageGenRequest(BaseModel):
     prompt: Optional[str] = None     # descrizione per "testo"
     style: str = "oggetto"           # per "testo": oggetto, sagoma, disegno, foto (imagegen.TEXT_STYLES)
     seed: int = 42
+    details: Optional[Dict[str, str]] = None   # per "pupazzetto": imagegen.FIGURINE_DETAILS
 
 
 # Immagini con FLUX.2 klein sul PC (modello facoltativo "imagegen",
@@ -4864,6 +4865,11 @@ def fdm_imagegen(body: ImageGenRequest) -> dict:
             if not body.image:
                 raise ValueError("Carica prima una foto.")
             png, secs = imagegen.timed(imagegen.frontal, _b64.b64decode(body.image), seed=body.seed)
+        elif body.mode == "pupazzetto":
+            if not body.image:
+                raise ValueError("Carica prima la foto della persona.")
+            png, secs = imagegen.timed(imagegen.figurine, _b64.b64decode(body.image), body.details,
+                                       seed=body.seed)
         elif body.mode == "testo":
             png, secs = imagegen.timed(imagegen.from_text, body.prompt or "", seed=body.seed,
                                        style=body.style)
