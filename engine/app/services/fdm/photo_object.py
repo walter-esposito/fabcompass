@@ -441,6 +441,7 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float, line_mm: floa
 
 
 LINE_DARK_L = 35.0   # pupazzetto: il colore "a righe" è il più scuro, se è quasi nero
+LINE_MAX_CHROMA = 25.0  # ... e quasi senza colore (nero, grigio scurissimo, marrone scurissimo)
 
 
 def _line_color(out: np.ndarray, pal: np.ndarray) -> int:
@@ -448,9 +449,13 @@ def _line_color(out: np.ndarray, pal: np.ndarray) -> int:
     (occhi, occhiali, bocca, sopracciglia); -1 se non c'è. "Il più diverso
     dal principale" sceglieva la pelle quando il principale era la maglia
     blu, e le righe chiare del tartan restavano."""
-    L = np.array([_lab(c)[0] / _t("L_WEIGHT") for c in np.asarray(pal, np.float32)])
+    lab = np.array([_lab(c) for c in np.asarray(pal, np.float32)])
+    L = lab[:, 0] / _t("L_WEIGHT")
+    chroma = np.hypot(lab[:, 1], lab[:, 2])
     j = int(np.argmin(L))
-    return j if L[j] < LINE_DARK_L else -1
+    # quasi nero E quasi senza colore: il blu notte dei pantaloni (scuro ma
+    # saturo) passava per "riga" e spariva dal corpo
+    return j if L[j] < LINE_DARK_L and chroma[j] < LINE_MAX_CHROMA else -1
 
 
 def _uniform_zones(out: np.ndarray, pal: np.ndarray, r_px: float) -> np.ndarray:
@@ -1335,11 +1340,30 @@ S.BUILDERS["oggetto3d"] = build_oggetto
 # poi lo stesso modello 3D di "oggetto3d" (TripoSR) con i suoi colori e
 # ritocchi. Di serie: 80 mm, 4 colori (pelle, capelli, vestiti, scarpe),
 # basetta (in piedi su due gambe sottili cade).
+# campi che valgono solo con la forma ricostruita dall'IA (TripoSR)
+_IA_ONLY = {"quality", "sym", "thick", "smooth", "pieces", "tilt_f", "tilt_s", "turn", "edits"}
+
+
 def _figurine_fields():
     import copy
     out = []
     for f in S.KINDS["oggetto3d"]["fields"]:
         f = copy.deepcopy(f)
+        if f["key"] in _IA_ONLY:
+            f["show_if"] = {"forma": ["ia"]}
+        if f["key"] == "height":
+            # forma a sezioni (2026-12-01, idea dell'utente): senza IA per il 3D
+            out.append(_choice("forma", "Forma", "sezioni",
+                               [("sezioni", "A sezioni: pulita, colori come l'immagine (consigliata)"),
+                                ("ia", "Ricostruita dall'IA (TripoSR): più dettagli, più imperfezioni")],
+                               help="«A sezioni» costruisce testa, corpo, braccia e gambe con forme tonde e "
+                                    "prende i colori dall'immagine; il retro è completato con forme semplici."))
+            out.append(_choice("testa", "Testa", "normale",
+                               [("tonda", "Tonda"), ("normale", "Normale"), ("schiacciata", "Schiacciata")],
+                               show_if={"forma": ["sezioni"]}))
+            out.append(_choice("corpo", "Corpo", "normale",
+                               [("snello", "Snello"), ("normale", "Normale"), ("robusto", "Robusto")],
+                               show_if={"forma": ["sezioni"]}))
         if f["key"] == "image":
             f["label"] = "Foto della persona"
             f["help"] = ("Va bene anche un selfie: viso ben illuminato e visto di fronte. Poi dì com'è la persona "
@@ -1367,6 +1391,8 @@ S.KINDS["pupazzetto"] = {
     "colors": DEFAULT_COLORS,
     "colors_field": "ncolors",
     "model": MODEL,
+    # TripoSR serve solo con la forma ricostruita dall'IA
+    "model_if": {"forma": ["ia"]},
     "fields": _figurine_fields(),
 }
 # Colori del pupazzetto (provato il 2026-12-01 su due figure generate):
@@ -1381,6 +1407,9 @@ FIGURINE_TUNE = {"L_WEIGHT": 0.6, "BACK_MAIN_BIAS": 0.7, "BACK_MIN_SHARE": 0.04,
 def build_pupazzetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     tok = _TUNE.set(dict(FIGURINE_TUNE))
     try:
+        if p.get("forma", "sezioni") == "sezioni":
+            from . import figure_sections
+            return figure_sections.build(p, colors, preview)
         return build_oggetto(p, colors, preview)
     finally:
         _TUNE.reset(tok)

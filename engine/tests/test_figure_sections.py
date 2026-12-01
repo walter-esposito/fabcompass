@@ -1,0 +1,105 @@
+"""Pupazzetto «a sezioni» (2026-12-01, services/fdm/figure_sections.py):
+figurina disegnata qui (niente modelli scaricati: ritaglio e profondità finti)."""
+
+import base64
+import io
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+from app.services.fdm import cutout
+from app.services.fdm import figure_sections as F
+from app.services.fdm import photo_object as P
+from app.services.fdm import signs3d as S
+
+SKIN, HAIR, SHIRT, PANTS, SHOE, EYE = (242, 196, 160), (90, 50, 30), (30, 140, 220), (20, 40, 140), (120, 60, 30), (0, 0, 0)
+
+
+def _figurina() -> Image.Image:
+    im = Image.new("RGB", (300, 600), "white")
+    d = ImageDraw.Draw(im)
+    d.ellipse((70, 20, 230, 200), fill=SKIN)              # testa grande
+    d.chord((70, 20, 230, 200), 180, 360, fill=HAIR)      # capelli in cima
+    d.ellipse((115, 120, 135, 140), fill=EYE)
+    d.ellipse((165, 120, 185, 140), fill=EYE)
+    d.rectangle((140, 195, 160, 215), fill=SKIN)          # collo
+    d.rectangle((100, 210, 200, 390), fill=SHIRT)         # busto
+    d.rectangle((70, 220, 92, 360), fill=SKIN)            # braccia staccate
+    d.rectangle((208, 220, 230, 360), fill=SKIN)
+    d.rectangle((105, 390, 145, 560), fill=PANTS)         # gambe
+    d.rectangle((155, 390, 195, 560), fill=PANTS)
+    d.rectangle((100, 560, 148, 580), fill=SHOE)
+    d.rectangle((152, 560, 200, 580), fill=SHOE)
+    return im
+
+
+def _png(im):
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+@pytest.fixture
+def finto(monkeypatch):
+    im = _figurina()
+    a = np.asarray(im)
+    mask = (a < 245).any(-1)
+    monkeypatch.setattr(cutout, "subject_mask", lambda data, mode="auto": (mask, im, "modello"))
+    from app.services import depth as D
+
+    def niente(_im):
+        raise RuntimeError("niente modello nei test")
+    monkeypatch.setattr(D, "estimate", niente)
+    return base64.b64encode(_png(im)).decode()
+
+
+def test_parti_dalla_sagoma():
+    m = (np.asarray(_figurina()) < 245).any(-1)
+    part, r = F.segment(m)
+    assert 190 <= r["neck"] <= 225                       # collo sotto la testa
+    assert 380 <= r["crotch"] <= 400                     # gambe separate sotto il busto
+    assert (part[100, 150] == F.HEAD) and (part[300, 150] == F.BODY)
+    assert part[300, 80] == F.ARM and part[300, 220] == F.ARM
+    assert part[480, 125] == F.LEG and part[480, 175] == F.LEG
+
+
+def test_sezioni_tonde():
+    m = np.zeros((10, 41), bool)
+    m[:, 0:41] = True
+    t = F._sections(m, 1.0, 1.0)
+    assert abs(t[5, 20] - 20.5) < 0.6 and t[5, 0] < 7      # cerchio: alto al centro, basso ai bordi
+
+
+def test_pupazzetto_a_sezioni(finto):
+    k = S.KINDS["pupazzetto"]
+    f = {x["key"]: x for x in k["fields"]}
+    assert f["forma"]["default"] == "sezioni" and k["model_if"] == {"forma": ["ia"]}
+    assert f["quality"]["show_if"] == {"forma": ["ia"]} and f["edits"]["show_if"] == {"forma": ["ia"]}
+    m = S.build("pupazzetto", {"image": finto, "height": 80, "base": "piatto", "flat": 0}, preview=True)
+    assert 75 <= m.height <= 82
+    assert m.depth < m.width                              # più largo che profondo, come un pupazzetto
+    used = {pt.color for pt in m.parts}
+    assert len(used) >= 3
+    hexes = [m.colors[c].lower() for c in used]
+    # capelli, pelle e maglia riconosciuti (agganciati ai filamenti comuni)
+    assert any(h == "#f2c4a0" for h in hexes)
+    assert any(P.FILAMENTS.index(h) >= 0 for h in hexes if h in P.FILAMENTS)
+    assert any("senza il modello della profondità" in n.lower() for n in m.notes)
+
+
+def test_capelli_dietro_la_testa(finto):
+    # retro della testa = capelli (in cima alla testa c'è un colore diverso dal viso)
+    m = (np.asarray(_figurina()) < 245).any(-1)
+    part, r = F.segment(m)
+    pal = np.array([SKIN, HAIR, SHIRT, EYE], np.float32)
+    lab = np.full(m.shape, -1, np.int16)
+    lab[m] = P.assign(np.asarray(_figurina(), np.float32)[m], pal)
+    hair, face = F._hair_color(lab, part, r, line=3)
+    assert hair == 1 and face == 0
+
+
+def test_forma_ia_resta_triposr(monkeypatch):
+    seen = []
+    monkeypatch.setattr(P, "build_oggetto", lambda p, c, pr: seen.append("ia") or "ok")
+    assert P.build_pupazzetto({"forma": "ia"}, [], True) == "ok" and seen == ["ia"]

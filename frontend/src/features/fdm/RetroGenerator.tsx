@@ -118,6 +118,15 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   }, []);
 
   const kind = kinds.find((k) => k.id === kindId) ?? null;
+  // modello facoltativo che serve davvero (pupazzetto: TripoSR solo con la forma "ia")
+  const needModel =
+    kind?.model &&
+    (!kind.model_if ||
+      Object.entries(kind.model_if).every(([k, opts]) =>
+        opts.includes(String(values[k] ?? kind.fields.find((f) => f.key === k)?.default ?? "")),
+      ))
+      ? kind.model
+      : undefined;
   const photoFlow = kind?.group === "Dalle foto";
 
   function choose(k: RetroKind) {
@@ -147,10 +156,10 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     : false;
 
   const request = useMemo<RetroRequest | null>(() => {
-    if (!kind || missingImage || (kind.model && !modelReady)) return null;
+    if (!kind || missingImage || (needModel && !modelReady)) return null;
     if (photoFlow && !generated) return null;
     return { kind: kind.id, params: values, colors, multicolor, copies };
-  }, [kind, values, colors, multicolor, copies, missingImage, modelReady, photoFlow, generated]);
+  }, [kind, values, colors, multicolor, copies, missingImage, modelReady, needModel, photoFlow, generated]);
 
   useEffect(() => {
     if (!request) return;
@@ -368,7 +377,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const photoUrl = photoField && values[photoField.key] ? imageUrls[photoField.key] : undefined;
   const isTouch = (f: RetroField) => (f.section ?? "").startsWith("ritocchi");
   const shapeFields = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key) && !isTouch(f));
-  const touchFields = kind ? kind.fields.filter(isTouch) : [];
+  const touchFields = kind ? kind.fields.filter((f) => isTouch(f) && visible(f, values)) : [];
 
   // ---- ritocchi a mano: clic sul modello -> [op, x, y, z, r] nel modello
   const frame = preview?.edit_frame ?? null;
@@ -395,7 +404,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const curCount = multicolor ? String(nColors) : "1";
   const oneColor = curCount === "1";
   const fromPhoto = !!paletteField && String(values.palette ?? paletteField.default) === "foto" && !oneColor;
-  const hasPhoto = !!kind && !missingImage && (!kind.model || modelReady);
+  const hasPhoto = !!kind && !missingImage && (!needModel || modelReady);
 
   function pickCount(n: string) {
     if (countField && (countField.options ?? []).some((o) => o[0] === n)) {
@@ -518,7 +527,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       notReadyHint={
         previewError
           ? t("Prima correggi l'errore dell'anteprima.")
-          : kind?.model && !modelReady
+          : needModel && !modelReady
             ? t("Prima scarica il modello (passo 2).")
             : missingImage
             ? t("Carica prima l'immagine (passo 2).")
@@ -608,7 +617,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
               </details>
             </div>
           ) : !previewError ? (
-            kind?.model && !modelReady ? (
+            needModel && !modelReady ? (
               <div className="empty">
                 <div className="empty-title">{t("Prima scarica il modello")}</div>
                 <div className="empty-sub">{t("Al passo 2: si scarica una volta sola, poi l'anteprima arriva da sola.")}</div>
@@ -670,12 +679,12 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           {
             title: t("La foto"),
             canNext: hasPhoto,
-            blockedHint: kind.model && !modelReady ? t("Prima scarica il modello.") : t("Carica prima la foto."),
+            blockedHint: needModel && !modelReady ? t("Prima scarica il modello.") : t("Carica prima la foto."),
             thumb: photoUrl,
             content: (
               <>
                 {/* sempre montato: sa se il modello facoltativo è già sul PC */}
-                {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
+                {needModel && <OptionalModelGate id={needModel} onReady={setModelReady} />}
                 {photoFields.map(renderField)}
               </>
             ),
@@ -694,11 +703,11 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       : [
           {
             title: t("Cosa scrivere e aspetto"),
-            canNext: !missingImage && !(kind.model && !modelReady),
+            canNext: !missingImage && !(needModel && !modelReady),
             blockedHint: missingImage ? t("Carica prima l'immagine.") : t("Prima scarica il modello."),
             content: (
               <>
-                {kind.model && <OptionalModelGate id={kind.model} onReady={setModelReady} />}
+                {needModel && <OptionalModelGate id={needModel} onReady={setModelReady} />}
                 {basic.map(renderField)}
                 {advancedBox}
               </>

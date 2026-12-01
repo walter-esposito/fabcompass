@@ -245,7 +245,7 @@ def test_colori_del_pupazzetto_solo_nel_pupazzetto(monkeypatch):
     seen = []
     monkeypatch.setattr(P, "build_oggetto", lambda p, c, pr: seen.append(
         (P._t("L_WEIGHT"), P._t("BACK_MIN_SHARE"))) or "ok")
-    assert P.build_pupazzetto({}, [], True) == "ok"
+    assert P.build_pupazzetto({"forma": "ia"}, [], True) == "ok"
     assert seen == [(P.FIGURINE_TUNE["L_WEIGHT"], P.FIGURINE_TUNE["BACK_MIN_SHARE"])]
     assert P._t("L_WEIGHT") == P.L_WEIGHT == 0.35 and P._t("BACK_MIN_SHARE") == P.BACK_MIN_SHARE
     # snap_filaments usa la luminosità piena e poi rimette quella di prima

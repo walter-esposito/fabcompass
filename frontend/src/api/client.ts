@@ -2079,6 +2079,8 @@ export interface RetroKind {
   fields: RetroField[];
   /** modello facoltativo da scaricare prima (es. "triposr") */
   model?: string;
+  /** il modello serve solo con questi valori (es. {forma: ["ia"]}) */
+  model_if?: Record<string, string[]>;
   /** campo che dice quanti colori si usano: si mostrano solo i primi N */
   colors_field?: string;
 }

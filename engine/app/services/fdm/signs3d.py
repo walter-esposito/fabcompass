@@ -790,6 +790,7 @@ def kinds() -> List[dict]:
         out.append({"id": k, "label": d["label"], "group": d["group"], "desc": d["desc"],
                     "colors": [{"label": l, "default": c} for l, c in d["colors"]],
                     "fields": fields, **({"model": d["model"]} if d.get("model") else {}),
+                    **({"model_if": d["model_if"]} if d.get("model_if") else {}),
                     # campo che dice quanti colori si usano (gli altri non si mostrano)
                     **({"colors_field": d["colors_field"]} if d.get("colors_field") else {})})
     return out

@@ -4687,5 +4687,15 @@
   "Foto della persona": "Photo of the person",
   "Va bene anche un selfie: viso ben illuminato e visto di fronte. Poi dì com'è la persona e premi «Crea il pupazzetto»: il pupazzetto prende il posto della foto.": "A selfie is fine too: face well lit and seen from the front. Then say what the person looks like and press \"Create the figurine\": the figurine replaces the photo.",
   "SPERIMENTALE e facoltativo: dalla foto di una persona, un pupazzetto con la testa grande da stampare a colori. L'IA disegna il pupazzetto, poi il PC ne fa il modello 3D. Servono i due modelli facoltativi (immagini ~5 GB, 3D 434 MB); la foto non esce dal PC.": "EXPERIMENTAL and optional: from a photo of a person, a big-headed figurine to print in color. The AI draws the figurine, then your PC makes the 3D model. Needs the two optional models (images ~5 GB, 3D 434 MB); the photo never leaves your PC.",
-  "Dalla foto di una persona un pupazzetto con la testa grande, da stampare a colori: dici com'è (capelli, barba, occhiali) e l'IA lo disegna, poi il PC ne fa il modello 3D. La foto non esce dal PC.": "From a photo of a person, a big-headed figurine to print in color: say what they look like (hair, beard, glasses), the AI draws it, then your PC makes the 3D model. The photo never leaves your PC."
+  "Dalla foto di una persona un pupazzetto con la testa grande, da stampare a colori: dici com'è (capelli, barba, occhiali) e l'IA lo disegna, poi il PC ne fa il modello 3D. La foto non esce dal PC.": "From a photo of a person, a big-headed figurine to print in color: say what they look like (hair, beard, glasses), the AI draws it, then your PC makes the 3D model. The photo never leaves your PC.",
+  "A sezioni: pulita, colori come l'immagine (consigliata)": "In sections: clean, colors like the image (recommended)",
+  "Ricostruita dall'IA (TripoSR): più dettagli, più imperfezioni": "Rebuilt by AI (TripoSR): more detail, more flaws",
+  "«A sezioni» costruisce testa, corpo, braccia e gambe con forme tonde e prende i colori dall'immagine; il retro è completato con forme semplici.": "\"In sections\" builds head, body, arms and legs with rounded shapes and takes the colors from the image; the back is completed with simple shapes.",
+  "Testa": "Head",
+  "Schiacciata": "Flattened",
+  "Corpo": "Body",
+  "Snello": "Slim",
+  "Robusto": "Sturdy",
+  "Forma a sezioni: davanti come l'immagine, il retro è completato con forme semplici (testa tonda, capelli dietro se ci sono, vestiti uguali al davanti).": "Section shape: the front matches the image, the back is completed with simple shapes (round head, hair at the back if present, clothes like the front).",
+  "Senza il modello della profondità il davanti è liscio (naso e barba piatti).": "Without the depth model the front is smooth (flat nose and beard)."
 }
