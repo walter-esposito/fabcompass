@@ -201,3 +201,20 @@ def test_setup_primo_avvio():
         assert k in d
     assert d["installed"] is False
     assert d["orcaslicer_url"].startswith("https://")
+
+
+def test_open_url_solo_http_e_dalla_pagina(monkeypatch):
+    import os as _os
+    from app.main import app
+    opened = []
+    monkeypatch.setattr(_os, "startfile", lambda u: opened.append(u), raising=False)
+    import webbrowser
+    monkeypatch.setattr(webbrowser, "open", lambda u: opened.append(u))
+    c = TestClient(app)
+    assert c.post("/api/open-url", json={"url": "file:///C:/Windows/system32/calc.exe"}).status_code == 422
+    assert c.post("/api/open-url", json={"url": "https://openscad.org"},
+                  headers={"Origin": "https://evil.example"}).status_code == 403
+    r = c.post("/api/open-url", json={"url": "https://openscad.org/downloads.html"},
+               headers={"Origin": "http://127.0.0.1:8000"})
+    assert r.status_code == 200 and opened == ["https://openscad.org/downloads.html"]
+    assert c.get("/health").json()["desktop"] is False

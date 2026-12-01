@@ -278,7 +278,31 @@ def _job_payload(job: Job, include_preview: bool = False) -> dict:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "orcaforge-engine", "machines": list(MACHINES)}
+    return {"ok": True, "service": "orcaforge-engine", "machines": list(MACHINES),
+            "desktop": bool(getattr(sys, "frozen", False))}
+
+
+class OpenUrlIn(BaseModel):
+    url: str
+
+
+@app.post("/api/open-url")
+def open_url(body: OpenUrlIn, request: Request) -> dict:
+    """Programma installato (beta, 2026-12-01): i link esterni (scaricare
+    OrcaSlicer, YouTube...) si aprono nel browser di sistema, non in una
+    finestrella dentro OrcaForge. Solo http/https e solo dalla pagina di
+    OrcaForge stessa."""
+    origin = request.headers.get("origin") or ""
+    if origin and not re.match(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+        raise HTTPException(status_code=403, detail="origine non ammessa")
+    if not re.match(r"^https?://[^\s]+$", body.url) or len(body.url) > 2000:
+        raise HTTPException(status_code=422, detail="indirizzo non valido")
+    if sys.platform == "win32":
+        os.startfile(body.url)  # type: ignore[attr-defined]
+    else:
+        import webbrowser
+        webbrowser.open(body.url)
+    return {"ok": True}
 
 
 @app.get("/api/machines")
