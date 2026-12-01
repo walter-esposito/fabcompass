@@ -345,7 +345,7 @@ def build(p: dict, colors: List[str], preview: bool) -> "S.Model":
     if ncol > 1:
         process_set["support_filament"] = str(base_c + 1)
         process_set["support_interface_filament"] = str(base_c + 1)
-    shown = _parts_png(img, m, part, tint=False)
+    shown = _crop_png(rgb, mask, (r0, r1, c0, c1))
     return _model(out, cols_out, [l for l, _c in P.DEFAULT_COLORS], ctx.notes,
                   image_png=shown, process_set=process_set, auto_colors=auto and ncol > 1)
 
@@ -391,6 +391,23 @@ def color_pieces(solid, f, lab3, box, k: int, line: int, step: float, base_c: "i
         taken = reg if taken is None else taken + reg
     pieces.insert(0, (base_c, solid - taken if taken is not None else solid))
     return pieces, base_c
+
+
+def _crop_png(rgb, mask, box, max_side: int = 1024) -> bytes:
+    """L'immagine ORIGINALE ritagliata attorno alla figura, su grigio (la
+    versione della griglia era a bassa risoluzione: sembrava sgranata)."""
+    import io
+    r0, r1, c0, c1 = (int(v) for v in box)
+    a = np.asarray(rgb.convert("RGB"), np.float32)[r0:r1, c0:c1]
+    mk = mask[r0:r1, c0:c1].astype(np.float32)[..., None]
+    a = a * mk + 128 * (1 - mk)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    k = max_side / max(im.size)
+    if k < 1:
+        im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
 
 
 PART_TINT = {HEAD: (255, 170, 60), HAIR: (160, 90, 255), BODY: (60, 160, 255), ARM: (60, 220, 120),

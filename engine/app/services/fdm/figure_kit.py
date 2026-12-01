@@ -88,6 +88,24 @@ def ring(g, c, R, r):
     return (r - np.sqrt(qx ** 2 + (g.y - c[1]) ** 2)).astype(np.float32)
 
 
+def cone(g, a, b, ra, rb):
+    """Capsula che si stringe (braccio dalla spalla al polso)."""
+    a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
+    ab = b - a
+    t = ((g.x - a[0]) * ab[0] + (g.y - a[1]) * ab[1] + (g.z - a[2]) * ab[2]) / max(1e-6, float(ab @ ab))
+    t = np.clip(t, 0, 1)
+    d = np.sqrt((g.x - a[0] - t * ab[0]) ** 2 + (g.y - a[1] - t * ab[1]) ** 2 + (g.z - a[2] - t * ab[2]) ** 2)
+    return (ra + (rb - ra) * t - d).astype(np.float32)
+
+
+def frame(g, c, rx, rz, w, depth, n=3.0):
+    """Montatura degli occhiali: anello rettangolare arrotondato nel piano
+    x-z, spesso w (nel piano) e profondo depth (lungo y)."""
+    q = (np.abs((g.x - c[0]) / rx) ** n + np.abs((g.z - c[2]) / rz) ** n) ** (1.0 / n)
+    ring2d = w / 2 - np.abs(q - 1.0) * min(rx, rz)
+    return np.minimum(ring2d, depth / 2 - np.abs(g.y - c[1])).astype(np.float32)
+
+
 def cyl_y(g, c, rad, y0, y1):
     """Disco/cilindro lungo y (occhi)."""
     d = rad - np.sqrt((g.x - c[0]) ** 2 + (g.z - c[2]) ** 2)
@@ -108,6 +126,7 @@ def measure(png: bytes):
         raise ValueError("Non trovo la figura nell'immagine: usa un'immagine con lo sfondo uniforme.")
     r0, r1, c0, c1 = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
     hpx = r1 - r0
+    shown = FS._crop_png(rgb, mask, (r0, r1, c0, c1))
     k = 300.0 / hpx
     nx, nz = max(4, int(round((c1 - c0) * k))), 300
     img = np.asarray(rgb.convert("RGB").crop((c0, r0, c1, r1)).resize((nx, nz), Image.LANCZOS), np.float32)
@@ -136,22 +155,26 @@ def measure(png: bytes):
         "has_legs": r["crotch"] < r["bottom"], "aspect": nx / H,
     }
 
-    def zone(r_a, r_b, c_a, c_b, sel=None):
+    def zone(r_a, r_b, c_a, c_b, sel=None, mode=False):
         ra, rb = int(r["top"] + r_a * (r["bottom"] - r["top"])), int(r["top"] + r_b * (r["bottom"] - r["top"]))
-        ca, cb = int(c_a), int(c_b)
+        ca, cb = max(0, int(c_a)), int(c_b)
         msk = m[ra:rb, ca:cb]
         if sel is not None:
             msk = msk & sel[ra:rb, ca:cb]
         px = img[ra:rb, ca:cb][msk]
-        return np.median(px, 0) if len(px) > 5 else None
+        if len(px) <= 5:
+            return None
+        return _mode_color(px) if mode else np.median(px, 0)
 
     hh = meas["head"]
     hw_px = head_w * H
     cols_ = {
         "hair_top": zone(0.0, 0.04, cx - hw_px * 0.2, cx + hw_px * 0.2),
         "skin": zone(hh * 0.55, hh * 0.68, cx - hw_px * 0.12, cx + hw_px * 0.12),
-        "beard": zone(hh * 0.82, hh * 0.95, cx - hw_px * 0.15, cx + hw_px * 0.15),
-        "top": zone(hh + 0.06, hh + 0.2, cx - meas["body_w"] * H * 0.25, cx + meas["body_w"] * H * 0.25),
+        "beard": _dark(img, m, int(r["top"] + hh * 0.78 * (r["bottom"] - r["top"])),
+                       int(r["top"] + hh * 0.97 * (r["bottom"] - r["top"])), int(cx - hw_px * 0.35),
+                       int(cx + hw_px * 0.35)),
+        "top": zone(hh + 0.04, hh + 0.24, cx - meas["body_w"] * H * 0.35, cx + meas["body_w"] * H * 0.35, mode=True),
         "bottom_up": zone(1 - meas["legs"] + 0.03, 1 - meas["legs"] * 0.6, 0, nx, part == FS.LEG)
         if meas["has_legs"] else zone(0.72, 0.85, cx - 10, cx + 10),
         "bottom_low": zone(1 - meas["legs"] * 0.45, 0.93, 0, nx, part == FS.LEG) if meas["has_legs"] else None,
@@ -162,7 +185,33 @@ def measure(png: bytes):
                           int(r["top"] + (hh + 0.28) * (r["bottom"] - r["top"]))),
         "hair_side": zone(hh * 0.5, hh * 0.95, 0, nx, part == FS.HAIR),
     }
+    meas["shown_png"] = shown
     return img, m, part, r, meas, cols_
+
+
+def _mode_color(px):
+    """Il colore che copre più superficie (k-means a 4): su una camicia a
+    quadri la mediana mescolava rosso, bianco e azzurro in un grigio."""
+    if px is None or len(px) < 10:
+        return None
+    px = np.asarray(px, np.float32)
+    if len(px) > 20000:
+        px = px[np.random.default_rng(0).choice(len(px), 20000, replace=False)]
+    cen = cutout.palette_of(px, min(4, len(px))).astype(np.float32)
+    lab = P.nearest(px, cen)
+    j = int(np.bincount(lab, minlength=len(cen)).argmax())
+    return np.median(px[lab == j], 0)
+
+
+def _dark(img, m, r_a, r_b, c_a, c_b):
+    """Colore della parte più scura di una zona (barba: la mediana prendeva
+    anche la pelle e la bocca, usciva marrone)."""
+    msk = m[max(0, r_a):r_b, max(0, c_a):c_b]
+    px = img[max(0, r_a):r_b, max(0, c_a):c_b][msk]
+    if len(px) < 10:
+        return None
+    lum = px @ np.array([0.299, 0.587, 0.114], np.float32)
+    return np.median(px[lum <= np.percentile(lum, 35)], 0)
 
 
 def _outer(img, m, r_a, r_b, k=3):
@@ -274,7 +323,7 @@ def build(p: dict, colors: List[str], preview: bool):
     body_h = H - head_h - legs_h
     hw = float(np.clip(meas["head_w"], 0.28, 0.5)) * H
     tw = float(np.clip(meas["body_w"] or 0.27, 0.18, 0.4)) * H
-    arm_r = float(np.clip(meas["arm_w"] or 0.035, 0.025, 0.055)) * H
+    arm_r = float(np.clip(0.095 * np.clip(meas["body_w"] or 0.27, 0.18, 0.4), 0.019, 0.034)) * H
     leg_r = float(np.clip(meas["leg_w"] or 0.045, 0.03, 0.07)) * H
     kd = FS.HEAD_K.get(str(p.get("testa") or "normale"), 0.88)
     n_head = HEAD_N.get(str(p.get("forma_testa") or "normale"), 2.6)
@@ -299,20 +348,39 @@ def build(p: dict, colors: List[str], preview: bool):
     want = {"skin": (zc["skin"], 3.0), "top": (zc["top"], 3.0), "bottom": (zc["bottom_up"], 2.0),
             "hair": (zc["hair_top"] if ch["capelli"] != "calvo" else None, 2.0),
             "shoes": (zc["shoes"], 1.0),
+            "sleeve": (zc["arm_low"] if (ch["maniche"] == "lunghe" and zc["arm_low"] is not None
+                                         and not _close(zc["arm_low"], zc["top"], 25)
+                                         and not _close(zc["arm_low"], zc["skin"], 25)) else None, 1.0),
             "beard": (zc["beard"] if ch["barba"] != "no" else None, 1.0)}
+    if want["beard"][0] is not None:
+        for other in ("hair", "top", "shoes"):
+            oc = want[other][0]
+            if oc is not None and _close(want["beard"][0], oc, 30) and float(np.mean(oc)) < 90:
+                # barba quasi nera come la maglia: un filamento in meno, barba nera
+                want["beard"] = (oc, want["beard"][1])
+                break
     pal, C = part_palette(want, ncol, None if auto else cutout.parse_hex(colors[:ncol]).astype(np.float32))
     # occhi e occhiali: il colore più scuro fra quelli scelti (un colore tutto
     # loro faceva sparire il grigio dei capelli)
     C["eyes"] = int(np.argmin(pal @ np.array([0.299, 0.587, 0.114], np.float32)))
     if ch["capelli"] == "calvo":
         C["hair"] = C["skin"]
+    C.setdefault("sleeve", C["top"])
     if C.get("beard") is None:
         C["beard"] = C["hair"] if ch["capelli"] != "calvo" else C["eyes"]
 
-    comps: List[Tuple[np.ndarray, int]] = []      # (campo, colore) dal meno al più importante
+    box = (g.lo, step, g.shape)
+    comps: List[Tuple[object, int]] = []      # (solido, colore) dal meno al più importante
 
     def add(f, col):
-        comps.append((f, col))
+        """Ogni parte diventa subito un solido NITIDO (campo appena sfumato:
+        niente gradini). I colori poi si tagliano con le booleane: la parte
+        più importante vince, e il confine è il bordo della parte (prima,
+        con un campo unico sfumato, occhi, montatura e sopracciglia si
+        fondevano e le maniche avevano i bordi frastagliati)."""
+        q = P._level_set(gaussian_filter(np.asarray(f, np.float32), 0.5), out=-2.0, box=box)
+        if not q.is_empty():
+            comps.append((q, col))
 
     # ---- gambe, scarpe, sotto
     lx = max(leg_r * 1.05, tw * 0.22)
@@ -338,17 +406,32 @@ def build(p: dict, colors: List[str], preview: bool):
         add(skirt.astype(np.float32), C["top"] if ch["sotto"] == "vestito" else C["bottom"])
     else:
         # cintura dei pantaloni: la parte bassa del busto col colore di sotto
-        add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + 0.3, td / 2 + 0.3, body_h / 2),
+        add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + 0.6, td / 2 + 0.6, body_h / 2),
                      min(tw, td) * 0.35), z_crotch + body_h * 0.12 - g.z), C["bottom"])
     add(capsule(g, (0, 0, z_neck - 2), (0, 0, z_neck + head_h * 0.15), tw * 0.17), C["skin"])
-    # ---- braccia e mani (un po' aperte, come nell'immagine)
+    # ---- braccia e mani: lungo i fianchi fino al cavallo, appena aperte;
+    # avambraccio che si stringe al polso, mano piccola e piatta col pollice
     for s in (-1, 1):
-        sh = (s * (tw / 2 + arm_r * 0.3), 0, z_neck - arm_r * 1.4)
-        hd = (s * (tw / 2 + arm_r * 1.3), -arm_r * 0.2, z_crotch + body_h * 0.08)
-        el = (sh[0] + 0.45 * (hd[0] - sh[0]), 0, sh[2] + 0.45 * (hd[2] - sh[2]))
-        add(capsule(g, sh, el, arm_r), C["top"])
-        add(capsule(g, el, hd, arm_r * 0.95), C["top"] if ch["maniche"] == "lunghe" else C["skin"])
-        add(ellipsoid(g, (hd[0], hd[1], hd[2] - arm_r * 0.6), (arm_r * 1.15, arm_r * 1.0, arm_r * 1.35)), C["skin"])
+        sh = (s * (tw / 2 + arm_r * 0.2), 0, z_neck - arm_r * 1.3)
+        wr = (s * (tw / 2 + arm_r * 1.6), -arm_r * 0.1, z_crotch + arm_r * 0.6)
+        el = (sh[0] + 0.48 * (wr[0] - sh[0]) + s * arm_r * 0.15, 0, sh[2] + 0.48 * (wr[2] - sh[2]))
+        if ch["maniche"] == "lunghe":
+            add(cone(g, sh, el, arm_r * 1.12, arm_r * 1.0), C["top"])
+            add(cone(g, el, wr, arm_r * 1.0, arm_r * 0.8), C["sleeve"])
+        else:
+            add(cone(g, el, wr, arm_r * 0.95, arm_r * 0.72), C["skin"])
+            add(cone(g, sh, el, arm_r * 0.98, arm_r * 0.92), C["skin"])
+            # manica corta: più larga del braccio, finisce a metà fra spalla e gomito
+            mid = (sh[0] + 0.75 * (el[0] - sh[0]), 0, sh[2] + 0.75 * (el[2] - sh[2]))
+            add(cone(g, sh, mid, arm_r * 1.28, arm_r * 1.18), C["top"])
+        # mano: palmo piatto (sottile verso il corpo), dita unite arrotondate,
+        # pollice staccato in avanti
+        hc_ = (wr[0] + s * arm_r * 0.05, wr[1], wr[2] - arm_r * 1.15)
+        # da davanti si vede il fianco della mano: abbastanza piena da leggersi
+        palm = rbox(g, hc_, (arm_r * 0.72, arm_r * 0.85, arm_r * 1.2), arm_r * 0.55)
+        thumb = capsule(g, (hc_[0] - s * arm_r * 0.2, hc_[1] - arm_r * 0.6, hc_[2] + arm_r * 0.55),
+                        (hc_[0] - s * arm_r * 0.55, hc_[1] - arm_r * 1.25, hc_[2] - arm_r * 0.05), arm_r * 0.36)
+        add(np.maximum(palm, thumb), C["skin"])
     # ---- testa
     hc = (0.0, 0.0, hz)
     add(ellipsoid(g, hc, (a, b, c_), n_head), C["skin"])
@@ -361,24 +444,44 @@ def build(p: dict, colors: List[str], preview: bool):
         return -b * max(v, 0.05) ** (1.0 / n_head)
 
     add(ellipsoid(g, (0, face_y(0, hz - c_ * 0.18) + 0.5, hz - c_ * 0.18), (a * 0.09, b * 0.12, c_ * 0.08)), C["skin"])
-    ex, ez, er = a * 0.36, hz - c_ * 0.06, a * 0.165
+    ex, ez, er = a * 0.37, hz - c_ * 0.06, a * 0.15
+    brow = C["hair"] if ch["capelli"] != "calvo" else C["beard"]
+    glasses = ch["occhiali"] == "si"
+    # montatura (anche se non ci sono gli occhiali: dà le misure del margine)
+    frx, frz = er * 1.6, er * 1.25
+    fw = max(1.0, a * 0.07)                  # spessore della montatura nel piano (si stampa)
+    br = max(0.7, c_ * 0.04)                 # sopracciglia
     for s in (-1, 1):
         y = face_y(s * ex, ez)
-        add(cut(ellipsoid(g, (s * ex, y, ez), (er, 1.2, er * 1.15)), g.y - (y - 0.45)), C["eyes"])
-        # sopracciglia
-        zb = ez + er * 1.15 + c_ * 0.09
-        yb = face_y(s * ex, zb)
-        add(rbox(g, (s * ex, yb + 0.15, zb), (er * 0.95, 0.8, max(0.45, c_ * 0.022)), 0.4),
-            C["hair"] if ch["capelli"] != "calvo" else C["beard"])
+        # occhio: pallino nero; con gli occhiali almeno 0,9 mm dal bordo interno della lente
+        eo = min(er * 0.62, frz - fw / 2 - 0.9) if glasses else er
+        add(cut(ellipsoid(g, (s * ex, y, ez), (eo, 1.2, eo * 1.15)), g.y - (y - 0.45)), C["eyes"])
+        # sopracciglia: 1 mm sopra la montatura (prima la toccavano: una macchia)
+        zb = (ez + frz + fw / 2 + 1.0 + br) if glasses else (ez + er * 1.2 + c_ * 0.08)
+        x0, x1 = s * (ex - er * 1.0), s * (ex + er * 1.05)
+        add(capsule(g, (x0, face_y(x0, zb) + 0.25, zb), (x1, face_y(x1, zb + c_ * 0.025) + 0.25, zb + c_ * 0.025),
+                    br), brow)
     # ---- barba
     if ch["barba"] in ("corta", "lunga"):
-        bf = cut(ellipsoid(g, hc, (a * 1.04, b * 1.06, c_ * 1.03), n_head), (hz - c_ * 0.3) - g.z)
-        bf = cut(bf, -(g.y - b * 0.25))
+        shell = ellipsoid(g, hc, (a * 1.05, b * 1.08, c_ * 1.03), n_head)
+        # linea della barba: alta ai lati (basette fino all'orecchio), bassa
+        # al centro sotto gli zigomi
+        ax = np.clip(np.abs(g.x) / a, 0, 1)
+        z_line = hz - c_ * (0.52 - 0.24 * ax ** 3)
+        bf = cut(shell, z_line - g.z)
+        bf = cut(bf, -(g.y - b * 0.3))
+        # volume sotto il mento (la barba è piena)
+        chin = ellipsoid(g, (0, -b * 0.42, hz - c_ * (0.8 if ch["barba"] == "corta" else 1.0)),
+                         (a * 0.5, b * 0.42, c_ * (0.18 if ch["barba"] == "corta" else 0.38)))
+        bf = np.maximum(bf, chin)
+        # baffi sotto il naso
+        zmo = hz - c_ * 0.33
+        ymo = face_y(0, zmo)
+        bf = np.maximum(bf, capsule(g, (-a * 0.26, ymo + 0.2, zmo - c_ * 0.02), (a * 0.26, ymo + 0.2, zmo - c_ * 0.02),
+                                    c_ * 0.07))
         # bocca libera (si vede la pelle)
-        zm = hz - c_ * 0.5
-        bf = cut(bf, -ellipsoid(g, (0, face_y(0, zm), zm), (a * 0.24, b * 0.3, c_ * 0.06)))
-        if ch["barba"] == "lunga":
-            bf = np.maximum(bf, ellipsoid(g, (0, -b * 0.55, hz - c_ * 0.95), (a * 0.55, b * 0.45, c_ * 0.4)))
+        zm = hz - c_ * 0.47
+        bf = cut(bf, -ellipsoid(g, (0, face_y(0, zm) - 0.5, zm), (a * 0.2, b * 0.35, c_ * 0.045)))
         add(bf, C["beard"])
     elif ch["barba"] == "baffi":
         y = face_y(0, hz - c_ * 0.3)
@@ -389,12 +492,16 @@ def build(p: dict, colors: List[str], preview: bool):
         shell = ellipsoid(g, hc, (a * 1.07, b * 1.08, c_ * 1.07), n_head)
         if hs == "ricci":
             shell = ellipsoid(g, hc, (a * 1.12, b * 1.12, c_ * 1.1), n_head)
-        top = cut(shell, g.z - (hz + c_ * 0.42))
         back_lo = {"corti": 0.3, "medi": -0.1, "lunghi": -0.1, "coda": 0.1, "raccolti": 0.1, "ricci": 0.0}[hs]
-        back = cut(cut(shell, g.y - (-b * 0.15)), g.z - (hz - c_ * back_lo))
-        # frangia/lati: davanti fino alla fronte, sui lati fino alle tempie
-        sides = cut(cut(shell, g.z - (hz + c_ * 0.05)), np.abs(g.x) - a * 0.72)
-        hair = np.maximum(np.maximum(top, back), sides)
+        # attaccatura: davanti alta al centro della fronte e più bassa alle
+        # tempie, ai lati fino all'orecchio, dietro fino alla nuca
+        ax = np.clip(np.abs(g.x) / a, 0, 1)
+        z_front = hz + c_ * (0.5 - 0.28 * ax ** 2.5)
+        z_back = hz - c_ * back_lo
+        wb = np.clip((g.y + b * 0.35) / (b * 0.7), 0, 1)          # 0 davanti -> 1 dietro
+        wb = wb * wb * (3 - 2 * wb)
+        z_line = z_front * (1 - wb) + z_back * wb
+        hair = cut(shell, g.z - z_line)
         if hs in ("medi", "lunghi"):
             z_end = hz - c_ * (0.75 if hs == "medi" else 1.0) - (0 if hs == "medi" else body_h * 0.35)
             curtain = rbox(g, (0, b * 0.45, (hz + z_end) / 2), (a * 1.02, b * 0.62, (hz - z_end) / 2), a * 0.3)
@@ -417,33 +524,53 @@ def build(p: dict, colors: List[str], preview: bool):
                 hair = np.maximum(hair, ellipsoid(g, (px_, py_, pz_), (a * 0.2,) * 3))
         add(hair, C["hair"])
     # ---- occhiali (davanti agli occhi, appoggiati al viso)
-    if ch["occhiali"] == "si":
-        R, rt = er * 1.55, max(0.6, a * 0.035)
+    if glasses:
+        rx, rz, w = frx, frz, fw
+        zt = ez + rz * 0.35                      # altezza delle stanghette
+        kz = max(0.2, 1 - abs((zt - hz) / c_) ** n_head) ** (1.0 / n_head)
         gl = None
         for s in (-1, 1):
-            y = face_y(s * ex, ez) - 0.6
-            rg = ring(g, (s * ex, y, ez), R, rt)
-            arm = capsule(g, (s * (ex + R), y, ez), (s * a * 0.98, b * 0.1, ez + c_ * 0.05), rt * 0.9)
-            gl = np.maximum(rg, arm) if gl is None else np.maximum(gl, np.maximum(rg, arm))
-        yb = face_y(0, ez) - 0.6
-        gl = np.maximum(gl, capsule(g, (-(ex - R), yb, ez + R * 0.2), (ex - R, yb, ez + R * 0.2), rt))
+            y = min(face_y(s * (ex - rx * 0.6), ez), face_y(s * (ex + rx * 0.6), ez)) - 0.3
+            fr = frame(g, (s * ex, y, ez), rx, rz, w, 1.5)
+            # stanghetta: segue il fianco della testa, appena FUORI dalla pelle,
+            # fino all'orecchio (prima andava dritta e finiva dentro la testa)
+            xs = np.linspace(ex + rx * 0.9, a * kz * 0.995, 7)
+            pts = []
+            for xv in xs:
+                yv = -b * kz * max(0.0, 1 - (xv / (a * kz)) ** n_head) ** (1.0 / n_head)
+                rr = float(np.hypot(xv, yv))
+                off = 1 + (w * 0.45 + 0.25) / max(rr, 1e-6)
+                pts.append((s * xv * off, yv * off, zt))
+            pts[0] = (s * (ex + rx * 0.9), y + 0.2, zt)
+            arm = None
+            for p0, p1 in zip(pts[:-1], pts[1:]):
+                seg = capsule(g, p0, p1, w * 0.42)
+                arm = seg if arm is None else np.maximum(arm, seg)
+            gl = np.maximum(fr, arm) if gl is None else np.maximum(gl, np.maximum(fr, arm))
+        yb = face_y(0, ez + rz * 0.3) - 0.3
+        gl = np.maximum(gl, capsule(g, (-(ex - rx), yb, ez + rz * 0.3), (ex - rx, yb, ez + rz * 0.3), w * 0.5))
         add(gl, C["eyes"])
 
-    # ---- unione e colori
-    f = comps[0][0].copy()
-    for fc, _c in comps[1:]:
-        np.maximum(f, fc, out=f)
-    lab3 = np.full(g.shape, comps[0][1], np.int16)
-    for fc, col in comps:
-        lab3[fc > -0.4] = col                 # la parte più importante (aggiunta dopo) vince
+    # ---- unione e colori: dalla parte più importante alla meno importante,
+    # ognuna prende quello che non è già preso
+    by_col: Dict[int, list] = {}
+    taken = None
+    for q, col in reversed(comps):
+        piece = q - taken if taken is not None else q
+        if not piece.is_empty():
+            by_col.setdefault(col, []).append(piece)
+        taken = q if taken is None else taken + q
     del comps
-    box = (g.lo, step, g.shape)
-    solid = P._level_set(f, out=-2.0, box=box)
-    parts_s = solid.decompose()
-    if not parts_s:
+    if taken is None or taken.is_empty():
         raise ValueError("Non riesco a costruire il pupazzetto con queste scelte.")
-    solid = max(parts_s, key=lambda q: q.volume())
-    pieces, base_c = FS.color_pieces(solid, f, lab3, box, len(pal), line=C["eyes"], step=step)
+    solid = taken
+    pieces = []
+    for col, lst in by_col.items():
+        u = m3.Manifold.batch_boolean(lst, m3.OpType.Add) if len(lst) > 1 else lst[0]
+        keep = [q for q in u.decompose() if q.volume() >= P.MIN_PIECE_MM3]
+        if keep:
+            pieces.append((col, m3.Manifold.batch_boolean(keep, m3.OpType.Add) if len(keep) > 1 else keep[0]))
+    base_c = max(pieces, key=lambda cp: cp[1].volume())[0]
 
     # colori proposti: il colore medio dell'immagine per ogni colore della tavolozza
     cols_out = list(colors)
@@ -479,5 +606,5 @@ def build(p: dict, colors: List[str], preview: bool):
         process_set["support_filament"] = str(base_c + 1)
         process_set["support_interface_filament"] = str(base_c + 1)
     return _model(out, cols_out, [l for l, _c in P.DEFAULT_COLORS], ctx.notes,
-                  image_png=FS._parts_png(img, m, part, tint=False), process_set=process_set,
+                  image_png=meas["shown_png"], process_set=process_set,
                   auto_colors=auto and ncol > 1, sizes={"kit": 1.0})
