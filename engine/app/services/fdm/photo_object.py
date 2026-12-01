@@ -564,7 +564,9 @@ def front_labels(lg: np.ndarray, cam, plab: np.ndarray, box=None,
 FILAMENTS = ["#ffffff", "#000000", "#8e9089", "#d1d3d5", "#c12e1f", "#ff6a13", "#f4ee2a",
              "#00ae42", "#164b35", "#0a2989", "#0086d6", "#5e43b7", "#f55a74", "#e8afcf",
              "#ec008c", "#f7e6de", "#9d432c", "#e4bd68", "#a6a9aa", "#7c4b00",
-             "#f2c4a0"]   # pelle (2026-12-01, pupazzetto: prima la pelle finiva sull'oro, giallo)
+             "#f2c4a0",   # pelle (2026-12-01, pupazzetto: prima la pelle finiva sull'oro, giallo)
+             "#d9a07a", "#a5694a",   # pelle più scura (sulle foto vere la pelle chiara usciva oro)
+             "#4a2e1f"]   # marrone scuro (capelli castani: uscivano grigi)
 SNAP_DE = 30.0
 
 
@@ -1353,17 +1355,39 @@ def _figurine_fields():
             f["show_if"] = {"forma": ["ia"]}
         if f["key"] == "height":
             # forma a sezioni (2026-12-01, idea dell'utente): senza IA per il 3D
-            out.append(_choice("forma", "Forma", "sezioni",
-                               [("sezioni", "A sezioni: pulita, colori come l'immagine (consigliata)"),
+            out.append(_choice("forma", "Forma", "kit",
+                               [("kit", "A kit: parti pronte scelte dalla foto (consigliata)"),
+                                ("sezioni", "A sezioni: la sagoma dell'immagine, colori come l'immagine"),
                                 ("ia", "Ricostruita dall'IA (TripoSR): più dettagli, più imperfezioni")],
-                               help="«A sezioni» costruisce testa, corpo, braccia e gambe con forme tonde e "
-                                    "prende i colori dall'immagine; il retro è completato con forme semplici."))
-            out.append(_choice("testa", "Testa", "normale",
-                               [("tonda", "Tonda"), ("normale", "Normale"), ("schiacciata", "Schiacciata")],
-                               show_if={"forma": ["sezioni"]}))
+                               help="«A kit» monta testa, capelli, barba, occhiali, maglia, pantaloni e scarpe "
+                                    "già pronti, scelti e colorati in base all'immagine: ogni parte si cambia qui sotto."))
+            kit = {"forma": ["kit"]}
+            out.append(_choice("chi", "Chi è", "auto",
+                               [("auto", "Dalla foto"), ("donna", "Donna"), ("uomo", "Uomo"), ("ragazza", "Ragazza"),
+                                ("ragazzo", "Ragazzo"), ("bambina", "Bambina"), ("bambino", "Bambino")], show_if=kit))
+            out.append(_choice("capelli", "Capelli", "auto",
+                               [("auto", "Dalla foto"), ("corti", "Corti"), ("medi", "Medi"), ("lunghi", "Lunghi"),
+                                ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"), ("ricci", "Ricci"),
+                                ("calvo", "Senza capelli")], show_if=kit))
+            out.append(_choice("barba", "Barba", "auto",
+                               [("auto", "Dalla foto"), ("no", "No"), ("corta", "Corta"), ("lunga", "Lunga"),
+                                ("baffi", "Solo baffi")], show_if=kit))
+            out.append(_choice("occhiali", "Occhiali", "auto",
+                               [("auto", "Come al passo della foto"), ("no", "No"), ("si", "Sì")], show_if=kit))
+            out.append(_choice("sotto", "Sotto", "auto",
+                               [("auto", "Dalla foto"), ("pantaloni", "Pantaloni"), ("pantaloncini", "Pantaloncini"),
+                                ("gonna", "Gonna"), ("vestito", "Vestito")], show_if=kit))
+            out.append(_choice("maniche", "Maniche", "auto",
+                               [("auto", "Dalla foto"), ("lunghe", "Lunghe"), ("corte", "Corte")], show_if=kit))
+            out.append(_choice("forma_testa", "Forma della testa", "normale",
+                               [("tonda", "Tonda"), ("normale", "Un po' squadrata"), ("squadrata", "Squadrata")],
+                               show_if=kit))
+            out.append(_choice("testa", "Profondità della testa", "normale",
+                               [("tonda", "Piena"), ("normale", "Normale"), ("schiacciata", "Schiacciata")],
+                               show_if={"forma": ["kit", "sezioni"]}))
             out.append(_choice("corpo", "Corpo", "normale",
                                [("snello", "Snello"), ("normale", "Normale"), ("robusto", "Robusto")],
-                               show_if={"forma": ["sezioni"]}))
+                               show_if={"forma": ["kit", "sezioni"]}))
         if f["key"] == "image":
             f["label"] = "Foto della persona"
             f["help"] = ("Va bene anche un selfie: viso ben illuminato e visto di fronte. Poi dì com'è la persona "
@@ -1407,7 +1431,11 @@ FIGURINE_TUNE = {"L_WEIGHT": 0.6, "BACK_MAIN_BIAS": 0.7, "BACK_MIN_SHARE": 0.04,
 def build_pupazzetto(p: dict, colors: List[str], preview: bool) -> S.Model:
     tok = _TUNE.set(dict(FIGURINE_TUNE))
     try:
-        if p.get("forma", "sezioni") == "sezioni":
+        forma = p.get("forma", "kit")
+        if forma == "kit":
+            from . import figure_kit
+            return figure_kit.build(p, colors, preview)
+        if forma == "sezioni":
             from . import figure_sections
             return figure_sections.build(p, colors, preview)
         return build_oggetto(p, colors, preview)

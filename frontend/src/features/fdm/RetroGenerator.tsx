@@ -265,6 +265,17 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                 setImageUrls((cur) => ({ ...cur, [f.key]: url }));
                 set(f.key, b64);
               }}
+              onDetails={(d) =>
+                // i dettagli del pupazzetto nei campi del kit con lo stesso nome
+                setValues((cur) => {
+                  const nv = { ...cur };
+                  for (const [k, v] of Object.entries(d)) {
+                    const fd = kind?.fields.find((x) => x.key === k);
+                    if (fd?.options?.some((o) => o[0] === v)) nv[k] = v;
+                  }
+                  return nv;
+                })
+              }
             />
           )}
         </div>

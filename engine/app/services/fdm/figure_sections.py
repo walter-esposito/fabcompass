@@ -268,7 +268,14 @@ def build(p: dict, colors: List[str], preview: bool) -> "S.Model":
             # righe scure nette solo sulla testa (occhi, occhiali, bocca, barba):
             # sul corpo le righe scure del tartan diventavano puntini neri
             face_parts = np.isin(part, (HEAD, HAIR))
-            front[(front == line) & ~face_parts] = -1
+            # sul corpo si tolgono solo le righe SOTTILI: un maglione nero è una
+            # zona e resta (toglierlo tutto lasciava il petto color pelle)
+            from scipy.ndimage import binary_opening
+            r = max(1, int(round(1.5 / step)))
+            yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+            body_line = (front == line) & ~face_parts
+            thick = binary_opening(body_line, structure=xx * xx + yy * yy <= r * r)
+            front[body_line & ~thick] = -1
             ln = front == line
             front[binary_dilation(ln) & m & ~ln & (np.asarray(lab) == line) & face_parts] = line
         # dietro: zone senza le righe (il colore attorno)
@@ -301,36 +308,7 @@ def build(p: dict, colors: List[str], preview: bool) -> "S.Model":
         lab3 = np.where(is_front, fr3[:, None, :], bk3[:, None, :]).astype(np.int16)
         counts = [int(((front == j) & m).sum()) for j in range(len(pal))]
         base_c = int(np.argmax(counts))
-        # dentro: il colore della superficie più vicina (col colore principale
-        # dentro, dove il guscio è sottile affiorava: puntino blu in cima alla testa)
-        deep = f > SHELL_MM
-        if deep.any():
-            ii = distance_transform_edt(deep, return_distances=False, return_indices=True)
-            lab3 = lab3[tuple(ii)]
-            del ii
-        # sfumatura piccola: con 1,5 mm il blu delle spalle saliva sulle orecchie
-        reg_sig = max(0.5, REGION_MM / step)
-        ind = np.stack([gaussian_filter((lab3 == j).astype(np.float32), 0.6 if j == line else reg_sig)
-                        for j in range(len(pal))])
-        pieces = []
-        taken = None
-        for j in range(len(pal)):
-            if j == base_c or counts[j] == 0:
-                continue
-            others = np.delete(ind, j, axis=0).max(0)
-            w = np.where(f > -1.0, ind[j] - others, -1.0).astype(np.float32)
-            if (w > 0).sum() < 8:
-                continue
-            reg = solid ^ P._level_set(w, out=-1.0, box=box)
-            if taken is not None:
-                reg = reg - taken
-            keep = [q for q in reg.decompose() if q.volume() >= P.MIN_PIECE_MM3]
-            if not keep:
-                continue
-            reg = m3.Manifold.batch_boolean(keep, m3.OpType.Add) if len(keep) > 1 else keep[0]
-            pieces.append((j, reg))
-            taken = reg if taken is None else taken + reg
-        pieces.insert(0, (base_c, solid - taken if taken is not None else solid))
+        pieces, base_c = color_pieces(solid, f, lab3, box, len(pal), line, step, base_c, counts)
         if auto:
             show = np.array([img[m & (lab == j)].mean(0) if (m & (lab == j)).any() else pal[j]
                              for j in range(len(pal))], np.float32)
@@ -370,6 +348,49 @@ def build(p: dict, colors: List[str], preview: bool) -> "S.Model":
     shown = _parts_png(img, m, part, tint=False)
     return _model(out, cols_out, [l for l, _c in P.DEFAULT_COLORS], ctx.notes,
                   image_png=shown, process_set=process_set, auto_colors=auto and ncol > 1)
+
+
+def color_pieces(solid, f, lab3, box, k: int, line: int, step: float, base_c: "int | None" = None,
+                 counts: "List[int] | None" = None):
+    """Divide il pezzo nei colori (lab3 = colore di ogni punto della griglia).
+    Dentro il colore della superficie più vicina (col colore principale
+    dentro, dove il guscio è sottile affiorava: puntino blu in cima alla
+    testa); confini sfumati poco (REGION_MM), le righe (line) nette.
+    Torna ([(colore, pezzo)], colore principale)."""
+    import manifold3d as m3
+    surf = (f > -1.0) & (f <= SHELL_MM)
+    if counts is None:
+        counts = [int((lab3[surf] == j).sum()) for j in range(k)]
+    if base_c is None:
+        base_c = int(np.argmax(counts))
+    deep = f > SHELL_MM
+    if deep.any():
+        ii = distance_transform_edt(deep, return_distances=False, return_indices=True)
+        lab3 = lab3[tuple(ii)]
+        del ii
+    reg_sig = max(0.5, REGION_MM / step)
+    ind = np.stack([gaussian_filter((lab3 == j).astype(np.float32), 0.6 if j == line else reg_sig)
+                    for j in range(k)])
+    pieces = []
+    taken = None
+    for j in range(k):
+        if j == base_c or counts[j] == 0:
+            continue
+        others = np.delete(ind, j, axis=0).max(0)
+        w = np.where(f > -1.0, ind[j] - others, -1.0).astype(np.float32)
+        if (w > 0).sum() < 8:
+            continue
+        reg = solid ^ P._level_set(w, out=-1.0, box=box)
+        if taken is not None:
+            reg = reg - taken
+        keep = [q for q in reg.decompose() if q.volume() >= P.MIN_PIECE_MM3]
+        if not keep:
+            continue
+        reg = m3.Manifold.batch_boolean(keep, m3.OpType.Add) if len(keep) > 1 else keep[0]
+        pieces.append((j, reg))
+        taken = reg if taken is None else taken + reg
+    pieces.insert(0, (base_c, solid - taken if taken is not None else solid))
+    return pieces, base_c
 
 
 PART_TINT = {HEAD: (255, 170, 60), HAIR: (160, 90, 255), BODY: (60, 160, 255), ARM: (60, 220, 120),

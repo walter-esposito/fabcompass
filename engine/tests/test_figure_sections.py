@@ -25,8 +25,9 @@ def _figurina() -> Image.Image:
     d.ellipse((165, 120, 185, 140), fill=EYE)
     d.rectangle((140, 195, 160, 215), fill=SKIN)          # collo
     d.rectangle((100, 210, 200, 390), fill=SHIRT)         # busto
-    d.rectangle((70, 220, 92, 360), fill=SKIN)            # braccia staccate
+    d.rectangle((70, 220, 92, 360), fill=SKIN)            # braccia staccate dal busto...
     d.rectangle((208, 220, 230, 360), fill=SKIN)
+    d.rectangle((70, 210, 230, 228), fill=SHIRT)          # ...ma unite dalle spalle
     d.rectangle((105, 390, 145, 560), fill=PANTS)         # gambe
     d.rectangle((155, 390, 195, 560), fill=PANTS)
     d.rectangle((100, 560, 148, 580), fill=SHOE)
@@ -74,9 +75,10 @@ def test_sezioni_tonde():
 def test_pupazzetto_a_sezioni(finto):
     k = S.KINDS["pupazzetto"]
     f = {x["key"]: x for x in k["fields"]}
-    assert f["forma"]["default"] == "sezioni" and k["model_if"] == {"forma": ["ia"]}
+    assert f["forma"]["default"] == "kit" and k["model_if"] == {"forma": ["ia"]}
     assert f["quality"]["show_if"] == {"forma": ["ia"]} and f["edits"]["show_if"] == {"forma": ["ia"]}
-    m = S.build("pupazzetto", {"image": finto, "height": 80, "base": "piatto", "flat": 0}, preview=True)
+    m = S.build("pupazzetto", {"image": finto, "forma": "sezioni", "height": 80, "base": "piatto", "flat": 0},
+                preview=True)
     assert 75 <= m.height <= 82
     assert m.depth < m.width                              # più largo che profondo, come un pupazzetto
     used = {pt.color for pt in m.parts}
@@ -103,3 +105,33 @@ def test_forma_ia_resta_triposr(monkeypatch):
     seen = []
     monkeypatch.setattr(P, "build_oggetto", lambda p, c, pr: seen.append("ia") or "ok")
     assert P.build_pupazzetto({"forma": "ia"}, [], True) == "ok" and seen == ["ia"]
+
+
+# ------------------------------------------------------------ a kit
+def test_kit_sceglie_dalla_foto(finto):
+    from app.services.fdm import figure_kit as K
+    img, m, part, r, meas, zc = K.measure(base64.b64decode(finto))
+    ch = K.auto_choices({}, meas, zc)
+    assert ch["capelli"] == "corti"                 # in cima alla testa un colore diverso dal viso
+    assert ch["sotto"] == "pantaloni" and ch["maniche"] == "corte" and ch["barba"] == "no"
+    # i dettagli del passo della foto vincono sull'immagine
+    ch2 = K.auto_choices({"capelli": "coda", "occhiali": "si", "barba": "baffi"}, meas, zc)
+    assert ch2["capelli"] == "coda" and ch2["occhiali"] == "si" and ch2["barba"] == "baffi"
+
+
+def test_kit_colori_delle_parti():
+    from app.services.fdm import figure_kit as K
+    want = {"skin": (SKIN, 3.0), "top": (SHIRT, 3.0), "bottom": (PANTS, 2.0), "hair": (HAIR, 2.0),
+            "shoes": (SHOE, 1.0)}
+    pal, C = K.part_palette(want, 4)
+    assert len(pal) == 4 and len(set(C.values())) == 4
+    # le scarpe (marroni, poco importanti) vanno coi capelli castani, non la pelle
+    assert C["shoes"] == C["hair"] and C["skin"] != C["hair"]
+
+
+def test_kit_pupazzetto_intero(finto):
+    m = S.build("pupazzetto", {"image": finto, "height": 80, "base": "basetta", "occhiali": "si",
+                               "capelli": "coda"}, preview=True)
+    assert 79 <= m.height <= 84                      # 80 mm + basetta
+    assert len({pt.color for pt in m.parts}) >= 3
+    assert any("Pupazzetto a kit" in n and "occhiali si" in n and "capelli coda" in n for n in m.notes)

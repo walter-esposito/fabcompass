@@ -96,12 +96,15 @@ export default function ImageAssist({
   onChange,
   style = "oggetto",
   onBusy,
+  onDetails,
 }: {
   value: string;
   onChange: (b64: string, url: string) => void;
   style?: AssistStyle;
   /** la pagina mostra l'attesa anche nell'anteprima */
   onBusy?: (busy: boolean) => void;
+  /** pupazzetto: i dettagli scelti (chi, capelli, barba, occhiali) per il 3D «a kit» */
+  onDetails?: (d: Record<string, string>) => void;
 }) {
   const txt = STYLE_TEXT[style];
   const front = style === "oggetto";
@@ -140,6 +143,7 @@ export default function ImageAssist({
         /* niente memoria del browser: si usa la stima di serie */
       }
       onChange(r.image, "data:image/png;base64," + r.image);
+      if (mode === "pupazzetto") onDetails?.(fig);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
