@@ -255,3 +255,27 @@ def test_colori_del_pupazzetto_solo_nel_pupazzetto(monkeypatch):
         assert P._t("L_WEIGHT") == 0.6
     finally:
         P._TUNE.reset(tok)
+
+
+def test_pupazzetto_zone_uniformi_e_righe_nette():
+    # il tartan (righe chiare sul blu) diventa una maglia blu; il nero
+    # (occhiali, bocca) resta dov'era
+    from app.services.fdm import photo_object as P
+    pal = np.array([[240, 200, 160], [20, 40, 160], [0, 0, 0]], np.float32)   # pelle, blu, nero
+    out = np.full((60, 60), 0, np.int16)
+    out[20:60, :] = 1
+    out[20:60, ::4] = 0                       # righe chiare sottili sulla maglia
+    out[5:7, 10:50] = 2                       # riga nera (occhiali)
+    res = P._uniform_zones(out, pal, 6.0)
+    assert (res[30:60, 5:55] == 1).mean() > 0.95
+    assert (res[5:7, 10:50] == 2).all()
+    assert (res[0:4, :] == 0).all()
+
+
+def test_levigatura_non_rimpicciolisce():
+    import manifold3d as m3
+    from app.services.fdm import photo_object as P
+    box = m3.Manifold.cube([10, 10, 10], True)
+    smooth = P._taubin(box, 10)
+    assert smooth.status() == m3.Error.NoError and not smooth.is_empty()
+    assert smooth.volume() >= 0.9 * box.volume()

@@ -440,6 +440,38 @@ def _clean_features(out: np.ndarray, mk: np.ndarray, mm_px: float, line_mm: floa
     return res
 
 
+LINE_DARK_L = 35.0   # pupazzetto: il colore "a righe" è il più scuro, se è quasi nero
+
+
+def _line_color(out: np.ndarray, pal: np.ndarray) -> int:
+    """Il colore "a righe" del pupazzetto: il più scuro, se è quasi nero
+    (occhi, occhiali, bocca, sopracciglia); -1 se non c'è. "Il più diverso
+    dal principale" sceglieva la pelle quando il principale era la maglia
+    blu, e le righe chiare del tartan restavano."""
+    L = np.array([_lab(c)[0] / _t("L_WEIGHT") for c in np.asarray(pal, np.float32)])
+    j = int(np.argmin(L))
+    return j if L[j] < LINE_DARK_L else -1
+
+
+def _uniform_zones(out: np.ndarray, pal: np.ndarray, r_px: float) -> np.ndarray:
+    """Colori "a zone" uniformi: ogni pixel prende il colore prevalente nel
+    raggio r_px (sfocatura delle quote di ogni colore, poi il più forte); il
+    colore "a righe" resta dov'era, sopra (occhiali, sopracciglia, bocca)."""
+    from scipy.ndimage import gaussian_filter
+    k = len(pal)
+    mk = out >= 0
+    line = _line_color(out, pal)
+    sig = max(1.0, r_px / 2.0)
+    q = np.stack([gaussian_filter(((out == j) & mk).astype(np.float32), sig) for j in range(k)])
+    if line >= 0:
+        q[line] = -1.0
+    zones = q.argmax(0).astype(np.int16)
+    res = np.where(mk, zones, -1).astype(np.int16)
+    if line >= 0:
+        res[out == line] = line
+    return res
+
+
 def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray,
                  mm_px: "float | None" = None, raw: "list | None" = None,
                  line_mm: float = LINE_MM) -> np.ndarray:
@@ -469,6 +501,9 @@ def photo_labels(photo: np.ndarray, mask: np.ndarray, pal: np.ndarray,
     out[(~mk) | (lab == 255)] = -1
     if raw is not None:
         raw.append(out.copy())          # prima della pulizia (per i colori da proporre)
+    zone_mm = _t("ZONE_MM")
+    if zone_mm > 0 and mm_px is not None and (out >= 0).any():
+        out = _uniform_zones(out, pal, zone_mm / (mm_px * side / out.shape[0]))
     if mm_px is not None:
         # mm per pixel alla risoluzione di lavoro
         out = _clean_features(out, out >= 0, mm_px * side / out.shape[0], line_mm, pal)
@@ -571,6 +606,20 @@ REGION_MM = 0.0
 # ha ombre); con la "metà più chiara" la camicia a quadretti bianchi e
 # azzurri usciva grigio chiaro.
 SHOWN_MEAN = False
+# Pupazzetto (2026-12-01, feedback utente su una foto vera: camicia a
+# quadri a chiazze, occhiali persi, superficie a fossette):
+# ZONE_MM: sull'immagine i colori "a zone" (pelle, maglia, pantaloni) si
+# uniformano prendendo il colore prevalente nel raggio di tanti mm (il
+# tartan diventa una maglia blu); il colore "a righe" (il nero: occhiali,
+# sopracciglia, bocca) resta com'è, sopra.
+ZONE_MM = 0.0
+# MESH_SMOOTH: passate di levigatura di Taubin sulla superficie del pezzo
+# (prima di dividerla nei colori): toglie le fossette della griglia senza
+# rimpicciolire il pezzo come una sfocatura.
+MESH_SMOOTH = 0
+# PROVATO E SCARTATO (2026-12-01): sul retro il colore del punto visto più
+# vicino invece di quello del modello: dietro la testa e sulla coda di
+# cavallo il punto più vicino è il viso (usciva color pelle).
 
 # Regolazioni diverse per un tipo di idea (2026-12-01, pupazzetto): valgono
 # solo dentro quella costruzione (contextvar: due richieste insieme non si
@@ -841,7 +890,8 @@ def color_regions(lg: np.ndarray, col: np.ndarray, k: int,
             q = oh[:, j][near]
             if shell is not None:
                 q[deep] = 1.0 if j == int(np.argmax(counts)) else 0.0
-            ind.append(gaussian_filter(q, sigma))
+            # le righe (il nero di occhiali e bocca) restano sottili e nette
+            ind.append(gaussian_filter(q, 0.5 if j in no_back else sigma))
         ind = np.stack(ind)
     else:
         ind = np.stack([gaussian_filter((lab == j).astype(np.float32), 0.6) for j in range(len(pal))])
@@ -988,6 +1038,34 @@ MIN_COLOR_MM = 0.3        # passo minimo dei colori nel pezzo finale
 PREVIEW_COLOR_POINTS = 6_000_000   # punti della griglia dei colori: anteprima
 FINAL_COLOR_POINTS = 20_000_000    # e pezzo finale (il passo si adatta alla misura)
 MAX_COLOR_POINTS = 30_000_000
+def _taubin(m, iters: int, lam: float = 0.5, mu: float = -0.53):
+    """Levigatura di Taubin (passo che liscia + passo che rigonfia): toglie
+    le fossette senza rimpicciolire. Se il pezzo non resta valido, quello di prima."""
+    import manifold3d as m3
+    from scipy.sparse import coo_matrix, diags
+    mesh = m.to_mesh()
+    v = np.asarray(mesh.vert_properties, np.float64)[:, :3].copy()
+    f = np.asarray(mesh.tri_verts, np.int64)
+    n = len(v)
+    e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    e = np.vstack([e, e[:, ::-1]])
+    a = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr()
+    a.data[:] = 1.0
+    deg = np.asarray(a.sum(1)).ravel()
+    deg[deg == 0] = 1.0
+    w = diags(1.0 / deg) @ a
+    for _ in range(iters):
+        v = v + lam * (w @ v - v)
+        v = v + mu * (w @ v - v)
+    try:
+        out = m3.Manifold(m3.Mesh(vert_properties=v.astype(np.float32), tri_verts=f.astype(np.uint32)))
+    except Exception:
+        return m
+    if out.status() != m3.Error.NoError or out.is_empty() or out.volume() < 0.9 * m.volume():
+        return m
+    return out
+
+
 BACK_MAIN_BIAS = 0.4    # sul retro la distanza dal colore principale conta meno
 BACK_MIN_SHARE = 0.08   # sul retro solo i colori che coprono almeno l'8% del davanti (occhi del Barbapapa' ~4%, nero del panda ~40%)
 SHELL_MM = 1.2   # spessore dei colori sulla superficie; dentro, il colore principale
@@ -1037,6 +1115,9 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         if not turned:
             return m
         return m.transform(np.hstack([rmat, np.zeros((3, 1))]))
+
+    if int(_t("MESH_SMOOTH")) > 0:
+        solid = _taubin(solid, int(_t("MESH_SMOOTH")))
 
     # TripoSR: z in alto. Misure in mm e piedi sul piatto
     bb = turn(solid).bounding_box()
@@ -1294,7 +1375,7 @@ S.KINDS["pupazzetto"] = {
 # castani diventavano color pelle e la camicia prendeva due azzurri al posto
 # del grigio di capelli e barba.
 FIGURINE_TUNE = {"L_WEIGHT": 0.6, "BACK_MAIN_BIAS": 0.7, "BACK_MIN_SHARE": 0.04, "PALETTE_WARD": True,
-                 "REGION_MM": 1.0, "SHOWN_MEAN": True}
+                 "REGION_MM": 1.5, "SHOWN_MEAN": True, "ZONE_MM": 3.0, "MESH_SMOOTH": 20}
 
 
 def build_pupazzetto(p: dict, colors: List[str], preview: bool) -> S.Model:
