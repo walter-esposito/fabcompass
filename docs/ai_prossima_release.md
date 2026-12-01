@@ -111,6 +111,14 @@ chiave dell'utente.
 | TRELLIS (Microsoft) | locale, gratis | NVIDIA con circa 16 GB o più | molto buona | MIT |
 | Hunyuan3D (Tencent) | locale | NVIDIA potente | ottima | **la licenza esclude l'Unione Europea: non usabile in Italia** |
 | Servizi cloud (es. Meshy, Tripo) | online, crediti a pagamento | chiave API | ottima | condizioni del servizio |
+| InstantMesh (TencentARC), provato il 2026-12-01 | locale | sul processore i7-1165G7: **45 minuti a oggetto** (6 viste Zero123++ 30 s a passo × 75 passi, poi 1 minuto di ricostruzione) | retro più credibile di TripoSR, superficie a gradini e pareti spurie ai bordi del cubo da togliere a mano; nel complesso simile | codice Apache-2.0, ma **pesi Zero123++ CC-BY-NC 4.0** (non commerciale): scartato |
+| Magic3D (NVIDIA) | — | ottimizzazione di ~40 minuti a oggetto su GPU da data center, codice ufficiale mai pubblicato | — | non valutabile: scartato |
+
+Rilievi (profondità da una foto), provato il 2026-12-01: **MiDaS v2.1 small**
+(MIT, 66 MB, 0,1 s) contro **Depth Anything V2 Small** (Apache-2.0, 27 MB,
+~3 s) sulle stesse foto e con lo stesso calcolo dell'app: con MiDaS panda e
+Barbapapà quasi piatti con righe e doppi contorni, muso del cane perso.
+Resta Depth Anything V2 Small.
 
 ### Flusso previsto: scheda «Pupazzetto da foto» in Stampa 3D
 1. **Foto.**
