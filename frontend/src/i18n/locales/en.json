@@ -4864,5 +4864,15 @@
   "Da sole a gatto": "Cat-eye sunglasses",
   "Da sole a cuore": "Heart sunglasses",
   "Da sole sportivi": "Sport sunglasses",
-  "Mossi spettinati": "Tousled wavy"
+  "Mossi spettinati": "Tousled wavy",
+  "Libreria vinish.dev": "vinish.dev library",
+  "Migliaia di modelli 3D gratuiti, divisi in categorie. Licenza CC BY 4.0: il credito all'autore lo aggiunge OrcaForge al lavoro. Si scaricano già divisi in 4 colori.": "Thousands of free 3D models in categories. CC BY 4.0 licence: OrcaForge adds the author credit to the job. They download already split into 4 colours.",
+  "Chiudi la libreria": "Close the library",
+  "Sfoglia la libreria": "Browse the library",
+  "Carico…": "Loading…",
+  "Filtra le categorie (in inglese: hats, animals, cars…)": "Filter categories (hats, animals, cars…)",
+  "{{c}} categorie, {{n}} modelli": "{{c}} categories, {{n}} models",
+  "← Tutte le categorie": "← All categories",
+  "Apri la categoria sul sito": "Open the category on the site",
+  "Nessun risultato per \"{{q}}\" sulle fonti.": "No results for \"{{q}}\" on the sources."
 }

@@ -76,3 +76,15 @@
 .sites-assisted > .panel {
   margin: 0;
 }
+
+/* Libreria vinish.dev (VinishLibrary) */
+.vinish-lib { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.vinish-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.vinish-head h3 { margin: 0 0 4px; }
+.vinish-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vinish-tools input { flex: 1; min-width: 200px; }
+.vinish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 520px; overflow-y: auto; }
+.vinish-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; border: 2px solid transparent; background: var(--panel-2); color: inherit; cursor: pointer; font: inherit; font-size: 12px; text-align: center; }
+.vinish-tile img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #fff; }
+.vinish-tile em { position: absolute; top: 8px; right: 8px; font-style: normal; font-size: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; border-radius: 6px; padding: 1px 5px; }
+.vinish-tile.active { border-color: var(--accent); }

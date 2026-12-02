@@ -14,6 +14,13 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "USER_MACHINES_DIR", tmp_path / "machines")
     monkeypatch.setattr(config, "CALIBRATIONS_PATH", tmp_path / "calibrations.json")
     monkeypatch.setattr(config, "FDM_PREFS_PATH", tmp_path / "fdm_prefs.json")
+    # libreria vinish.dev: nei test niente rete (indice vuoto, i suoi test
+    # ne mettono uno finto)
+    from app.services.sites import vinish as _vinish
+
+    async def _no_index(client=None):
+        return {"cats": [], "models": []}
+    monkeypatch.setattr(_vinish, "_load_index", _no_index)
     monkeypatch.setattr(config, "MY_MACHINES_PATH", tmp_path / "my_machines.json")
     monkeypatch.setattr(config, "HEIGHTMAPS_DIR", tmp_path / "heightmaps")
     monkeypatch.setattr(config, "TIMELAPSE_DIR", tmp_path / "timelapse")

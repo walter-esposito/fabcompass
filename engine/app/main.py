@@ -81,6 +81,7 @@ from .services.fdm import fonts3d
 from .services.fdm import slicer as fdm_slicer
 from .services.imports import parse_nc, stl_bbox
 from .services.sites import base as sites_base
+from .services.sites import vinish as sites_vinish
 from .services.sites import filamentcolors as sites_filamentcolors
 from .services.sites import makeronline as sites_makeronline
 from .services.sites import makerworld as sites_makerworld
@@ -5720,6 +5721,7 @@ _SITE_ADAPTERS: dict[str, object] = {
     "svgrepo": sites_svgrepo,
     "wikimedia": sites_wikimedia,
     "makerworld": sites_makerworld,
+    "vinish": sites_vinish,
 }
 
 # Nome display per sorgente (messaggi assistiti, es. 401 download).
@@ -5730,6 +5732,7 @@ _SITE_DISPLAY: dict[str, str] = {
     "svgrepo": "SVGRepo",
     "wikimedia": "Wikimedia Commons",
     "makerworld": "MakerWorld",
+    "vinish": "vinish.dev",
 }
 
 # Priorita' file per il load (primario implicito se body.file_id e'
@@ -6188,6 +6191,27 @@ _GUIDED_HINT = {
 }
 
 
+@app.get("/api/sites/vinish/categories")
+async def sites_vinish_categories() -> dict:
+    """Libreria vinish.dev (CC BY 4.0): tutte le categorie, con anteprima,
+    numero di modelli e link alla pagina del sito."""
+    try:
+        return {"categories": await sites_vinish.categories(),
+                "license": sites_vinish.LICENSE, "site": "https://vinish.dev/free-3d-models/categories"}
+    except SiteError as exc:
+        raise HTTPException(status_code=502, detail=exc.detail) from None
+
+
+@app.get("/api/sites/vinish/category/{folder}")
+async def sites_vinish_category(folder: str, q: str = "", page: int = 1, limit: int = 60) -> dict:
+    """I modelli di una categoria della libreria vinish.dev (q filtra)."""
+    try:
+        items = await sites_vinish.search(q, limit=max(1, min(120, limit)), page=max(1, page), folder=folder)
+    except SiteError as exc:
+        raise HTTPException(status_code=502, detail=exc.detail) from None
+    return {"results": items}
+
+
 @app.get("/api/sites/{source}/{id:path}/file")
 async def sites_file(
     source: str,
@@ -6331,6 +6355,15 @@ async def _site_fetch_file(source: str, adapter, id: str,
         raise HTTPException(
             status_code=502, detail=f"download fallito: {exc}"
         ) from None
+    # sorgenti che consegnano un formato da convertire (vinish.dev: GLB ->
+    # 3MF a colori)
+    post = getattr(adapter, "postprocess", None)
+    if post is not None:
+        try:
+            await asyncio.to_thread(post, dest)
+        except Exception as exc:
+            shutil.rmtree(imp_dir, ignore_errors=True)
+            raise HTTPException(status_code=422, detail=f"conversione del modello non riuscita: {exc}") from None
     return detail, chosen, job_id, imp_dir, name, dest
 
 

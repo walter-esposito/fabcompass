@@ -214,7 +214,8 @@ export type SiteSource =
   | "thingiverse"
   | "svgrepo"
   | "wikimedia"
-  | "makerworld";
+  | "makerworld"
+  | "vinish";
 
 export interface SiteResult {
   source: SiteSource;

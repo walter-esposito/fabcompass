@@ -24,7 +24,7 @@ import time
 import httpx
 
 from .base import SiteError
-from . import makeronline, makerworld, snapmaker, svgrepo, thingiverse, wikimedia
+from . import makeronline, makerworld, snapmaker, svgrepo, thingiverse, vinish, wikimedia
 
 # Sorgenti (nome, modulo adapter): l'ordine definisce l'interleave
 # round-robin e la sequenza delle voci in "errors". Ogni modulo adapter
@@ -36,6 +36,7 @@ SOURCES: list[tuple[str, object]] = [
     ("svgrepo", svgrepo),
     ("wikimedia", wikimedia),
     ("makerworld", makerworld),
+    ("vinish", vinish),
 ]
 
 # Nomi delle sorgenti nell'ordine di SOURCES (per il contratto HTTP).

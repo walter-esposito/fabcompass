@@ -184,7 +184,9 @@ def _check_real_file(dest: Path, ctype: str, written: int, url: str) -> None:
             message = text.strip()[:120]
     elif dest.suffix.lower() == ".3mf":
         with dest.open("rb") as fh:
-            if fh.read(2) != b"PK":
+            head = fh.read(4)
+            # GLB (vinish.dev): lo converte in 3MF l'adapter subito dopo
+            if head[:2] != b"PK" and head != b"glTF":
                 message = "il file .3mf ricevuto non e' valido"
     if message is not None:
         dest.unlink(missing_ok=True)

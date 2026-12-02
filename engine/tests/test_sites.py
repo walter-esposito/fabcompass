@@ -147,7 +147,7 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
     # query < 2 caratteri -> 400 (contratto client, non 422).
     assert client.get("/api/sites/search", params={"q": "x"}).status_code == 400
 
-    # Tutte e 6 le sorgenti fallite -> 502 col dettaglio per sito.
+    # Tutte le sorgenti fallite -> 502 col dettaglio per sito.
     async def fail_sp(query, limit=20, client=None):
         raise SiteError("HTTP 500 su snapmaker", status=500)
 
@@ -168,6 +168,11 @@ def test_search_200_interleaved_400_502(client, monkeypatch):
 
     monkeypatch.setattr(sites_wikimedia, "search", fail_wm)
     monkeypatch.setattr(sites_makerworld, "search", fail_mw)
+
+    async def fail_vd(query, limit=20, client=None, page=1, folder=None):
+        raise SiteError("HTTP 500 su vinish", status=500)
+    from app.services.sites import vinish as sites_vinish_
+    monkeypatch.setattr(sites_vinish_, "search", fail_vd)
 
     monkeypatch.setattr(sites_snapmaker, "search", fail_sp)
     monkeypatch.setattr(sites_makeronline, "search", fail_mo)

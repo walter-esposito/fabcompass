@@ -14,6 +14,7 @@ import type {
 } from "../../types";
 import JobCard from "../../components/JobCard";
 import MakerablesPanel from "./MakerablesPanel";
+import VinishLibrary from "./VinishLibrary";
 import SupportsToggle from "../../components/SupportsToggle";
 import type { SiteJob } from "./types";
 import { useFdmPolling } from "../fdm/useFdmPolling";
@@ -29,6 +30,7 @@ function sourceLabel(s: string): string {
   if (s === "svgrepo") return "SVGRepo";
   if (s === "wikimedia") return "Wikimedia Commons";
   if (s === "makerworld") return "MakerWorld";
+  if (s === "vinish") return "vinish.dev";
   return s;
 }
 
@@ -41,6 +43,7 @@ const SOURCES = [
   "svgrepo",
   "wikimedia",
   "makerworld",
+  "vinish",
 ] as const;
 
 // Errore 502 "assistito" dell'engine: la detail contiene "Scarica da
@@ -107,6 +110,7 @@ const BROWSER_SEARCH: Record<string, (q: string) => string> = {
   wikimedia: (q) =>
     `https://commons.wikimedia.org/w/index.php?search=${encodeURIComponent(q + " filetype:svg")}`,
   makerworld: (q) => `https://makerworld.com/en/search/models?keyword=${encodeURIComponent(q)}`,
+  vinish: () => "https://vinish.dev/free-3d-models/categories",
 };
 
 const GUIDED_LABEL: Record<Process, string> = {
@@ -520,7 +524,7 @@ export default function SitesPage() {
       )}
 
       {/* ---------------- RISULTATI + DETTAGLIO ---------------- */}
-      {(results !== null || sourceErrors.length > 0) && (
+      {(results !== null || sourceErrors.length > 0 || selected !== null) && (
         <div className="sites-layout">
           <div className="sites-results-col">
             {sourceErrors.map((e) => (
@@ -550,7 +554,7 @@ export default function SitesPage() {
               <div className="empty">
                 <div className="empty-title">{t("Nessun risultato")}</div>
                 <div className="empty-sub">
-                  {t("Nessun risultato per \"{{q}}\" sulle 6 fonti.", { q: lastQuery || query })}
+                  {t("Nessun risultato per \"{{q}}\" sulle fonti.", { q: lastQuery || query })}
                 </div>
                 <div className="conn-actions empty-actions">
                   <button className="btn btn-secondary" onClick={() => void doSearch()} disabled={searching}>
@@ -946,6 +950,14 @@ export default function SitesPage() {
           }}
         />
       )}
+      {/* ---------------- LIBRERIA VINISH.DEV ---------------- */}
+      <VinishLibrary
+        selectedId={selected?.source === "vinish" ? selected.id : null}
+        onPick={(r) => {
+          setSelected(r);
+          window.setTimeout(() => document.querySelector(".sites-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+        }}
+      />
       {/* ---------------- PORTALI ASSISTITI ---------------- */}
       <h2 className="sites-assisted-title">{t("Altri portali: li apri nel browser")}</h2>
       <p className="muted small sites-assisted-sub">

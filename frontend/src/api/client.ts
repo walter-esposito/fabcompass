@@ -12,6 +12,7 @@ import type {
   Process,
   PrinterStatus,
   SiteDetail,
+  SiteResult,
   SiteFileMeta,
   SiteLoadResponse,
   SitesSearchResponse,
@@ -1025,6 +1026,13 @@ export const api = {
       `/api/sites/filamentcolors?query=${encodeURIComponent(query)}&limit=${limit}`,
     ),
 
+  // Libreria vinish.dev (CC BY 4.0): categorie e modelli di una categoria
+  vinishCategories: () =>
+    http<{ categories: VinishCategory[]; license: string; site: string }>("/api/sites/vinish/categories"),
+  vinishCategory: (folder: string, q = "", page = 1) =>
+    http<{ results: SiteResult[] }>(
+      `/api/sites/vinish/category/${encodeURIComponent(folder)}?q=${encodeURIComponent(q)}&page=${page}&limit=60`,
+    ),
   sitesDetail: (source: string, id: string) =>
     http<SiteDetail>(
       `/api/sites/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
@@ -2203,6 +2211,14 @@ export interface MachineCatalog {
 }
 
 export type PurgeMode = "torre" | "riempimento" | "nessuna";
+
+export interface VinishCategory {
+  folder: string;
+  title: string;
+  page: string;
+  thumb: string;
+  count: number;
+}
 
 export interface MixInfo {
   available: boolean;
