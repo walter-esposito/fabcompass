@@ -596,6 +596,11 @@ def snap_filaments(cols: np.ndarray) -> np.ndarray:
                 out[i] = fil[j]
                 used.add(int(j))
                 break
+            # il filamento più vicino è già preso: un altro solo se è quasi
+            # uguale, altrimenti resta il colore della foto (la pelle
+            # finiva sull'oro e il rosso delle scarpe sul rosa, 2026-12-02)
+            if d[i, j] > 12.0:
+                break
     return out
 
 

@@ -316,7 +316,18 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     out["sotto"] = bottom
     sl = p.get("maniche", "auto")
     if sl == "auto":
-        sl = "corte" if _close(c["arm_low"], c["skin"]) else "lunghe"
+        # braccia più simili alla pelle che alla maglia = maniche corte (la
+        # pelle delle braccia è più chiara del viso: col confronto stretto
+        # usciva sempre «lunghe», 2026-12-02)
+        al, sk, tp = c["arm_low"], c["skin"], c["top"]
+        if al is None or sk is None:
+            sl = "lunghe"
+        elif tp is None:
+            sl = "corte" if _close(al, sk, 40) else "lunghe"
+        else:
+            def _d(x, y):
+                return float(np.sqrt(((P._lab(np.asarray(x, np.float32)) - P._lab(np.asarray(y, np.float32))) ** 2).sum()))
+            sl = "corte" if _d(al, sk) < _d(al, tp) else "lunghe"
     out["maniche"] = sl
     for k, opts in FACE_OPTS.items():
         v = p.get(k, opts[0])
