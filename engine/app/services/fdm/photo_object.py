@@ -1387,7 +1387,8 @@ def _figurine_fields():
             g("bocca", "Bocca", "sorriso", [("sorriso", "Sorriso"), ("neutra", "Seria"), ("aperta", "Sorriso aperto")],
               "Viso")
             g("orecchie", "Orecchie", "normali",
-              [("normali", "Normali"), ("piccole", "Piccole"), ("grandi", "Grandi")], "Viso")
+              [("normali", "Normali"), ("piccole", "Piccole"), ("grandi", "Grandi"), ("sventola", "A sventola"),
+               ("punta", "A punta (elfo)"), ("attaccate", "Attaccate alla testa")], "Viso")
             g("capelli", "Capelli", "auto",
               [("auto", "Dalla foto"), ("rasati", "Rasati"), ("corti", "Corti"), ("medi", "Medi"),
                ("lunghi", "Lunghi"), ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"), ("ricci", "Ricci"),

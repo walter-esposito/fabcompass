@@ -45,7 +45,7 @@ EYES = ("tondi", "grandi", "sorridenti")
 BROWS = ("arco", "dritte", "sottili", "folte")
 MOUTH = ("sorriso", "neutra", "aperta")
 NOSE = ("normale", "piccolo", "grande", "dritto", "patata", "insu", "punta")
-EARS = ("normali", "piccole", "grandi")
+EARS = ("normali", "piccole", "grandi", "sventola", "punta", "attaccate")
 CHEEKS = ("media", "alta", "bassa")          # quanto sale la barba sulle guance
 NECK = ("auto", "girocollo", "alto", "v", "camicia")
 PART_LABELS = {"skin": "Pelle", "hair": "Capelli", "brows": "Sopracciglia", "beard": "Barba",
@@ -559,6 +559,51 @@ def build(p: dict, colors: List[str], preview: bool):
         v = 1 - abs(x / (a * wz(z))) ** n_head - abs((z - hz) / c_) ** n_head
         return -b * max(v, 0.05) ** (1.0 / n_head)
 
+    def ear_field(ec, s, ek, ru, ang_deg, pointy):
+        """Orecchio nel suo piano: u in alto, v verso la nuca, w in fuori.
+        L'orecchio gira attorno al suo bordo davanti di ang_deg (in fuori)."""
+        rv = b * 0.17 * ek
+        A = np.radians(ang_deg)
+        pv = -rv * 0.7                                  # perno: bordo davanti
+        X, Y, Z = s * (g.x - ec[0]), g.y - ec[1], g.z - ec[2]
+        vr = Y - pv
+        V = np.cos(A) * vr + np.sin(A) * X + pv     # il bordo dietro va in fuori di A
+        W = -np.sin(A) * vr + np.cos(A) * X
+        U = Z
+
+        def ell(c, r):
+            q = np.sqrt(((W - c[0]) / r[0]) ** 2 + ((V - c[1]) / r[1]) ** 2 + ((U - c[2]) / r[2]) ** 2)
+            return (1 - q) * min(r)
+
+        def seg(p0, p1, r0, r1):
+            p0, p1 = np.asarray(p0, np.float32), np.asarray(p1, np.float32)
+            d = p1 - p0
+            t = np.clip(((W - p0[0]) * d[0] + (V - p0[1]) * d[1] + (U - p0[2]) * d[2]) / max(1e-6, float(d @ d)), 0, 1)
+            dist = np.sqrt((W - p0[0] - t * d[0]) ** 2 + (V - p0[1] - t * d[1]) ** 2 + (U - p0[2] - t * d[2]) ** 2)
+            return r0 + (r1 - r0) * t - dist
+
+        base = ell((a * 0.03, 0, 0), (a * 0.08 * ek, rv, ru))
+        # elice: bordo che parte davanti in alto, gira dietro e scende al lobo
+        rh = max(0.6, a * 0.03 * ek)
+        pts = []
+        for th in np.radians(np.linspace(125, -70, 14)):
+            uu = ru * 0.9 * np.sin(th)
+            if pointy:
+                uu *= 1 + 0.55 * np.exp(-((np.degrees(th) - 55) / 22) ** 2)   # punta da elfo
+            pts.append((a * 0.075 * ek, rv * 0.88 * np.cos(th), uu))
+        rim = None
+        for p0, p1 in zip(pts[:-1], pts[1:]):
+            sg = seg(p0, p1, rh, rh)
+            rim = sg if rim is None else np.maximum(rim, sg)
+        f = np.maximum(base, rim)
+        if pointy:
+            f = np.maximum(f, seg((a * 0.03, 0, ru * 0.3), pts[4], rv * 0.45, rh))
+        # conca scavata nel lato di fuori, un po' verso davanti
+        f = np.minimum(f, -ell((a * 0.105 * ek, -rv * 0.12, -ru * 0.05), (a * 0.05 * ek, rv * 0.6, ru * 0.58)))
+        # lobo
+        f = np.maximum(f, ell((a * 0.045 * ek, rv * 0.12, -ru * 0.82), (a * 0.05 * ek, rv * 0.42, ru * 0.3)))
+        return f.astype(np.float32)
+
     def tube(pts, rads):
         """Catena di capsule che si assottigliano (sopracciglia, baffi, stanghette)."""
         f = None
@@ -579,12 +624,19 @@ def build(p: dict, colors: List[str], preview: bool):
     zt = ez + frz * 0.35                     # altezza delle stanghette
 
     # ---- orecchie: appena sotto le stanghette (gli occhiali ci si appoggiano)
-    ek = {"piccole": 0.75, "normali": 1.0, "grandi": 1.3}[ch["orecchie"]]
+    # orecchio vero (2026-12-02): base, conca scavata, bordo che gira attorno
+    # (elice) e lobo; a sventola e attaccate = orecchio ruotato rispetto
+    # alla testa, a punta = elice tirata su dietro
+    style = ch["orecchie"]
+    ek = {"piccole": 0.75, "grandi": 1.3}.get(style, 1.0)
     ear_rz = c_ * 0.17 * ek
     z_ear = zt - fw * 0.45 - 0.35 - ear_rz
+    ang = {"sventola": 32.0, "attaccate": -8.0}.get(style, 8.0)
+    ear_cs = []
     for s in (-1, 1):
-        ec = surf(2, z_ear, s, out=-a * 0.03 * ek)
-        add(ellipsoid(g, ec, (a * 0.11 * ek, b * 0.17 * ek, ear_rz)), C["skin"])
+        ec_ = surf(2, z_ear, s, out=-a * 0.03 * ek)
+        ear_cs.append(ec_)
+        add(ear_field(ec_, s, ek, ear_rz, ang, style == "punta"), C["skin"])
 
     # ---- naso: un pallino (normale, piccolo, grande) o un naso con la
     # forma: canna fra gli occhi, punta e alette ai lati delle narici
@@ -764,6 +816,77 @@ def build(p: dict, colors: List[str], preview: bool):
         # riccioli un po' fusi fra loro (a ciuffi, non acini d'uva)
         return gaussian_filter(out, 0.45 / max(g.step, 1e-6))
 
+    def local_cone(out, p0, p1, r0, r1):
+        """Capsula che si stringe, calcolata solo nel suo pezzetto di griglia."""
+        p0, p1 = np.asarray(p0, np.float64), np.asarray(p1, np.float64)
+        r = max(r0, r1)
+        lo_ = np.floor((np.minimum(p0, p1) - r - g.lo) / g.step).astype(int)
+        hi_ = np.ceil((np.maximum(p0, p1) + r - g.lo) / g.step).astype(int) + 1
+        lo_ = np.maximum(lo_, 0)
+        hi_ = np.minimum(hi_, np.array(g.shape))
+        if (hi_ <= lo_).any():
+            return
+        sx, sy, sz = g.x[lo_[0]:hi_[0]], g.y[:, lo_[1]:hi_[1]], g.z[:, :, lo_[2]:hi_[2]]
+        d = p1 - p0
+        t = np.clip(((sx - p0[0]) * d[0] + (sy - p0[1]) * d[1] + (sz - p0[2]) * d[2]) / max(1e-9, float(d @ d)), 0, 1)
+        dist = np.sqrt((sx - p0[0] - t * d[0]) ** 2 + (sy - p0[1] - t * d[1]) ** 2 + (sz - p0[2] - t * d[2]) ** 2)
+        f = (r0 + (r1 - r0) * t - dist).astype(np.float32)
+        sl = out[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]]
+        np.maximum(sl, f, out=sl)
+
+    def head_pt(phi, el, out_):
+        """Punto sopra la testa nella direzione (phi: -90 davanti, 0 fianco
+        destro, 90 dietro; el: 90 in cima), spostato di out_ mm in fuori."""
+        ph, e = np.radians(phi), np.radians(el)
+        dx, dy, dz = np.cos(e) * np.cos(ph), np.cos(e) * np.sin(ph), np.sin(e)
+        r = (abs(dx / a) ** n_head + abs(dy / b) ** n_head + abs(dz / c_) ** n_head) ** (-1.0 / n_head)
+        return (dx * (r + out_), dy * (r + out_), hz + dz * (r + out_))
+
+    def locks(hair, hs, z_end):
+        """Ciocche (2026-12-02, richiesta dell'utente: i capelli medi erano un
+        casco liscio): ciuffi che partono dalla corona, più spessi alla radice
+        e a punta, con la frangia spostata di lato; nei capelli medi e lunghi
+        le ciocche dei lati e di dietro continuano lungo la chioma e in fondo
+        si aprono un po' in fuori."""
+        rng = np.random.default_rng(11)
+        out = hair.copy()
+        long_ = hs in ("medi", "lunghi")
+        th = a * 0.07                                     # spessore della calotta
+        r0, r1 = a * (0.19 if long_ else 0.16), a * (0.085 if long_ else 0.07)
+        crown = (8.0, 80.0)                               # corona, un po' a destra
+        specs = []
+        # frangia: ciocche davanti spostate verso destra (pettinate di lato)
+        for pe in (-128, -106, -84, -62):
+            specs.append((pe - 40, 74, pe, 34 if long_ else 40, False))
+        # tempie e lati, dietro (nei corti i lati si fermano sopra l'orecchio)
+        for pe in (-45, -152, -20, -172, 10, 170, 40, 140, 65, 115, 90):
+            back = 50 <= pe <= 130
+            e1 = -12 if long_ else (-10 if back else 14)
+            specs.append((pe + rng.uniform(-8, 8), 74, pe, e1, long_))
+        for p0_, e0, p1_, e1, drape_ in specs:
+            pts, rads = [], []
+            n_ = 7
+            for i in range(n_):
+                t = i / (n_ - 1)
+                ph = p0_ + (p1_ - p0_) * t
+                el = e0 + (e1 - e0) * t
+                pts.append(head_pt(ph, el, th * 0.55))
+                rads.append(r0 + (r1 * 1.4 - r0) * t if drape_ else r0 + (r1 - r0) * t)
+            if drape_ and z_end is not None:
+                # giù lungo la chioma fino in fondo, punta un po' in fuori
+                ph = np.radians(p1_)
+                ra, rb_ = a * 1.08, b * 1.1
+                rr = (abs(np.cos(ph) / ra) ** 2.4 + abs(np.sin(ph) / rb_) ** 2.4) ** (-1 / 2.4)
+                z0 = pts[-1][2]
+                for k, t in enumerate((0.35, 0.7, 1.0)):
+                    zz = z0 + (z_end - z0) * t
+                    kk = 1.0 + (0.05 if t == 1.0 else 0.0)
+                    pts.append((np.cos(ph) * rr * kk, np.sin(ph) * rr * kk, zz))
+                    rads.append(r1 * 1.4 * (1 - t) + r1 * t)
+            for p0, p1, ra0, ra1 in zip(pts[:-1], pts[1:], rads[:-1], rads[1:]):
+                local_cone(out, p0, p1, ra0, ra1)
+        return out
+
     # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
     if hs != "calvo":
@@ -776,6 +899,7 @@ def build(p: dict, colors: List[str], preview: bool):
         wb = wb * wb * (3 - 2 * wb)
         z_line = z_front * (1 - wb) + z_back * wb
         hair = cut(shell, g.z - z_line)
+        z_end = None
         if hs in ("medi", "lunghi"):
             # chioma: scende dalla calotta (stessa sezione della testa, un po'
             # più larga) fino a z_end, aperta solo davanti al viso; fondo tondo
@@ -798,6 +922,12 @@ def build(p: dict, colors: List[str], preview: bool):
             # calotta liscia): tanti riccioli fitti su tutta la zona dei capelli,
             # in due strati, più alti in cima; il viso resta libero
             hair = curls(hair, z_line)
+        if hs in ("corti", "medi", "lunghi", "coda", "raccolti"):
+            hair = locks(hair, hs, z_end)
+        if hs in ("rasati", "corti", "coda", "raccolti"):
+            # i capelli corti girano attorno all'orecchio (prima lo coprivano in alto)
+            for ec_ in ear_cs:
+                hair = cut(hair, -ellipsoid(g, ec_, (a * 0.3, b * 0.24 * ek, ear_rz * (1.75 if style == "punta" else 1.3))))
         add(hair, C["hair"])
 
     # ---- occhiali: montatura davanti agli occhi; stanghette lungo il fianco

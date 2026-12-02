@@ -74,6 +74,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [downloadBusy, setDownloadBusy] = useState(false);
   // anteprime delle immagini caricate (per campo), solo per l'interfaccia
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
+  // la foto vera caricata (prima del pupazzetto disegnato dall'IA): resta
+  // accanto all'anteprima, per vedere da dove si è partiti
+  const [originalUrls, setOriginalUrls] = useState<Record<string, string>>({});
   const [fileError, setFileError] = useState("");
   // idee con un modello facoltativo (oggetto 3D da foto): pronto o no
   const [modelReady, setModelReady] = useState(false);
@@ -136,6 +139,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     setValues(defaults(k));
     setColors(k.colors.map((c) => c.default));
     setImageUrls({});
+    setOriginalUrls({});
     setFileError("");
     setPreview(null);
     setPreviewError("");
@@ -216,6 +220,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
       const url = String(reader.result || "");
       const comma = url.indexOf(",");
       setImageUrls((cur) => ({ ...cur, [key]: url }));
+      setOriginalUrls((cur) => ({ ...cur, [key]: url }));
       set(key, comma >= 0 ? url.slice(comma + 1) : "");
       // foto nuova: l'aiuto con l'IA riparte da questa
       setUploads((n) => n + 1);
@@ -588,7 +593,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             />
           ) : preview ? (
             <div style={previewError ? { opacity: 0.4 } : undefined}>
-              <div className="photo-preview">
+              <div
+                className={`photo-preview${photoField && originalUrls[photoField.key] && originalUrls[photoField.key] !== imageUrls[photoField.key] ? " with-original" : ""}`}
+              >
                 <div>
                   <StlPreview
                     stlB64={preview.parts[0]?.stl_b64 ?? ""}
@@ -607,6 +614,12 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                     </div>
                   )}
                 </div>
+                {photoField && originalUrls[photoField.key] && originalUrls[photoField.key] !== imageUrls[photoField.key] && (
+                  <figure>
+                    <img className="retro-view" src={originalUrls[photoField.key]} alt="" />
+                    <figcaption className="muted small">{t("La foto che hai caricato")}</figcaption>
+                  </figure>
+                )}
                 <figure>
                   <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
                   <figcaption className="muted small">

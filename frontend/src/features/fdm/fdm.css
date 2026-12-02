@@ -1100,3 +1100,15 @@
 .seg.fig-seg {
   flex-wrap: wrap;
 }
+/* pupazzetto: modello 3D, foto caricata e foto disegnata dall'IA affiancati */
+.photo-preview.with-original {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+@media (max-width: 900px) {
+  .photo-preview.with-original {
+    grid-template-columns: 1fr 1fr;
+  }
+  .photo-preview.with-original > :first-child {
+    grid-column: 1 / -1;
+  }
+}

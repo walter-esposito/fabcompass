@@ -187,3 +187,9 @@ def test_kit_nasi_con_la_forma(finto):
     for v in ("dritto", "patata", "insu", "punta"):
         m = S.build("pupazzetto", {"image": finto, "height": 80, "naso": v}, preview=True)
         assert 79 <= m.height <= 84
+
+
+def test_kit_orecchie_e_ciocche(finto):
+    for ear, hair in (("sventola", "corti"), ("punta", "medi"), ("attaccate", "lunghi"), ("grandi", "coda")):
+        m = S.build("pupazzetto", {"image": finto, "height": 80, "orecchie": ear, "capelli": hair}, preview=True)
+        assert 79 <= m.height <= 84
