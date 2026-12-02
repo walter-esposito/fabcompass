@@ -19,7 +19,7 @@ import hashlib
 import io
 import math
 from collections import OrderedDict
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 from PIL import Image
@@ -566,7 +566,8 @@ FILAMENTS = ["#ffffff", "#000000", "#8e9089", "#d1d3d5", "#c12e1f", "#ff6a13", "
              "#ec008c", "#f7e6de", "#9d432c", "#e4bd68", "#a6a9aa", "#7c4b00",
              "#f2c4a0",   # pelle (2026-12-01, pupazzetto: prima la pelle finiva sull'oro, giallo)
              "#d9a07a", "#a5694a",   # pelle più scura (sulle foto vere la pelle chiara usciva oro)
-             "#4a2e1f"]   # marrone scuro (capelli castani: uscivano grigi)
+             "#4a2e1f",   # marrone scuro (capelli castani: uscivano grigi)
+             "#0056b8"]   # blu cobalto (2026-12-02: la maglia blu viva del pupazzetto usciva viola)
 SNAP_DE = 30.0
 
 
@@ -1365,23 +1366,39 @@ def _figurine_fields():
             out.append(_choice("chi", "Chi è", "auto",
                                [("auto", "Dalla foto"), ("donna", "Donna"), ("uomo", "Uomo"), ("ragazza", "Ragazza"),
                                 ("ragazzo", "Ragazzo"), ("bambina", "Bambina"), ("bambino", "Bambino")], show_if=kit))
-            out.append(_choice("capelli", "Capelli", "auto",
-                               [("auto", "Dalla foto"), ("corti", "Corti"), ("medi", "Medi"), ("lunghi", "Lunghi"),
-                                ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"), ("ricci", "Ricci"),
-                                ("calvo", "Senza capelli")], show_if=kit))
-            out.append(_choice("barba", "Barba", "auto",
-                               [("auto", "Dalla foto"), ("no", "No"), ("corta", "Corta"), ("lunga", "Lunga"),
-                                ("baffi", "Solo baffi")], show_if=kit))
-            out.append(_choice("occhiali", "Occhiali", "auto",
-                               [("auto", "Come al passo della foto"), ("no", "No"), ("si", "Sì")], show_if=kit))
-            out.append(_choice("sotto", "Sotto", "auto",
-                               [("auto", "Dalla foto"), ("pantaloni", "Pantaloni"), ("pantaloncini", "Pantaloncini"),
-                                ("gonna", "Gonna"), ("vestito", "Vestito")], show_if=kit))
-            out.append(_choice("maniche", "Maniche", "auto",
-                               [("auto", "Dalla foto"), ("lunghe", "Lunghe"), ("corte", "Corte")], show_if=kit))
-            out.append(_choice("forma_testa", "Forma della testa", "normale",
-                               [("tonda", "Tonda"), ("normale", "Un po' squadrata"), ("squadrata", "Squadrata")],
-                               show_if=kit))
+            # scelte con le miniature (2026-12-02, richiesta dell'utente: come
+            # un editor di avatar). "gallery": scheda in cui compaiono; "auto" =
+            # quella più vicina alla foto, mostrata col segno «dalla foto»
+            def g(key, label, default, opts, tab):
+                out.append(_choice(key, label, default, opts, show_if=kit, gallery=tab))
+            g("forma_testa", "Forma della testa", "normale",
+              [("tonda", "Tonda"), ("normale", "Un po' squadrata"), ("squadrata", "Squadrata")], "Viso")
+            g("occhi", "Occhi", "tondi", [("tondi", "Tondi"), ("grandi", "Grandi"), ("sorridenti", "Sorridenti")], "Viso")
+            g("sopracciglia", "Sopracciglia", "arco",
+              [("arco", "Ad arco"), ("dritte", "Dritte"), ("sottili", "Sottili"), ("folte", "Folte")], "Viso")
+            g("naso", "Naso", "normale", [("normale", "Normale"), ("piccolo", "Piccolo"), ("grande", "Grande")], "Viso")
+            g("bocca", "Bocca", "sorriso", [("sorriso", "Sorriso"), ("neutra", "Seria"), ("aperta", "Sorriso aperto")],
+              "Viso")
+            g("orecchie", "Orecchie", "normali",
+              [("normali", "Normali"), ("piccole", "Piccole"), ("grandi", "Grandi")], "Viso")
+            g("capelli", "Capelli", "auto",
+              [("auto", "Dalla foto"), ("rasati", "Rasati"), ("corti", "Corti"), ("medi", "Medi"),
+               ("lunghi", "Lunghi"), ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"), ("ricci", "Ricci"),
+               ("calvo", "Senza capelli")], "Capelli")
+            g("barba", "Barba", "auto",
+              [("auto", "Dalla foto"), ("no", "No"), ("corta", "Corta"), ("lunga", "Lunga"),
+               ("pizzetto", "Pizzetto"), ("baffi", "Solo baffi")], "Barba")
+            g("occhiali", "Occhiali", "auto",
+              [("auto", "Come al passo della foto"), ("no", "No"), ("si", "Rettangolari"), ("tondi", "Tondi"),
+               ("grandi", "Grandi")], "Occhiali")
+            g("collo", "Collo della maglia", "auto",
+              [("auto", "Dalla foto"), ("girocollo", "Girocollo"), ("alto", "Collo alto"), ("v", "Scollo a V"),
+               ("camicia", "Camicia")], "Vestiti")
+            g("maniche", "Maniche", "auto", [("auto", "Dalla foto"), ("lunghe", "Lunghe"), ("corte", "Corte")],
+              "Vestiti")
+            g("sotto", "Sotto", "auto",
+              [("auto", "Dalla foto"), ("pantaloni", "Pantaloni"), ("pantaloncini", "Pantaloncini"),
+               ("gonna", "Gonna"), ("vestito", "Vestito")], "Vestiti")
             out.append(_choice("testa", "Profondità della testa", "normale",
                                [("tonda", "Piena"), ("normale", "Normale"), ("schiacciata", "Schiacciata")],
                                show_if={"forma": ["kit", "sezioni"]}))
@@ -1444,3 +1461,21 @@ def build_pupazzetto(p: dict, colors: List[str], preview: bool) -> S.Model:
 
 
 S.BUILDERS["pupazzetto"] = build_pupazzetto
+
+
+def pupazzetto_auto(params: dict) -> Dict[str, str]:
+    """Le scelte del kit «Dalla foto» già risolte (senza costruire il
+    modello): l'interfaccia segna nelle miniature quella presa dalla foto."""
+    from . import figure_kit
+    from .ideas3d import _img
+    p = S.parse_params("pupazzetto", params)
+    tok = _TUNE.set(dict(FIGURINE_TUNE))
+    try:
+        _img_, _m, _part, _r, meas, zc = figure_kit.measure(_img(p))
+        # "auto" vuol dire «dalla foto»: le altre scelte non contano qui
+        q = {k: v for k, v in p.items() if v != "auto"}
+        return figure_kit.auto_choices({k: "auto" for k in ("capelli", "barba", "sotto", "maniche", "collo")}
+                                       | {k: v for k, v in q.items() if k in ("chi", "occhiali")},
+                                       meas, zc)
+    finally:
+        _TUNE.reset(tok)

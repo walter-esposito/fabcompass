@@ -2543,3 +2543,16 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
   border-width: 2px;
   vertical-align: -1px;
 }
+
+/* pupazzetto a kit: scelte con le miniature (FigureGallery) */
+.fig-gallery { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.fig-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border, #333); }
+.fig-tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 6px 10px; color: var(--muted, #aaa); cursor: pointer; font: inherit; }
+.fig-tabs button.active { color: var(--accent, #f07a2a); border-bottom-color: var(--accent, #f07a2a); }
+.fig-field { display: flex; flex-direction: column; gap: 6px; }
+.fig-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.fig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.fig-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 6px; border-radius: 10px; border: 2px solid transparent; background: #e7e7ec; color: #222; cursor: pointer; font: inherit; font-size: 12px; }
+.fig-tile img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.fig-tile.active { border-color: var(--accent, #f07a2a); box-shadow: 0 0 0 2px rgba(240, 122, 42, 0.25); }
+.fig-badge { position: absolute; top: 4px; left: 4px; font-style: normal; font-size: 10px; background: var(--accent, #f07a2a); color: #fff; border-radius: 6px; padding: 1px 5px; }

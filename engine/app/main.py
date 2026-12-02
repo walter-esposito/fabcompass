@@ -4982,6 +4982,20 @@ def fdm_retro_kinds() -> dict:
     return {"kinds": signs3d.kinds()}
 
 
+class FigureAutoIn(BaseModel):
+    params: Dict[str, Any] = {}
+
+
+@app.post("/api/fdm/figure/auto")
+async def fdm_figure_auto(body: FigureAutoIn) -> dict:
+    """Pupazzetto a kit: le scelte più vicine alla foto (capelli, barba...)."""
+    from .services.fdm import photo_object as fdm_po
+    try:
+        return {"choices": await asyncio.to_thread(fdm_po.pupazzetto_auto, body.params)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/fdm/retro/preview")
 def fdm_retro_preview(body: RetroIn) -> dict:
     try:

@@ -12,6 +12,7 @@ import IdeaThumb from "../../components/IdeaThumb";
 import BusyIndicator from "../../components/BusyIndicator";
 import TouchUp, { OP_COLOR, TOOL_OP, parseEdits, toField, toMm, type Edit, type Tool } from "./TouchUp";
 import type { Vec3 } from "./StlPreview";
+import FigureGallery from "./FigureGallery";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -387,7 +388,10 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const photoField = kind?.fields.find((f) => f.type === "image" && visible(f, values));
   const photoUrl = photoField && values[photoField.key] ? imageUrls[photoField.key] : undefined;
   const isTouch = (f: RetroField) => (f.section ?? "").startsWith("ritocchi");
-  const shapeFields = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key) && !isTouch(f));
+  const shapeAll = basic.filter((f) => !photoFields.includes(f) && !colorKeys.has(f.key) && !isTouch(f));
+  // pupazzetto a kit: le parti si scelgono dalle miniature (FigureGallery)
+  const galleryFields = shapeAll.filter((f) => f.gallery);
+  const shapeFields = shapeAll.filter((f) => !f.gallery);
   const touchFields = kind ? kind.fields.filter((f) => isTouch(f) && visible(f, values)) : [];
 
   // ---- ritocchi a mano: clic sul modello -> [op, x, y, z, r] nel modello
@@ -705,6 +709,14 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             content: (
               <>
                 {shapeFields.map(renderField)}
+                {galleryFields.length > 0 && photoField && (
+                  <FigureGallery
+                    fields={galleryFields}
+                    values={values}
+                    set={(k, v) => set(k, v)}
+                    imageKey={photoField.key}
+                  />
+                )}
                 {advancedBox}
               </>
             ),

@@ -1255,6 +1255,12 @@ export const api = {
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`, { method: "DELETE" }),
   imageGen: (r: { mode: "frontale" | "testo" | "pupazzetto"; image?: string; prompt?: string; style?: string; seed?: number; details?: Record<string, string> }) =>
     http<ImageGenResult>("/api/fdm/imagegen", { method: "POST", body: JSON.stringify(r) }),
+  // pupazzetto a kit: le scelte più vicine alla foto
+  figureAuto: (params: Record<string, string | number>) =>
+    http<{ choices: Record<string, string> }>("/api/fdm/figure/auto", {
+      method: "POST",
+      body: JSON.stringify({ params }),
+    }),
   retroPreview: (r: RetroRequest) =>
     http<RetroPreview>("/api/fdm/retro/preview", { method: "POST", body: JSON.stringify(r) }),
   retroModel: async (r: RetroRequest): Promise<Blob> => {
@@ -2019,6 +2025,9 @@ export interface RetroField {
   /** aiuto con l'IA sotto un campo immagine: lo stile dell'immagine da creare
    *  ("oggetto": anche foto di fronte; "sagoma", "disegno", "foto") */
   assist?: string;
+  /** pupazzetto a kit: scheda delle miniature in cui compare la scelta
+   *  (Viso, Capelli...); immagini in /figure/<chiave>-<valore>.webp */
+  gallery?: string;
 }
 
 export interface ImageGenResult {

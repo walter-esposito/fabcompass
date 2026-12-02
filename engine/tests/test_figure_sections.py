@@ -135,3 +135,31 @@ def test_kit_pupazzetto_intero(finto):
     assert 79 <= m.height <= 84                      # 80 mm + basetta
     assert len({pt.color for pt in m.parts}) >= 3
     assert any("Pupazzetto a kit" in n and "occhiali si" in n and "capelli coda" in n for n in m.notes)
+
+
+def test_kit_parti_del_viso_e_collo(finto):
+    """Le scelte dalle miniature (2026-12-02): ogni variante si costruisce e
+    finisce nel pupazzetto; di serie le prime."""
+    from app.services.fdm import figure_kit as K
+    img, m, part, r, meas, zc = K.measure(base64.b64decode(finto))
+    ch = K.auto_choices({}, meas, zc)
+    assert (ch["occhi"], ch["sopracciglia"], ch["bocca"], ch["naso"], ch["orecchie"], ch["collo"]) == \
+        ("tondi", "arco", "sorriso", "normale", "normali", "girocollo")
+    m1 = S.build("pupazzetto", {"image": finto, "height": 80, "barba": "pizzetto", "occhiali": "tondi",
+                                "occhi": "sorridenti", "sopracciglia": "folte", "bocca": "aperta",
+                                "naso": "grande", "orecchie": "grandi", "collo": "v", "capelli": "rasati"},
+                 preview=True)
+    assert 79 <= m1.height <= 84
+    with pytest.raises(ValueError):
+        S.build("pupazzetto", {"image": finto, "occhi": "boh"}, preview=True)
+
+
+def test_kit_scelte_dalla_foto_api(finto):
+    from fastapi.testclient import TestClient
+    from app import main as main_mod
+    c = TestClient(main_mod.app)
+    r = c.post("/api/fdm/figure/auto", json={"params": {"image": finto}})
+    assert r.status_code == 200
+    ch = r.json()["choices"]
+    assert ch["capelli"] == "corti" and ch["barba"] == "no" and ch["maniche"] == "corte"
+    assert c.post("/api/fdm/figure/auto", json={"params": {}}).status_code == 422

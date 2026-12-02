@@ -36,9 +36,18 @@ from .signs3d import Part, _Ctx
 STEP_PREVIEW = 0.6
 STEP_FINAL = 0.35
 # chiave del campo -> valori (il primo, "auto" = dalla foto)
-HAIR = ("auto", "corti", "medi", "lunghi", "coda", "raccolti", "ricci", "calvo")
-BEARD = ("auto", "no", "corta", "lunga", "baffi")
-GLASSES = ("auto", "no", "si")
+HAIR = ("auto", "rasati", "corti", "medi", "lunghi", "coda", "raccolti", "ricci", "calvo")
+BEARD = ("auto", "no", "corta", "lunga", "pizzetto", "baffi")
+GLASSES = ("auto", "no", "si", "tondi", "grandi")         # "si" = rettangolari
+# parti del viso e della maglia (2026-12-02): non si leggono bene dalla foto,
+# di serie la prima; si scelgono dalle miniature
+EYES = ("tondi", "grandi", "sorridenti")
+BROWS = ("arco", "dritte", "sottili", "folte")
+MOUTH = ("sorriso", "neutra", "aperta")
+NOSE = ("normale", "piccolo", "grande")
+EARS = ("normali", "piccole", "grandi")
+NECK = ("auto", "girocollo", "alto", "v", "camicia")
+FACE_OPTS = {"occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
 SLEEVES = ("auto", "lunghe", "corte")
 HEAD_N = {"tonda": 2.0, "normale": 2.6, "squadrata": 3.4}     # quanto è "squadrata" la testa
@@ -273,6 +282,11 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     if sl == "auto":
         sl = "corte" if _close(c["arm_low"], c["skin"]) else "lunghe"
     out["maniche"] = sl
+    for k, opts in FACE_OPTS.items():
+        v = p.get(k, opts[0])
+        out[k] = v if v in opts else opts[0]
+    nk = p.get("collo", "auto")
+    out["collo"] = "girocollo" if nk not in NECK or nk == "auto" else nk
     return out
 
 
@@ -334,11 +348,14 @@ def build(p: dict, colors: List[str], preview: bool):
     z_neck = z_crotch + body_h
     a, c_ = hw / 2, head_h / 2 * 1.02
     b = a * kd
-    hz = z_neck + head_h / 2
+    # un pezzetto di collo fra la maglia e la testa (col collo alto no:
+    # la maglia arriva sotto il mento)
+    neck_vis = 0.0 if ch["collo"] == "alto" else max(1.6, 0.035 * H)
+    hz = z_neck + head_h / 2 + neck_vis
     td = tw * body_k * 0.9
     W = max(hw, tw + 4 * arm_r) / 2 + 6
     D = max(b, td / 2 + 2, leg_r * 2.2) + 6
-    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + a * 0.3), step)   # spazio per capelli e ricci
+    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + neck_vis + a * (0.75 if ch["capelli"] == "ricci" else 0.3)), step)   # spazio per capelli e ricci
 
     # ---- colori: quelli delle PARTI (pelle, capelli, maglia...), uniti fino
     # al numero di filamenti cominciando dai meno importanti (con la tavolozza
@@ -408,7 +425,25 @@ def build(p: dict, colors: List[str], preview: bool):
         # cintura dei pantaloni: la parte bassa del busto col colore di sotto
         add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + 0.6, td / 2 + 0.6, body_h / 2),
                      min(tw, td) * 0.35), z_crotch + body_h * 0.12 - g.z), C["bottom"])
-    add(capsule(g, (0, 0, z_neck - 2), (0, 0, z_neck + head_h * 0.15), tw * 0.17), C["skin"])
+    neck_r = tw * 0.17
+    add(capsule(g, (0, 0, z_neck - 2), (0, 0, hz - c_ * 0.6), neck_r), C["skin"])
+    if ch["collo"] == "alto":
+        # collo alto: un tubo della maglia fino sotto il mento
+        add(cone(g, (0, 0, z_neck - 1), (0, 0, hz - c_ * 0.82), neck_r + 1.4, neck_r + 1.0), C["top"])
+    elif ch["collo"] == "v":
+        # scollo a V: un triangolo di pelle sul petto
+        zv = z_neck - body_h * 0.3
+        vee = np.minimum(np.minimum((g.z - zv) * 0.55 - np.abs(g.x), -(g.y + td / 2 - 1.2)),
+                         rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + 0.3, td / 2 + 0.3, body_h / 2),
+                              min(tw, td) * 0.35))
+        add(vee.astype(np.float32), C["skin"])
+    elif ch["collo"] == "camicia":
+        # colletto: due punte che scendono sul petto
+        for s in (-1, 1):
+            add(cone(g, (s * neck_r * 1.05, -neck_r * 0.3, z_neck + 0.8),
+                     (s * neck_r * 0.35, -td / 2 - 0.2, z_neck - body_h * 0.13), 1.5, 0.8), C["top"])
+            add(cone(g, (s * neck_r * 1.05, neck_r * 0.2, z_neck + 0.8),
+                     (s * neck_r * 1.05, -neck_r * 0.3, z_neck + 0.8), 1.5, 1.5), C["top"])
     # ---- braccia e mani: lungo i fianchi fino al cavallo, appena aperte;
     # avambraccio che si stringe al polso, mano piccola e piatta col pollice
     for s in (-1, 1):
@@ -474,53 +509,77 @@ def build(p: dict, colors: List[str], preview: bool):
 
     ex, ez, er = a * 0.37, hz - c_ * 0.06, a * 0.15
     brow = C["hair"] if ch["capelli"] != "calvo" else C["beard"]
-    glasses = ch["occhiali"] == "si"
-    frx, frz = er * 1.6, er * 1.25
+    glasses = ch["occhiali"] not in ("no", "auto")
+    frx, frz, fn = {"tondi": (er * 1.42, er * 1.42, 2.0),
+                    "grandi": (er * 1.78, er * 1.5, 2.6)}.get(ch["occhiali"], (er * 1.6, er * 1.25, 3.0))
     fw = max(1.0, a * 0.07)                  # spessore della montatura (si stampa)
     zt = ez + frz * 0.35                     # altezza delle stanghette
 
     # ---- orecchie: appena sotto le stanghette (gli occhiali ci si appoggiano)
-    ear_rz = c_ * 0.17
+    ek = {"piccole": 0.75, "normali": 1.0, "grandi": 1.3}[ch["orecchie"]]
+    ear_rz = c_ * 0.17 * ek
     z_ear = zt - fw * 0.45 - 0.35 - ear_rz
     for s in (-1, 1):
-        ec = surf(2, z_ear, s, out=-a * 0.03)
-        add(ellipsoid(g, ec, (a * 0.11, b * 0.17, ear_rz)), C["skin"])
+        ec = surf(2, z_ear, s, out=-a * 0.03 * ek)
+        add(ellipsoid(g, ec, (a * 0.11 * ek, b * 0.17 * ek, ear_rz)), C["skin"])
 
     # ---- naso
-    add(ellipsoid(g, (0, face_y(0, hz - c_ * 0.18) + 0.5, hz - c_ * 0.18), (a * 0.09, b * 0.12, c_ * 0.08)), C["skin"])
+    nk_ = {"piccolo": 0.72, "normale": 1.0, "grande": 1.35}[ch["naso"]]
+    zn = hz - c_ * (0.18 + 0.02 * (nk_ - 1))
+    add(ellipsoid(g, (0, face_y(0, zn) + 0.5, zn), (a * 0.09 * nk_, b * 0.12 * nk_, c_ * 0.08 * nk_)), C["skin"])
 
     # ---- occhi e sopracciglia (ad arco, più spesse verso il naso)
-    br = max(0.7, c_ * 0.042)
+    br = max(0.7, c_ * 0.042) * {"sottili": 0.7, "folte": 1.4}.get(ch["sopracciglia"], 1.0)
+    br = max(0.6, br)
     for s in (-1, 1):
         y = face_y(s * ex, ez)
         eo = min(er * 0.62, frz - fw / 2 - 0.9) if glasses else er * 0.8
-        add(cut(ellipsoid(g, (s * ex, y, ez), (eo, 1.2, eo * 1.18)), g.y - (y - 0.45)), C["eyes"])
+        if ch["occhi"] == "grandi":
+            eo = min(eo * 1.3, frz - fw / 2 - 0.9) if glasses else eo * 1.3
+        if ch["occhi"] == "sorridenti":
+            # occhi chiusi che sorridono: un archetto ^
+            arc = []
+            for t in np.linspace(-1, 1, 7):
+                xv, zv = ex + t * eo, ez + eo * 0.55 * (1 - t * t) - eo * 0.2
+                arc.append((s * xv, face_y(xv, zv) + 0.1, zv))
+            add(tube(arc, [max(0.6, eo * 0.22)] * len(arc)), C["eyes"])
+        else:
+            add(cut(ellipsoid(g, (s * ex, y, ez), (eo, 1.2, eo * 1.18)), g.y - (y - 0.45)), C["eyes"])
         zb = (ez + frz + fw / 2 + 1.0 + br) if glasses else (ez + er * 1.25 + c_ * 0.06)
         n_pt = 6
         pts, rads = [], []
+        arch = 0.0 if ch["sopracciglia"] == "dritte" else c_ * 0.035
         for i in range(n_pt):
             t = i / (n_pt - 1)
             xv = ex - er * 1.05 + t * er * 2.2
-            zv = zb + c_ * 0.035 * np.sin(np.pi * min(1.0, t * 1.25)) - c_ * 0.015 * t
+            zv = zb + arch * np.sin(np.pi * min(1.0, t * 1.25)) - c_ * 0.015 * t
             pts.append((s * xv, face_y(xv, zv) + 0.2, zv))
-            rads.append(br * (1.15 - 0.5 * t))
+            rads.append(br * ((1.0 - 0.15 * t) if ch["sopracciglia"] == "dritte" else (1.15 - 0.5 * t)))
         add(tube(pts, rads), brow)
 
     # ---- bocca: labbro sotto i baffi (o un sorriso se non c'è la barba)
     zmo = hz - c_ * 0.33                     # baffi
     zlip = zmo - c_ * 0.11
     lip_w, lip_h = a * 0.17, max(0.9, c_ * 0.045)
-    beard_on = ch["barba"] in ("corta", "lunga")
+    beard_on = ch["barba"] in ("corta", "lunga", "pizzetto")
     if beard_on:
         add(ellipsoid(g, (0, face_y(0, zlip) + 0.15, zlip), (lip_w, 1.4, lip_h)), C["skin"])
     else:
-        sm = []
-        for t in (-1.0, -0.5, 0.0, 0.5, 1.0):
-            x_ = lip_w * t
-            # sotto i baffi, se ci sono, il sorriso scende un po'
-            z_ = zlip + c_ * 0.04 * t * t + (-c_ * 0.025 if ch["barba"] == "baffi" else c_ * 0.02)
-            sm.append((x_, face_y(x_, z_) + 0.15, z_))
-        add(tube(sm, [max(0.55, c_ * 0.022)] * len(sm)), C["eyes"])
+        # sotto i baffi, se ci sono, la bocca scende un po'
+        zb0 = zlip + (-c_ * 0.025 if ch["barba"] == "baffi" else c_ * 0.02)
+        if ch["bocca"] == "aperta":
+            # sorriso aperto: mezzaluna scura
+            mo = ellipsoid(g, (0, face_y(0, zb0) + 0.1, zb0), (lip_w * 0.95, 1.3, c_ * 0.1))
+            add(cut(mo, zb0 + c_ * 0.01 - g.z), C["eyes"])
+        else:
+            curve = 0.0 if ch["bocca"] == "neutra" else c_ * 0.04
+            wk = 0.7 if ch["bocca"] == "neutra" else 1.0
+            sm = []
+            for t in (-1.0, -0.5, 0.0, 0.5, 1.0):
+                x_ = lip_w * wk * t
+                z_ = zb0 + curve * t * t
+                sm.append((x_, face_y(x_, z_) + 0.15, z_))
+            add(tube(sm, [max(0.55, c_ * 0.022)] * len(sm)), C["eyes"])
 
     # ---- barba: dalle basette (davanti all'orecchio) lungo la mascella fino
     # al mento; dietro l'orecchio scende e lascia libera la nuca
@@ -528,22 +587,30 @@ def build(p: dict, colors: List[str], preview: bool):
         # bordo alto: sotto il labbro al centro (pizzetto), agli angoli della
         # bocca, poi sale sulle guance fino alla basetta DAVANTI all'orecchio;
         # dietro l'orecchio riparte sotto il lobo e scende lungo la mascella
-        ang = [-90, -72, -52, -30, -14, -7, -3, 12, 35, 90]
-        top = [zlip - lip_h - 0.9, zlip + lip_h, zmo - c_ * 0.03, hz - c_ * 0.24,
-               z_ear + ear_rz * 0.85, z_ear + ear_rz * 0.85, z_ear - ear_rz * 1.05,
-               z_ear - ear_rz * 1.5, hz - c_ * 0.85, hz - c_ * 1.3]
+        if ch["barba"] == "pizzetto":
+            # pizzetto: solo attorno alla bocca e sul mento
+            ang = [-90, -70, -58, -50, 90]
+            top = [zlip - lip_h - 0.9, zlip + lip_h, zmo - c_ * 0.03, hz - c_ * 2, hz - c_ * 2]
+        else:
+            ang = [-90, -72, -52, -30, -14, -7, -3, 12, 28, 45, 90]
+            top = [zlip - lip_h - 0.9, zlip + lip_h, zmo - c_ * 0.03, hz - c_ * 0.24,
+                   z_ear + ear_rz * 0.85, z_ear + ear_rz * 0.85, z_ear - ear_rz * 1.05,
+                   z_ear - ear_rz * 1.6, hz - c_ * 0.8, hz - c_ * 1.2, hz - c_ * 1.5]
         z_top = np.interp(phi_g, ang, top).astype(np.float32)
-        # più folta in basso (mento), sottile sulle guance
+        # più folta in basso (mento), sottile sulle guance, e sempre più
+        # sottile dietro la mascella: nessun gradino sotto l'orecchio
         th = 0.9 + 1.3 * np.clip((hz - c_ * 0.5 - g.z) / (c_ * 0.45), 0, 1)
+        th = th * np.clip((40 - phi_g) / 40, 0.2, 1)
         bf = cut(head_f(g.x, g.y, g.z) + th, z_top - g.z)
         bf = cut(bf, b * 0.45 - g.y)             # niente barba sulla nuca
-        chin_z = hz - c_ * (0.88 if ch["barba"] == "corta" else 1.05)
+        chin_z = hz - c_ * (1.05 if ch["barba"] == "lunga" else 0.88)
+        cw = 0.28 if ch["barba"] == "pizzetto" else 0.42
         bf = np.maximum(bf, ellipsoid(g, (0, -b * 0.5, chin_z),
-                                      (a * 0.42, b * 0.42, c_ * (0.2 if ch["barba"] == "corta" else 0.4))))
+                                      (a * cw, b * 0.42, c_ * (0.4 if ch["barba"] == "lunga" else 0.2))))
         # bocca libera attorno al labbro (margine 0,8 mm)
         bf = cut(bf, -(ellipsoid(g, (0, face_y(0, zlip) - 1.0, zlip), (lip_w + 0.8, 4.0, lip_h + 0.8))))
         add(bf, C["beard"])
-    if ch["barba"] in ("corta", "lunga", "baffi"):
+    if ch["barba"] in ("corta", "lunga", "baffi", "pizzetto"):
         # baffi: due ciuffi che scendono verso gli angoli della bocca
         rm = max(0.9, c_ * 0.07)
         for s in (-1, 1):
@@ -552,11 +619,63 @@ def build(p: dict, colors: List[str], preview: bool):
             pts = [(s * x_, face_y(x_, z_) + 0.1, z_) for x_, z_ in zip(xs_, zs_)]
             add(tube(pts, [rm, rm * 0.95, rm * 0.75, rm * 0.5]), C["beard"])
 
+    def curls(hair, z_line):
+        """Riccioli: sfere fitte (spirale di Fibonacci) appoggiate sopra la
+        calotta, solo dove ci sono i capelli. Ogni sfera si calcola solo nel
+        suo pezzetto di griglia (centinaia di sfere sull'intera griglia
+        erano troppo lente)."""
+        rng = np.random.default_rng(7)
+        rc = a * 0.155
+        n_pts = 400
+        idx = np.arange(n_pts) + 0.5
+        uz = 1 - 2 * idx / n_pts
+        rr_ = np.sqrt(1 - uz * uz)
+        th_ = np.pi * (1 + 5 ** 0.5) * idx
+        # un po' di disordine: la spirale regolare si vedeva (maglia di lana)
+        th_ = th_ + rng.uniform(-0.35, 0.35, n_pts)
+        uz = np.clip(uz + rng.uniform(-0.03, 0.03, n_pts), -1, 1)
+        rr_ = np.sqrt(1 - uz * uz)
+        ux, uy = rr_ * np.cos(th_), rr_ * np.sin(th_)
+        zl = np.asarray(z_line, np.float32)
+        out = hair.copy()
+        for layer, (lift, kr) in enumerate(((0.07, 1.0), (0.18, 0.95))):
+            for x_, y_, z_ in zip(ux, uy, uz):
+                if layer == 1 and z_ < 0.15:
+                    continue                                   # secondo strato solo in cima
+                # punto della testa in quella direzione
+                q = (abs(x_ / a) ** n_head + abs(y_ / b) ** n_head + abs(z_ / c_) ** n_head) ** (-1.0 / n_head)
+                px_, py_, pz_ = x_ * q, y_ * q, hz + z_ * q
+                # è nella zona dei capelli? (sopra l'attaccatura in quel punto)
+                ix = int(round((px_ - g.lo[0]) / g.step))
+                iy = int(round((py_ - g.lo[1]) / g.step))
+                if not (0 <= ix < g.shape[0] and 0 <= iy < g.shape[1]):
+                    continue
+                zl_here = float(zl[ix, iy, 0]) if zl.shape[2] == 1 else float(np.interp(pz_, g.z[0, 0], zl[ix, iy]))
+                if pz_ < zl_here - rc * 0.3:
+                    continue
+                k = 1 + lift * (1 + 0.6 * max(0.0, z_))           # più volume in cima
+                cx_, cy_, cz_ = px_ * k, py_ * k, hz + (pz_ - hz) * k
+                r = rc * kr * rng.uniform(0.85, 1.15)
+                lo_ = np.floor((np.array([cx_, cy_, cz_]) - r - g.lo) / g.step).astype(int)
+                hi_ = np.ceil((np.array([cx_, cy_, cz_]) + r - g.lo) / g.step).astype(int) + 1
+                lo_ = np.maximum(lo_, 0)
+                hi_ = np.minimum(hi_, np.array(g.shape))
+                if (hi_ <= lo_).any():
+                    continue
+                sx = g.x[lo_[0]:hi_[0]]
+                sy = g.y[:, lo_[1]:hi_[1]]
+                sz = g.z[:, :, lo_[2]:hi_[2]]
+                f = r - np.sqrt((sx - cx_) ** 2 + (sy - cy_) ** 2 + (sz - cz_) ** 2)
+                sl = out[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]]
+                np.maximum(sl, f, out=sl)
+        # riccioli un po' fusi fra loro (a ciuffi, non acini d'uva)
+        return gaussian_filter(out, 0.45 / max(g.step, 1e-6))
+
     # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
     if hs != "calvo":
-        shell = head_f(g.x, g.y, g.z) + (a * 0.12 if hs == "ricci" else a * 0.07)
-        back_lo = {"corti": 0.3, "medi": -0.1, "lunghi": -0.1, "coda": 0.1, "raccolti": 0.1, "ricci": 0.0}[hs]
+        shell = head_f(g.x, g.y, g.z) + {"ricci": a * 0.12, "rasati": max(0.6, a * 0.025)}.get(hs, a * 0.07)
+        back_lo = {"rasati": 0.3, "corti": 0.3, "medi": -0.1, "lunghi": -0.1, "coda": 0.1, "raccolti": 0.1, "ricci": 0.6}[hs]
         ax = np.clip(np.abs(g.x) / a, 0, 1)
         z_front = hz + c_ * (0.5 - 0.28 * ax ** 2.5)
         z_back = hz - c_ * back_lo
@@ -582,14 +701,10 @@ def build(p: dict, colors: List[str], preview: bool):
         elif hs == "raccolti":
             hair = np.maximum(hair, ellipsoid(g, (0, b * 0.55, hz + c_ * 0.85), (a * 0.36, a * 0.36, a * 0.32)))
         elif hs == "ricci":
-            rng = np.random.default_rng(1)
-            for _ in range(36):
-                th_, ph_ = rng.uniform(0, 2 * np.pi), rng.uniform(-0.2, 1.1)
-                px_, py_ = a * 1.08 * np.cos(ph_) * np.cos(th_), b * 1.08 * np.cos(ph_) * np.sin(th_)
-                pz_ = hz + c_ * 1.05 * np.sin(ph_)
-                if py_ < -b * 0.2 and pz_ < hz + c_ * 0.45:
-                    continue                                  # il viso resta libero
-                hair = np.maximum(hair, ellipsoid(g, (px_, py_, pz_), (a * 0.2,) * 3))
+            # chioma riccia piena (2026-12-02: prima pochi pallini sparsi su una
+            # calotta liscia): tanti riccioli fitti su tutta la zona dei capelli,
+            # in due strati, più alti in cima; il viso resta libero
+            hair = curls(hair, z_line)
         add(hair, C["hair"])
 
     # ---- occhiali: montatura davanti agli occhi; stanghette lungo il fianco
@@ -600,7 +715,7 @@ def build(p: dict, colors: List[str], preview: bool):
         gl = None
         for s in (-1, 1):
             y = min(face_y(s * (ex - rx * 0.6), ez), face_y(s * (ex + rx * 0.6), ez)) - 0.3
-            fr = frame(g, (s * ex, y, ez), rx, rz, w, 1.5)
+            fr = frame(g, (s * ex, y, ez), rx, rz, w, 1.5, fn)
             x_end = ex + rx * 0.9
             # angolo del bordo esterno della lente sulla testa
             phi0 = float(np.degrees(np.arctan2(face_y(x_end, zt), x_end)))
@@ -663,8 +778,8 @@ def build(p: dict, colors: List[str], preview: bool):
         disc = m3.Manifold.cylinder(2.0, rad, rad, 96)
         disc = disc - m3.Manifold.batch_boolean([place(q) for _c, q in pieces], m3.OpType.Add)
         out.append(Part("Basetta", base_c, P._mesh(disc)))
-    names = {"capelli": "capelli", "barba": "barba", "occhiali": "occhiali", "sotto": "sotto", "maniche": "maniche"}
-    chosen = ", ".join(f"{names[k]} {v}" for k, v in ch.items())
+    names = ("capelli", "barba", "occhiali", "sotto", "maniche")
+    chosen = ", ".join(f"{k} {ch[k]}" for k in names)
     ctx.notes.append(f"Pupazzetto a kit: {chosen}. Ogni scelta si cambia in «Forma e misure».")
     ctx.notes.append("Si stampa con i supporti attivi (li accendo io) e strati da 0,12-0,16 mm.")
     process_set = {"enable_support": "1"}
