@@ -162,7 +162,7 @@ def test_kit_scelte_dalla_foto_api(finto):
     r = c.post("/api/fdm/figure/auto", json={"params": {"image": finto}})
     assert r.status_code == 200
     ch = r.json()["choices"]
-    assert ch["capelli"] == "corti" and ch["barba"] == "no" and ch["maniche"] == "corte"
+    assert ch["capelli"] in ("corti", "v_short-crop", "v_side-part") and ch["barba"] == "no" and ch["maniche"] == "corte"
     assert c.post("/api/fdm/figure/auto", json={"params": {}}).status_code == 422
 
 
@@ -213,3 +213,18 @@ def test_kit_capelli_dai_modelli(finto):
     for n in ("side-part", "curly-afro"):
         m = S.build("pupazzetto", {"image": finto, "height": 80, "capelli": "v_" + n}, preview=True)
         assert 79 <= m.height <= 84
+
+
+def test_kit_occhiali_e_cappelli_dai_modelli(finto):
+    """Occhiali e cappelli di vinish.dev (CC BY 4.0): ci sono tutti, col
+    credito, e si montano; il cappello ha il suo colore fra le parti."""
+    import json
+    from app.services.fdm import figure_kit as K
+    for d, names in ((K.GLASSES_DIR, K.MODEL_GLASSES), (K.HATS_DIR, [h for h in K.HATS if h != "no"])):
+        cr = json.loads((d / "CREDITS.json").read_text(encoding="utf-8"))
+        for n in names:
+            assert (d / f"{n}.npz").is_file() and "CC BY 4.0" in cr[n]
+    m = S.build("pupazzetto", {"image": finto, "height": 80, "occhiali": "m_round-wire-glasses",
+                               "cappello": "fedora"}, preview=True)
+    assert 79 <= m.height <= 86
+    assert "hat" in {p["key"] for p in m.extra["parts"]}

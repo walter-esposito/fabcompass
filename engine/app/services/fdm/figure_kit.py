@@ -42,12 +42,22 @@ STEP_FINAL = 0.35
 HAIR_DIR = Path(__file__).resolve().parent / "hair"
 MODEL_HAIR = ("side-part", "short-crop", "buzz-cut", "spiky", "mohawk", "bob-cut", "wavy-shoulder",
               "long-straight", "ponytail", "top-bun", "double-braids", "curly-afro")
+# occhiali e cappelli di vinish.dev (CC BY 4.0, scripts/import_vinish_accessories.py)
+GLASSES_DIR = Path(__file__).resolve().parent / "glasses"
+HATS_DIR = Path(__file__).resolve().parent / "hats"
+MODEL_GLASSES = ("round-wire-glasses", "browline-glasses", "half-moon-reading-glasses", "square-sunglasses",
+                 "aviator-sunglasses", "cat-eye-sunglasses", "heart-sunglasses", "sport-wrap-sunglasses")
+HATS = ("no", "baseball-cap", "beanie", "beret", "bucket-hat", "flat-cap", "fedora", "bowler-hat", "cowboy-hat",
+        "straw-sun-hat", "top-hat", "chef-hat", "witch-hat")
+HAT_LIFT = 0.028                     # metri del manichino
 # testa del manichino dei modelli (metri): mezza larghezza, in alto, in basso, mezza profondità
 MANNEQUIN = (0.077, 0.118, 0.10, 0.104)
-HAIR = ("auto", "rasati", "corti", "ciuffo", "medi", "caschetto", "mossi", "lunghi", "asimmetrico", "coda",
+HAIR = ("auto", "rasati", "corti", "ciuffo", "medi", "spettinati", "caschetto", "mossi", "lunghi", "asimmetrico", "coda",
         "raccolti", "ricci", "calvo") + tuple("v_" + n for n in MODEL_HAIR)
 BEARD = ("auto", "no", "corta", "lunga", "pizzetto", "baffi")
-GLASSES = ("auto", "no", "si", "tondi", "grandi", "ovali", "gatto", "aviatore", "clubmaster")   # "si" = rettangolari
+GLASSES = ("auto", "no", "si", "tondi", "grandi", "ovali", "gatto", "aviatore", "clubmaster") + tuple(
+    "m_" + n for n in ("round-wire-glasses", "browline-glasses", "half-moon-reading-glasses", "square-sunglasses",
+                       "aviator-sunglasses", "cat-eye-sunglasses", "heart-sunglasses", "sport-wrap-sunglasses"))
 # parti del viso e della maglia (2026-12-02): non si leggono bene dalla foto,
 # di serie la prima; si scelgono dalle miniature
 EYES = ("tondi", "grandi", "sorridenti")
@@ -59,11 +69,22 @@ CHEEKS = ("media", "alta", "bassa")          # quanto sale la barba sulle guance
 NECK = ("auto", "girocollo", "alto", "v", "camicia")
 PART_LABELS = {"skin": "Pelle", "hair": "Capelli", "brows": "Sopracciglia", "beard": "Barba",
                "eyes": "Occhi e bocca", "glasses": "Occhiali", "top": "Maglia", "sleeve": "Maniche",
-               "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta"}
+               "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta", "hat": "Cappello"}
 FACE_OPTS = {"guance": CHEEKS, "occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
 SLEEVES = ("auto", "lunghe", "corte")
 HEAD_N = {"tonda": 2.0, "normale": 2.6, "squadrata": 3.4}     # quanto è "squadrata" la testa
+
+
+def _hat_box(hat: str):
+    """Ingombro del cappello in coordinate del manichino: (x, y in alto, z)."""
+    if not hat or hat == "no":
+        return None
+    try:
+        v = np.load(HATS_DIR / f"{hat}.npz")["v"].astype(np.float32)
+    except OSError:
+        return None
+    return float(np.abs(v[:, 0]).max()), float(v[:, 1].max()), float(np.abs(v[:, 2]).max())
 
 
 def _hair_top(hs: str, a: float, c_: float) -> float:
@@ -360,7 +381,7 @@ def auto_hair(f: Optional[dict], has_hair: bool) -> str:
     if f["bottom"] >= 0.85 and f["width"] >= 1.08:
         return "v_bob-cut"
     if f["bottom"] >= 0.85:
-        return "medi"
+        return "spettinati"
     if abs(f["side"]) > 0.2 or f["top_h"] > 0.3:
         return "v_side-part"
     return "v_short-crop"
@@ -459,6 +480,8 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     for k, opts in FACE_OPTS.items():
         v = p.get(k, opts[0])
         out[k] = v if v in opts else opts[0]
+    hat = p.get("cappello", "no")
+    out["cappello"] = hat if hat in HATS else "no"
     nk = p.get("collo", "auto")
     out["collo"] = "girocollo" if nk not in NECK or nk == "auto" else nk
     return out
@@ -529,7 +552,14 @@ def build(p: dict, colors: List[str], preview: bool):
     td = tw * body_k * 0.9
     W = max(hw, tw + 4 * arm_r) / 2 + 6
     D = max(b, td / 2 + 2, leg_r * 2.2) + 6
-    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + neck_vis + _hair_top(ch["capelli"], a, c_)), step)   # spazio per capelli e ricci
+    top_room = _hair_top(ch["capelli"], a, c_)
+    hb = _hat_box(ch["cappello"])
+    if hb is not None:
+        # cappello: tesa larga e cupola alta (in proporzione alla nostra testa)
+        W = max(W, a * hb[0] / MANNEQUIN[0] + 4)
+        D = max(D, b * hb[2] / MANNEQUIN[3] + 4)
+        top_room = max(top_room, c_ * ((hb[1] + HAT_LIFT) / MANNEQUIN[1] - 1.0) + 4)
+    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + neck_vis + top_room), step)   # spazio per capelli e ricci
 
     # ---- colori: quelli delle PARTI (pelle, capelli, maglia...), uniti fino
     # al numero di filamenti cominciando dai meno importanti (con la tavolozza
@@ -560,6 +590,7 @@ def build(p: dict, colors: List[str], preview: bool):
     if C.get("beard") is None:
         C["beard"] = C["hair"] if ch["capelli"] != "calvo" else C["eyes"]
     C["glasses"] = C["eyes"]
+    C["hat"] = C["top"]                          # di serie come la maglia; si cambia in «Colore di ogni parte»
     C["brows"] = C["hair"] if ch["capelli"] != "calvo" else C["beard"]
     # colore di ogni parte scelto dall'utente (2026-12-02): "pelle:0,..."
     # (indice del filamento); vince su quello deciso dalla foto
@@ -587,6 +618,8 @@ def build(p: dict, colors: List[str], preview: bool):
         present.insert(present.index("eyes") + 1, "glasses")
     if ch["maniche"] == "lunghe":
         present.insert(present.index("top") + 1, "sleeve")
+    if ch["cappello"] != "no":
+        present.insert(1, "hat")
 
     box = (g.lo, step, g.shape)
     comps: List[Tuple[object, int]] = []      # (solido, colore) dal meno al più importante
@@ -759,6 +792,17 @@ def build(p: dict, colors: List[str], preview: bool):
     glasses = ch["occhiali"] not in ("no", "auto")
     _gk = GLASS_SHAPES.get(ch["occhiali"], GLASS_SHAPES["si"])
     frx, frz, fn, gx = er * _gk[0], er * _gk[1], _gk[2], _gk[3]
+    gm = None
+    if ch["occhiali"].startswith("m_"):
+        # occhiali di un modello: stessa larghezza della nostra montatura
+        dat_ = np.load(GLASSES_DIR / f"{ch['occhiali'][2:]}.npz")
+        v_ = dat_["v"].astype(np.float64)
+        w0 = float(np.abs(v_[:, 0]).max())
+        sg = (ex + er * 1.6) / w0
+        ymid = float((v_[:, 1].min() + v_[:, 1].max()) / 2)
+        frx = w0 * sg - ex
+        frz = float(v_[:, 1].max() - v_[:, 1].min()) / 2 * sg
+        gm = (dat_, sg, ymid)
     fw = max(1.0, a * 0.07)                  # spessore della montatura (si stampa)
     zt = ez + frz * 0.35                     # altezza delle stanghette
 
@@ -1086,6 +1130,20 @@ def build(p: dict, colors: List[str], preview: bool):
                 chain(pts, rads)
             for pe in (-20, -165, 15, 165, 50, 130, 90):
                 chain(*on_head(pe, 60, pe, 10 if abs(abs(pe) - 90) > 40 else -5, a * 0.1, a * 0.06))
+        elif hs == "spettinati":
+            # mossi spettinati (2026-12-02, dall'immagine dell'utente): frangia
+            # folta pettinata di lato, volume in cima, ciocche ondulate che
+            # coprono le orecchie e arrivano alla nuca con le punte aperte
+            for p0_, p1_, e1 in ((-35, -150, 34), (-45, -130, 30), (-55, -110, 30), (-62, -92, 34), (-50, -72, 42)):
+                pts, rads = on_head(p0_, 84, p1_, e1, a * 0.22, a * 0.13, n_=8, lift=a * 0.05, lift_end=a * 0.03)
+                # un'onda di lato lungo la ciocca
+                pts = [(x_ + a * 0.04 * np.sin(np.pi * 2 * i / (len(pts) - 1)), y_, z_)
+                       for i, (x_, y_, z_) in enumerate(pts)]
+                chain(pts, rads)
+            for pe in (-28, -158, -5, -178, 20, 160, 45, 135, 70, 110, 90):
+                pts, rads = on_head(pe * 0.5 + rng.uniform(-8, 8), 84, pe, 0, a * 0.22, a * 0.18,
+                                    lift=a * 0.05, lift_end=a * 0.02)
+                chain(*down(pts, rads, pe, z_end, a * 1.13, b * 1.14, a * 0.12, wave=5.0, curl=1.14, n_=4))
         elif hs == "asimmetrico":
             # lato sinistro rasato; frangia lunga che attraversa la fronte e
             # scende sul lato destro fino al mento
@@ -1097,53 +1155,75 @@ def build(p: dict, colors: List[str], preview: bool):
                 chain(*down(pts, rads, pe, z_end, a * 1.1, b * 1.12, a * 0.1))
         return out
 
-    def model_hair(name):
-        """Capelli da un modello di vinish.dev (CC BY 4.0, cartella hair/):
-        ogni punto tiene la sua distanza dalla testa del manichino ma va
-        sulla nostra testa (più grande e squadrata); la superficie diventa
-        un solido pieno (i modelli sono fatti di fogli aperti)."""
-        import trimesh
+    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True):
+        """Punti di una superficie (mm) -> solido pieno: le celle toccate,
+        ingrossate di rv_mm, riempite dentro; solo nel loro riquadro."""
         from scipy import ndimage
-        dat = np.load(HAIR_DIR / f"{name}.npz")
-        mesh = trimesh.Trimesh(dat["v"].astype(np.float64), dat["f"], process=False)
-        area = float(mesh.area)
-        k_m = a / MANNEQUIN[0]                               # mm della nostra testa per metro del manichino
-        n_pts = int(min(700_000, area * (k_m / (step * 0.6)) ** 2))
-        pts, _ = trimesh.sample.sample_surface(mesh, max(n_pts, 20000), seed=1)
-        X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
-        # coordinate del manichino normalizzate (testa ~ sfera di raggio 1)
-        nx_ = X / MANNEQUIN[0]
-        nz_ = np.where(Y >= 0, Y / MANNEQUIN[1], Y / MANNEQUIN[2])
-        ny_ = -Z / MANNEQUIN[3]                              # davanti: +Z nel modello, -y da noi
-        d = np.sqrt(nx_ ** 2 + ny_ ** 2 + nz_ ** 2) + 1e-9
-        ux, uy, uz = nx_ / d, ny_ / d, nz_ / d
-        # raggio della nostra testa (superellissoide) in quella direzione
-        sr = (np.abs(ux) ** n_head + np.abs(uy) ** n_head + np.abs(uz) ** n_head) ** (-1.0 / n_head)
-        rr = sr + (d - 1.0)
-        px_ = ux * rr * a
-        py_ = uy * rr * b
-        pz_ = hz + uz * rr * c_
-        px_ = px_ * np.where(pz_ < hz, 1 - JAW * np.clip((hz - pz_) / c_, 0, 1) ** 2, 1.0)
         ix = np.round((px_ - g.lo[0]) / g.step).astype(int)
         iy = np.round((py_ - g.lo[1]) / g.step).astype(int)
         iz = np.round((pz_ - g.lo[2]) / g.step).astype(int)
         ok = (ix >= 0) & (iy >= 0) & (iz >= 0) & (ix < g.shape[0]) & (iy < g.shape[1]) & (iz < g.shape[2])
         ix, iy, iz = ix[ok], iy[ok], iz[ok]
-        # solo nel riquadro dei capelli (su tutta la griglia ci voleva troppo)
+        f = np.full(g.shape, -5.0, np.float32)
+        if not len(ix):
+            return f
         m_ = 6
         lo_ = np.maximum([ix.min() - m_, iy.min() - m_, iz.min() - m_], 0)
         hi_ = np.minimum([ix.max() + m_ + 1, iy.max() + m_ + 1, iz.max() + m_ + 1], g.shape)
         occ = np.zeros(tuple(int(v) for v in hi_ - lo_), bool)
         occ[ix - lo_[0], iy - lo_[1], iz - lo_[2]] = True
-        rv = max(2, int(round(0.8 / g.step)))               # fogli sottili: almeno ~1,5 mm (e niente buchi)
+        rv = max(1, int(round(rv_mm / g.step)))
         occ = ndimage.binary_dilation(occ, iterations=rv)
-        occ = ndimage.binary_fill_holes(occ)
+        if fill:
+            occ = ndimage.binary_fill_holes(occ)
         inside = ndimage.distance_transform_edt(occ)
         outside = ndimage.distance_transform_edt(~occ)
-        sub = gaussian_filter(((inside - outside) * g.step).astype(np.float32), 1.0)
-        f = np.full(g.shape, -5.0, np.float32)
-        f[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]] = sub
+        f[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]] = gaussian_filter(
+            ((inside - outside) * g.step).astype(np.float32), 1.0)
         return f
+
+    def mannequin_field(path, dy=0.0):
+        """Un pezzo pensato per la testa del manichino (capelli, cappelli)
+        sulla nostra testa: ogni punto tiene la sua distanza dalla testa."""
+        import trimesh
+        dat = np.load(path)
+        mesh = trimesh.Trimesh(dat["v"].astype(np.float64), dat["f"], process=False)
+        k_m = a / MANNEQUIN[0]
+        n_pts = int(min(700_000, float(mesh.area) * (k_m / (step * 0.6)) ** 2))
+        pts, _ = trimesh.sample.sample_surface(mesh, max(n_pts, 20000), seed=1)
+        X, Y, Z = pts[:, 0], pts[:, 1] + dy, pts[:, 2]
+        nx_ = X / MANNEQUIN[0]
+        nz_ = np.where(Y >= 0, Y / MANNEQUIN[1], Y / MANNEQUIN[2])
+        ny_ = -Z / MANNEQUIN[3]
+        d = np.sqrt(nx_ ** 2 + ny_ ** 2 + nz_ ** 2) + 1e-9
+        ux, uy, uz = nx_ / d, ny_ / d, nz_ / d
+        sr = (np.abs(ux) ** n_head + np.abs(uy) ** n_head + np.abs(uz) ** n_head) ** (-1.0 / n_head)
+        rr = sr + (d - 1.0)
+        px_, py_, pz_ = ux * rr * a, uy * rr * b, hz + uz * rr * c_
+        px_ = px_ * np.where(pz_ < hz, 1 - JAW * np.clip((hz - pz_) / c_, 0, 1) ** 2, 1.0)
+        return points_field(px_, py_, pz_)
+
+    def model_glasses(y_back):
+        """Montatura (e lenti colorate) di un modello, davanti agli occhi:
+        ingrossata ad almeno ~1 mm, altrimenti non si stampa."""
+        import trimesh
+        dat_, sg, ymid = gm
+        out_f = None
+        for vk, fk in (("v", "f"), ("lv", "lf")):
+            if not len(dat_[fk]):
+                continue
+            mesh = trimesh.Trimesh(dat_[vk].astype(np.float64), dat_[fk], process=False)
+            n_pts = int(min(400_000, float(mesh.area) * (sg / (step * 0.5)) ** 2))
+            pts, _ = trimesh.sample.sample_surface(mesh, max(n_pts, 5000), seed=1)
+            zmin = float(dat_["v"][:, 2].min())
+            f_ = points_field(pts[:, 0] * sg, y_back - (pts[:, 2] - zmin) * sg, ez + (pts[:, 1] - ymid) * sg,
+                              rv_mm=0.5, fill=False)
+            out_f = f_ if out_f is None else np.maximum(out_f, f_)
+        return out_f
+
+    def model_hair(name):
+        """Capelli da un modello di vinish.dev (CC BY 4.0, cartella hair/)."""
+        return mannequin_field(HAIR_DIR / f"{name}.npz")
 
     # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
@@ -1156,7 +1236,7 @@ def build(p: dict, colors: List[str], preview: bool):
             # lato sinistro rasato, destro pieno
             shell = np.where(g.x < 0, head_f(g.x, g.y, g.z) + max(0.6, a * 0.025), shell).astype(np.float32)
         back_lo = {"rasati": 0.3, "corti": 0.3, "ciuffo": 0.3, "medi": -0.1, "lunghi": -0.1, "caschetto": 0.0,
-                   "mossi": -0.1, "asimmetrico": 0.3, "coda": 0.1, "raccolti": 0.1, "ricci": 0.6}[hs]
+                   "mossi": -0.1, "spettinati": 0.0, "asimmetrico": 0.3, "coda": 0.1, "raccolti": 0.1, "ricci": 0.6}[hs]
         ax = np.clip(np.abs(g.x) / a, 0, 1)
         z_front = hz + c_ * (0.5 - 0.28 * ax ** 2.5)
         z_back = hz - c_ * back_lo
@@ -1165,12 +1245,14 @@ def build(p: dict, colors: List[str], preview: bool):
         z_line = z_front * (1 - wb) + z_back * wb
         hair = cut(shell, g.z - z_line)
         z_end = None
-        if hs in ("medi", "lunghi", "caschetto", "mossi", "asimmetrico"):
+        if hs in ("medi", "lunghi", "caschetto", "mossi", "asimmetrico", "spettinati"):
             # chioma: scende dalla calotta (stessa sezione della testa, un po'
             # più larga) fino a z_end, aperta solo davanti al viso; fondo tondo
             z_end = {"medi": hz - c_ * 0.75, "lunghi": hz - c_ - body_h * 0.35, "caschetto": hz - c_ * 0.62,
-                     "mossi": hz - c_ - body_h * 0.12, "asimmetrico": hz - c_ * 0.7}[hs]
-            ra, rb_ = {"caschetto": (a * 1.12, b * 1.13), "mossi": (a * 1.16, b * 1.16)}.get(hs, (a * 1.08, b * 1.1))
+                     "mossi": hz - c_ - body_h * 0.12, "asimmetrico": hz - c_ * 0.7,
+                     "spettinati": hz - c_ * 0.72}[hs]
+            ra, rb_ = {"caschetto": (a * 1.12, b * 1.13), "mossi": (a * 1.16, b * 1.16),
+                       "spettinati": (a * 1.13, b * 1.14)}.get(hs, (a * 1.08, b * 1.1))
             q = (np.abs(g.x / ra) ** 2.4 + np.abs(g.y / rb_) ** 2.4) ** (1 / 2.4)
             r_end = a * 0.25
             drape = np.minimum((1 - q) * min(ra, rb_), g.z - z_end - r_end * (1 - np.clip(q, 0, 1)))
@@ -1192,13 +1274,19 @@ def build(p: dict, colors: List[str], preview: bool):
             hair = curls(hair, z_line)
         if hs in ("corti", "medi", "lunghi", "coda", "raccolti"):
             hair = locks(hair, hs, z_end)
-        elif hs in ("caschetto", "mossi", "ciuffo", "asimmetrico"):
+        elif hs in ("caschetto", "mossi", "ciuffo", "asimmetrico", "spettinati"):
             hair = styled(hair, hs, z_end)
         if hs in ("rasati", "corti", "coda", "raccolti", "ciuffo"):
             # i capelli corti girano attorno all'orecchio (prima lo coprivano in alto)
             for ec_ in ear_cs:
                 hair = cut(hair, -ellipsoid(g, ec_, (a * 0.3, b * 0.24 * ek, ear_rz * (1.75 if style == "punta" else 1.3))))
         add(hair, C["hair"])
+
+    # ---- cappello (modello di vinish.dev), sopra i capelli
+    if ch["cappello"] != "no":
+        # più in alto che sulla testa vera: sul pupazzetto gli occhi sono più
+        # in alto e la tesa li copriva
+        add(mannequin_field(HATS_DIR / f"{ch['cappello']}.npz", dy=HAT_LIFT), C["hat"])
 
     # ---- occhiali: montatura davanti agli occhi; stanghette lungo il fianco
     # della testa, SOPRA l'orecchio, e giù dietro l'orecchio
@@ -1215,7 +1303,7 @@ def build(p: dict, colors: List[str], preview: bool):
         gl = None
         for s in (-1, 1):
             y = min(face_y(s * (ex - rx * 0.6), ez), face_y(s * (ex + rx * 0.6), ez)) - 0.3
-            fr = lens_frame(g, (s * ex, y, ez), rx, rz, w, 1.5, fn, s, **gx)
+            fr = lens_frame(g, (s * ex, y, ez), rx, rz, w, 1.5, fn, s, **gx) if gm is None else model_glasses(y)
             x_end = ex + rx * 0.9
             # angolo del bordo esterno della lente sulla testa
             phi0 = float(np.degrees(np.arctan2(face_y(x_end, zt), x_end)))

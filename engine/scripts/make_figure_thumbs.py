@@ -88,12 +88,13 @@ K.STEP_PREVIEW = 0.4                                  # dettagli sottili (stangh
 
 BASE = {"image": B64, "height": 80, "base": "piatto", "chi": "uomo", "capelli": "corti", "barba": "no",
         "occhiali": "no", "sotto": "pantaloni", "maniche": "corte"}
-FACE = ("capelli", "barba", "guance", "occhiali", "occhi", "sopracciglia", "bocca", "naso", "orecchie", "forma_testa")
+FACE = ("capelli", "barba", "guance", "cappello", "occhiali", "occhi", "sopracciglia", "bocca", "naso", "orecchie", "forma_testa")
 BODY = ("collo", "maniche", "sotto")
 CHOICES = {
     "capelli": [v for v in K.HAIR if v != "auto"],
     "barba": [v for v in K.BEARD if v != "auto"],
     "guance": list(K.CHEEKS),
+    "cappello": list(K.HATS),
     "occhiali": [v for v in K.GLASSES if v != "auto"],
     "occhi": list(K.EYES), "sopracciglia": list(K.BROWS), "bocca": list(K.MOUTH),
     "naso": list(K.NOSE), "orecchie": list(K.EARS),

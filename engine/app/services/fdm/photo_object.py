@@ -1396,7 +1396,7 @@ def _figurine_fields():
                ("punta", "A punta (elfo)"), ("attaccate", "Attaccate alla testa")], "Viso")
             g("capelli", "Capelli", "auto",
               [("auto", "Dalla foto"), ("rasati", "Rasati"), ("corti", "Corti"), ("ciuffo", "Ciuffo"),
-               ("medi", "Medi"), ("caschetto", "Caschetto"), ("mossi", "Mossi"), ("lunghi", "Lunghi"),
+               ("medi", "Medi"), ("spettinati", "Mossi spettinati"), ("caschetto", "Caschetto"), ("mossi", "Mossi"), ("lunghi", "Lunghi"),
                ("asimmetrico", "Asimmetrico"), ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"),
                ("ricci", "Ricci"), ("calvo", "Senza capelli"),
                # modelli di vinish.dev (CC BY 4.0), adattati alla testa del pupazzetto
@@ -1413,7 +1413,18 @@ def _figurine_fields():
             g("occhiali", "Occhiali", "auto",
               [("auto", "Come al passo della foto"), ("no", "No"), ("si", "Rettangolari"), ("tondi", "Tondi"),
                ("ovali", "Ovali"), ("grandi", "Grandi"), ("gatto", "A gatto"), ("aviatore", "Aviatore"),
-               ("clubmaster", "Bordo spesso sopra")], "Occhiali")
+               ("clubmaster", "Bordo spesso sopra"),
+               # modelli di vinish.dev (CC BY 4.0)
+               ("m_round-wire-glasses", "Tondi in filo"), ("m_browline-glasses", "Browline"),
+               ("m_half-moon-reading-glasses", "Mezzaluna da lettura"), ("m_square-sunglasses", "Da sole squadrati"),
+               ("m_aviator-sunglasses", "Da sole aviatore"), ("m_cat-eye-sunglasses", "Da sole a gatto"),
+               ("m_heart-sunglasses", "Da sole a cuore"), ("m_sport-wrap-sunglasses", "Da sole sportivi")],
+              "Occhiali")
+            g("cappello", "Cappello", "no",
+              [("no", "Nessuno"), ("baseball-cap", "Berretto da baseball"), ("beanie", "Cuffia"), ("beret", "Basco"),
+               ("bucket-hat", "Pescatora"), ("flat-cap", "Coppola"), ("fedora", "Fedora"), ("bowler-hat", "Bombetta"),
+               ("cowboy-hat", "Da cowboy"), ("straw-sun-hat", "Di paglia"), ("top-hat", "Cilindro"),
+               ("chef-hat", "Da cuoco"), ("witch-hat", "Da strega")], "Cappelli")
             g("collo", "Collo della maglia", "auto",
               [("auto", "Dalla foto"), ("girocollo", "Girocollo"), ("alto", "Collo alto"), ("v", "Scollo a V"),
                ("camicia", "Camicia")], "Vestiti")
