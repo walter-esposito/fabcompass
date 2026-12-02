@@ -97,6 +97,7 @@ from .services import inventory as inventory_svc
 from .services import spools as spools_svc
 from .services import spoolman as spoolman_svc
 from .services import academy
+from .services import my_machines
 from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
     BambuLanClient,
@@ -898,6 +899,7 @@ def cnc_machine_set_connection(machine_id: str, body: CncConnectionIn) -> dict:
     stored = conn_store.get_stored(machine_id) or {}
     stored.update({"host": host, "port": body.port})
     conn_store.save_config(machine_id, stored)
+    _mine_add(machine_id)
     return {"host": host, "port": body.port}
 
 
@@ -2550,7 +2552,68 @@ def _save_user_machine(profile: dict) -> MachineProfile:
     tmp.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, d / f"{m.id}.json")
     MACHINES[m.id] = m
+    _mine_add(m.id)
     return m
+
+
+# ------------------------------------------------ le mie macchine (2026-12-02)
+
+
+def _initial_mine() -> List[str]:
+    """Prima volta (file assente): macchine aggiunte dall'utente + quelle
+    collegate in rete (Makera compresa). Il modulo laser della Z1 va con la
+    Z1: è la stessa macchina."""
+    ids = [mid for mid in MACHINES if mid not in _BUILTIN_MACHINES]
+    for c in list_connections()["connections"]:
+        if c["configured"]:
+            ids.append(c["machine_id"])
+    if "makera_z1pro" in ids and "makera_z1pro_laser" in MACHINES:
+        ids.append("makera_z1pro_laser")
+    return ids
+
+
+def _mine_add(machine_id: str) -> None:
+    """Aggiunta o collegata: entra fra le mie macchine (mai blocca la chiamata)."""
+    try:
+        my_machines.add(machine_id, _initial_mine() if not my_machines.exists() else ())
+        if machine_id == "makera_z1pro" and "makera_z1pro_laser" in MACHINES:
+            my_machines.add("makera_z1pro_laser")
+    except OSError:
+        logging.getLogger(__name__).warning("non riesco a salvare le mie macchine")
+
+
+def _mine_payload() -> dict:
+    ids = my_machines.load()
+    if ids is None:
+        ids = my_machines.save(_initial_mine())
+    return {"ids": [i for i in ids if i in MACHINES]}
+
+
+class _MineBody(BaseModel):
+    machine_id: str
+
+
+@app.get("/api/my-machines")
+def get_my_machines() -> dict:
+    """Le macchine dell'utente (Profili → «Le tue macchine»)."""
+    return _mine_payload()
+
+
+@app.post("/api/my-machines")
+def add_my_machine(body: _MineBody) -> dict:
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    _mine_payload()                      # crea l'elenco iniziale se manca
+    _mine_add(body.machine_id)
+    return _mine_payload()
+
+
+@app.delete("/api/my-machines/{machine_id}")
+def remove_my_machine(machine_id: str) -> dict:
+    """Toglie dalle mie macchine (il profilo di serie resta in OrcaForge)."""
+    _mine_payload()
+    my_machines.remove(machine_id)
+    return _mine_payload()
 
 
 @app.get("/api/machines/catalog")
@@ -2582,6 +2645,7 @@ async def add_catalog_machine(body: _CatalogAddBody) -> dict:
         raise HTTPException(status_code=409, detail="OrcaSlicer non trovato: installalo e riprova")
     mid = fdm_catalog.machine_id(body.vendor, body.preset)
     if mid in MACHINES:
+        _mine_add(mid)
         return MACHINES[mid].model_dump()
     try:
         profile = await asyncio.to_thread(fdm_catalog.make_profile, root, body.vendor, body.preset)
@@ -2613,6 +2677,8 @@ async def delete_user_machine(machine_id: str) -> dict:
         (_config.USER_MACHINES_DIR / f"{machine_id}.json").unlink()
     except FileNotFoundError:
         pass
+    if my_machines.exists():
+        my_machines.remove(machine_id)
     return {"ok": True, "id": machine_id}
 
 
@@ -6658,6 +6724,7 @@ def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
         cfg["uuid"] = conn_uuid
         cfg["access_code"] = access_code
     saved = conn_store.save_config(machine_id, cfg)
+    _mine_add(machine_id)
     resp: dict = {
         "machine_id": machine_id,
         "type": saved["type"],

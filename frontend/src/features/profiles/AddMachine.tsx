@@ -31,9 +31,16 @@ interface Row {
   key: string;
 }
 
-export default function AddMachine({ onAdded }: { onAdded: (m: MachineProfile) => void }) {
+export default function AddMachine({
+  onAdded,
+  fixedKind,
+}: {
+  onAdded: (m: MachineProfile) => void;
+  // procedura guidata di Profili: tipo già scelto, niente titolo né selettore
+  fixedKind?: Kind;
+}) {
   const { t } = useTranslation();
-  const [kind, setKind] = useState<Kind>("fdm");
+  const [kind, setKind] = useState<Kind>(fixedKind ?? "fdm");
   const [done, setDone] = useState<MachineProfile | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const { hash, search } = useLocation();
@@ -50,12 +57,12 @@ export default function AddMachine({ onAdded }: { onAdded: (m: MachineProfile) =
   }, [hash, search]);
 
   return (
-    <div className="panel add-machine" id="aggiungi" ref={ref}>
-      <h2>{t("Aggiungi la tua macchina")}</h2>
-      <p className="muted">
+    <div className={fixedKind ? "add-machine" : "panel add-machine"} id="aggiungi" ref={ref}>
+      {!fixedKind && <h2>{t("Aggiungi la tua macchina")}</h2>}
+      {!fixedKind && <p className="muted">
         {t("La tua macchina non è nell'elenco? Aggiungila qui: per le stampanti 3D basta cercarla, per laser e CNC bastano le misure.")}
-      </p>
-      <div className="seg" role="group" aria-label={t("Tipo di macchina")}>
+      </p>}
+      {!fixedKind && <div className="seg" role="group" aria-label={t("Tipo di macchina")}>
         {(
           [
             ["fdm", "Stampante 3D"],
@@ -75,7 +82,7 @@ export default function AddMachine({ onAdded }: { onAdded: (m: MachineProfile) =
             {t(label)}
           </button>
         ))}
-      </div>
+      </div>}
 
       {done ? (
         <Added machine={done} onMore={() => setDone(null)} />

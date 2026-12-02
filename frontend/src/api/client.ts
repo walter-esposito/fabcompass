@@ -315,6 +315,12 @@ export const api = {
   // CNC o laser Grbl con le misure dell'utente.
   addCustomMachine: (body: Record<string, unknown>) =>
     http<MachineProfile>("/api/machines/custom", { method: "POST", body: JSON.stringify(body) }),
+  // Le mie macchine (Profili → «Le tue macchine»)
+  myMachines: () => http<{ ids: string[] }>("/api/my-machines"),
+  addMyMachine: (machineId: string) =>
+    http<{ ids: string[] }>("/api/my-machines", { method: "POST", body: JSON.stringify({ machine_id: machineId }) }),
+  removeMyMachine: (machineId: string) =>
+    http<{ ids: string[] }>(`/api/my-machines/${encodeURIComponent(machineId)}`, { method: "DELETE" }),
   deleteMachine: (id: string) =>
     http<{ ok: boolean; id: string }>(`/api/machines/${encodeURIComponent(id)}`, { method: "DELETE" }),
   tools: () => http<Tool[]>("/api/tools"),

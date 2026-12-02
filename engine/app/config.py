@@ -22,6 +22,8 @@ USER_MACHINES_DIR = DATA_DIR / "machines"
 CALIBRATIONS_PATH = DATA_DIR / "calibrations.json"
 # Scelte FDM per stampante (services/fdm/purge.py): {machine_id: {"purge": ...}}
 FDM_PREFS_PATH = DATA_DIR / "fdm_prefs.json"
+# Le macchine dell'utente mostrate in Profili (services/my_machines.py)
+MY_MACHINES_PATH = DATA_DIR / "my_machines.json"
 # Mappe del piano CNC (cnc/autolevel.py): <machine_id>.json
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto

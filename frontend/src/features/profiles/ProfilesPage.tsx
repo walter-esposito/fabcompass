@@ -1,29 +1,31 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { ConnectionInfo, MachineProfile, Material, Tool } from "../../types";
 import { Step } from "../../components/Guided";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
-import { CONNECTIONS_CHANGED } from "../connections/NetworkScan";
+import NetworkScan, { CONNECTIONS_CHANGED } from "../connections/NetworkScan";
 import AddMachine from "./AddMachine";
 import "./profiles.css";
 
-// Profili (2026-12-02, richiesta utente: «non vedo la Makera Z1, ma in CNC
-// è connessa»): la pagina parte dalle MACCHINE dell'utente, raggruppate per
-// tipo, con lo stato del collegamento e cosa ci si può fare; poi aggiungere
-// quella che manca e collegarla in rete. Utensili e materiali (dati per
-// esperti) restano in fondo, richiusi.
+// Profili (2026-12-02, richieste utente): «Le tue macchine» mostra SOLO le
+// macchine dell'utente (aggiunte, collegate o scelte: /api/my-machines),
+// raggruppate per tipo, con lo stato del collegamento. Per ogni tipo un
+// pulsante apre una procedura guidata: scegli il modello -> collegala -> fatto.
+// Utensili e materiali (dati per esperti) restano in fondo, richiusi.
 
 type Proc = "fdm" | "cnc" | "laser";
 
-const GROUPS: { id: Proc; title: string; what: string; to: string; open: string }[] = [
+const GROUPS: { id: Proc; title: string; what: string; to: string; open: string; add: string; empty: string }[] = [
   {
     id: "fdm",
     title: "Stampa 3D",
     what: "Prepari le stampe con il profilo giusto; se è collegata in rete la avvii e la segui da qui.",
     to: "/fdm",
     open: "Vai a Stampa 3D",
+    add: "Aggiungi una stampante 3D",
+    empty: "Non hai ancora aggiunto una stampante 3D.",
   },
   {
     id: "cnc",
@@ -31,6 +33,8 @@ const GROUPS: { id: Proc; title: string; what: string; to: string; open: string 
     what: "Fresi e incidi legno, plastica e alluminio: OrcaForge calcola i percorsi della punta.",
     to: "/cnc",
     open: "Vai alla CNC",
+    add: "Aggiungi una CNC",
+    empty: "Non hai ancora aggiunto una CNC.",
   },
   {
     id: "laser",
@@ -38,18 +42,14 @@ const GROUPS: { id: Proc; title: string; what: string; to: string; open: string 
     what: "Incidi foto e disegni, tagli legno sottile e cartone.",
     to: "/laser",
     open: "Vai al laser",
+    add: "Aggiungi un laser",
+    empty: "Non hai ancora aggiunto un laser.",
   },
 ];
 
 function statusOf(c: ConnectionInfo | undefined): { label: string; cls: string; hint: string } {
   if (!c) return { label: "Solo file", cls: "badge-muted", hint: "Prepari il file e lo porti alla macchina con la chiavetta." };
-  if (c.configured) {
-    return {
-      label: "Collegata in rete",
-      cls: "badge-ok",
-      hint: c.host ? `${c.host}` : "",
-    };
-  }
+  if (c.configured) return { label: "Collegata in rete", cls: "badge-ok", hint: c.host ?? "" };
   if (c.type === "makera" && c.process === "laser")
     return { label: "Con Makera Controller o chiavetta", cls: "badge-muted", hint: c.detail ?? "" };
   if (c.type === "usb") return { label: "Cavo USB o scheda", cls: "badge-muted", hint: "Si usa con il cavo USB o con la scheda di memoria." };
@@ -59,21 +59,25 @@ function statusOf(c: ConnectionInfo | undefined): { label: string; cls: string; 
 
 export default function ProfilesPage() {
   const { t } = useTranslation();
+  const { hash, search } = useLocation();
   const [machines, setMachines] = useState<MachineProfile[]>([]);
+  const [mine, setMine] = useState<string[] | null>(null);
   const [conns, setConns] = useState<ConnectionInfo[]>([]);
   const [tools, setTools] = useState<Tool[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [error, setError] = useState("");
+  const [wizard, setWizard] = useState<Proc | null>(null);
 
-  async function removeMachine(m: MachineProfile) {
-    if (!window.confirm(t("Togliere «{{name}}» dalle tue macchine?", { name: m.name }))) return;
-    try {
-      await api.deleteMachine(m.id);
-      setMachines((cur) => cur.filter((x) => x.id !== m.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
+  // dai link «aggiungi la tua macchina» delle altre pagine (#aggiungi,
+  // ?catalogo=… dalla ricerca in rete): si apre la procedura per le stampanti 3D
+  useEffect(() => {
+    if (hash === "#aggiungi" || new URLSearchParams(search).get("catalogo")) setWizard("fdm");
+  }, [hash, search]);
+
+  const reload = useCallback(() => {
+    void api.listConnections().then((r) => setConns(r.connections)).catch(() => undefined);
+    void api.myMachines().then((r) => setMine(r.ids)).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     Promise.all([api.machines(), api.tools(), api.materials()])
@@ -91,25 +95,35 @@ export default function ProfilesPage() {
       );
   }, [t]);
 
-  // stato dei collegamenti: si aggiorna quando si collega una macchina qui sotto
+  // stato dei collegamenti e mie macchine: si aggiornano quando si collega
+  // una macchina qui (collegarla la aggiunge da sola alle mie macchine)
   useEffect(() => {
-    let alive = true;
-    const load = () =>
-      api
-        .listConnections()
-        .then((r) => alive && setConns(r.connections))
-        .catch(() => undefined);
-    load();
-    window.addEventListener(CONNECTIONS_CHANGED, load);
-    const id = window.setInterval(load, 15000);
+    reload();
+    window.addEventListener(CONNECTIONS_CHANGED, reload);
+    const id = window.setInterval(reload, 15000);
     return () => {
-      alive = false;
-      window.removeEventListener(CONNECTIONS_CHANGED, load);
+      window.removeEventListener(CONNECTIONS_CHANGED, reload);
       window.clearInterval(id);
     };
-  }, []);
+  }, [reload]);
+
+  async function removeMachine(m: MachineProfile) {
+    if (!window.confirm(t("Togliere «{{name}}» dalle tue macchine?", { name: m.name }))) return;
+    try {
+      if (m.user_added === true) {
+        // aggiunta da te: si toglie anche il profilo
+        await api.deleteMachine(m.id);
+        setMachines((cur) => cur.filter((x) => x.id !== m.id));
+      }
+      const r = await api.removeMyMachine(m.id);
+      setMine(r.ids);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   const connById = new Map(conns.map((c) => [c.machine_id, c]));
+  const mineSet = new Set(mine ?? []);
   const goConnect = () => document.getElementById("collega")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
@@ -119,7 +133,7 @@ export default function ProfilesPage() {
           <p className="overline">{t("Sistema")}</p>
           <h1>{t("Le tue macchine")}</h1>
           <p className="sub">
-            {t("Qui vedi le macchine che OrcaForge conosce, se sono collegate e cosa puoi farci. Se la tua manca la aggiungi al passo 2, e al passo 3 la colleghi in rete.")}
+            {t("Qui trovi solo le tue macchine: quelle che hai aggiunto o collegato. Per aggiungerne una premi il pulsante del tipo giusto: ti guidiamo noi.")}
           </p>
         </div>
       </div>
@@ -130,79 +144,99 @@ export default function ProfilesPage() {
         title={t("Le tue macchine")}
         help={t("«Collegata in rete»: OrcaForge le manda il lavoro e la segue da solo. Le altre funzionano lo stesso: prepari il file e lo porti con la chiavetta o con il cavo.")}
       >
-        {GROUPS.map((gr) => {
-          const list = machines.filter((m) => m.process === gr.id);
-          if (list.length === 0) return null;
-          return (
-            <div key={gr.id} className="prof-group">
-              <h4 className="prof-group-title">
-                <span className={`badge badge-${gr.id}`}>{t(gr.title)}</span>{" "}
-                <span className="muted small">{t(gr.what)}</span>
-              </h4>
-              <div className="prof-cards">
-                {list.map((m) => {
-                  const c = connById.get(m.id);
-                  const st = statusOf(c);
-                  const canConnect = !!c && !c.configured && c.type !== "usb" && c.type !== "handoff";
-                  return (
-                    <div key={m.id} className="prof-card">
-                      <div className="prof-card-head">
-                        <strong>{m.name}</strong>
-                        <span className={`badge ${st.cls}`}>{t(st.label)}</span>
-                      </div>
-                      <div className="muted small">
-                        {m.model}
-                        {m.bed ? ` · ${m.bed.x} × ${m.bed.y}${m.bed.z ? ` × ${m.bed.z}` : ""} mm` : ""}
-                        {m.process === "laser" && m.laser?.max_power_w ? ` · ${m.laser.max_power_w} W` : ""}
-                      </div>
-                      {st.hint && <div className="muted small prof-hint">{t(st.hint)}</div>}
-                      <div className="prof-actions">
-                        <Link className="btn btn-secondary small" to={gr.to}>
-                          {t(gr.open)}
-                        </Link>
-                        {canConnect &&
-                          (c?.type === "makera" ? (
-                            m.process === "cnc" && (
-                              <Link className="btn btn-ghost small" to="/cnc">
-                                {t("Collegala dalla pagina CNC")}
-                              </Link>
-                            )
-                          ) : (
-                            <button type="button" className="btn btn-ghost small" onClick={goConnect}>
-                              {t("Collegala in rete")}
+        {mine === null && <div className="muted">{t("Caricamento…")}</div>}
+        {mine !== null &&
+          GROUPS.map((gr) => {
+            const list = machines.filter((m) => m.process === gr.id && mineSet.has(m.id));
+            return (
+              <div key={gr.id} className="prof-group">
+                <div className="prof-group-title">
+                  <span className={`badge badge-${gr.id}`}>{t(gr.title)}</span>{" "}
+                  <span className="muted small">{t(gr.what)}</span>
+                  {list.length > 0 && wizard !== gr.id && (
+                    <button type="button" className="btn btn-ghost small prof-add" onClick={() => setWizard(gr.id)}>
+                      + {t(gr.add)}
+                    </button>
+                  )}
+                </div>
+                {list.length === 0 && wizard !== gr.id && (
+                  <div className="prof-empty">
+                    <span className="muted">{t(gr.empty)}</span>
+                    <button type="button" className="btn btn-secondary small" onClick={() => setWizard(gr.id)}>
+                      + {t(gr.add)}
+                    </button>
+                  </div>
+                )}
+                {wizard === gr.id && (
+                  <AddWizard
+                    proc={gr.id}
+                    machines={machines}
+                    mine={mineSet}
+                    conns={connById}
+                    onMachines={(m) => setMachines((cur) => [...cur.filter((x) => x.id !== m.id), m])}
+                    onMine={setMine}
+                    onClose={() => {
+                      setWizard(null);
+                      reload();
+                    }}
+                  />
+                )}
+                {list.length > 0 && (
+                  <div className="prof-cards">
+                    {list.map((m) => {
+                      const c = connById.get(m.id);
+                      const st = statusOf(c);
+                      const canConnect = !!c && !c.configured && c.type !== "usb" && c.type !== "handoff";
+                      return (
+                        <div key={m.id} className="prof-card">
+                          <div className="prof-card-head">
+                            <strong>{m.name}</strong>
+                            <span className={`badge ${st.cls}`}>{t(st.label)}</span>
+                          </div>
+                          <div className="muted small">
+                            {m.model}
+                            {m.bed ? ` · ${m.bed.x} × ${m.bed.y}${m.bed.z ? ` × ${m.bed.z}` : ""} mm` : ""}
+                            {m.process === "laser" && m.laser?.max_power_w ? ` · ${m.laser.max_power_w} W` : ""}
+                          </div>
+                          {st.hint && <div className="muted small prof-hint">{t(st.hint)}</div>}
+                          <div className="prof-actions">
+                            <Link className="btn btn-secondary small" to={gr.to}>
+                              {t(gr.open)}
+                            </Link>
+                            {canConnect &&
+                              (c?.type === "makera" ? (
+                                m.process === "cnc" && (
+                                  <Link className="btn btn-ghost small" to="/cnc">
+                                    {t("Collegala dalla pagina CNC")}
+                                  </Link>
+                                )
+                              ) : (
+                                <button type="button" className="btn btn-ghost small" onClick={goConnect}>
+                                  {t("Collegala in rete")}
+                                </button>
+                              ))}
+                            <button type="button" className="btn btn-ghost small" onClick={() => void removeMachine(m)}>
+                              {t("Togli")}
                             </button>
-                          ))}
-                        {m.user_added === true && (
-                          <button type="button" className="btn btn-ghost small" onClick={() => void removeMachine(m)}>
-                            {t("Togli")}
-                          </button>
-                        )}
-                      </div>
-                      {m.user_added === true && <span className="badge badge-muted prof-mine">{t("Aggiunta da te")}</span>}
-                    </div>
-                  );
-                })}
+                          </div>
+                          {m.user_added === true && <span className="badge badge-muted prof-mine">{t("Aggiunta da te")}</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
       </Step>
 
-      <h2 className="conn-title">
-        <span className="guided-n">2</span> {t("Manca la tua macchina? Aggiungila")}
-      </h2>
-      <p className="muted prof-step-help">
-        {t("Scegli il tipo, poi marca e modello: per le stampanti 3D usiamo il profilo ufficiale del produttore. Niente file da scrivere.")}
-      </p>
-      <AddMachine onAdded={(m) => setMachines((cur) => [...cur.filter((x) => x.id !== m.id), m])} />
-
       <h2 className="conn-title" id="collega">
-        <span className="guided-n">3</span> {t("Collegala in rete")}
+        <span className="guided-n">2</span> {t("Collegala in rete")}
       </h2>
       <p className="muted prof-step-help">
         {t("Accendi la macchina sulla stessa rete Wi-Fi del PC e premi «Cerca stampanti in rete»: OrcaForge la trova da sola. La Makera Z1 si collega anche dalla pagina CNC.")}
       </p>
-      <ConnectionsPanel />
+      <ConnectionsPanel only={mine ?? []} />
 
       <details className="panel prof-expert">
         <summary>
@@ -259,5 +293,135 @@ export default function ProfilesPage() {
         </div>
       </details>
     </section>
+  );
+}
+
+// Procedura guidata «Aggiungi una stampante 3D / una CNC / un laser»:
+// 1) scegli il modello (profili già pronti o catalogo / misure a mano),
+// 2) collegala (se si può), 3) fatto.
+function AddWizard({
+  proc,
+  machines,
+  mine,
+  conns,
+  onMachines,
+  onMine,
+  onClose,
+}: {
+  proc: Proc;
+  machines: MachineProfile[];
+  mine: Set<string>;
+  conns: Map<string, ConnectionInfo>;
+  onMachines: (m: MachineProfile) => void;
+  onMine: (ids: string[]) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [picked, setPicked] = useState<MachineProfile | null>(null);
+  const [other, setOther] = useState(false);
+  const [err, setErr] = useState("");
+  const ready = machines.filter((m) => m.process === proc && !mine.has(m.id) && m.user_added !== true);
+
+  async function pick(m: MachineProfile) {
+    setErr("");
+    try {
+      const r = await api.addMyMachine(m.id);
+      onMine(r.ids);
+      setPicked(m);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const c = picked ? conns.get(picked.id) : undefined;
+  const title =
+    proc === "fdm" ? t("Aggiungi una stampante 3D") : proc === "cnc" ? t("Aggiungi una CNC") : t("Aggiungi un laser");
+
+  return (
+    <div className="prof-wizard">
+      <div className="prof-wizard-head">
+        <strong>{title}</strong>
+        <button type="button" className="btn btn-ghost small" onClick={onClose}>
+          {t("Chiudi")}
+        </button>
+      </div>
+      {err && <div className="status-err">{err}</div>}
+
+      {!picked && !other && (
+        <>
+          <p className="small">
+            <span className="guided-n">1</span> {t("Qual è la tua? Toccala.")}
+          </p>
+          {ready.length > 0 && (
+            <div className="prof-pick">
+              {ready.map((m) => (
+                <button key={m.id} type="button" className="btn btn-secondary" onClick={() => void pick(m)}>
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="btn btn-ghost small" onClick={() => setOther(true)}>
+            {proc === "fdm"
+              ? t("Non c'è? Cercala fra le 1000 e più stampanti dei profili ufficiali")
+              : t("Non c'è? Inserisci le sue misure")}
+          </button>
+        </>
+      )}
+
+      {!picked && other && (
+        <>
+          <button type="button" className="btn btn-ghost small" onClick={() => setOther(false)}>
+            ← {t("Torna all'elenco")}
+          </button>
+          {/* Dopo l'aggiunta AddMachine mostra già il passo per collegarla in rete */}
+          <AddMachine
+            fixedKind={proc}
+            onAdded={(m) => {
+              onMachines(m);
+              void api.myMachines().then((r) => onMine(r.ids)).catch(() => undefined);
+            }}
+          />
+        </>
+      )}
+
+      {picked && (
+        <>
+          <p className="status-ok">✓ {t("Aggiunta: {{name}}.", { name: picked.name })}</p>
+          <p className="small">
+            <span className="guided-n">2</span> {t("Collegala")}
+          </p>
+          {c?.type === "makera" ? (
+            c.process === "cnc" ? (
+              <p>
+                {t("Accendi la Z1 e collegala dalla pagina CNC: «Cerca in rete» la trova da sola.")}{" "}
+                <Link to="/cnc">{t("Apri la pagina CNC")}</Link>
+              </p>
+            ) : (
+              <p className="muted">{t("Il modulo laser si usa con la stessa Z1: il file si invia con Makera Controller o con la chiavetta.")}</p>
+            )
+          ) : c?.configured ? (
+            <p className="muted">{t("È già collegata in rete.")}</p>
+          ) : c?.type === "usb" || !c ? (
+            <p className="muted">{t("Si usa con il cavo USB o con la chiavetta / scheda di memoria: non c'è niente da collegare.")}</p>
+          ) : c.type === "handoff" ? (
+            <p className="muted">{c.detail}</p>
+          ) : (
+            <>
+              <p className="muted">
+                {t("Accendila nella stessa rete Wi-Fi del PC e cercala: OrcaForge trova l'indirizzo da solo. Puoi farlo anche dopo, al passo 2 di questa pagina.")}
+              </p>
+              <NetworkScan focus={picked.id} compact />
+            </>
+          )}
+          <p className="small">
+            <span className="guided-n">3</span> {t("Fatto: la trovi fra le tue macchine e nella scelta della macchina.")}
+          </p>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            {t("Fatto")}
+          </button>
+        </>
+      )}
+    </div>
   );
 }

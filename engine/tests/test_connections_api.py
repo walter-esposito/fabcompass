@@ -801,3 +801,43 @@ def test_fdm_job_usa_la_stampante_del_form(client, monkeypatch):
     assert r.status_code == 202, r.text
     assert r.json()["machine_id"] == A1
     main_mod._JOBS.pop(r.json()["id"], None)
+
+
+# ------------------------------------------------------------------
+# Le mie macchine (Profili → «Le tue macchine», 2026-12-02)
+# ------------------------------------------------------------------
+
+
+def test_mie_macchine_iniziali_sono_le_collegate(client):
+    """Primo avvio: solo le collegate (e le aggiunte), non tutti i profili di serie."""
+    _configure(client)                                    # A1 collegata
+    client.post("/api/cnc/machines/makera_z1pro/connection", json={"host": "192.168.1.49"})
+    ids = client.get("/api/my-machines").json()["ids"]
+    assert A1 in ids and "makera_z1pro" in ids
+    # il modulo laser della Z1 è la stessa macchina
+    assert "makera_z1pro_laser" in ids
+    assert KOBRA not in ids and "genmitsu_3018_rex" not in ids
+
+
+def test_mie_macchine_aggiungi_togli(client):
+    assert client.get("/api/my-machines").json()["ids"] == []
+    r = client.post("/api/my-machines", json={"machine_id": "genmitsu_3018_rex"})
+    assert r.status_code == 200 and r.json()["ids"] == ["genmitsu_3018_rex"]
+    assert client.post("/api/my-machines", json={"machine_id": "non_esiste"}).status_code == 404
+    # collegarla in rete la aggiunge da sola
+    _configure(client)
+    assert A1 in client.get("/api/my-machines").json()["ids"]
+    r = client.delete("/api/my-machines/genmitsu_3018_rex")
+    assert r.status_code == 200 and "genmitsu_3018_rex" not in r.json()["ids"]
+    # il profilo di serie resta
+    assert any(m["id"] == "genmitsu_3018_rex" for m in client.get("/api/machines").json())
+
+
+def test_mie_macchine_custom_aggiunta_e_tolta(client, tmp_path):
+    body = {"process": "cnc", "name": "La mia CNC di prova", "x": 300, "y": 200, "z": 50}
+    r = client.post("/api/machines/custom", json=body)
+    assert r.status_code == 201, r.text
+    mid = r.json()["id"]
+    assert mid in client.get("/api/my-machines").json()["ids"]
+    client.delete(f"/api/machines/{mid}")
+    assert mid not in client.get("/api/my-machines").json()["ids"]

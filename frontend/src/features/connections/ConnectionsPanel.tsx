@@ -56,7 +56,7 @@ const RINKHALS_GUIDE =
 const BAMBU_LAN_GUIDE =
   "La stampante usa Bambu-LAN (rete privata). Serve IP, numero di serie e codice di accesso LAN. 1) IP e codice di accesso: touchscreen della stampante → Impostazioni → WLAN (A1/A1 mini) o Rete. 2) Numero di serie: touchscreen → Impostazioni → Dispositivo, o app Bambu Handy. 3) Premi 'Prova connessione', poi 'Salva'. Con firmware recenti, per comandare la stampa da qui può servire attivare 'Modalità sviluppatore' nelle impostazioni LAN.";
 
-export default function ConnectionsPanel() {
+export default function ConnectionsPanel({ only }: { only?: string[] } = {}) {
   const { t } = useTranslation();
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,11 +98,11 @@ export default function ConnectionsPanel() {
 <div className="panel muted">{t("Caricamento connessioni…")}</div>
       ) : error ? (
 <div className="panel"><div className="error">{error}</div></div>
-      ) : connections.length === 0 ? (
+      ) : (only ? connections.filter((c) => only.includes(c.machine_id)) : connections).length === 0 ? (
 <div className="panel muted">{t("Nessuna macchina nella lista connessioni.")}</div>
       ) : (
         <>
-          {connections.map((c) => (
+          {(only ? connections.filter((c) => only.includes(c.machine_id)) : connections).map((c) => (
             <ConnectionRow
               key={c.machine_id}
               conn={c}
