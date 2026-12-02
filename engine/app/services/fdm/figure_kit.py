@@ -338,7 +338,7 @@ def build(p: dict, colors: List[str], preview: bool):
     td = tw * body_k * 0.9
     W = max(hw, tw + 4 * arm_r) / 2 + 6
     D = max(b, td / 2 + 2, leg_r * 2.2) + 6
-    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4), step)
+    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + a * 0.3), step)   # spazio per capelli e ricci
 
     # ---- colori: quelli delle PARTI (pelle, capelli, maglia...), uniti fino
     # al numero di filamenti cominciando dai meno importanti (con la tavolozza
@@ -432,69 +432,131 @@ def build(p: dict, colors: List[str], preview: bool):
         thumb = capsule(g, (hc_[0] - s * arm_r * 0.2, hc_[1] - arm_r * 0.6, hc_[2] + arm_r * 0.55),
                         (hc_[0] - s * arm_r * 0.55, hc_[1] - arm_r * 1.25, hc_[2] - arm_r * 0.05), arm_r * 0.36)
         add(np.maximum(palm, thumb), C["skin"])
-    # ---- testa
+    # ---- testa: superellissoide che si stringe verso il mento (prima era
+    # uguale in alto e in basso: sembrava un cubo arrotondato)
     hc = (0.0, 0.0, hz)
-    add(ellipsoid(g, hc, (a, b, c_), n_head), C["skin"])
-    for s in (-1, 1):
-        add(ellipsoid(g, (s * a * 0.97, b * 0.05, hz - c_ * 0.05), (a * 0.13, b * 0.2, c_ * 0.2)), C["skin"])
+    JAW = 0.16                                   # quanto si stringe la mascella
+
+    def wz(z):
+        t = np.clip((hz - z) / c_, 0, 1)
+        return 1 - JAW * t * t
+
+    def head_f(x, y, z):
+        """Campo della testa (circa la distanza in mm, positivo dentro)."""
+        q = (np.abs(x / (a * wz(z))) ** n_head + np.abs(y / b) ** n_head
+             + np.abs((z - hz) / c_) ** n_head) ** (1.0 / n_head)
+        return ((1.0 - q) * min(a, b, c_)).astype(np.float32)
+
+    def surf(phi, z, s=1, out=0.0):
+        """Punto sulla pelle all'altezza z e all'angolo phi (gradi: -90 davanti
+        al centro, 0 sul fianco, +90 dietro), spostato di `out` mm in fuori."""
+        ph = np.radians(phi)
+        cx, cy = np.cos(ph), np.sin(ph)
+        k = max(1e-4, 1 - abs((z - hz) / c_) ** n_head) ** (1.0 / n_head)
+        r = k * (abs(cx / (a * wz(z))) ** n_head + abs(cy / b) ** n_head) ** (-1.0 / n_head)
+        return (s * (r + out) * cx, (r + out) * cy, z)
 
     def face_y(x, z):
         """y della superficie davanti della testa in (x, z) (verso -y)."""
-        v = 1 - abs(x / a) ** n_head - abs((z - hz) / c_) ** n_head
+        v = 1 - abs(x / (a * wz(z))) ** n_head - abs((z - hz) / c_) ** n_head
         return -b * max(v, 0.05) ** (1.0 / n_head)
 
-    add(ellipsoid(g, (0, face_y(0, hz - c_ * 0.18) + 0.5, hz - c_ * 0.18), (a * 0.09, b * 0.12, c_ * 0.08)), C["skin"])
+    def tube(pts, rads):
+        """Catena di capsule che si assottigliano (sopracciglia, baffi, stanghette)."""
+        f = None
+        for (p0, p1), (r0, r1) in zip(zip(pts[:-1], pts[1:]), zip(rads[:-1], rads[1:])):
+            seg = cone(g, p0, p1, r0, r1)
+            f = seg if f is None else np.maximum(f, seg)
+        return f
+
+    phi_g = np.degrees(np.arctan2(g.y, np.abs(g.x) + 1e-6))          # angolo di ogni punto
+    add(head_f(g.x, g.y, g.z), C["skin"])
+
     ex, ez, er = a * 0.37, hz - c_ * 0.06, a * 0.15
     brow = C["hair"] if ch["capelli"] != "calvo" else C["beard"]
     glasses = ch["occhiali"] == "si"
-    # montatura (anche se non ci sono gli occhiali: dà le misure del margine)
     frx, frz = er * 1.6, er * 1.25
-    fw = max(1.0, a * 0.07)                  # spessore della montatura nel piano (si stampa)
-    br = max(0.7, c_ * 0.04)                 # sopracciglia
+    fw = max(1.0, a * 0.07)                  # spessore della montatura (si stampa)
+    zt = ez + frz * 0.35                     # altezza delle stanghette
+
+    # ---- orecchie: appena sotto le stanghette (gli occhiali ci si appoggiano)
+    ear_rz = c_ * 0.17
+    z_ear = zt - fw * 0.45 - 0.35 - ear_rz
+    for s in (-1, 1):
+        ec = surf(2, z_ear, s, out=-a * 0.03)
+        add(ellipsoid(g, ec, (a * 0.11, b * 0.17, ear_rz)), C["skin"])
+
+    # ---- naso
+    add(ellipsoid(g, (0, face_y(0, hz - c_ * 0.18) + 0.5, hz - c_ * 0.18), (a * 0.09, b * 0.12, c_ * 0.08)), C["skin"])
+
+    # ---- occhi e sopracciglia (ad arco, più spesse verso il naso)
+    br = max(0.7, c_ * 0.042)
     for s in (-1, 1):
         y = face_y(s * ex, ez)
-        # occhio: pallino nero; con gli occhiali almeno 0,9 mm dal bordo interno della lente
-        eo = min(er * 0.62, frz - fw / 2 - 0.9) if glasses else er
-        add(cut(ellipsoid(g, (s * ex, y, ez), (eo, 1.2, eo * 1.15)), g.y - (y - 0.45)), C["eyes"])
-        # sopracciglia: 1 mm sopra la montatura (prima la toccavano: una macchia)
-        zb = (ez + frz + fw / 2 + 1.0 + br) if glasses else (ez + er * 1.2 + c_ * 0.08)
-        x0, x1 = s * (ex - er * 1.0), s * (ex + er * 1.05)
-        add(capsule(g, (x0, face_y(x0, zb) + 0.25, zb), (x1, face_y(x1, zb + c_ * 0.025) + 0.25, zb + c_ * 0.025),
-                    br), brow)
-    # ---- barba
-    if ch["barba"] in ("corta", "lunga"):
-        shell = ellipsoid(g, hc, (a * 1.05, b * 1.08, c_ * 1.03), n_head)
-        # linea della barba: alta ai lati (basette fino all'orecchio), bassa
-        # al centro sotto gli zigomi
-        ax = np.clip(np.abs(g.x) / a, 0, 1)
-        z_line = hz - c_ * (0.52 - 0.24 * ax ** 3)
-        bf = cut(shell, z_line - g.z)
-        bf = cut(bf, -(g.y - b * 0.3))
-        # volume sotto il mento (la barba è piena)
-        chin = ellipsoid(g, (0, -b * 0.42, hz - c_ * (0.8 if ch["barba"] == "corta" else 1.0)),
-                         (a * 0.5, b * 0.42, c_ * (0.18 if ch["barba"] == "corta" else 0.38)))
-        bf = np.maximum(bf, chin)
-        # baffi sotto il naso
-        zmo = hz - c_ * 0.33
-        ymo = face_y(0, zmo)
-        bf = np.maximum(bf, capsule(g, (-a * 0.26, ymo + 0.2, zmo - c_ * 0.02), (a * 0.26, ymo + 0.2, zmo - c_ * 0.02),
-                                    c_ * 0.07))
-        # bocca libera (si vede la pelle)
-        zm = hz - c_ * 0.47
-        bf = cut(bf, -ellipsoid(g, (0, face_y(0, zm) - 0.5, zm), (a * 0.2, b * 0.35, c_ * 0.045)))
+        eo = min(er * 0.62, frz - fw / 2 - 0.9) if glasses else er * 0.8
+        add(cut(ellipsoid(g, (s * ex, y, ez), (eo, 1.2, eo * 1.18)), g.y - (y - 0.45)), C["eyes"])
+        zb = (ez + frz + fw / 2 + 1.0 + br) if glasses else (ez + er * 1.25 + c_ * 0.06)
+        n_pt = 6
+        pts, rads = [], []
+        for i in range(n_pt):
+            t = i / (n_pt - 1)
+            xv = ex - er * 1.05 + t * er * 2.2
+            zv = zb + c_ * 0.035 * np.sin(np.pi * min(1.0, t * 1.25)) - c_ * 0.015 * t
+            pts.append((s * xv, face_y(xv, zv) + 0.2, zv))
+            rads.append(br * (1.15 - 0.5 * t))
+        add(tube(pts, rads), brow)
+
+    # ---- bocca: labbro sotto i baffi (o un sorriso se non c'è la barba)
+    zmo = hz - c_ * 0.33                     # baffi
+    zlip = zmo - c_ * 0.11
+    lip_w, lip_h = a * 0.17, max(0.9, c_ * 0.045)
+    beard_on = ch["barba"] in ("corta", "lunga")
+    if beard_on:
+        add(ellipsoid(g, (0, face_y(0, zlip) + 0.15, zlip), (lip_w, 1.4, lip_h)), C["skin"])
+    else:
+        sm = []
+        for t in (-1.0, -0.5, 0.0, 0.5, 1.0):
+            x_ = lip_w * t
+            # sotto i baffi, se ci sono, il sorriso scende un po'
+            z_ = zlip + c_ * 0.04 * t * t + (-c_ * 0.025 if ch["barba"] == "baffi" else c_ * 0.02)
+            sm.append((x_, face_y(x_, z_) + 0.15, z_))
+        add(tube(sm, [max(0.55, c_ * 0.022)] * len(sm)), C["eyes"])
+
+    # ---- barba: dalle basette (davanti all'orecchio) lungo la mascella fino
+    # al mento; dietro l'orecchio scende e lascia libera la nuca
+    if beard_on:
+        # bordo alto: sotto il labbro al centro (pizzetto), agli angoli della
+        # bocca, poi sale sulle guance fino alla basetta DAVANTI all'orecchio;
+        # dietro l'orecchio riparte sotto il lobo e scende lungo la mascella
+        ang = [-90, -72, -52, -30, -14, -7, -3, 12, 35, 90]
+        top = [zlip - lip_h - 0.9, zlip + lip_h, zmo - c_ * 0.03, hz - c_ * 0.24,
+               z_ear + ear_rz * 0.85, z_ear + ear_rz * 0.85, z_ear - ear_rz * 1.05,
+               z_ear - ear_rz * 1.5, hz - c_ * 0.85, hz - c_ * 1.3]
+        z_top = np.interp(phi_g, ang, top).astype(np.float32)
+        # più folta in basso (mento), sottile sulle guance
+        th = 0.9 + 1.3 * np.clip((hz - c_ * 0.5 - g.z) / (c_ * 0.45), 0, 1)
+        bf = cut(head_f(g.x, g.y, g.z) + th, z_top - g.z)
+        bf = cut(bf, b * 0.45 - g.y)             # niente barba sulla nuca
+        chin_z = hz - c_ * (0.88 if ch["barba"] == "corta" else 1.05)
+        bf = np.maximum(bf, ellipsoid(g, (0, -b * 0.5, chin_z),
+                                      (a * 0.42, b * 0.42, c_ * (0.2 if ch["barba"] == "corta" else 0.4))))
+        # bocca libera attorno al labbro (margine 0,8 mm)
+        bf = cut(bf, -(ellipsoid(g, (0, face_y(0, zlip) - 1.0, zlip), (lip_w + 0.8, 4.0, lip_h + 0.8))))
         add(bf, C["beard"])
-    elif ch["barba"] == "baffi":
-        y = face_y(0, hz - c_ * 0.3)
-        add(capsule(g, (-a * 0.22, y + 0.3, hz - c_ * 0.3), (a * 0.22, y + 0.3, hz - c_ * 0.3), c_ * 0.06), C["beard"])
-    # ---- capelli
+    if ch["barba"] in ("corta", "lunga", "baffi"):
+        # baffi: due ciuffi che scendono verso gli angoli della bocca
+        rm = max(0.9, c_ * 0.07)
+        for s in (-1, 1):
+            xs_ = [0.0, a * 0.1, a * 0.2, a * 0.27]
+            zs_ = [zmo, zmo - c_ * 0.005, zmo - c_ * 0.04, zmo - c_ * 0.11]
+            pts = [(s * x_, face_y(x_, z_) + 0.1, z_) for x_, z_ in zip(xs_, zs_)]
+            add(tube(pts, [rm, rm * 0.95, rm * 0.75, rm * 0.5]), C["beard"])
+
+    # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
     if hs != "calvo":
-        shell = ellipsoid(g, hc, (a * 1.07, b * 1.08, c_ * 1.07), n_head)
-        if hs == "ricci":
-            shell = ellipsoid(g, hc, (a * 1.12, b * 1.12, c_ * 1.1), n_head)
+        shell = head_f(g.x, g.y, g.z) + (a * 0.12 if hs == "ricci" else a * 0.07)
         back_lo = {"corti": 0.3, "medi": -0.1, "lunghi": -0.1, "coda": 0.1, "raccolti": 0.1, "ricci": 0.0}[hs]
-        # attaccatura: davanti alta al centro della fronte e più bassa alle
-        # tempie, ai lati fino all'orecchio, dietro fino alla nuca
         ax = np.clip(np.abs(g.x) / a, 0, 1)
         z_front = hz + c_ * (0.5 - 0.28 * ax ** 2.5)
         z_back = hz - c_ * back_lo
@@ -503,12 +565,18 @@ def build(p: dict, colors: List[str], preview: bool):
         z_line = z_front * (1 - wb) + z_back * wb
         hair = cut(shell, g.z - z_line)
         if hs in ("medi", "lunghi"):
+            # chioma: scende dalla calotta (stessa sezione della testa, un po'
+            # più larga) fino a z_end, aperta solo davanti al viso; fondo tondo
             z_end = hz - c_ * (0.75 if hs == "medi" else 1.0) - (0 if hs == "medi" else body_h * 0.35)
-            curtain = rbox(g, (0, b * 0.45, (hz + z_end) / 2), (a * 1.02, b * 0.62, (hz - z_end) / 2), a * 0.3)
-            locks = np.maximum(
-                rbox(g, (-a * 0.9, b * 0.1, (hz + z_end) / 2), (a * 0.2, b * 0.75, (hz - z_end) / 2), a * 0.15),
-                rbox(g, (a * 0.9, b * 0.1, (hz + z_end) / 2), (a * 0.2, b * 0.75, (hz - z_end) / 2), a * 0.15))
-            hair = np.maximum(hair, np.maximum(curtain, locks))
+            ra, rb_ = a * 1.08, b * 1.1
+            q = (np.abs(g.x / ra) ** 2.4 + np.abs(g.y / rb_) ** 2.4) ** (1 / 2.4)
+            r_end = a * 0.25
+            drape = np.minimum((1 - q) * min(ra, rb_), g.z - z_end - r_end * (1 - np.clip(q, 0, 1)))
+            drape = np.minimum(drape, hz + c_ * 0.2 - g.z)
+            # il viso resta libero: davanti si tiene solo ai lati (ciocche)
+            open_face = np.minimum(-(g.y + b * 0.1), a * 0.78 - np.abs(g.x))
+            drape = cut(drape, -open_face)
+            hair = np.maximum(hair, drape.astype(np.float32))
         elif hs == "coda":
             hair = np.maximum(hair, capsule(g, (0, b * 0.95, hz + c_ * 0.15), (0, b * 1.25, hz - c_ * 0.85), a * 0.24))
         elif hs == "raccolti":
@@ -516,36 +584,34 @@ def build(p: dict, colors: List[str], preview: bool):
         elif hs == "ricci":
             rng = np.random.default_rng(1)
             for _ in range(36):
-                th, ph = rng.uniform(0, 2 * np.pi), rng.uniform(-0.2, 1.1)
-                px_, py_ = a * 1.08 * np.cos(ph) * np.cos(th), b * 1.08 * np.cos(ph) * np.sin(th)
-                pz_ = hz + c_ * 1.05 * np.sin(ph)
+                th_, ph_ = rng.uniform(0, 2 * np.pi), rng.uniform(-0.2, 1.1)
+                px_, py_ = a * 1.08 * np.cos(ph_) * np.cos(th_), b * 1.08 * np.cos(ph_) * np.sin(th_)
+                pz_ = hz + c_ * 1.05 * np.sin(ph_)
                 if py_ < -b * 0.2 and pz_ < hz + c_ * 0.45:
                     continue                                  # il viso resta libero
                 hair = np.maximum(hair, ellipsoid(g, (px_, py_, pz_), (a * 0.2,) * 3))
         add(hair, C["hair"])
-    # ---- occhiali (davanti agli occhi, appoggiati al viso)
+
+    # ---- occhiali: montatura davanti agli occhi; stanghette lungo il fianco
+    # della testa, SOPRA l'orecchio, e giù dietro l'orecchio
     if glasses:
         rx, rz, w = frx, frz, fw
-        zt = ez + rz * 0.35                      # altezza delle stanghette
-        kz = max(0.2, 1 - abs((zt - hz) / c_) ** n_head) ** (1.0 / n_head)
+        rt = w * 0.42
         gl = None
         for s in (-1, 1):
             y = min(face_y(s * (ex - rx * 0.6), ez), face_y(s * (ex + rx * 0.6), ez)) - 0.3
             fr = frame(g, (s * ex, y, ez), rx, rz, w, 1.5)
-            # stanghetta: segue il fianco della testa, appena FUORI dalla pelle,
-            # fino all'orecchio (prima andava dritta e finiva dentro la testa)
-            xs = np.linspace(ex + rx * 0.9, a * kz * 0.995, 7)
-            pts = []
-            for xv in xs:
-                yv = -b * kz * max(0.0, 1 - (xv / (a * kz)) ** n_head) ** (1.0 / n_head)
-                rr = float(np.hypot(xv, yv))
-                off = 1 + (w * 0.45 + 0.25) / max(rr, 1e-6)
-                pts.append((s * xv * off, yv * off, zt))
-            pts[0] = (s * (ex + rx * 0.9), y + 0.2, zt)
-            arm = None
-            for p0, p1 in zip(pts[:-1], pts[1:]):
-                seg = capsule(g, p0, p1, w * 0.42)
-                arm = seg if arm is None else np.maximum(arm, seg)
+            x_end = ex + rx * 0.9
+            # angolo del bordo esterno della lente sulla testa
+            phi0 = float(np.degrees(np.arctan2(face_y(x_end, zt), x_end)))
+            out = rt + 0.3
+            pts = [(s * x_end, y + 0.2, zt)]
+            for ph in np.linspace(phi0 + 8, 12, 9):
+                pts.append(surf(float(ph), zt, s, out=out))
+            # gancio dietro l'orecchio
+            pts.append(surf(20, zt - ear_rz * 0.5, s, out=out * 0.8))
+            pts.append(surf(24, zt - ear_rz * 1.1, s, out=out * 0.6))
+            arm = tube(pts, [rt] * len(pts))
             gl = np.maximum(fr, arm) if gl is None else np.maximum(gl, np.maximum(fr, arm))
         yb = face_y(0, ez + rz * 0.3) - 0.3
         gl = np.maximum(gl, capsule(g, (-(ex - rx), yb, ez + rz * 0.3), (ex - rx, yb, ez + rz * 0.3), w * 0.5))
