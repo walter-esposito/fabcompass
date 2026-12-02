@@ -5,6 +5,7 @@ import { RunPanel, Step, baseName } from "../../components/Guided";
 import type { Preview } from "../../types";
 import FdmResultViewer from "./FdmResultViewer";
 import FilamentPicker from "./FilamentPicker";
+import PurgeChoice from "./PurgeChoice";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
 
@@ -61,6 +62,8 @@ export default function GeneratorPrint({
   const [filament, setFilament] = useState("");
   // filamento con cui e' stato preparato il risultato mostrato
   const [preparedWith, setPreparedWith] = useState<string | null>(null);
+  // cambiata la scelta dello spurgo dopo aver preparato il file
+  const [purgeChanged, setPurgeChanged] = useState(false);
   const { poll, elapsed, resetElapsed } = useFdmPolling();
 
   const alive = useRef(true);
@@ -107,6 +110,7 @@ export default function GeneratorPrint({
       const fp = filamentChoice && filament ? filament : undefined;
       const j = await createJob(machineId, fp);
       setPreparedWith(fp ?? "");
+      setPurgeChanged(false);
       if (!alive.current) return;
       setJob(j);
       await poll(j.id, {
@@ -193,6 +197,9 @@ export default function GeneratorPrint({
             </div>}
           </div>
         )}
+        {colors && colors.length > 1 && machineId && (
+          <PurgeChoice machineId={machineId} onChange={() => setPurgeChanged(true)} />
+        )}
         {filamentChoice && machineId && (
           <FilamentPicker machineId={machineId} value={filament} onChange={setFilament} />
         )}
@@ -216,6 +223,11 @@ export default function GeneratorPrint({
         {done && filamentChoice && preparedWith !== null && filament && preparedWith !== filament && (
           <div className="status-warn">
             {t("Hai cambiato filamento: premi «Rifai la preparazione», il file sotto è ancora per {{f}}.", { f: preparedWith || t("il filamento predefinito") })}
+          </div>
+        )}
+        {done && purgeChanged && (
+          <div className="status-warn">
+            {t("Hai cambiato il cambio colore: premi «Rifai la preparazione», il file sotto è ancora quello di prima.")}
           </div>
         )}
       </Step>

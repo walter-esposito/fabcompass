@@ -4716,5 +4716,13 @@
   "Un po' squadrata": "Slightly square",
   "Squadrata": "Square",
   "Profondità della testa": "Head depth",
-  "Piena": "Full"
+  "Piena": "Full",
+  "Torre di spurgo (consigliata)": "Purge tower (recommended)",
+  "Nessuna torre": "No tower",
+  "Torre più piccola": "Smaller tower",
+  "Accanto al pezzo si stampa una torretta: ogni testina, quando rientra, ci fa ripartire il filamento. I colori sul pezzo partono puliti.": "A small tower is printed next to the part: each toolhead restarts its filament there when it comes back. Colours on the part start clean.",
+  "La testina che rientra si pulisce da sola. Meno filamento e circa un terzo del tempo in meno, ma sul pezzo può restare qualche filo o un inizio di linea più sottile.": "The returning toolhead cleans itself. Less filament and about a third less time, but a few strings or a thinner line start may remain on the part.",
+  "Il colore vecchio rimasto nell'ugello finisce in una torretta accanto al pezzo.": "The old colour left in the nozzle goes into a small tower next to the part.",
+  "Parte del colore vecchio finisce dentro il pezzo (riempimento) e nei supporti, dove non si vede: meno spreco, torre più bassa.": "Part of the old colour goes inside the part (infill) and into supports, where it isn't seen: less waste, a lower tower.",
+  "Hai cambiato il cambio colore: premi «Rifai la preparazione», il file sotto è ancora quello di prima.": "You changed the colour change option: press «Prepare again», the file below is still the previous one."
 }

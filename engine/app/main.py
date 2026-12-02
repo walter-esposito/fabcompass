@@ -2671,6 +2671,37 @@ def _mixing_info(machine) -> dict:
             "Con un solo ugello (AMS / cambio filamento) a ogni strato si cambia filamento: tanto spreco e tempo."}
 
 
+# ------------------------------------------------ spurgo al cambio colore (2026-12-02)
+
+
+def _fdm_machine_or_404(machine_id: str):
+    if machine_id not in MACHINES or MACHINES[machine_id].process != Process.FDM:
+        raise HTTPException(status_code=404, detail="machine not found")
+    return MACHINES[machine_id]
+
+
+class _PurgeBody(BaseModel):
+    mode: str
+
+
+@app.get("/api/fdm/machines/{machine_id}/purge")
+async def fdm_purge_get(machine_id: str) -> dict:
+    """Dove spurga la stampante al cambio colore: torre / riempimento / nessuna."""
+    _fdm_machine_or_404(machine_id)
+    from .services.fdm import purge
+    return {"mode": purge.get(machine_id), "modes": list(purge.MODES)}
+
+
+@app.post("/api/fdm/machines/{machine_id}/purge")
+async def fdm_purge_set(machine_id: str, body: _PurgeBody) -> dict:
+    _fdm_machine_or_404(machine_id)
+    from .services.fdm import purge
+    try:
+        return {"mode": purge.set_mode(machine_id, body.mode), "modes": list(purge.MODES)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.get("/api/fdm/mixing")
 async def fdm_mixing(machine_id: str) -> dict:
     if machine_id not in MACHINES or MACHINES[machine_id].process != Process.FDM:

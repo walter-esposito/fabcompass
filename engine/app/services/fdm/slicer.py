@@ -733,6 +733,14 @@ def run_slicer(
     else:
         m_preset = _machine_preset(machine)
         p_preset = _process_preset(machine, process_overrides)
+    # Dove spurgare al cambio colore: scelta dell'utente per questa
+    # stampante (purge.py); le impostazioni imposte dal job vincono.
+    from . import purge
+    mid_ = getattr(machine, "id", None) or (machine.get("id") if isinstance(machine, dict) else None)
+    job_set = (process_overrides or {}).get("process_set") or {}
+    for k, v in purge.process_keys(purge.get(mid_ or "")).items():
+        if k not in job_set:
+            p_preset[k] = v
     if presets.packaged_profiles(exe):
         _adapt_for_cli_25(m_preset)
     machine_json.write_text(json.dumps(m_preset, ensure_ascii=False, indent=2), encoding="utf-8")

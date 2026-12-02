@@ -895,6 +895,14 @@ export const api = {
 
   // Colori misti (OrcaSlicer 2.5): possibili su questa stampante?
   fdmMixing: (machineId: string) => http<MixInfo>(`/api/fdm/mixing?machine_id=${encodeURIComponent(machineId)}`),
+  // Dove spurgare al cambio colore (scelta salvata per stampante)
+  fdmPurge: (machineId: string) =>
+    http<{ mode: PurgeMode }>(`/api/fdm/machines/${encodeURIComponent(machineId)}/purge`),
+  setFdmPurge: (machineId: string, mode: PurgeMode) =>
+    http<{ mode: PurgeMode }>(`/api/fdm/machines/${encodeURIComponent(machineId)}/purge`, {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
   fdmMixPreview: (mix: MixSpec) =>
     http<Record<string, string>>("/api/fdm/mixing/preview", { method: "POST", body: JSON.stringify({ mix }) }),
 
@@ -2174,6 +2182,8 @@ export interface MachineCatalog {
   count?: number;
   vendors: { vendor: string; name: string; models: { model: string; variants: CatalogVariant[] }[] }[];
 }
+
+export type PurgeMode = "torre" | "riempimento" | "nessuna";
 
 export interface MixInfo {
   available: boolean;
