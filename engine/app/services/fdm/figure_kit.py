@@ -38,7 +38,7 @@ STEP_FINAL = 0.35
 # chiave del campo -> valori (il primo, "auto" = dalla foto)
 HAIR = ("auto", "rasati", "corti", "medi", "lunghi", "coda", "raccolti", "ricci", "calvo")
 BEARD = ("auto", "no", "corta", "lunga", "pizzetto", "baffi")
-GLASSES = ("auto", "no", "si", "tondi", "grandi")         # "si" = rettangolari
+GLASSES = ("auto", "no", "si", "tondi", "grandi", "ovali", "gatto", "aviatore", "clubmaster")   # "si" = rettangolari
 # parti del viso e della maglia (2026-12-02): non si leggono bene dalla foto,
 # di serie la prima; si scelgono dalle miniature
 EYES = ("tondi", "grandi", "sorridenti")
@@ -47,6 +47,9 @@ MOUTH = ("sorriso", "neutra", "aperta")
 NOSE = ("normale", "piccolo", "grande")
 EARS = ("normali", "piccole", "grandi")
 NECK = ("auto", "girocollo", "alto", "v", "camicia")
+PART_LABELS = {"skin": "Pelle", "hair": "Capelli", "brows": "Sopracciglia", "beard": "Barba",
+               "eyes": "Occhi e bocca", "glasses": "Occhiali", "top": "Maglia", "sleeve": "Maniche",
+               "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta"}
 FACE_OPTS = {"occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
 SLEEVES = ("auto", "lunghe", "corte")
@@ -113,6 +116,37 @@ def frame(g, c, rx, rz, w, depth, n=3.0):
     q = (np.abs((g.x - c[0]) / rx) ** n + np.abs((g.z - c[2]) / rz) ** n) ** (1.0 / n)
     ring2d = w / 2 - np.abs(q - 1.0) * min(rx, rz)
     return np.minimum(ring2d, depth / 2 - np.abs(g.y - c[1])).astype(np.float32)
+
+
+def lens_frame(g, c, rx, rz, w, depth, n=3.0, s=1, taper=0.0, top_k=0.0, wing=0.0):
+    """Montatura di una lente con le varianti delle forme degli occhiali:
+    taper = più larga in alto (aviatore), top_k = bordo di sopra più spesso
+    (clubmaster), wing = angolo esterno in alto tirato su (a gatto).
+    s = lato (1 destra, -1 sinistra): «esterno» è verso l'orecchio."""
+    dx = (g.x - c[0]) * s
+    dz = g.z - c[2]
+    if wing:
+        out_ = np.clip(dx / rx, 0, 1) ** 2
+        dz = dz - wing * rz * out_ * np.where(dz > 0, 1.0, 0.3)
+    xs = rx * (1 + taper * np.clip(dz / rz, -1, 1))
+    q = (np.abs(dx / xs) ** n + np.abs(dz / rz) ** n) ** (1.0 / n)
+    wl = w * (1 + top_k * np.clip(dz / rz * 1.5, 0, 1))
+    if top_k:
+        wl = np.where(dz < 0, np.maximum(0.8, w * 0.8), wl)
+    ring2d = wl / 2 - np.abs(q - 1.0) * min(rx, rz)
+    return np.minimum(ring2d, depth / 2 - np.abs(g.y - c[1])).astype(np.float32)
+
+
+# forme degli occhiali: (larghezza, altezza in raggi dell'occhio, n, extra)
+GLASS_SHAPES = {
+    "si": (1.6, 1.25, 3.0, {}),                       # rettangolari
+    "tondi": (1.42, 1.42, 2.0, {}),
+    "grandi": (1.78, 1.5, 2.6, {}),
+    "ovali": (1.6, 1.12, 2.0, {}),
+    "gatto": (1.6, 1.15, 2.4, {"wing": 0.8}),
+    "aviatore": (1.62, 1.38, 2.2, {"taper": 0.2}),
+    "clubmaster": (1.6, 1.2, 2.6, {"top_k": 1.0}),
+}
 
 
 def cyl_y(g, c, rad, y0, y1):
@@ -385,6 +419,34 @@ def build(p: dict, colors: List[str], preview: bool):
     C.setdefault("sleeve", C["top"])
     if C.get("beard") is None:
         C["beard"] = C["hair"] if ch["capelli"] != "calvo" else C["eyes"]
+    C["glasses"] = C["eyes"]
+    C["brows"] = C["hair"] if ch["capelli"] != "calvo" else C["beard"]
+    # colore di ogni parte scelto dall'utente (2026-12-02): "pelle:0,..."
+    # (indice del filamento); vince su quello deciso dalla foto
+    base_over = None
+    for item in str(p.get("parti") or "").split(","):
+        k, _, v = item.partition(":")
+        k = k.strip()
+        try:
+            i = int(v)
+        except ValueError:
+            continue
+        if not 0 <= i < ncol:
+            continue
+        if k == "base":
+            base_over = i
+        elif k in C:
+            C[k] = i
+    present = ["skin", "eyes", "top", "bottom", "shoes"]
+    if ch["capelli"] != "calvo":
+        present.insert(1, "hair")
+    present.insert(present.index("eyes"), "brows")
+    if ch["barba"] != "no":
+        present.insert(present.index("eyes"), "beard")
+    if ch["occhiali"] not in ("no", "auto"):
+        present.insert(present.index("eyes") + 1, "glasses")
+    if ch["maniche"] == "lunghe":
+        present.insert(present.index("top") + 1, "sleeve")
 
     box = (g.lo, step, g.shape)
     comps: List[Tuple[object, int]] = []      # (solido, colore) dal meno al più importante
@@ -508,10 +570,10 @@ def build(p: dict, colors: List[str], preview: bool):
     add(head_f(g.x, g.y, g.z), C["skin"])
 
     ex, ez, er = a * 0.37, hz - c_ * 0.06, a * 0.15
-    brow = C["hair"] if ch["capelli"] != "calvo" else C["beard"]
+    brow = C["brows"]
     glasses = ch["occhiali"] not in ("no", "auto")
-    frx, frz, fn = {"tondi": (er * 1.42, er * 1.42, 2.0),
-                    "grandi": (er * 1.78, er * 1.5, 2.6)}.get(ch["occhiali"], (er * 1.6, er * 1.25, 3.0))
+    _gk = GLASS_SHAPES.get(ch["occhiali"], GLASS_SHAPES["si"])
+    frx, frz, fn, gx = er * _gk[0], er * _gk[1], _gk[2], _gk[3]
     fw = max(1.0, a * 0.07)                  # spessore della montatura (si stampa)
     zt = ez + frz * 0.35                     # altezza delle stanghette
 
@@ -715,7 +777,7 @@ def build(p: dict, colors: List[str], preview: bool):
         gl = None
         for s in (-1, 1):
             y = min(face_y(s * (ex - rx * 0.6), ez), face_y(s * (ex + rx * 0.6), ez)) - 0.3
-            fr = frame(g, (s * ex, y, ez), rx, rz, w, 1.5, fn)
+            fr = lens_frame(g, (s * ex, y, ez), rx, rz, w, 1.5, fn, s, **gx)
             x_end = ex + rx * 0.9
             # angolo del bordo esterno della lente sulla testa
             phi0 = float(np.degrees(np.arctan2(face_y(x_end, zt), x_end)))
@@ -730,7 +792,12 @@ def build(p: dict, colors: List[str], preview: bool):
             gl = np.maximum(fr, arm) if gl is None else np.maximum(gl, np.maximum(fr, arm))
         yb = face_y(0, ez + rz * 0.3) - 0.3
         gl = np.maximum(gl, capsule(g, (-(ex - rx), yb, ez + rz * 0.3), (ex - rx, yb, ez + rz * 0.3), w * 0.5))
-        add(gl, C["eyes"])
+        if ch["occhiali"] == "aviatore":
+            # aviatore: secondo ponte sopra, da lente a lente
+            zb2 = ez + rz * 0.92
+            yb2 = face_y(0, zb2) - 0.3
+            gl = np.maximum(gl, capsule(g, (-ex, yb2, zb2), (ex, yb2, zb2), w * 0.42))
+        add(gl, C["glasses"])
 
     # ---- unione e colori: dalla parte più importante alla meno importante,
     # ognuna prende quello che non è già preso
@@ -751,7 +818,7 @@ def build(p: dict, colors: List[str], preview: bool):
         keep = [q for q in u.decompose() if q.volume() >= P.MIN_PIECE_MM3]
         if keep:
             pieces.append((col, m3.Manifold.batch_boolean(keep, m3.OpType.Add) if len(keep) > 1 else keep[0]))
-    base_c = max(pieces, key=lambda cp: cp[1].volume())[0]
+    base_c = max(pieces, key=lambda cp: cp[1].volume())[0] if base_over is None else base_over
 
     # colori proposti: il colore medio dell'immagine per ogni colore della tavolozza
     cols_out = list(colors)
@@ -786,6 +853,9 @@ def build(p: dict, colors: List[str], preview: bool):
     if ncol > 1:
         process_set["support_filament"] = str(base_c + 1)
         process_set["support_interface_filament"] = str(base_c + 1)
-    return _model(out, cols_out, [l for l, _c in P.DEFAULT_COLORS], ctx.notes,
+    return _model(out, cols_out, [l for l, _c in P.FIGURE_COLORS], ctx.notes,
                   image_png=meas["shown_png"], process_set=process_set,
-                  auto_colors=auto and ncol > 1, sizes={"kit": 1.0})
+                  auto_colors=auto and ncol > 1, sizes={"kit": 1.0},
+                  extra={"parts": [{"key": k, "label": PART_LABELS[k], "filament": int(C[k])} for k in present]
+                         + ([{"key": "base", "label": PART_LABELS["base"], "filament": int(base_c)}]
+                            if p.get("base") == "basetta" else [])})

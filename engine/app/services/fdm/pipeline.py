@@ -102,6 +102,13 @@ def generate(design_path: Union[str, Path], machine,
         from .calibration import postprocess
         dialect = getattr(machine, "gcode_dialect", None) or             (machine.get("gcode_dialect") if isinstance(machine, dict) else "") or ""
         postprocess(res["gcode_path"], calib, str(dialect))
+    swaps = (process_overrides or {}).get("swaps")
+    if swaps:
+        # più colori che testine: pausa per cambiare il filamento (color_swaps.py)
+        from .color_swaps import insert_pauses
+        from .slicer import gcode_config
+        pause = gcode_config(res["gcode_path"]).get("machine_pause_gcode") or "M600"
+        insert_pauses(res["gcode_path"], swaps, pause, [s["message"] for s in swaps])
     preview = parse_gcode(res["gcode_path"], machine_id=_machine_id(machine))
     return {"gcode_path": res["gcode_path"], "preview": preview}
 

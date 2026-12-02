@@ -4890,6 +4890,37 @@ def _retro_build(body: RetroIn, preview: bool) -> "signs3d.Model":
     return signs3d.build(body.kind, body.params, body.colors, body.multicolor, preview)
 
 
+def _retro_swaps(body: RetroIn, model: "signs3d.Model", machine) -> tuple:
+    """Più colori che testine: colori ad altezze diverse sulla stessa testina,
+    con il cambio del filamento a metà stampa (services/fdm/color_swaps.py).
+    Ritorna (modello con i colori delle testine, cambi da fare)."""
+    from .services.fdm import color_swaps
+    used = signs3d.used_colors(model)
+    if not body.multicolor or len(used) <= 1:
+        return model, []
+    info = _mixing_info(machine)
+    slots = int(info.get("tools") or 1) if info.get("available") else 1
+    if len(used) <= slots or slots < 2:
+        return model, []
+    ranges = color_swaps.z_ranges([(pt.color, pt.mesh[0]) for pt in model.parts if len(pt.mesh[1])])
+    slot_of, swaps = color_swaps.plan(ranges, slots)
+    # nome delle parti di ogni colore (pupazzetto), per dire cosa cambiare
+    names: Dict[int, List[str]] = {}
+    for prt in ((model.extra or {}).get("parts") or []):
+        names.setdefault(int(prt["filament"]), []).append(str(prt["label"]).lower())
+    labels = {c: model.colors[c] + (f" ({', '.join(names[c])})" if c in names else "") for c in ranges}
+    msgs = color_swaps.swap_messages(swaps, labels)
+    first = {}
+    for c in sorted(ranges, key=lambda c: ranges[c][0]):
+        first.setdefault(slot_of[c], c)
+    colors = [model.colors[first[i]] for i in range(max(slot_of.values()) + 1)]
+    parts = [signs3d.Part(pt.name, slot_of.get(pt.color, 0), pt.mesh) for pt in model.parts]
+    import dataclasses
+    model = dataclasses.replace(model, parts=parts, colors=colors,
+                                labels=[f"Filamento {i + 1}" for i in range(len(colors))])
+    return model, [{"z": s["z"], "slot": s["slot"], "message": msg} for s, msg in zip(swaps, msgs)]
+
+
 def _retro_3mf(body: RetroIn, model: "signs3d.Model") -> bytes:
     objs = [(pt.name, pt.color, pt.mesh[0].tolist(), pt.mesh[1].tolist())
             for pt in model.parts if len(pt.mesh[1])]
@@ -5019,6 +5050,7 @@ def fdm_retro_preview(body: RetroIn) -> dict:
         "colors": m.colors if m.auto_colors else None,
         "filename": signs3d.filename(body.kind, body.params),
         "edit_frame": m.edit_frame,
+        "extra": m.extra,
     }
 
 
@@ -5042,11 +5074,14 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
         raise HTTPException(status_code=404, detail=f"{machine.name} non e' una stampante FDM")
     try:
         m = await asyncio.to_thread(_retro_build, body, False)
+        m, swaps = await asyncio.to_thread(_retro_swaps, body, m, machine)
         data = await asyncio.to_thread(_retro_3mf, body, m)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     overrides = await asyncio.to_thread(
         _with_presets, machine, ({"process_set": m.process_set} if m.process_set else None), None, body.filament_preset)
+    if swaps:
+        overrides = dict(overrides or {}, swaps=swaps)
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{signs3d.filename(body.kind, body.params)}"
     dest = DESIGNS_DIR / design_name

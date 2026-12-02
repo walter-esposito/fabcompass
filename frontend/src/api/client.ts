@@ -2028,6 +2028,8 @@ export interface RetroField {
   /** pupazzetto a kit: scheda delle miniature in cui compare la scelta
    *  (Viso, Capelli...); immagini in /figure/<chiave>-<valore>.webp */
   gallery?: string;
+  /** campo gestito da un controllo apposito (es. colore di ogni parte) */
+  hidden?: boolean;
 }
 
 export interface ImageGenResult {
@@ -2142,6 +2144,8 @@ export interface RetroPreview {
   /** oggetto 3D da foto: mm del pezzo = (rot · punto - c) · k + (0, 0, dz),
    *  per i ritocchi cliccati sull'anteprima */
   edit_frame?: { rot: number[][]; c: number[]; k: number; dz: number } | null;
+  /** pupazzetto: filamento (da 0) usato per ogni parte */
+  extra?: { parts?: { key: string; label: string; filament: number }[] } | null;
 }
 
 // Laser (engine services/laser/ideas.py): preset per materiale e richieste

@@ -525,6 +525,8 @@ class Model:
     # oggetto 3D da foto: come passare dai mm del pezzo alle coordinate del
     # modello (per i ritocchi cliccati sull'anteprima 3D)
     edit_frame: Optional[dict] = None
+    # dati in più per l'interfaccia (pupazzetto: filamento di ogni parte)
+    extra: Optional[dict] = None
 
 
 def view_png(model: "Model", max_px: int = 900) -> bytes:

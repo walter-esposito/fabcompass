@@ -238,6 +238,21 @@ export default function GeneratorPrint({
           <button type="button" className="btn btn-primary gen-print-jump" onClick={() => goTo(runRef.current)}>
             {t("Scarica o invia alla stampante ↓")}
           </button>
+          {(job.process_overrides?.swaps ?? []).length > 0 && (
+            <div className="status-warn">
+              <strong>{t("Cambi di filamento durante la stampa")}</strong>
+              <div className="small">
+                {t("I colori sono più delle testine: a queste altezze la stampa si ferma da sola. Togli il filamento indicato, metti quello nuovo e riprendi la stampa dallo schermo della stampante.")}
+              </div>
+              <ul>
+                {(job.process_overrides?.swaps ?? []).map((s, i) => (
+                  <li key={i}>
+                    {t("a {{z}} mm: {{msg}}", { z: s.z.toLocaleString(undefined, { maximumFractionDigits: 1 }), msg: s.message })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <FdmResultViewer preview={preview} jobId={job.id} machine={machine} colorHints={colors ?? undefined} />
           <div ref={runRef} />
           <RunPanel

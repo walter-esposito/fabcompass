@@ -174,6 +174,8 @@ export interface JobProcessOverrides {
   supports?: SupportsMode | null;
   enable_support?: boolean | null;
   support_type?: SupportType | null;
+  /** più colori che testine: pause per cambiare il filamento (altezza in mm) */
+  swaps?: { z: number; slot: number; message: string }[];
 }
 
 export interface Job {

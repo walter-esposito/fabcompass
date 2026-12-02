@@ -13,6 +13,7 @@ import BusyIndicator from "../../components/BusyIndicator";
 import TouchUp, { OP_COLOR, TOOL_OP, parseEdits, toField, toMm, type Edit, type Tool } from "./TouchUp";
 import type { Vec3 } from "./StlPreview";
 import FigureGallery from "./FigureGallery";
+import PartColors from "./PartColors";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -349,7 +350,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     return g;
   }, [kinds]);
 
-  const shown = kind ? kind.fields.filter((f) => visible(f, values)) : [];
+  const shown = kind ? kind.fields.filter((f) => visible(f, values) && !f.hidden) : [];
   const basic = shown.filter((f) => !f.advanced);
   const advanced = shown.filter((f) => f.advanced);
   const ready = request !== null && preview !== null && !previewError;
@@ -382,6 +383,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   // idee da foto: pagina a passi, colori in una sola scelta
   const countField = kind?.colors_field ? kind.fields.find((f) => f.key === kind.colors_field) : undefined;
   const paletteField = shown.find((f) => f.key === "palette");
+  // pupazzetto: colore di ogni parte (campo nascosto, si sceglie dai quadratini)
+  const partsField = kind ? kind.fields.find((f) => f.key === "parti" && visible(f, values)) : undefined;
   const colorKeys = new Set([kind?.colors_field, "palette"]);
   const photoFields = basic.filter((f) => f.type === "image" || f.section === "foto");
   // la foto scelta (caricata o creata con l'IA): resta in vista in ogni passo
@@ -442,6 +445,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
           ))}
         </div>
       </label>
+      {nColors > 4 && countField?.help && <div className="muted small">{t(countField.help)}</div>}
       {fromPhoto ? (
         <div className="retro-auto-colors">
           <div className="muted small">{t("Colori presi dalla foto:")}</div>
@@ -481,6 +485,14 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
             </button>
           )}
         </>
+      )}
+      {partsField && !oneColor && (
+        <PartColors
+          parts={preview?.extra?.parts ?? null}
+          colors={colors.slice(0, nColors)}
+          value={String(values[partsField.key] ?? "")}
+          onChange={(v) => set(partsField.key, v)}
+        />
       )}
     </>
   );

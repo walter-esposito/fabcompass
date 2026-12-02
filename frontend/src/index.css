@@ -2556,3 +2556,12 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .fig-tile img { width: 100%; aspect-ratio: 1; object-fit: contain; }
 .fig-tile.active { border-color: var(--accent, #f07a2a); box-shadow: 0 0 0 2px rgba(240, 122, 42, 0.25); }
 .fig-badge { position: absolute; top: 4px; left: 4px; font-style: normal; font-size: 10px; background: var(--accent, #f07a2a); color: #fff; border-radius: 6px; padding: 1px 5px; }
+
+/* pupazzetto: colore di ogni parte (PartColors) */
+.part-colors { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.part-colors-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.part-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.part-name { flex: 1; }
+.part-swatches { display: flex; gap: 6px; }
+.part-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--border-strong); cursor: pointer; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; }
+.part-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

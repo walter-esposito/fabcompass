@@ -163,3 +163,12 @@ def test_kit_scelte_dalla_foto_api(finto):
     ch = r.json()["choices"]
     assert ch["capelli"] == "corti" and ch["barba"] == "no" and ch["maniche"] == "corte"
     assert c.post("/api/fdm/figure/auto", json={"params": {}}).status_code == 422
+
+
+def test_kit_sei_colori_e_colore_delle_parti(finto):
+    m = S.build("pupazzetto", {"image": finto, "height": 80, "ncolors": "6", "occhiali": "gatto",
+                               "parti": "glasses:3,top:2"}, preview=True)
+    assert len(m.colors) == 8 and len(m.labels) == 8
+    parts = {p["key"]: p["filament"] for p in m.extra["parts"]}
+    assert parts["glasses"] == 3 and parts["top"] == 2
+    assert max(S.used_colors(m)) < 6

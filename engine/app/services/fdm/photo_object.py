@@ -1282,7 +1282,7 @@ def build_oggetto(p: dict, colors: List[str], preview: bool) -> S.Model:
         process_set["support_interface_filament"] = str(base_c + 1)
     if edits:
         ctx.notes.append("Ci sono ritocchi a mano: restano anche se cambi misura, colori o dettaglio.")
-    return _model(out, cols, [l for l, _c in DEFAULT_COLORS], ctx.notes,
+    return _model(out, cols, [l for l, _c in (FIGURE_COLORS if len(cols) > len(DEFAULT_COLORS) else DEFAULT_COLORS)], ctx.notes,
                   image_png=shown_png, process_set=process_set, auto_colors=auto and ncol > 1,
                   edit_frame=frame)
 
@@ -1347,6 +1347,11 @@ S.BUILDERS["oggetto3d"] = build_oggetto
 _IA_ONLY = {"quality", "sym", "thick", "smooth", "pieces", "tilt_f", "tilt_s", "turn", "edits"}
 
 
+# pupazzetto: fino a 8 colori (dal 5° con il cambio del filamento a metà stampa)
+FIGURE_COLORS = DEFAULT_COLORS + [("Colore 5", "#c12e1f"), ("Colore 6", "#f4ee2a"), ("Colore 7", "#00ae42"),
+                                  ("Colore 8", "#ec008c")]
+
+
 def _figurine_fields():
     import copy
     out = []
@@ -1390,7 +1395,8 @@ def _figurine_fields():
                ("pizzetto", "Pizzetto"), ("baffi", "Solo baffi")], "Barba")
             g("occhiali", "Occhiali", "auto",
               [("auto", "Come al passo della foto"), ("no", "No"), ("si", "Rettangolari"), ("tondi", "Tondi"),
-               ("grandi", "Grandi")], "Occhiali")
+               ("ovali", "Ovali"), ("grandi", "Grandi"), ("gatto", "A gatto"), ("aviatore", "Aviatore"),
+               ("clubmaster", "Bordo spesso sopra")], "Occhiali")
             g("collo", "Collo della maglia", "auto",
               [("auto", "Dalla foto"), ("girocollo", "Girocollo"), ("alto", "Collo alto"), ("v", "Scollo a V"),
                ("camicia", "Camicia")], "Vestiti")
@@ -1399,6 +1405,9 @@ def _figurine_fields():
             g("sotto", "Sotto", "auto",
               [("auto", "Dalla foto"), ("pantaloni", "Pantaloni"), ("pantaloncini", "Pantaloncini"),
                ("gonna", "Gonna"), ("vestito", "Vestito")], "Vestiti")
+            # colore di ogni parte (passo «Colori»): "chiave:filamento,...";
+            # vuoto = deciso dalla foto. Si sceglie dai quadratini, non a mano
+            out.append(_f("parti", "Colore di ogni parte", "text", "", max=300, show_if=kit, hidden=True))
             out.append(_choice("testa", "Profondità della testa", "normale",
                                [("tonda", "Piena"), ("normale", "Normale"), ("schiacciata", "Schiacciata")],
                                show_if={"forma": ["kit", "sezioni"]}))
@@ -1414,6 +1423,11 @@ def _figurine_fields():
             f["default"] = 80
         elif f["key"] == "ncolors":
             f["default"] = "4"
+            # oltre le testine della stampante: colori ad altezze diverse sulla
+            # stessa testina, con il cambio del filamento a metà (color_swaps.py)
+            f["options"] = [[str(n), str(n)] for n in range(2, 9)]
+            f["help"] = ("Più colori delle testine della stampante (4 sulla U1): la stampa si ferma e cambi a "
+                         "mano il filamento di un colore già finito (per esempio le scarpe) con il successivo.")
         elif f["key"] == "base":
             f["default"] = "basetta"
         elif f["key"] == "smooth":
@@ -1429,7 +1443,7 @@ S.KINDS["pupazzetto"] = {
     "desc": ("SPERIMENTALE e facoltativo: dalla foto di una persona, un pupazzetto con la testa grande da "
              "stampare a colori. L'IA disegna il pupazzetto, poi il PC ne fa il modello 3D. Servono i due "
              "modelli facoltativi (immagini ~5 GB, 3D 434 MB); la foto non esce dal PC."),
-    "colors": DEFAULT_COLORS,
+    "colors": FIGURE_COLORS,
     "colors_field": "ncolors",
     "model": MODEL,
     # TripoSR serve solo con la forma ricostruita dall'IA

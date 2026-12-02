@@ -4797,5 +4797,22 @@
   "Camicia": "Shirt collar",
   "Torna a quella della foto": "Back to the one from the photo",
   "dalla foto": "from photo",
-  "Guardo la foto per scegliere le parti più simili…": "Looking at the photo to pick the closest parts…"
+  "Guardo la foto per scegliere le parti più simili…": "Looking at the photo to pick the closest parts…",
+  "Colore di ogni parte": "Colour of each part",
+  "Rimetti come dalla foto": "Back to the photo's colours",
+  "Tocca il colore che vuoi per ogni parte: si aggiorna l'anteprima.": "Tap the colour you want for each part: the preview updates.",
+  "Dopo «Crea il modello 3D» qui puoi scegliere il colore di ogni parte (capelli, occhiali, maglia…).": "After «Create the 3D model» you can choose the colour of each part here (hair, glasses, top…).",
+  "Pelle": "Skin",
+  "Occhi e bocca": "Eyes and mouth",
+  "Maglia": "Top",
+  "Pantaloni o gonna": "Trousers or skirt",
+  "Scarpe": "Shoes",
+  "Ovali": "Oval",
+  "A gatto": "Cat-eye",
+  "Aviatore": "Aviator",
+  "Bordo spesso sopra": "Browline",
+  "Cambi di filamento durante la stampa": "Filament changes during the print",
+  "I colori sono più delle testine: a queste altezze la stampa si ferma da sola. Togli il filamento indicato, metti quello nuovo e riprendi la stampa dallo schermo della stampante.": "There are more colours than toolheads: at these heights the print pauses by itself. Remove the filament shown, load the new one and resume the print from the printer's screen.",
+  "a {{z}} mm: {{msg}}": "at {{z}} mm: {{msg}}",
+  "Più colori delle testine della stampante (4 sulla U1): la stampa si ferma e cambi a mano il filamento di un colore già finito (per esempio le scarpe) con il successivo.": "More colours than the printer's toolheads (4 on the U1): the print pauses and you swap the filament of a colour that is finished (for example the shoes) for the next one."
 }

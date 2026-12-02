@@ -346,7 +346,7 @@ def build(p: dict, colors: List[str], preview: bool) -> "S.Model":
         process_set["support_filament"] = str(base_c + 1)
         process_set["support_interface_filament"] = str(base_c + 1)
     shown = _crop_png(rgb, mask, (r0, r1, c0, c1))
-    return _model(out, cols_out, [l for l, _c in P.DEFAULT_COLORS], ctx.notes,
+    return _model(out, cols_out, [l for l, _c in P.FIGURE_COLORS], ctx.notes,
                   image_png=shown, process_set=process_set, auto_colors=auto and ncol > 1)
 
 
