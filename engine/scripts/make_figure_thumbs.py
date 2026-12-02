@@ -88,11 +88,12 @@ K.STEP_PREVIEW = 0.4                                  # dettagli sottili (stangh
 
 BASE = {"image": B64, "height": 80, "base": "piatto", "chi": "uomo", "capelli": "corti", "barba": "no",
         "occhiali": "no", "sotto": "pantaloni", "maniche": "corte"}
-FACE = ("capelli", "barba", "occhiali", "occhi", "sopracciglia", "bocca", "naso", "orecchie", "forma_testa")
+FACE = ("capelli", "barba", "guance", "occhiali", "occhi", "sopracciglia", "bocca", "naso", "orecchie", "forma_testa")
 BODY = ("collo", "maniche", "sotto")
 CHOICES = {
     "capelli": [v for v in K.HAIR if v != "auto"],
     "barba": [v for v in K.BEARD if v != "auto"],
+    "guance": list(K.CHEEKS),
     "occhiali": [v for v in K.GLASSES if v != "auto"],
     "occhi": list(K.EYES), "sopracciglia": list(K.BROWS), "bocca": list(K.MOUTH),
     "naso": list(K.NOSE), "orecchie": list(K.EARS),
@@ -102,7 +103,8 @@ CHOICES = {
     "sotto": ["pantaloni", "pantaloncini", "gonna", "vestito"],
 }
 # per far vedere bene la parte: orecchie e naso senza capelli che coprono
-EXTRA = {"orecchie": {"capelli": "rasati"}, "sopracciglia": {"capelli": "rasati"}, "barba": {"image": B64_BEARD}}
+EXTRA = {"orecchie": {"capelli": "rasati"}, "sopracciglia": {"capelli": "rasati"}, "barba": {"image": B64_BEARD},
+         "guance": {"image": B64_BEARD, "barba": "corta", "capelli": "rasati"}}
 # vestiti: inquadratura sulla parte che cambia (frazioni dell'altezza)
 BODY_CROP = {"collo": (0.22, 0.6), "maniche": (0.25, 0.75), "sotto": (0.45, 1.0)}
 

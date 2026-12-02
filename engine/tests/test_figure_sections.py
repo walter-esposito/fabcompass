@@ -172,3 +172,12 @@ def test_kit_sei_colori_e_colore_delle_parti(finto):
     parts = {p["key"]: p["filament"] for p in m.extra["parts"]}
     assert parts["glasses"] == 3 and parts["top"] == 2
     assert max(S.used_colors(m)) < 6
+
+
+def test_kit_barba_sulle_guance(finto):
+    from app.services.fdm import figure_kit as K
+    assert K.CHEEKS[0] == "media"
+    for v in K.CHEEKS:
+        m = S.build("pupazzetto", {"image": finto, "height": 80, "barba": "corta", "guance": v,
+                                   "occhiali": "si"}, preview=True)
+        assert 79 <= m.height <= 84

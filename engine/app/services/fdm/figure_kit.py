@@ -46,11 +46,12 @@ BROWS = ("arco", "dritte", "sottili", "folte")
 MOUTH = ("sorriso", "neutra", "aperta")
 NOSE = ("normale", "piccolo", "grande")
 EARS = ("normali", "piccole", "grandi")
+CHEEKS = ("media", "alta", "bassa")          # quanto sale la barba sulle guance
 NECK = ("auto", "girocollo", "alto", "v", "camicia")
 PART_LABELS = {"skin": "Pelle", "hair": "Capelli", "brows": "Sopracciglia", "beard": "Barba",
                "eyes": "Occhi e bocca", "glasses": "Occhiali", "top": "Maglia", "sleeve": "Maniche",
                "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta"}
-FACE_OPTS = {"occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
+FACE_OPTS = {"guance": CHEEKS, "occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
 SLEEVES = ("auto", "lunghe", "corte")
 HEAD_N = {"tonda": 2.0, "normale": 2.6, "squadrata": 3.4}     # quanto è "squadrata" la testa
@@ -655,8 +656,14 @@ def build(p: dict, colors: List[str], preview: bool):
             top = [zlip - lip_h - 0.9, zlip + lip_h, zmo - c_ * 0.03, hz - c_ * 2, hz - c_ * 2]
         else:
             ang = [-90, -72, -52, -30, -14, -7, -3, 12, 28, 45, 90]
-            top = [zlip - lip_h - 0.9, zlip + lip_h, zmo - c_ * 0.03, hz - c_ * 0.24,
-                   z_ear + ear_rz * 0.85, z_ear + ear_rz * 0.85, z_ear - ear_rz * 1.05,
+            # quanto sale sulle guance (2026-12-02: «alta» sembrava una mascherina)
+            cheek = {
+                "alta": (zmo - c_ * 0.03, hz - c_ * 0.24, z_ear + ear_rz * 0.85),
+                "media": (zlip + lip_h, hz - c_ * 0.4, z_ear + ear_rz * 0.4),
+                "bassa": (zlip - lip_h, hz - c_ * 0.58, z_ear - ear_rz * 0.4),
+            }[ch["guance"]]
+            top = [zlip - lip_h - 0.9, zlip + lip_h, cheek[0], cheek[1],
+                   cheek[2], cheek[2], z_ear - ear_rz * 1.05,
                    z_ear - ear_rz * 1.6, hz - c_ * 0.8, hz - c_ * 1.2, hz - c_ * 1.5]
         z_top = np.interp(phi_g, ang, top).astype(np.float32)
         # più folta in basso (mento), sottile sulle guance, e sempre più
@@ -773,7 +780,13 @@ def build(p: dict, colors: List[str], preview: bool):
     # della testa, SOPRA l'orecchio, e giù dietro l'orecchio
     if glasses:
         rx, rz, w = frx, frz, fw
-        rt = w * 0.42
+        # stanghetta larga almeno 1,5 mm: più sottile si spezzava in puntini
+        # nell'anteprima (griglia da 0,6 mm) e da un lato spariva (2026-12-02)
+        rt = max(0.75, w * 0.5)
+        # con i capelli lisci la stanghetta passa SOPRA la chioma (dentro non
+        # si vedeva); coi ricci passa sotto, come nella realtà
+        hair_t = {"calvo": 0.0, "ricci": 0.0, "rasati": max(0.6, a * 0.025)}.get(hs, a * 0.07) + (
+            0.0 if hs in ("calvo", "ricci") else 0.3)
         gl = None
         for s in (-1, 1):
             y = min(face_y(s * (ex - rx * 0.6), ez), face_y(s * (ex + rx * 0.6), ez)) - 0.3
@@ -783,11 +796,11 @@ def build(p: dict, colors: List[str], preview: bool):
             phi0 = float(np.degrees(np.arctan2(face_y(x_end, zt), x_end)))
             out = rt + 0.3
             pts = [(s * x_end, y + 0.2, zt)]
-            for ph in np.linspace(phi0 + 8, 12, 9):
-                pts.append(surf(float(ph), zt, s, out=out))
+            for i, ph in enumerate(np.linspace(phi0 + 8, 12, 9)):
+                pts.append(surf(float(ph), zt, s, out=out + hair_t * i / 8))
             # gancio dietro l'orecchio
-            pts.append(surf(20, zt - ear_rz * 0.5, s, out=out * 0.8))
-            pts.append(surf(24, zt - ear_rz * 1.1, s, out=out * 0.6))
+            pts.append(surf(20, zt - ear_rz * 0.5, s, out=out * 0.8 + hair_t))
+            pts.append(surf(24, zt - ear_rz * 1.1, s, out=out * 0.6 + hair_t))
             arm = tube(pts, [rt] * len(pts))
             gl = np.maximum(fr, arm) if gl is None else np.maximum(gl, np.maximum(fr, arm))
         yb = face_y(0, ez + rz * 0.3) - 0.3

@@ -1393,6 +1393,8 @@ def _figurine_fields():
             g("barba", "Barba", "auto",
               [("auto", "Dalla foto"), ("no", "No"), ("corta", "Corta"), ("lunga", "Lunga"),
                ("pizzetto", "Pizzetto"), ("baffi", "Solo baffi")], "Barba")
+            g("guance", "Barba sulle guance", "media",
+              [("media", "Media"), ("alta", "Alta"), ("bassa", "Bassa (lungo la mascella)")], "Barba")
             g("occhiali", "Occhiali", "auto",
               [("auto", "Come al passo della foto"), ("no", "No"), ("si", "Rettangolari"), ("tondi", "Tondi"),
                ("ovali", "Ovali"), ("grandi", "Grandi"), ("gatto", "A gatto"), ("aviatore", "Aviatore"),
