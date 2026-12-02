@@ -181,3 +181,9 @@ def test_kit_barba_sulle_guance(finto):
         m = S.build("pupazzetto", {"image": finto, "height": 80, "barba": "corta", "guance": v,
                                    "occhiali": "si"}, preview=True)
         assert 79 <= m.height <= 84
+
+
+def test_kit_nasi_con_la_forma(finto):
+    for v in ("dritto", "patata", "insu", "punta"):
+        m = S.build("pupazzetto", {"image": finto, "height": 80, "naso": v}, preview=True)
+        assert 79 <= m.height <= 84

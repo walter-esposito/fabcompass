@@ -44,7 +44,7 @@ GLASSES = ("auto", "no", "si", "tondi", "grandi", "ovali", "gatto", "aviatore", 
 EYES = ("tondi", "grandi", "sorridenti")
 BROWS = ("arco", "dritte", "sottili", "folte")
 MOUTH = ("sorriso", "neutra", "aperta")
-NOSE = ("normale", "piccolo", "grande")
+NOSE = ("normale", "piccolo", "grande", "dritto", "patata", "insu", "punta")
 EARS = ("normali", "piccole", "grandi")
 CHEEKS = ("media", "alta", "bassa")          # quanto sale la barba sulle guance
 NECK = ("auto", "girocollo", "alto", "v", "camicia")
@@ -586,10 +586,34 @@ def build(p: dict, colors: List[str], preview: bool):
         ec = surf(2, z_ear, s, out=-a * 0.03 * ek)
         add(ellipsoid(g, ec, (a * 0.11 * ek, b * 0.17 * ek, ear_rz)), C["skin"])
 
-    # ---- naso
-    nk_ = {"piccolo": 0.72, "normale": 1.0, "grande": 1.35}[ch["naso"]]
-    zn = hz - c_ * (0.18 + 0.02 * (nk_ - 1))
-    add(ellipsoid(g, (0, face_y(0, zn) + 0.5, zn), (a * 0.09 * nk_, b * 0.12 * nk_, c_ * 0.08 * nk_)), C["skin"])
+    # ---- naso: un pallino (normale, piccolo, grande) o un naso con la
+    # forma: canna fra gli occhi, punta e alette ai lati delle narici
+    if ch["naso"] in ("normale", "piccolo", "grande"):
+        nk_ = {"piccolo": 0.72, "normale": 1.0, "grande": 1.35}[ch["naso"]]
+        zn = hz - c_ * (0.18 + 0.02 * (nk_ - 1))
+        add(ellipsoid(g, (0, face_y(0, zn) + 0.5, zn), (a * 0.09 * nk_, b * 0.12 * nk_, c_ * 0.08 * nk_)), C["skin"])
+    else:
+        # (alto della canna, punta: altezza, sporgenza, raggio; raggio della
+        # canna in alto e in basso; alette: raggio e distanza dal centro)
+        z_top, z_tip, out_tip, r_tip, r0, r1, r_w, x_w = {
+            "dritto": (0.0, 0.22, 0.1, 0.085, 0.055, 0.08, 0.06, 0.08),
+            "patata": (0.06, 0.22, 0.09, 0.13, 0.05, 0.09, 0.08, 0.1),
+            "insu": (0.1, 0.19, 0.08, 0.08, 0.045, 0.07, 0.055, 0.075),
+            "punta": (0.0, 0.24, 0.13, 0.06, 0.055, 0.07, 0.05, 0.07),
+        }[ch["naso"]]
+        zt0, zt1 = ez - c_ * z_top, hz - c_ * z_tip
+        tip = (0, face_y(0, zt1) - b * out_tip + a * r_tip * 0.3, zt1)
+        if ch["naso"] == "insu":
+            tip = (tip[0], tip[1], tip[2] + c_ * 0.03)          # punta che sale
+        # la canna parte DENTRO il viso: larga e attaccata, non un bastoncino
+        top = (0, face_y(0, zt0) + a * r0 * 0.9, zt0)
+        nose = cone(g, top, tip, a * r0, a * r1)
+        nose = np.maximum(nose, ellipsoid(g, tip, (a * r_tip, a * r_tip * 0.9, a * r_tip * 0.85)))
+        for s in (-1, 1):
+            zw = zt1 - c_ * 0.02
+            xw = a * x_w
+            nose = np.maximum(nose, ellipsoid(g, (s * xw, face_y(xw, zw) + 0.2, zw), (a * r_w, a * r_w * 0.8, a * r_w * 0.8)))
+        add(nose, C["skin"])
 
     # ---- occhi e sopracciglia (ad arco, più spesse verso il naso)
     br = max(0.7, c_ * 0.042) * {"sottili": 0.7, "folte": 1.4}.get(ch["sopracciglia"], 1.0)

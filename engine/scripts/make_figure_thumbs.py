@@ -113,7 +113,7 @@ def render(params: dict, key: str) -> Image.Image:
     m = S.build("pupazzetto", params, preview=True)
     parts = [(np.asarray(pt.mesh[0], float)[np.asarray(pt.mesh[1], int)], T.hexrgb(m.colors[pt.color]))
              for pt in m.parts]
-    az = -60 if key == "orecchie" else -18
+    az = -60 if key == "orecchie" else (-40 if key == "naso" else -18)
     big = T.render3d(parts, az, 6, out_size=(900, 1200)).convert("RGBA")
     bb = big.getbbox()
     if key in FACE:
