@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type {
@@ -37,6 +38,7 @@ const TYPE_LABEL: Record<string, string> = {
   octoprint: "OctoPrint",
   usb: "USB",
   handoff: "slicer del produttore",
+  makera: "Makera (Wi-Fi)",
   none: "nessuna",
 };
 
@@ -155,8 +157,12 @@ function ConnectionRow({
 
   // Solo macchine gia' configurate: per le altre l'engine risponderebbe
   // 409 {detail} a ogni ciclo di polling.
+  // Makera (Z1 Pro / Carvera): si comanda dalla pagina CNC, qui niente
+  // stato da stampante né pausa/annulla (sulla CNC li dà l'utente).
+  const isMakera = conn.type === "makera";
+
   useEffect(() => {
-    if (!conn.configured) {
+    if (!conn.configured || isMakera) {
       setStatus(null);
       setStatusErr("");
       return;
@@ -164,11 +170,11 @@ function ConnectionRow({
     void loadStatus();
     const id = window.setInterval(() => void loadStatus(), STATUS_POLL_MS);
     return () => window.clearInterval(id);
-  }, [loadStatus, conn.configured]);
+  }, [loadStatus, conn.configured, isMakera]);
 
   // Stato luce (una volta, quando la connessione è configurata).
   useEffect(() => {
-    if (!conn.configured) {
+    if (!conn.configured || isMakera) {
       setLight(null);
       return;
     }
@@ -180,7 +186,7 @@ function ConnectionRow({
     return () => {
       cancelled = true;
     };
-  }, [conn.configured, conn.machine_id]);
+  }, [conn.configured, conn.machine_id, isMakera]);
 
   async function toggleLight() {
     if (lightBusy || !light) return;
@@ -215,6 +221,36 @@ function ConnectionRow({
   }
 
   const st = status?.state ?? null;
+
+  if (isMakera) {
+    return (
+      <div className="conn-row">
+        <div className="conn-row-head">
+          <strong>{conn.name}</strong> <span className="badge">{t(TYPE_LABEL.makera)}</span>{" "}
+          {conn.configured ? (
+            <span className="badge badge-ok">{t("Configurata")}</span>
+          ) : conn.process === "laser" ? (
+            <span className="badge badge-muted">{t("Con Makera Controller o chiavetta")}</span>
+          ) : (
+            <span className="badge badge-muted">{t("Non configurata")}</span>
+          )}
+        </div>
+        {conn.configured && (
+          <div className="muted">
+            {t("Collegata all'indirizzo {{host}}. Movimenti, avvio e pausa si fanno dalla pagina CNC.", { host: conn.host ?? "" })}
+          </div>
+        )}
+        {conn.detail && <div className="conn-detail">{t(conn.detail)}</div>}
+        {conn.process === "cnc" && (
+          <div className="conn-actions">
+            <Link className="btn btn-secondary" to="/cnc">
+              {conn.configured ? t("Apri la pagina CNC") : t("Collegala dalla pagina CNC")}
+            </Link>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="conn-row">

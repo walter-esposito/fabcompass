@@ -6514,6 +6514,12 @@ class _FileBody(BaseModel):
     mapping: Optional[List[Optional[int]]] = None
 
 
+_MAKERA_CNC_DETAIL = ("si collega dalla pagina CNC: «Cerca in rete» trova la macchina "
+                      "da sola, senza scrivere l'indirizzo IP")
+_MAKERA_LASER_DETAIL = ("il file si prepara nella pagina Laser; si invia con Makera "
+                        "Controller o con la chiavetta")
+
+
 @app.get("/api/connections")
 def list_connections() -> dict:
     """Connessioni di tutte le macchine (stessa enumerazione di
@@ -6529,20 +6535,34 @@ def list_connections() -> dict:
         conn_type = conn.get("type")
         type_ = conn_type if conn_type in (*_CONN_TYPES, "usb", "handoff") else "none"
         configured = conn_store.is_network_configured(conn)
-        port = _as_port(conn.get("port")) if type_ in ("moonraker", *_HTTP_SECRET_TYPES) else None
+        # Makera (Z1 Pro / Carvera): rete TCP 2222, collegata dalla pagina
+        # CNC. Prima risultava "nessuna, non configurata" anche con l'IP
+        # salvato e la macchina collegata (2026-12-02, segnalazione utente).
+        is_makera = conn_type == "tcp" and (m.get("gcode_dialect") or "") in ("smoothieware", "makera_laser")
+        if is_makera:
+            type_ = "makera"
+            configured = bool(conn.get("host"))
+        port = (_as_port(conn.get("port")) if type_ in ("moonraker", "makera", *_HTTP_SECRET_TYPES)
+                else None)
         conn_uuid = (conn.get("uuid") or None) if type_ == "bambu_lan" else None
+        if is_makera and not configured:
+            detail = (_MAKERA_CNC_DETAIL if m.get("process") == "cnc" else _MAKERA_LASER_DETAIL)
+        elif configured:
+            detail = None
+        else:
+            detail = (_handoff_detail(conn) if type_ == "handoff"
+                      else conn.get("note") or _CONN_NOT_CONFIGURED_DETAIL)
         out.append(
             {
                 "machine_id": m.get("id"),
                 "name": m.get("name"),
+                "process": m.get("process"),
                 "type": type_,
                 "configured": configured,
                 "host": conn.get("host") or None,
                 "port": port,
                 "uuid": conn_uuid,
-                "detail": None if configured else (
-                    _handoff_detail(conn) if type_ == "handoff"
-                    else conn.get("note") or _CONN_NOT_CONFIGURED_DETAIL),
+                "detail": detail,
                 # requisito per il controllo da OrcaForge (es. "rinkhals")
                 "requires": conn.get("requires"),
             }

@@ -86,7 +86,8 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
   const [way, setWay] = useState<"tailscale" | "router">("tailscale");
   const subnets = homeSubnets(connections);
   const subnet = subnets[0] ?? "192.168.1.0/24";
-  const configured = connections.filter((c) => c.configured);
+  // le Makera si controllano dalla pagina CNC (niente controllo di rete qui)
+  const configured = connections.filter((c) => c.configured && c.type !== "makera");
 
   return (
     <div className="remote-guide">

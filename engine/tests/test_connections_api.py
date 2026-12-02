@@ -205,6 +205,7 @@ def test_connections_list_shape(client):
         assert set(c) == {
             "machine_id",
             "name",
+            "process",
             "type",
             "configured",
             "host",
@@ -223,6 +224,22 @@ def test_connections_list_shape(client):
     assert k["uuid"] is None
     # placeholder "network" senza store -> type none
     assert conns["snapmaker_u1"]["type"] == "none"
+    assert conns["snapmaker_u1"]["process"] == "fdm"
+
+
+def test_connections_list_makera_collegata_dalla_pagina_cnc(client):
+    """La Z1 Pro collegata dalla pagina CNC (IP salvato) risulta collegata
+    anche in Profili (prima: «nessuna, non configurata»)."""
+    z1 = _conn_map(client)["makera_z1pro"]
+    assert z1["type"] == "makera" and z1["configured"] is False
+    assert z1["process"] == "cnc" and "pagina CNC" in z1["detail"]
+    r = client.post("/api/cnc/machines/makera_z1pro/connection", json={"host": "192.168.1.49", "port": 2222})
+    assert r.status_code == 200
+    z1 = _conn_map(client)["makera_z1pro"]
+    assert z1["type"] == "makera" and z1["configured"] is True
+    assert z1["host"] == "192.168.1.49" and z1["port"] == 2222 and z1["detail"] is None
+    laser = _conn_map(client)["makera_z1pro_laser"]
+    assert laser["type"] == "makera" and laser["process"] == "laser"
 
 
 def test_connections_list_overlay_store_vince(client):

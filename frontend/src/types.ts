@@ -301,7 +301,9 @@ export interface PrinterStatus {
 export interface ConnectionInfo {
   machine_id: string;
   name: string;
-  type: "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "usb" | "handoff" | "none";
+  type: "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "usb" | "handoff" | "makera" | "none";
+  // processo della macchina (fdm / cnc / laser)
+  process?: "fdm" | "cnc" | "laser";
   configured: boolean;
   // requisito per il controllo da OrcaForge (es. "rinkhals" per Kobra 3/S1)
   requires?: string | null;

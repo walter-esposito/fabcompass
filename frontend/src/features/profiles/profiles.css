@@ -72,3 +72,52 @@
   display: inline-block;
   margin-top: 4px;
 }
+
+/* Le tue macchine (ProfilesPage, 2026-12-02): gruppi per tipo e schede */
+.prof-group {
+  margin-top: 14px;
+}
+.prof-group-title {
+  margin: 0 0 8px;
+  font-weight: 500;
+}
+.prof-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.prof-card {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.prof-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.prof-hint {
+  overflow-wrap: anywhere;
+}
+.prof-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.prof-mine {
+  align-self: flex-start;
+}
+.prof-step-help {
+  margin: -4px 0 10px;
+}
+.prof-expert {
+  margin-top: 20px;
+}
+.prof-expert summary {
+  cursor: pointer;
+}
