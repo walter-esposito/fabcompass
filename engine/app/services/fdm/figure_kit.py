@@ -22,7 +22,7 @@ capelli sopra la testa...). Davanti = verso -y, come TripoSR.
 
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from pathlib import Path
 
@@ -253,7 +253,117 @@ def measure(png: bytes):
         "hair_side": zone(hh * 0.5, hh * 0.95, 0, nx, part == FS.HAIR),
     }
     meas["shown_png"] = shown
+    meas["hair_feat"] = hair_features(img, m, r, cols_)
     return img, m, part, r, meas, cols_
+
+
+def hair_features(img, m, r, cols_) -> Optional[dict]:
+    """Com'è la chioma nella foto (2026-12-02). Ogni pixel della testa va al
+    colore più vicino fra capelli, pelle, maglia e tratti scuri (le immagini
+    disegnate dall'IA hanno ombre e riflessi: con una soglia sul colore i
+    capelli si perdevano). Misure in altezze della testa (dalla cima al collo)."""
+    skin_c, top_c = cols_.get("skin"), cols_.get("top")
+    top, neck, cx = int(r["top"]), int(r["neck"]), int(r["cx"])
+    hh = max(1, neck - top)
+    z0, z1 = top + max(1, int(hh * 0.02)), top + max(2, int(hh * 0.15))
+    zone = img[z0:z1, max(0, cx - hh // 5):cx + hh // 5][m[z0:z1, max(0, cx - hh // 5):cx + hh // 5]]
+    hair_c = _mode_color(zone)
+    if hair_c is None or skin_c is None or _close(hair_c, skin_c, 25):
+        return None
+    # niente "tratti scuri": le ciocche lunghe in ombra finivano lì e si perdevano
+    cen = np.array([hair_c, skin_c, top_c if top_c is not None else (128, 128, 128)], np.float32)
+    r1 = min(m.shape[0], neck + int(hh * 1.6))
+    reg = img[top:r1].astype(np.float32)
+    from scipy import ndimage
+    # senza il bordo della sagoma: è scuro, sembra capelli e li collegava a
+    # spalle e braccia
+    mk = ndimage.binary_erosion(m[top:r1], iterations=2)
+    lab = P.nearest(reg.reshape(-1, 3), cen).reshape(mk.shape)
+    hm = (lab == 0) & mk
+    sk = (lab == 1) & mk
+    from scipy import ndimage
+    lbl, n = ndimage.label(hm)
+    if n == 0:
+        return None
+    # la chioma: le parti grandi che toccano la testa (anche le ciocche lunghe
+    # dietro le spalle, che nell'immagine si staccano dal resto)
+    sizes = ndimage.sum(np.ones_like(lbl), lbl, index=np.arange(1, n + 1))
+    keep = np.zeros(n + 1, bool)
+    for k in np.unique(lbl[:hh]):
+        if k > 0 and sizes[k - 1] > hh * hh * 0.004:
+            keep[k] = True
+    hm = ndimage.binary_fill_holes(keep[lbl])                  # riflessi e occhiali dentro: pieni
+    if hm.sum() < hh * hh * 0.03:
+        return None
+    face_w = float(max(sk[i].sum() for i in range(hh))) if sk[:hh].any() else hh * 0.6
+    cols = np.arange(hm.shape[1])
+    outer = np.abs(cols - cx) > face_w * 0.55              # oltre il viso (la barba no)
+    # quanto scende: solo la chioma attaccata alla cima della testa (le
+    # ombre di spalle e braccia hanno il colore dei capelli scuri)
+    l2, n2 = ndimage.label(hm)
+    top_ids = [k for k in np.unique(l2[: max(2, hh // 6)]) if k > 0]
+    crown = np.isin(l2, top_ids) if top_ids else hm
+    rows_out = np.flatnonzero((crown & outer[None, :]).any(1))
+    rows_all = np.flatnonzero(crown.any(1))
+    if not len(rows_all):
+        return None
+    bottom = (rows_out[-1] if len(rows_out) else min(rows_all[-1], hh * 0.7)) / hh
+    # capelli lunghi dietro le spalle: sotto il mento, ai lati del collo
+    # (nell'immagine sono staccati dalla testa e più stretti del viso); i
+    # pantaloni partono più in basso e restano fuori
+    side_col = (np.abs(cols - cx) > face_w * 0.3) & (np.abs(cols - cx) < face_w * 1.1)
+    lo_r, hi_r = int(hh * 1.05), min(hm.shape[0], int(hh * 1.6))
+    for k in range(1, n2 + 1):
+        comp = l2 == k
+        rws = np.flatnonzero(comp.any(1))
+        if not len(rws) or rws[0] > hh * 1.3 or comp.sum() < hh * hh * 0.008:
+            continue
+        low = comp[lo_r:hi_r] & side_col[None, :]
+        if low.sum() > hh * hh * 0.004:
+            bottom = max(bottom, (lo_r + np.flatnonzero(low.any(1))[-1]) / hh)
+    hair_top = rows_all[0]
+    strip = sk[:hh, max(0, cx - 3):cx + 4].mean(1)
+    skin_c_rows = [i for i in range(hair_top + 2, hh) if strip[i] > 0.6]
+    face_top = skin_c_rows[0] if skin_c_rows else hh // 3
+    band = hm[face_top:face_top + max(2, hh // 5)]
+    half = max(2, int(face_w * 0.35))
+    left = float(band[:, max(0, cx - half):cx].mean()) if band.size else 0.0
+    right = float(band[:, cx:cx + half].mean()) if band.size else 0.0
+    # contorno irregolare (ricci, onde): bordo vero contro bordo levigato
+    def edge(b):
+        return float((b & ~ndimage.binary_erosion(b)).sum())
+    smooth = ndimage.gaussian_filter(hm.astype(np.float32), max(1.0, hh / 30)) > 0.5
+    rough = edge(hm) / max(1.0, edge(smooth)) - 1.0
+    widths = hm.sum(1)
+    top_rows = widths[hair_top:hair_top + max(2, hh // 8)]
+    return {
+        "bottom": float(bottom),                                  # 1 = al collo
+        "width": float(widths.max()) / max(1.0, face_w),
+        "top_h": float(face_top - hair_top) / hh,                 # capelli sopra la fronte
+        "fringe": (left + right) / 2, "side": right - left,
+        "rough": float(rough),
+        "bun": float(top_rows.max()) / max(1.0, float(widths.max())) if top_rows.size else 1.0,
+    }
+
+
+def auto_hair(f: Optional[dict], has_hair: bool) -> str:
+    """L'acconciatura più vicina alla chioma della foto, fra tutte (anche i
+    modelli di vinish.dev). Si usano le misure affidabili sulle immagini
+    disegnate: quanto scende, quanto è larga, la frangia. Ricci, chignon e
+    trecce dalla foto non si riconoscono bene: si scelgono a mano."""
+    if not has_hair:
+        return "calvo"
+    if f is None:
+        return "corti"
+    if f["bottom"] >= 1.15:
+        return "v_long-straight"
+    if f["bottom"] >= 0.85 and f["width"] >= 1.08:
+        return "v_bob-cut"
+    if f["bottom"] >= 0.85:
+        return "medi"
+    if abs(f["side"]) > 0.2 or f["top_h"] > 0.3:
+        return "v_side-part"
+    return "v_short-crop"
 
 
 def _mode_color(px):
@@ -309,12 +419,7 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     has_hair = c["hair_top"] is not None and not _close(c["hair_top"], c["skin"])
     hair = p.get("capelli", "auto")
     if hair == "auto":
-        if not has_hair:
-            hair = "calvo"
-        elif c["hair_side"] is not None:
-            hair = "lunghi"
-        else:
-            hair = "corti"
+        hair = auto_hair(meas.get("hair_feat"), has_hair)
     out["capelli"] = hair
     beard = p.get("barba", "auto")
     if beard == "auto":

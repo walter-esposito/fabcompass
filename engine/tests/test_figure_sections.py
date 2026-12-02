@@ -112,7 +112,8 @@ def test_kit_sceglie_dalla_foto(finto):
     from app.services.fdm import figure_kit as K
     img, m, part, r, meas, zc = K.measure(base64.b64decode(finto))
     ch = K.auto_choices({}, meas, zc)
-    assert ch["capelli"] == "corti"                 # in cima alla testa un colore diverso dal viso
+    # capelli corti (in cima un colore diverso dal viso): uno degli stili corti
+    assert ch["capelli"] in ("corti", "v_short-crop", "v_side-part", "v_buzz-cut", "ciuffo")
     assert ch["sotto"] == "pantaloni" and ch["maniche"] == "corte" and ch["barba"] == "no"
     # i dettagli del passo della foto vincono sull'immagine
     ch2 = K.auto_choices({"capelli": "coda", "occhiali": "si", "barba": "baffi"}, meas, zc)
