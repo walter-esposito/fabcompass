@@ -132,7 +132,8 @@ def test_process_set():
     preset = {"layer_height": "0.2"}
     slicer._apply_process_set(preset, {"process_set": {"layer_height": "0.12",
                                                        "sparse_infill_density": "100%"}})
-    assert preset == {"layer_height": "0.12", "sparse_infill_density": "100%"}
+    assert preset == {"layer_height": "0.12", "sparse_infill_density": "100%",
+                      **slicer.PROCESS_DEFAULTS}
     slicer._apply_process_set(preset, None)
 
 

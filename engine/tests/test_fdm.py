@@ -761,6 +761,16 @@ def test_process_preset_supports_auto_or_none_unchanged():
         assert slicer._process_preset(m, ov) == base
 
 
+def test_process_preset_torre_di_spurgo_fitta_di_serie():
+    """La griglia della torre di spurgo è fitta (ponte 3 mm, non 10 del
+    profilo U1: sulla stampa vera la torre si sfaldava), ma il job può
+    cambiarla."""
+    m = _machine()
+    assert slicer._process_preset(m)["wipe_tower_bridging"] == "3"
+    p = slicer._process_preset(m, {"process_set": {"wipe_tower_bridging": "6"}})
+    assert p["wipe_tower_bridging"] == "6"
+
+
 def test_process_preset_support_overrides_beat_profile_extra():
     """Gli override del job hanno priorita' su machine.slicer.process."""
     m = _machine(slicer={"process": {"enable_support": "0",

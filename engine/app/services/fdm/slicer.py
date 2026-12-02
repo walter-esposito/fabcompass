@@ -296,11 +296,24 @@ def _process_preset(machine,
     return preset
 
 
+# Impostazioni di serie per ogni stampa, sopra al profilo della stampante.
+# wipe_tower_bridging: la torre di spurgo è fatta di fasce piene (lo spurgo
+# del cambio colore) sopra una griglia rada. Col valore del profilo (10 mm)
+# ogni fascia piena faceva un ponte di 9,5 mm sul vuoto e la torre si
+# sfaldava salendo: provato sulla U1 il 2026-12-02 (pupazzetto a 4 colori).
+# Con 3 mm le linee sotto distano 2,7 mm: +0,3 g e +30 s su 3 ore.
+PROCESS_DEFAULTS: Dict[str, str] = {"wipe_tower_bridging": "3"}
+
+
 def _apply_process_set(preset: Dict[str, Any],
                        process_overrides: Optional[Dict[str, Any]]) -> None:
     """Impostazioni di processo imposte dal generatore (es. foto:
     layer_height 0.12, sparse_infill_density 100%): process_overrides
-    ["process_set"] = {chiave OrcaSlicer: valore stringa}."""
+    ["process_set"] = {chiave OrcaSlicer: valore stringa}.
+
+    Prima delle impostazioni del job mette quelle di serie di OrcaForge
+    (PROCESS_DEFAULTS), che il job può sempre cambiare."""
+    preset.update(PROCESS_DEFAULTS)
     for k, v in ((process_overrides or {}).get("process_set") or {}).items():
         preset[str(k)] = str(v)
 
