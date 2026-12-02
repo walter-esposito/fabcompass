@@ -47,6 +47,25 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 | [Potrace](https://potrace.sourceforge.net/) e "Center Line Trace" di LightBurn | idee per la vettorizzazione da foto (services/trace.py: contorno e linea centrale). Nessun codice copiato | GPL-2.0+ / proprietario |
 | [MakeraZ1Firmware](https://github.com/MakeraInc/MakeraZ1Firmware) | sorgente consultato per verificare il comportamento del firmware (SimpleShell, SpindleControl, Robot, config Z1 Pro). Nessun codice copiato | GPL-3.0 |
 
+## Modelli 3D di terzi (inclusi nel programma)
+
+Acconciature da [vinish.dev](https://vinish.dev/free-3d-models/hairstyles), licenza Creative Commons Attribution 4.0. Crediti originali: `engine/app/services/fdm/hair/CREDITS.json`; script di importazione: `engine/scripts/import_vinish_hair.py`.
+
+| Modello | Uso in OrcaForge | Licenza |
+| --- | --- | --- |
+| "Bob Cut Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/bob-cut.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Buzz Cut Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/buzz-cut.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Curly Afro Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/curly-afro.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Double Braids Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/double-braids.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Long Straight Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/long-straight.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Mohawk Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/mohawk.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Ponytail Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/ponytail.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Short Crop Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/short-crop.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Side Part Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/side-part.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Spiky Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/spiky.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Top Bun Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/top-bun.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| "Wavy Shoulder Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/wavy-shoulder.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
 ## Principali librerie software
 
 Il backend e il frontend usano librerie open con licenze permissive; ognuna

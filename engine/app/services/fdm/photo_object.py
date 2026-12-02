@@ -1398,7 +1398,13 @@ def _figurine_fields():
               [("auto", "Dalla foto"), ("rasati", "Rasati"), ("corti", "Corti"), ("ciuffo", "Ciuffo"),
                ("medi", "Medi"), ("caschetto", "Caschetto"), ("mossi", "Mossi"), ("lunghi", "Lunghi"),
                ("asimmetrico", "Asimmetrico"), ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"),
-               ("ricci", "Ricci"), ("calvo", "Senza capelli")], "Capelli")
+               ("ricci", "Ricci"), ("calvo", "Senza capelli"),
+               # modelli di vinish.dev (CC BY 4.0), adattati alla testa del pupazzetto
+               ("v_side-part", "Riga di lato"), ("v_short-crop", "Corti sfumati"),
+               ("v_buzz-cut", "A spazzola"), ("v_spiky", "A punte"), ("v_mohawk", "Cresta"),
+               ("v_bob-cut", "Caschetto liscio"), ("v_wavy-shoulder", "Mossi alle spalle"),
+               ("v_long-straight", "Lunghi lisci"), ("v_ponytail", "Coda alta"), ("v_top-bun", "Chignon in alto"),
+               ("v_double-braids", "Due trecce"), ("v_curly-afro", "Afro riccio")], "Capelli")
             g("barba", "Barba", "auto",
               [("auto", "Dalla foto"), ("no", "No"), ("corta", "Corta"), ("lunga", "Lunga"),
                ("pizzetto", "Pizzetto"), ("baffi", "Solo baffi")], "Barba")

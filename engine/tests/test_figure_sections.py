@@ -199,3 +199,16 @@ def test_kit_acconciature_con_movimento(finto):
     for hair in ("caschetto", "mossi", "ciuffo", "asimmetrico"):
         m = S.build("pupazzetto", {"image": finto, "height": 80, "capelli": hair, "occhiali": "si"}, preview=True)
         assert 79 <= m.height <= 84
+
+
+def test_kit_capelli_dai_modelli(finto):
+    """Acconciature di vinish.dev (CC BY 4.0): ci sono tutte, col credito, e
+    si montano sulla testa del pupazzetto."""
+    import json
+    from app.services.fdm import figure_kit as K
+    cr = json.loads((K.HAIR_DIR / "CREDITS.json").read_text(encoding="utf-8"))
+    for n in K.MODEL_HAIR:
+        assert (K.HAIR_DIR / f"{n}.npz").is_file() and "CC BY 4.0" in cr[n]
+    for n in ("side-part", "curly-afro"):
+        m = S.build("pupazzetto", {"image": finto, "height": 80, "capelli": "v_" + n}, preview=True)
+        assert 79 <= m.height <= 84

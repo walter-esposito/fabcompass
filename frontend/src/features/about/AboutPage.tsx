@@ -70,7 +70,8 @@ export default function AboutPage() {
       <div className="panel about-thanks">
         <h2>{t("Grazie a")}</h2>
         <p>
-          {t("OrcaForge si appoggia a tanti progetti open source: OrcaSlicer per lo slicing, Spoolman per le bobine, manifold per i solidi, React, Vite, FastAPI, Tauri e altri. L'elenco completo con le licenze è nel file THIRD-PARTY-NOTICES.md.")}
+          {t("OrcaForge si appoggia a tanti progetti open source: OrcaSlicer per lo slicing, Spoolman per le bobine, manifold per i solidi, React, Vite, FastAPI, Tauri e altri. L'elenco completo con le licenze è nel file THIRD-PARTY-NOTICES.md.")}{" "}
+          {t("Le acconciature dei modelli del pupazzetto sono di vinish.dev (CC BY 4.0), adattate da OrcaForge.")}
         </p>
         <p className="muted small">
           {t("OrcaForge è un progetto indipendente: non è affiliato a OrcaSlicer, Bambu Lab, Snapmaker, Anycubic, Makera, Mecpow né agli altri produttori citati. I marchi appartengono ai rispettivi proprietari.")}

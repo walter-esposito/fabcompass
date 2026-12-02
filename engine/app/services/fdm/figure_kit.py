@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_fill_holes, gaussian_filter, label as cc_label
@@ -36,8 +38,14 @@ from .signs3d import Part, _Ctx
 STEP_PREVIEW = 0.6
 STEP_FINAL = 0.35
 # chiave del campo -> valori (il primo, "auto" = dalla foto)
+# capelli dai modelli di vinish.dev (CC BY 4.0, scripts/import_vinish_hair.py)
+HAIR_DIR = Path(__file__).resolve().parent / "hair"
+MODEL_HAIR = ("side-part", "short-crop", "buzz-cut", "spiky", "mohawk", "bob-cut", "wavy-shoulder",
+              "long-straight", "ponytail", "top-bun", "double-braids", "curly-afro")
+# testa del manichino dei modelli (metri): mezza larghezza, in alto, in basso, mezza profondità
+MANNEQUIN = (0.077, 0.118, 0.10, 0.104)
 HAIR = ("auto", "rasati", "corti", "ciuffo", "medi", "caschetto", "mossi", "lunghi", "asimmetrico", "coda",
-        "raccolti", "ricci", "calvo")
+        "raccolti", "ricci", "calvo") + tuple("v_" + n for n in MODEL_HAIR)
 BEARD = ("auto", "no", "corta", "lunga", "pizzetto", "baffi")
 GLASSES = ("auto", "no", "si", "tondi", "grandi", "ovali", "gatto", "aviatore", "clubmaster")   # "si" = rettangolari
 # parti del viso e della maglia (2026-12-02): non si leggono bene dalla foto,
@@ -56,6 +64,20 @@ FACE_OPTS = {"guance": CHEEKS, "occhi": EYES, "sopracciglia": BROWS, "bocca": MO
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
 SLEEVES = ("auto", "lunghe", "corte")
 HEAD_N = {"tonda": 2.0, "normale": 2.6, "squadrata": 3.4}     # quanto è "squadrata" la testa
+
+
+def _hair_top(hs: str, a: float, c_: float) -> float:
+    """Spazio sopra la testa per i capelli (mm): l'afro dei modelli è alto
+    quasi metà testa e con lo spazio fisso usciva tagliato piatto."""
+    if hs == "ricci":
+        return a * 0.75
+    if hs.startswith("v_"):
+        try:
+            y_max = float(np.load(HAIR_DIR / f"{hs[2:]}.npz")["v"][:, 1].max())
+        except OSError:
+            return a * 1.1
+        return max(a * 0.3, c_ * (y_max / MANNEQUIN[1] - 1.0) + 3.0)
+    return a * 0.3
 
 
 # ------------------------------------------------------------ forme (mm)
@@ -402,7 +424,7 @@ def build(p: dict, colors: List[str], preview: bool):
     td = tw * body_k * 0.9
     W = max(hw, tw + 4 * arm_r) / 2 + 6
     D = max(b, td / 2 + 2, leg_r * 2.2) + 6
-    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + neck_vis + a * (0.75 if ch["capelli"] == "ricci" else 0.3)), step)   # spazio per capelli e ricci
+    g = Grid((-W, -D - 4, 0.0), (W, D + 4, H + 4 + neck_vis + _hair_top(ch["capelli"], a, c_)), step)   # spazio per capelli e ricci
 
     # ---- colori: quelli delle PARTI (pelle, capelli, maglia...), uniti fino
     # al numero di filamenti cominciando dai meno importanti (con la tavolozza
@@ -970,9 +992,59 @@ def build(p: dict, colors: List[str], preview: bool):
                 chain(*down(pts, rads, pe, z_end, a * 1.1, b * 1.12, a * 0.1))
         return out
 
+    def model_hair(name):
+        """Capelli da un modello di vinish.dev (CC BY 4.0, cartella hair/):
+        ogni punto tiene la sua distanza dalla testa del manichino ma va
+        sulla nostra testa (più grande e squadrata); la superficie diventa
+        un solido pieno (i modelli sono fatti di fogli aperti)."""
+        import trimesh
+        from scipy import ndimage
+        dat = np.load(HAIR_DIR / f"{name}.npz")
+        mesh = trimesh.Trimesh(dat["v"].astype(np.float64), dat["f"], process=False)
+        area = float(mesh.area)
+        k_m = a / MANNEQUIN[0]                               # mm della nostra testa per metro del manichino
+        n_pts = int(min(700_000, area * (k_m / (step * 0.6)) ** 2))
+        pts, _ = trimesh.sample.sample_surface(mesh, max(n_pts, 20000), seed=1)
+        X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        # coordinate del manichino normalizzate (testa ~ sfera di raggio 1)
+        nx_ = X / MANNEQUIN[0]
+        nz_ = np.where(Y >= 0, Y / MANNEQUIN[1], Y / MANNEQUIN[2])
+        ny_ = -Z / MANNEQUIN[3]                              # davanti: +Z nel modello, -y da noi
+        d = np.sqrt(nx_ ** 2 + ny_ ** 2 + nz_ ** 2) + 1e-9
+        ux, uy, uz = nx_ / d, ny_ / d, nz_ / d
+        # raggio della nostra testa (superellissoide) in quella direzione
+        sr = (np.abs(ux) ** n_head + np.abs(uy) ** n_head + np.abs(uz) ** n_head) ** (-1.0 / n_head)
+        rr = sr + (d - 1.0)
+        px_ = ux * rr * a
+        py_ = uy * rr * b
+        pz_ = hz + uz * rr * c_
+        px_ = px_ * np.where(pz_ < hz, 1 - JAW * np.clip((hz - pz_) / c_, 0, 1) ** 2, 1.0)
+        ix = np.round((px_ - g.lo[0]) / g.step).astype(int)
+        iy = np.round((py_ - g.lo[1]) / g.step).astype(int)
+        iz = np.round((pz_ - g.lo[2]) / g.step).astype(int)
+        ok = (ix >= 0) & (iy >= 0) & (iz >= 0) & (ix < g.shape[0]) & (iy < g.shape[1]) & (iz < g.shape[2])
+        ix, iy, iz = ix[ok], iy[ok], iz[ok]
+        # solo nel riquadro dei capelli (su tutta la griglia ci voleva troppo)
+        m_ = 6
+        lo_ = np.maximum([ix.min() - m_, iy.min() - m_, iz.min() - m_], 0)
+        hi_ = np.minimum([ix.max() + m_ + 1, iy.max() + m_ + 1, iz.max() + m_ + 1], g.shape)
+        occ = np.zeros(tuple(int(v) for v in hi_ - lo_), bool)
+        occ[ix - lo_[0], iy - lo_[1], iz - lo_[2]] = True
+        rv = max(2, int(round(0.8 / g.step)))               # fogli sottili: almeno ~1,5 mm (e niente buchi)
+        occ = ndimage.binary_dilation(occ, iterations=rv)
+        occ = ndimage.binary_fill_holes(occ)
+        inside = ndimage.distance_transform_edt(occ)
+        outside = ndimage.distance_transform_edt(~occ)
+        sub = gaussian_filter(((inside - outside) * g.step).astype(np.float32), 1.0)
+        f = np.full(g.shape, -5.0, np.float32)
+        f[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]] = sub
+        return f
+
     # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
-    if hs != "calvo":
+    if hs.startswith("v_"):
+        add(model_hair(hs[2:]), C["hair"])
+    elif hs != "calvo":
         shell = head_f(g.x, g.y, g.z) + {"ricci": a * 0.12, "rasati": max(0.6, a * 0.025),
                                          "ciuffo": max(0.6, a * 0.035)}.get(hs, a * 0.07)
         if hs == "asimmetrico":

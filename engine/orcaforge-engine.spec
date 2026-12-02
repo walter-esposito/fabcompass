@@ -18,6 +18,7 @@ if not (UI / "index.html").is_file():
 datas = [
     (str(HERE / "profiles"), "profiles"),
     (str(HERE / "app" / "services" / "fdm" / "fonts"), "app/services/fdm/fonts"),
+    (str(HERE / "app" / "services" / "fdm" / "hair"), "app/services/fdm/hair"),
     (str(HERE / "app" / "services" / "connections" / "certs"), "app/services/connections/certs"),
     (str(UI), "ui"),
 ]
