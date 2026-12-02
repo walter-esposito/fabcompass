@@ -1390,9 +1390,10 @@ def _figurine_fields():
               [("normali", "Normali"), ("piccole", "Piccole"), ("grandi", "Grandi"), ("sventola", "A sventola"),
                ("punta", "A punta (elfo)"), ("attaccate", "Attaccate alla testa")], "Viso")
             g("capelli", "Capelli", "auto",
-              [("auto", "Dalla foto"), ("rasati", "Rasati"), ("corti", "Corti"), ("medi", "Medi"),
-               ("lunghi", "Lunghi"), ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"), ("ricci", "Ricci"),
-               ("calvo", "Senza capelli")], "Capelli")
+              [("auto", "Dalla foto"), ("rasati", "Rasati"), ("corti", "Corti"), ("ciuffo", "Ciuffo"),
+               ("medi", "Medi"), ("caschetto", "Caschetto"), ("mossi", "Mossi"), ("lunghi", "Lunghi"),
+               ("asimmetrico", "Asimmetrico"), ("coda", "Coda"), ("raccolti", "Raccolti (chignon)"),
+               ("ricci", "Ricci"), ("calvo", "Senza capelli")], "Capelli")
             g("barba", "Barba", "auto",
               [("auto", "Dalla foto"), ("no", "No"), ("corta", "Corta"), ("lunga", "Lunga"),
                ("pizzetto", "Pizzetto"), ("baffi", "Solo baffi")], "Barba")

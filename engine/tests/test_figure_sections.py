@@ -193,3 +193,9 @@ def test_kit_orecchie_e_ciocche(finto):
     for ear, hair in (("sventola", "corti"), ("punta", "medi"), ("attaccate", "lunghi"), ("grandi", "coda")):
         m = S.build("pupazzetto", {"image": finto, "height": 80, "orecchie": ear, "capelli": hair}, preview=True)
         assert 79 <= m.height <= 84
+
+
+def test_kit_acconciature_con_movimento(finto):
+    for hair in ("caschetto", "mossi", "ciuffo", "asimmetrico"):
+        m = S.build("pupazzetto", {"image": finto, "height": 80, "capelli": hair, "occhiali": "si"}, preview=True)
+        assert 79 <= m.height <= 84

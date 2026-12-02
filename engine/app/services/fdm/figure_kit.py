@@ -36,7 +36,8 @@ from .signs3d import Part, _Ctx
 STEP_PREVIEW = 0.6
 STEP_FINAL = 0.35
 # chiave del campo -> valori (il primo, "auto" = dalla foto)
-HAIR = ("auto", "rasati", "corti", "medi", "lunghi", "coda", "raccolti", "ricci", "calvo")
+HAIR = ("auto", "rasati", "corti", "ciuffo", "medi", "caschetto", "mossi", "lunghi", "asimmetrico", "coda",
+        "raccolti", "ricci", "calvo")
 BEARD = ("auto", "no", "corta", "lunga", "pizzetto", "baffi")
 GLASSES = ("auto", "no", "si", "tondi", "grandi", "ovali", "gatto", "aviatore", "clubmaster")   # "si" = rettangolari
 # parti del viso e della maglia (2026-12-02): non si leggono bene dalla foto,
@@ -887,11 +888,87 @@ def build(p: dict, colors: List[str], preview: bool):
                 local_cone(out, p0, p1, ra0, ra1)
         return out
 
+    def styled(hair, hs, z_end):
+        """Acconciature con più movimento (2026-12-02, sull'esempio
+        dell'utente): caschetto, mossi, ciuffo, asimmetrico. Ogni ciocca è
+        una catena di capsule che si stringono, appoggiata sopra la calotta;
+        nelle ciocche lunghe la parte che scende segue la chioma."""
+        out = hair.copy()
+        th = a * 0.07
+        rng = np.random.default_rng(5)
+
+        def chain(pts, rads):
+            for p0, p1, ra0, ra1 in zip(pts[:-1], pts[1:], rads[:-1], rads[1:]):
+                local_cone(out, p0, p1, ra0, ra1)
+
+        def on_head(p0_, e0, p1_, e1, r0, r1, n_=7, lift=0.0, lift_end=0.0):
+            pts, rads = [], []
+            for i in range(n_):
+                t = i / (n_ - 1)
+                pts.append(head_pt(p0_ + (p1_ - p0_) * t, e0 + (e1 - e0) * t,
+                                   th * 0.55 + lift + (lift_end - lift) * t))
+                rads.append(r0 + (r1 - r0) * t)
+            return pts, rads
+
+        def down(pts, rads, phi, z_end_, ra, rb_, r_end, wave=0.0, curl=1.0, n_=4):
+            """Continua la ciocca lungo la chioma fino a z_end_ (onde, punta
+            curvata dentro (curl<1) o aperta (curl>1))."""
+            z0, r_0 = pts[-1][2], rads[-1]
+            for k in range(1, n_ + 1):
+                t = k / n_
+                ph = np.radians(phi + wave * np.sin(np.pi * 3 * t))
+                rr = (abs(np.cos(ph) / ra) ** 2.4 + abs(np.sin(ph) / rb_) ** 2.4) ** (-1 / 2.4)
+                rr *= 1 + (curl - 1) * t ** 3 + (0.06 * np.sin(np.pi * 3 * t + 1) if wave else 0.0)
+                pts.append((np.cos(ph) * rr, np.sin(ph) * rr, z0 + (z_end_ - z0) * t))
+                rads.append(r_0 + (r_end - r_0) * t)
+            return pts, rads
+
+        if hs == "caschetto":
+            # riga a destra, frangia lunga che scende di traverso verso sinistra
+            for p0_, p1_, e1 in ((-58, -150, 40), (-50, -130, 38), (-42, -110, 42), (-34, -90, 48)):
+                chain(*on_head(p0_, 80, p1_, e1, a * 0.22, a * 0.12))
+            for pe in (-30, -150, 0, 180, 30, 150, 60, 120, 90):
+                pts, rads = on_head(pe, 84, pe, -5, a * 0.21, a * 0.16)
+                chain(*down(pts, rads, pe, z_end, a * 1.12, b * 1.13, a * 0.14, curl=0.93))
+        elif hs == "mossi":
+            for p0_, p1_, e1 in ((-60, -140, 30), (-50, -118, 32), (-40, -96, 38)):
+                chain(*on_head(p0_, 80, p1_, e1, a * 0.2, a * 0.1))
+            for pe in (-32, -150, -8, -175, 18, 162, 45, 135, 70, 110, 90):
+                pts, rads = on_head(pe * 0.3 + rng.uniform(-6, 6), 82, pe, -8, a * 0.2, a * 0.16)
+                chain(*down(pts, rads, pe, z_end, a * 1.16, b * 1.16, a * 0.1, wave=9.0, curl=1.12, n_=7))
+        elif hs == "ciuffo":
+            # ciuffo alto pettinato di lato e indietro; lati corti
+            # volume pieno sopra la fronte, poi ciocche pettinate sopra
+            qc = head_pt(-75, 58, a * 0.1)
+            blob = ellipsoid(g, qc, (a * 0.62, b * 0.5, c_ * 0.3))
+            np.maximum(out, blob, out=out)
+            for i, (p1_, e1) in enumerate(((-125, 50), (-105, 48), (-85, 50), (-65, 54), (-45, 58))):
+                pts, rads = on_head(95 + (i - 2) * 14, 70, p1_, e1, a * 0.13, a * 0.15, n_=8,
+                                    lift=0.0, lift_end=a * 0.27)
+                chain(pts, rads)
+            for pe in (-20, -165, 15, 165, 50, 130, 90):
+                chain(*on_head(pe, 60, pe, 10 if abs(abs(pe) - 90) > 40 else -5, a * 0.1, a * 0.06))
+        elif hs == "asimmetrico":
+            # lato sinistro rasato; frangia lunga che attraversa la fronte e
+            # scende sul lato destro fino al mento
+            for i, e0 in enumerate((84, 76, 68)):
+                pts, rads = on_head(-160 + i * 8, e0, -35 + i * 6, 5 - i * 4, a * 0.2, a * 0.17)
+                chain(*down(pts, rads, -30 + i * 10, z_end, a * 1.1, b * 1.12, a * 0.1, curl=1.0))
+            for pe in (0, 25, 55, 85):
+                pts, rads = on_head(150, 80, pe, -5, a * 0.19, a * 0.15)
+                chain(*down(pts, rads, pe, z_end, a * 1.1, b * 1.12, a * 0.1))
+        return out
+
     # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
     if hs != "calvo":
-        shell = head_f(g.x, g.y, g.z) + {"ricci": a * 0.12, "rasati": max(0.6, a * 0.025)}.get(hs, a * 0.07)
-        back_lo = {"rasati": 0.3, "corti": 0.3, "medi": -0.1, "lunghi": -0.1, "coda": 0.1, "raccolti": 0.1, "ricci": 0.6}[hs]
+        shell = head_f(g.x, g.y, g.z) + {"ricci": a * 0.12, "rasati": max(0.6, a * 0.025),
+                                         "ciuffo": max(0.6, a * 0.035)}.get(hs, a * 0.07)
+        if hs == "asimmetrico":
+            # lato sinistro rasato, destro pieno
+            shell = np.where(g.x < 0, head_f(g.x, g.y, g.z) + max(0.6, a * 0.025), shell).astype(np.float32)
+        back_lo = {"rasati": 0.3, "corti": 0.3, "ciuffo": 0.3, "medi": -0.1, "lunghi": -0.1, "caschetto": 0.0,
+                   "mossi": -0.1, "asimmetrico": 0.3, "coda": 0.1, "raccolti": 0.1, "ricci": 0.6}[hs]
         ax = np.clip(np.abs(g.x) / a, 0, 1)
         z_front = hz + c_ * (0.5 - 0.28 * ax ** 2.5)
         z_back = hz - c_ * back_lo
@@ -900,11 +977,12 @@ def build(p: dict, colors: List[str], preview: bool):
         z_line = z_front * (1 - wb) + z_back * wb
         hair = cut(shell, g.z - z_line)
         z_end = None
-        if hs in ("medi", "lunghi"):
+        if hs in ("medi", "lunghi", "caschetto", "mossi", "asimmetrico"):
             # chioma: scende dalla calotta (stessa sezione della testa, un po'
             # più larga) fino a z_end, aperta solo davanti al viso; fondo tondo
-            z_end = hz - c_ * (0.75 if hs == "medi" else 1.0) - (0 if hs == "medi" else body_h * 0.35)
-            ra, rb_ = a * 1.08, b * 1.1
+            z_end = {"medi": hz - c_ * 0.75, "lunghi": hz - c_ - body_h * 0.35, "caschetto": hz - c_ * 0.62,
+                     "mossi": hz - c_ - body_h * 0.12, "asimmetrico": hz - c_ * 0.7}[hs]
+            ra, rb_ = {"caschetto": (a * 1.12, b * 1.13), "mossi": (a * 1.16, b * 1.16)}.get(hs, (a * 1.08, b * 1.1))
             q = (np.abs(g.x / ra) ** 2.4 + np.abs(g.y / rb_) ** 2.4) ** (1 / 2.4)
             r_end = a * 0.25
             drape = np.minimum((1 - q) * min(ra, rb_), g.z - z_end - r_end * (1 - np.clip(q, 0, 1)))
@@ -912,6 +990,8 @@ def build(p: dict, colors: List[str], preview: bool):
             # il viso resta libero: davanti si tiene solo ai lati (ciocche)
             open_face = np.minimum(-(g.y + b * 0.1), a * 0.78 - np.abs(g.x))
             drape = cut(drape, -open_face)
+            if hs == "asimmetrico":
+                drape = cut(drape, g.x + a * 0.1)            # solo dal lato destro
             hair = np.maximum(hair, drape.astype(np.float32))
         elif hs == "coda":
             hair = np.maximum(hair, capsule(g, (0, b * 0.95, hz + c_ * 0.15), (0, b * 1.25, hz - c_ * 0.85), a * 0.24))
@@ -924,7 +1004,9 @@ def build(p: dict, colors: List[str], preview: bool):
             hair = curls(hair, z_line)
         if hs in ("corti", "medi", "lunghi", "coda", "raccolti"):
             hair = locks(hair, hs, z_end)
-        if hs in ("rasati", "corti", "coda", "raccolti"):
+        elif hs in ("caschetto", "mossi", "ciuffo", "asimmetrico"):
+            hair = styled(hair, hs, z_end)
+        if hs in ("rasati", "corti", "coda", "raccolti", "ciuffo"):
             # i capelli corti girano attorno all'orecchio (prima lo coprivano in alto)
             for ec_ in ear_cs:
                 hair = cut(hair, -ellipsoid(g, ec_, (a * 0.3, b * 0.24 * ek, ear_rz * (1.75 if style == "punta" else 1.3))))
@@ -939,7 +1021,8 @@ def build(p: dict, colors: List[str], preview: bool):
         rt = max(0.75, w * 0.5)
         # con i capelli lisci la stanghetta passa SOPRA la chioma (dentro non
         # si vedeva); coi ricci passa sotto, come nella realtà
-        hair_t = {"calvo": 0.0, "ricci": 0.0, "rasati": max(0.6, a * 0.025)}.get(hs, a * 0.07) + (
+        hair_t = {"calvo": 0.0, "ricci": 0.0, "rasati": max(0.6, a * 0.025),
+                  "ciuffo": max(0.6, a * 0.035)}.get(hs, a * 0.07) + (
             0.0 if hs in ("calvo", "ricci") else 0.3)
         gl = None
         for s in (-1, 1):
