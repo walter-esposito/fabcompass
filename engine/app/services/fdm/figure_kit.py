@@ -157,6 +157,13 @@ SLEEVE_PIVOT = (0.19, 1.38)       # attaccatura della manica (m: in fuori, altez
 ARM_REAL = 0.56                   # dall'attaccatura al polso
 
 
+# capi a un colore solo: il dettaglio piccolo del modello (il cordino dei
+# pantaloni della tuta) sul pupazzetto era una macchia bianca (2026-12-03)
+ONE_COLOR = {"jogger-sweatpants"}
+
+SLEEVE_BODY = 0.8     # maniche: frazione della scala del busto del capo vero
+
+
 def sleeve_frame(xr, hr):
     """Asse di una manica (verso il polsino) dall'attaccatura: lunghezza
     lungo l'asse e scostamento di lato di ogni punto."""
@@ -734,7 +741,7 @@ def build(p: dict, colors: List[str], preview: bool):
     mc = {}
     for role, key_m, k_, w_ in MODEL_ROLES:
         if ch[key_m] != "no":
-            cents, lbs, _c = model_colors(ch[key_m], k_)
+            cents, lbs, _c = model_colors(ch[key_m], 1 if ch[key_m] in ONE_COLOR else k_)
             mc[role] = len(cents)
             shares = np.bincount(lbs, minlength=len(cents)) / max(1, len(lbs))
             for j, cc in enumerate(cents):
@@ -1587,6 +1594,10 @@ def build(p: dict, colors: List[str], preview: bool):
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
         lab = model_colors(name, 2)[1]
         pat = load_pat(name, len(X))
+        if name in ONE_COLOR:
+            keep_ = lab == 0
+            X, Y, Z, pat = X[keep_], Y[keep_], Z[keep_], pat[keep_]
+            lab = np.zeros(len(X), lab.dtype)
         top_ = float(Y.max())
         waist = Y > top_ - 0.04
         wx_ = float(np.abs(X[waist]).max())
@@ -1652,6 +1663,11 @@ def build(p: dict, colors: List[str], preview: bool):
         # righe (prima le maniche si buttavano: braccia a tinta unita)
         sl_x, sl_y, sl_z, sl_l, sl_p = [], [], [], [], []
         sl_fill = []
+        # scala del busto (come sotto): le maniche spesse in proporzione al
+        # capo vero, non solo un po' più del braccio; la felpa sembrava un
+        # busto gonfio con le braccine (2026-12-03)
+        ch_ = keep & (hreal > 1.2) & (hreal < 1.38) & (np.abs(X) < 0.23)
+        s_t0 = (tw / 2 + 0.9) / float(np.abs(X[ch_ if ch_.sum() >= 50 else keep]).max())
         for sd in (-1, 1):
             m_ = ~keep & (hreal > 0.6) & (np.sign(X) == sd)
             if m_.sum() < 200:
@@ -1667,7 +1683,7 @@ def build(p: dict, colors: List[str], preview: bool):
             pa = np.array([-da[2], 0.0, da[0]])
             if pa[0] * sd < 0:
                 pa = -pa
-            k_r = arm_r * 1.22 / r_real
+            k_r = max(arm_r * 1.22 / r_real, s_t0 * SLEEVE_BODY)
             ok = (t_ > -0.03) & (t_ < ARM_REAL * 1.02)
             tt = np.clip(t_[ok], 0, None) * la / ARM_REAL
             pos = sh_[None] + da[None] * tt[:, None] + pa[None] * (n_[ok] * k_r)[:, None]
@@ -1723,7 +1739,10 @@ def build(p: dict, colors: List[str], preview: bool):
             # le gambe dei pantaloni restano due; sopra il cavallo fette piene
             f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top, smooth_mm=1.1)
         else:
-            if zz.min() < z_leg_top:
+            # con i pantaloni del modello sotto niente anelli sulle gambe: stavano
+            # appena sotto la stoffa dei pantaloni e i quadri della maglia ci
+            # spuntavano sopra (taglio maglia/pantaloni sporco) (2026-12-03)
+            if zz.min() < z_leg_top and (m_bottom is None or kind == "dress"):
                 r_ = leg_r * 0.85 + 0.4 if kind == "dress" else leg_r + 0.6
                 rx_, ry_, rz_ = leg_rings(max(float(zz.min()), z_shoe), z_leg_top, r_)
                 px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
@@ -1856,6 +1875,7 @@ def build(p: dict, colors: List[str], preview: bool):
                 add(fb, C.get(key, C[role]))
             return
         add(f, C[role])
+        F_IN[role] = f
         n_ = mc.get(role, 1)
         if n_ < 2:
             return
@@ -1881,9 +1901,14 @@ def build(p: dict, colors: List[str], preview: bool):
             # scacchi a quadri uguali (flanella): senza allargare, se no i
             # quadri sopra mangiano quelli sotto
             zone = (lv == j) if even else binary_dilation(lv == j)
+            if role == "top" and "bottom" in F_IN:
+                # dove la maglia sta sotto i pantaloni i suoi colori non
+                # spuntano dalla stoffa dei pantaloni (macchie sotto l'orlo)
+                zone = zone & (F_IN["bottom"] < f)
             fj = np.where(zone, shell, np.minimum(shell, -0.6)).astype(np.float32)
             add(fj, C[key])
 
+    F_IN: dict = {}
     MODEL_NAME = {"top": m_top, "bottom": m_bottom, "shoes": ch["scarpe_m"]}
     if m_bottom is not None:
         add_model(garment(m_bottom), "bottom")
