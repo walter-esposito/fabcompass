@@ -346,13 +346,15 @@ def _knob_edge(a: Point, b: Point, sgn: int, rng: random.Random) -> List[Point]:
 
 
 def build_puzzle(p: dict, ctx: Ctx) -> Design:
-    W = p["width"]
+    W, H = p["width"], p["height"]
     photo = None
     if p.get("image"):
         photo = cutout.load_image(base64.b64decode(p["image"])).convert("RGB")
-        H = W * photo.height / photo.width
-    else:
-        H = p["height"]
+        # la foto entra nel riquadro larghezza x altezza senza deformarsi
+        # (prima l'altezza era ignorata: una foto in verticale usciva
+        # dall'area della Z1 con le misure di serie)
+        k = min(W / photo.width, H / photo.height)
+        W, H = photo.width * k, photo.height * k
     th = p["thickness"]
     cols, rows = int(p["cols"]), int(p["rows"])
     cw, ch = W / cols, H / rows
@@ -613,7 +615,7 @@ KINDS: Dict[str, dict] = {
                "fields": [
                    _f("image", "Foto (facoltativa: dà le proporzioni)", "image", "", assist="foto"),
                    _f("width", "Larghezza (mm)", "number", 180, min=60, max=400, step=5),
-                   _f("height", "Altezza (mm, senza foto)", "number", 130, min=40, max=400, step=5),
+                   _f("height", "Altezza massima (mm)", "number", 130, min=40, max=400, step=5),
                    _f("cols", "Pezzi in larghezza", "number", 5, min=2, max=20, step=1),
                    _f("rows", "Pezzi in altezza", "number", 4, min=2, max=20, step=1),
                    TH(3, 2, 8),

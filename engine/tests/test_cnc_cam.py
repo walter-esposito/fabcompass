@@ -206,6 +206,20 @@ def test_idee_errori_chiari():
         I.build("scatola", {"thickness": 3}, MAKERA, "compensato", 3.175)
 
 
+def test_puzzle_foto_verticale_entra_nel_riquadro():
+    """Con la foto l'altezza non era usata: una foto in verticale con le
+    misure di serie (180 x 130) usciva dall'area della Z1 (2026-12-03)."""
+    im = Image.new("RGB", (240, 300), (200, 150, 120))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    p = {"image": base64.b64encode(b.getvalue()).decode(), "width": 180, "height": 130,
+         "cols": 5, "rows": 4, "thickness": 3, "seed": 1}
+    res = I.build("puzzle", p, MAKERA, "compensato", 1.0)
+    w, h = res["steps"][0]["stock"]
+    assert w <= MAKERA["bed"]["x"] and h <= MAKERA["bed"]["y"]
+    assert h - 20 <= 130.01 and w - 20 < 180
+
+
 def test_attrezzi_dalla_foto():
     im = Image.new("RGB", (1000, 700), "white")
     d = ImageDraw.Draw(im)
