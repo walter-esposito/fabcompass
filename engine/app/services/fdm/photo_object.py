@@ -1420,6 +1420,33 @@ def _figurine_fields():
                ("m_aviator-sunglasses", "Da sole aviatore"), ("m_cat-eye-sunglasses", "Da sole a gatto"),
                ("m_heart-sunglasses", "Da sole a cuore"), ("m_sport-wrap-sunglasses", "Da sole sportivi")],
               "Occhiali")
+            # vestiti e scarpe dei modelli di vinish.dev (CC BY 4.0)
+            g("maglia_m", "Maglia, vestito o divisa (modello)", "no",
+              [("no", "Quella disegnata"), ("t-shirt", "T-shirt"), ("polo-shirt", "Polo"),
+               ("striped-long-sleeve-tee", "Maglia a righe"), ("dress-shirt", "Camicia"),
+               ("flannel-shirt", "Camicia di flanella"), ("rugby-shirt", "Maglia da rugby"),
+               ("sports-jersey", "Maglia sportiva"), ("hoodie", "Felpa col cappuccio"), ("sweater", "Maglione"),
+               ("cardigan", "Cardigan"), ("turtleneck", "Dolcevita"), ("blouse", "Camicetta"),
+               ("little-black-dress", "Tubino"), ("wrap-dress", "Abito a portafoglio"),
+               ("shirt-dress", "Abito chemisier"), ("knit-sweater-dress", "Abito in maglia"),
+               ("satin-slip-dress", "Sottoveste di raso"), ("floral-sundress", "Prendisole a fiori"),
+               ("polka-dot-swing-dress", "Abito a pois"), ("two-piece-business-suit", "Completo da ufficio"),
+               ("double-breasted-pinstripe-suit", "Gessato doppiopetto"), ("waiter-uniform", "Cameriere"),
+               ("security-guard-uniform", "Guardia"), ("mechanic-coveralls", "Tuta da meccanico"),
+               ("firefighter-turnout-gear", "Pompiere"), ("marching-band-uniform", "Banda musicale")], "Vestiti")
+            g("sotto_m", "Pantaloni o gonna (modello)", "no",
+              [("no", "Quelli disegnati"), ("blue-jeans", "Jeans"), ("chino-trousers", "Chino"),
+               ("cargo-pants", "Cargo"), ("dress-trousers", "Pantaloni eleganti"),
+               ("wide-leg-trousers", "Pantaloni larghi"), ("jogger-sweatpants", "Tuta"),
+               ("denim-shorts", "Shorts di jeans"), ("athletic-shorts", "Pantaloncini sportivi"),
+               ("pencil-skirt", "Gonna a tubino"), ("a-line-denim-skirt", "Gonna di jeans"),
+               ("pleated-plaid-skirt", "Gonna scozzese"), ("pleated-midi-skirt", "Gonna plissé")], "Vestiti")
+            g("scarpe_m", "Scarpe (modello)", "no",
+              [("no", "Quelle disegnate"), ("running-shoe", "Da corsa"), ("court-sneaker", "Sneaker"),
+               ("canvas-high-top", "Alte di tela"), ("basketball-shoe", "Da basket"), ("trail-shoe", "Da trekking"),
+               ("slip-on-shoe", "Slip-on"), ("oxford-shoe", "Oxford"), ("penny-loafer", "Mocassino"),
+               ("monk-strap-shoe", "Con fibbia"), ("ballet-flat", "Ballerina"), ("leather-sandal", "Sandalo"),
+               ("flip-flops", "Infradito")], "Vestiti")
             g("cappello", "Cappello", "no",
               [("no", "Nessuno"), ("baseball-cap", "Berretto da baseball"), ("beanie", "Cuffia"), ("beret", "Basco"),
                ("bucket-hat", "Pescatora"), ("flat-cap", "Coppola"), ("fedora", "Fedora"), ("bowler-hat", "Bombetta"),

@@ -228,3 +228,18 @@ def test_kit_occhiali_e_cappelli_dai_modelli(finto):
                                "cappello": "fedora"}, preview=True)
     assert 79 <= m.height <= 86
     assert "hat" in {p["key"] for p in m.extra["parts"]}
+
+
+def test_kit_vestiti_e_scarpe_dai_modelli(finto):
+    """Vestiti e scarpe di vinish.dev (CC BY 4.0): ci sono tutti col credito
+    e un completo si monta sul pupazzetto."""
+    import json
+    from app.services.fdm import figure_kit as K
+    idx = K.clothes_index()
+    cr = json.loads((K.CLOTHES_DIR / "CREDITS.json").read_text(encoding="utf-8"))
+    assert len(idx) >= 40 and {"top", "bottom", "dress", "suit", "shoes"} <= {v["kind"] for v in idx.values()}
+    for n in idx:
+        assert (K.CLOTHES_DIR / f"{n}.npz").is_file() and "CC BY 4.0" in cr[n]
+    m = S.build("pupazzetto", {"image": finto, "height": 80, "maglia_m": "t-shirt", "sotto_m": "blue-jeans",
+                               "scarpe_m": "running-shoe"}, preview=True)
+    assert 79 <= m.height <= 84

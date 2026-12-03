@@ -50,6 +50,21 @@ MODEL_GLASSES = ("round-wire-glasses", "browline-glasses", "half-moon-reading-gl
 HATS = ("no", "baseball-cap", "beanie", "beret", "bucket-hat", "flat-cap", "fedora", "bowler-hat", "cowboy-hat",
         "straw-sun-hat", "top-hat", "chef-hat", "witch-hat")
 HAT_LIFT = 0.028                     # metri del manichino
+# vestiti e scarpe di vinish.dev (CC BY 4.0, scripts/import_vinish_clothes.py):
+# nuvole di punti in metri, Y in alto, davanti +Z
+CLOTHES_DIR = Path(__file__).resolve().parent / "clothes"
+
+
+def clothes_index() -> dict:
+    try:
+        import json as _json
+        return _json.loads((CLOTHES_DIR / "INDEX.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+# altezze di un corpo adulto (m da terra) e le stesse sul pupazzetto
+REAL_H = (0.0, 0.08, 0.80, 1.00, 1.44, 1.52)
 # testa del manichino dei modelli (metri): mezza larghezza, in alto, in basso, mezza profondità
 MANNEQUIN = (0.077, 0.118, 0.10, 0.104)
 HAIR = ("auto", "rasati", "corti", "ciuffo", "medi", "spettinati", "caschetto", "mossi", "lunghi", "asimmetrico", "coda",
@@ -480,6 +495,10 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     for k, opts in FACE_OPTS.items():
         v = p.get(k, opts[0])
         out[k] = v if v in opts else opts[0]
+    idx_ = clothes_index()
+    for key, kinds in (("maglia_m", ("top", "dress", "suit")), ("sotto_m", ("bottom",)), ("scarpe_m", ("shoes",))):
+        v = p.get(key, "no")
+        out[key] = v if v in idx_ and idx_[v]["kind"] in kinds else "no"
     hat = p.get("cappello", "no")
     out["cappello"] = hat if hat in HATS else "no"
     nk = p.get("collo", "auto")
@@ -636,9 +655,23 @@ def build(p: dict, colors: List[str], preview: bool):
 
     # ---- gambe, scarpe, sotto
     lx = max(leg_r * 1.05, tw * 0.22)
+    hands_q = []                                  # le mani tornano sopra i vestiti dei modelli
+    cidx = clothes_index()
+    m_bottom = ch["sotto_m"] if ch["sotto_m"] != "no" else None
+    m_top = ch["maglia_m"] if ch["maglia_m"] != "no" else None
+    bare_legs = (m_bottom is not None and any(w in m_bottom for w in ("skirt", "shorts"))) or (
+        m_top is not None and cidx.get(m_top, {}).get("kind") == "dress")
+    if m_top is not None and cidx.get(m_top, {}).get("kind") == "suit":
+        bare_legs = False
     for s in (-1, 1):
         x = s * lx
-        if ch["sotto"] == "pantaloncini":
+        if bare_legs:
+            add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r * 0.85), C["skin"])
+        elif m_bottom is not None or (m_top is not None and cidx.get(m_top, {}).get("kind") == "suit"):
+            # sotto un completo le gambe sono del colore del completo
+            leg_c = C["top"] if m_bottom is None else C["bottom"]
+            add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r * 0.9), leg_c)
+        elif ch["sotto"] == "pantaloncini":
             zk = z_shoe + legs_h * 0.55
             add(capsule(g, (x, 0, z_shoe), (x, 0, zk), leg_r * 0.92), C["skin"])
             add(capsule(g, (x, 0, zk), (x, 0, z_crotch + leg_r * 0.5), leg_r), C["bottom"])
@@ -646,11 +679,12 @@ def build(p: dict, colors: List[str], preview: bool):
             add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r * 0.85), C["skin"])
         else:
             add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r), C["bottom"])
-        add(rbox(g, (x, -leg_r * 0.35, z_shoe * 0.55), (leg_r * 1.15, leg_r * 1.6, z_shoe * 0.55 + 0.6),
-                 min(leg_r * 0.6, z_shoe * 0.5)), C["shoes"])
+        if ch["scarpe_m"] == "no":
+            add(rbox(g, (x, -leg_r * 0.35, z_shoe * 0.55), (leg_r * 1.15, leg_r * 1.6, z_shoe * 0.55 + 0.6),
+                     min(leg_r * 0.6, z_shoe * 0.5)), C["shoes"])
     # ---- busto
     add(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2, td / 2, body_h / 2), min(tw, td) * 0.35), C["top"])
-    if ch["sotto"] in ("gonna", "vestito"):
+    if ch["sotto"] in ("gonna", "vestito") and m_bottom is None and m_top is None:
         z0, z1 = z_crotch - legs_h * 0.45, z_crotch + body_h * 0.25
         t = np.clip((z1 - g.z) / max(1e-6, z1 - z0), 0, 1)
         rr = tw / 2 * (1.0 + 0.45 * t)
@@ -702,6 +736,7 @@ def build(p: dict, colors: List[str], preview: bool):
         thumb = capsule(g, (hc_[0] - s * arm_r * 0.2, hc_[1] - arm_r * 0.6, hc_[2] + arm_r * 0.55),
                         (hc_[0] - s * arm_r * 0.55, hc_[1] - arm_r * 1.25, hc_[2] - arm_r * 0.05), arm_r * 0.36)
         add(np.maximum(palm, thumb), C["skin"])
+        hands_q.append(comps[-1])
     # ---- testa: superellissoide che si stringe verso il mento (prima era
     # uguale in alto e in basso: sembrava un cubo arrotondato)
     hc = (0.0, 0.0, hz)
@@ -1155,7 +1190,7 @@ def build(p: dict, colors: List[str], preview: bool):
                 chain(*down(pts, rads, pe, z_end, a * 1.1, b * 1.12, a * 0.1))
         return out
 
-    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True):
+    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True, slices=False):
         """Punti di una superficie (mm) -> solido pieno: le celle toccate,
         ingrossate di rv_mm, riempite dentro; solo nel loro riquadro."""
         from scipy import ndimage
@@ -1174,6 +1209,12 @@ def build(p: dict, colors: List[str], preview: bool):
         occ[ix - lo_[0], iy - lo_[1], iz - lo_[2]] = True
         rv = max(1, int(round(rv_mm / g.step)))
         occ = ndimage.binary_dilation(occ, iterations=rv)
+        if slices:
+            # capi: ogni fetta orizzontale è un anello (gonna, gambe, busto) da
+            # riempire; in 3D un guscio aperto sotto restava un disco sottile
+            for kz in range(occ.shape[2]):
+                if occ[:, :, kz].any():
+                    occ[:, :, kz] = ndimage.binary_fill_holes(occ[:, :, kz])
         if fill:
             occ = ndimage.binary_fill_holes(occ)
         inside = ndimage.distance_transform_edt(occ)
@@ -1287,6 +1328,66 @@ def build(p: dict, colors: List[str], preview: bool):
         # più in alto che sulla testa vera: sul pupazzetto gli occhi sono più
         # in alto e la tesa li copriva
         add(mannequin_field(HATS_DIR / f"{ch['cappello']}.npz", dy=HAT_LIFT), C["hat"])
+
+    # ---- vestiti e scarpe dei modelli (vinish.dev, CC BY 4.0): ogni altezza
+    # del corpo vero va alla stessa altezza del pupazzetto (gambe corte, busto
+    # tozzo); larghezza e profondità come busto e fianchi; le maniche delle
+    # maglie (aperte a T nei modelli) si tolgono: restano le nostre braccia
+    z_waist = z_crotch + body_h * 0.15
+    z_sh = z_neck - arm_r * 1.0
+    our_h = (0.0, z_shoe, z_crotch, z_waist, z_sh, z_neck)
+
+    def garment(name):
+        info = cidx[name]
+        pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
+        X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        top_ = info["top"]
+        hreal = Y + ((1.0 - top_) if info["kind"] == "bottom" else (1.44 - info.get("sh", top_ - 0.06)))
+        if info["kind"] in ("top", "dress", "suit"):
+            # maniche (nei modelli aperte e inclinate): fuori dal busto, sopra i
+            # fianchi (nei vestiti solo sopra la vita: sotto c'è la gonna)
+            keep = ~((np.abs(X) > 0.23) & (hreal > (1.0 if info["kind"] == "dress" else 0.6)))
+            X, Y, Z, hreal = X[keep], Y[keep], Z[keep], hreal[keep]
+        zz = np.interp(hreal, REAL_H, our_h)
+        over = hreal > REAL_H[-1]                                    # colletti, cappucci
+        zz[over] = z_neck + (hreal[over] - REAL_H[-1]) * (z_neck - z_sh) / (REAL_H[-1] - REAL_H[-2])
+        t = np.clip((hreal - 0.75) / 0.15, 0, 1)                     # 0 gambe -> 1 busto
+        sx = (lx / 0.09) * (1 - t) + (tw / 2 / 0.19) * t
+        sz = (leg_r / 0.065) * (1 - t) + ((td / 2 + 0.6) / 0.13) * t
+        px_, py_ = X * sx, -Z * sz
+        # nel busto il capo resta attorno al corpo del pupazzetto (l'orlo della
+        # giacca allargato sembrava una gonna) e gonne e vestiti restano
+        # svasati ma non larghi il doppio: compressione morbida lungo
+        # un'ellisse (la forma tonda resta, niente scatole)
+        flare = info["kind"] == "dress" or "skirt" in name
+        body = (hreal > (0.85 if flare else 0.7)) & (hreal < 1.6)
+        skirt_ = hreal <= (0.85 if flare else 0.7)
+        ax_ = np.where(body, tw / 2 + 1.2, tw * 0.75)
+        ay_ = np.where(body, td / 2 + 1.0, td * 0.85)
+        rr_ = np.sqrt((px_ / ax_) ** 2 + (py_ / ay_) ** 2) + 1e-9
+        k_ = np.tanh(rr_) / rr_
+        squash = body | (skirt_ & flare)
+        px_ = np.where(squash, px_ * k_ * 1.15, px_)
+        py_ = np.where(squash, py_ * k_ * 1.15, py_)
+        return points_field(px_, py_, zz, rv_mm=0.8, slices=True)
+
+    def shoes(name):
+        pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
+        X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        side = np.where(X >= 0, 1.0, -1.0)
+        kx = leg_r * 2.3 / 0.10
+        ky = leg_r * 3.2 / 0.33
+        kz = max(z_shoe, 1.5) / 0.07
+        return points_field(side * lx + (X - side * 0.06) * kx, -Z * ky - leg_r * 0.35, Y * kz, rv_mm=0.6)
+
+    if m_bottom is not None:
+        add(garment(m_bottom), C["bottom"])
+    if m_top is not None:
+        add(garment(m_top), C["top"])
+    if ch["scarpe_m"] != "no":
+        add(shoes(ch["scarpe_m"]), C["shoes"])
+    if m_bottom is not None or m_top is not None:
+        comps.extend(hands_q)
 
     # ---- occhiali: montatura davanti agli occhi; stanghette lungo il fianco
     # della testa, SOPRA l'orecchio, e giù dietro l'orecchio

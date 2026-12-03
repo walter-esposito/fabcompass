@@ -21,6 +21,7 @@ datas = [
     (str(HERE / "app" / "services" / "fdm" / "hair"), "app/services/fdm/hair"),
     (str(HERE / "app" / "services" / "fdm" / "glasses"), "app/services/fdm/glasses"),
     (str(HERE / "app" / "services" / "fdm" / "hats"), "app/services/fdm/hats"),
+    (str(HERE / "app" / "services" / "fdm" / "clothes"), "app/services/fdm/clothes"),
     (str(HERE / "app" / "services" / "connections" / "certs"), "app/services/connections/certs"),
     (str(UI), "ui"),
 ]

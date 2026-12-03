@@ -95,6 +95,9 @@ CHOICES = {
     "barba": [v for v in K.BEARD if v != "auto"],
     "guance": list(K.CHEEKS),
     "cappello": list(K.HATS),
+    "maglia_m": ["no"] + [n for n, v in K.clothes_index().items() if v["kind"] in ("top", "dress", "suit")],
+    "sotto_m": ["no"] + [n for n, v in K.clothes_index().items() if v["kind"] == "bottom"],
+    "scarpe_m": ["no"] + [n for n, v in K.clothes_index().items() if v["kind"] == "shoes"],
     "occhiali": [v for v in K.GLASSES if v != "auto"],
     "occhi": list(K.EYES), "sopracciglia": list(K.BROWS), "bocca": list(K.MOUTH),
     "naso": list(K.NOSE), "orecchie": list(K.EARS),
@@ -107,7 +110,8 @@ CHOICES = {
 EXTRA = {"orecchie": {"capelli": "rasati"}, "sopracciglia": {"capelli": "rasati"}, "barba": {"image": B64_BEARD},
          "guance": {"image": B64_BEARD, "barba": "corta", "capelli": "rasati"}}
 # vestiti: inquadratura sulla parte che cambia (frazioni dell'altezza)
-BODY_CROP = {"collo": (0.22, 0.6), "maniche": (0.25, 0.75), "sotto": (0.45, 1.0)}
+BODY_CROP = {"collo": (0.22, 0.6), "maniche": (0.25, 0.75), "sotto": (0.45, 1.0),
+             "maglia_m": (0.2, 0.85), "sotto_m": (0.45, 1.0), "scarpe_m": (0.78, 1.0)}
 
 
 def render(params: dict, key: str) -> Image.Image:
