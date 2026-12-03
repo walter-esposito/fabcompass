@@ -816,6 +816,7 @@ def build(p: dict, colors: List[str], preview: bool):
     cidx = clothes_index()
     m_bottom = ch["sotto_m"] if ch["sotto_m"] != "no" else None
     m_top = ch["maglia_m"] if ch["maglia_m"] != "no" else None
+    m_sleeves = model_sleeves(m_top) if m_top is not None else "no"
     bare_legs = (m_bottom is not None and any(w in m_bottom for w in ("skirt", "shorts"))) or (
         m_top is not None and cidx.get(m_top, {}).get("kind") == "dress")
     if m_top is not None and cidx.get(m_top, {}).get("kind") == "suit":
@@ -885,8 +886,15 @@ def build(p: dict, colors: List[str], preview: bool):
             # spalla un po' più dentro e più bassa: sporgeva dal capo (puntini
             # di pelle sulle spalle)
             sh_in = (sh[0] - s * arm_r * 0.5, sh[1], sh[2] - arm_r * 0.6)
-            add(cone(g, el, wr, arm_r * 0.95, arm_r * 0.72), C["skin"])
-            add(cone(g, sh_in, el, arm_r * 0.9, arm_r * 0.88), C["skin"])
+            # sotto le maniche lunghe del modello il braccio è del colore del
+            # capo: dove la manica non copre (dietro le spalle) non spunta la
+            # pelle (2026-12-03)
+            if m_sleeves == "lunghe":
+                add(cone(g, sh_in, el, arm_r * 0.95, arm_r * 0.9), C["top"])
+                add(cone(g, el, wr, arm_r * 0.95, arm_r * 0.75), C["top"])
+            else:
+                add(cone(g, el, wr, arm_r * 0.95, arm_r * 0.72), C["skin"])
+                add(cone(g, sh_in, el, arm_r * 0.9, arm_r * 0.88), C["skin"])
         elif ch["maniche"] == "lunghe":
             add(cone(g, sh, el, arm_r * 1.12, arm_r * 1.0), C["top"])
             add(cone(g, el, wr, arm_r * 1.0, arm_r * 0.8), C["sleeve"])
@@ -1635,7 +1643,7 @@ def build(p: dict, colors: List[str], preview: bool):
             dz, dh = Z[hood] - z0, hreal[hood] - 1.50
             Z = Z.copy()
             hreal = hreal.copy()
-            Z[hood] = z0 + (dz * np.cos(th) - dh * np.sin(th)) * 0.55
+            Z[hood] = z0 + (dz * np.cos(th) - dh * np.sin(th)) * 0.8
             hreal[hood] = 1.50 + dz * np.sin(th) + dh * np.cos(th)
         keep = sleeve_cut(X, hreal)
         # maniche del modello lungo le NOSTRE braccia (dritte lungo i
@@ -1643,6 +1651,7 @@ def build(p: dict, colors: List[str], preview: bool):
         # scostamento dall'asse della manica, così restano polsini, quadri e
         # righe (prima le maniche si buttavano: braccia a tinta unita)
         sl_x, sl_y, sl_z, sl_l, sl_p = [], [], [], [], []
+        sl_fill = []
         for sd in (-1, 1):
             m_ = ~keep & (hreal > 0.6) & (np.sign(X) == sd)
             if m_.sum() < 200:
@@ -1666,6 +1675,17 @@ def build(p: dict, colors: List[str], preview: bool):
             sl_y.append(pos[:, 1] - zr[ok] * k_r)
             sl_z.append(pos[:, 2])
             sl_l.append(lab[m_][ok])
+            # parte alta della manica piena come a metà braccio: dalla spalla
+            # al centro della manica, raggio della manica (in alto il modello
+            # la lascia sottile e si vedeva una fessura) (2026-12-03)
+            mid_ = (tt > la * 0.3) & (tt < la * 0.6)
+            if mid_.sum() > 50:
+                q_ = np.stack([pos[mid_, 0], pos[mid_, 1] - zr[ok][mid_] * k_r, pos[mid_, 2]], 1)
+                c_ = q_.mean(0)
+                d_ = q_ - c_
+                d_ = d_ - np.outer(d_ @ da, da)
+                r_s = float(np.quantile(np.linalg.norm(d_, axis=1), 0.6))
+                sl_fill.append((sh_ + (c_ - sh_ - da * ((c_ - sh_) @ da)), c_, r_s))
             sl_p.append(pat[m_][ok])
         X, Y, Z, hreal, lab, pat = X[keep], Y[keep], Z[keep], hreal[keep], lab[keep], pat[keep]
 
@@ -1712,18 +1732,22 @@ def build(p: dict, colors: List[str], preview: bool):
             # manica: un tubo attorno al braccio (aperto ai polsini)
             f = np.maximum(f, points_field(np.concatenate(sl_x), np.concatenate(sl_y), np.concatenate(sl_z),
                                            rv_mm=0.55, slices=True, smooth_mm=0.8))
+            for a_, b_, r_s in sl_fill:
+                f = np.maximum(f, cone(g, a_, b_, r_s, r_s))
         if cord_j is not None:
             # cordini: due, uguali, dal collo giù sul petto, appena davanti
             cx_l, cy_l, cz_l = [], [], []
             for sd in (-1, 1):
-                ix = int(round((sd * tw * 0.11 - g.lo[0]) / g.step))
-                for zc_ in np.arange(z_neck - body_h * 0.36, z_neck - 0.2, g.step * 0.5):
+                # ben separati e sotto la scollatura: più in alto si univano
+                # sotto il collo (2026-12-03)
+                ix = int(round((sd * tw * 0.15 - g.lo[0]) / g.step))
+                for zc_ in np.arange(z_neck - body_h * 0.40, z_neck - body_h * 0.10, g.step * 0.5):
                     iz = int(round((zc_ - g.lo[2]) / g.step))
                     if not (0 <= ix < g.shape[0] and 0 <= iz < g.shape[2]):
                         continue
                     col_ = np.nonzero(f[ix, :, iz] > 0)[0]
                     if len(col_):
-                        cx_l.append(sd * tw * 0.11)
+                        cx_l.append(sd * tw * 0.15)
                         cy_l.append(g.lo[1] + col_[0] * g.step - 0.25)
                         cz_l.append(zc_)
             if cx_l:
@@ -1837,6 +1861,7 @@ def build(p: dict, colors: List[str], preview: bool):
             return
         lv = label_volume(*lp)
         proj = PROJ.get(MODEL_NAME[role])
+        even = "even" in np.load(CLOTHES_DIR / f"{MODEL_NAME[role]}.npz").files
         if proj is not None:
             sel = (lv == 16) & (f > -1.5) & (f < 1.5)
             ii = np.nonzero(sel)
@@ -1853,7 +1878,9 @@ def build(p: dict, colors: List[str], preview: bool):
             # zona allargata di una cella: fra due colori non resta una fessura
             # del primo colore (righe nere fra due bianchi)
             from scipy.ndimage import binary_dilation
-            zone = binary_dilation(lv == j)
+            # scacchi a quadri uguali (flanella): senza allargare, se no i
+            # quadri sopra mangiano quelli sotto
+            zone = (lv == j) if even else binary_dilation(lv == j)
             fj = np.where(zone, shell, np.minimum(shell, -0.6)).astype(np.float32)
             add(fj, C[key])
 

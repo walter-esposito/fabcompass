@@ -41,6 +41,33 @@ N_PTS = 90000
 PATTERNS = ("Flannel_Red", "Dots_Red", "Plaid", "Floral")
 
 
+# flanella: la texture del modello (quadri scozzesi marroni, rossi e crema)
+# sul pupazzetto diventava un groviglio di righe; la rifaccio a quadri rossi
+# e neri netti, due colori, uno per filamento (2026-12-03)
+BUFFALO = {"Flannel_Red": ((160, 20, 24), (24, 20, 22))}   # rosso: dopo lo schiarimento resta rosso, non arancio
+
+
+def buffalo_check(c1, c2, n=128):
+    """Texture a scacchi c1/c2: 2x2 quadri per ripetizione."""
+    i = (np.arange(n) * 2 // n)
+    sel = (i[:, None] + i[None, :]) % 2 == 0
+    return np.where(sel[..., None], np.array(c1, np.uint8), np.array(c2, np.uint8))
+
+
+def apply_buffalo(d: dict, mat_name: str) -> dict:
+    """Quadri semplici al posto della texture: colori dei punti del motivo a
+    metà fra i due (il k-means trova così i due colori)."""
+    c1, c2 = BUFFALO[mat_name]
+    d = dict(d)
+    d["tex"] = buffalo_check(c1, c2)
+    c = d["c"].copy()
+    idx = np.nonzero(d["pat"])[0]
+    c[idx] = np.where((np.arange(len(idx)) % 2 == 0)[:, None], np.array(c1, np.uint8), np.array(c2, np.uint8))
+    d["c"] = c
+    d["even"] = np.bool_(True)      # quadri uguali: il pupazzetto non li allarga
+    return d
+
+
 def _lin(c):
     c = np.asarray(c, np.float64) / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -112,6 +139,10 @@ def main(src: Path):
                 tile = float(np.sqrt(gp.area / max(np.ptp(uv[:, 0]) * np.ptp(uv[:, 1]), 1e-6)))
                 flags = np.concatenate([np.full(max(50, int(N_PTS * g.area / area)), g is gp) for g in parts])
                 extra = {"tex": _srgb(_lin(tex) * fac), "pat": flags, "tile": np.float32(tile)}
+                if mat.name in BUFFALO:
+                    bf = apply_buffalo(dict(extra, c=cols), mat.name)
+                    cols = bf.pop("c")
+                    extra = bf
             np.savez_compressed(OUT / f"{n}.npz", p=pts.astype(np.float16), c=cols, **extra)
             credits[n] = _credit(f)
             wx = float(np.abs(pts[:, 0]).max())

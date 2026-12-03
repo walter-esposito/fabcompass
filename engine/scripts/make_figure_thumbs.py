@@ -142,6 +142,27 @@ VINISH_FOLDER = {"shoes": "shoes", "bottom": "pants-shorts-and-skirts", "top": "
                  "dress": "dresses", "suit": "suits-and-uniforms"}
 
 
+def buffalo_photo(im: Image.Image) -> Image.Image:
+    """Flanella: sul pupazzetto è a quadri rossi e neri (vedi
+    import_vinish_clothes.BUFFALO); la foto la ricoloro uguale, tenendo le
+    ombre della foto."""
+    from PIL import ImageFilter
+    import import_vinish_clothes as I
+    c1, c2 = (np.array(c, np.float32) for c in I.BUFFALO["Flannel_Red"])
+    a = np.asarray(im, np.float32)
+    lum = a[..., :3].mean(-1)
+    blur = np.asarray(Image.fromarray(lum.astype(np.uint8)).filter(ImageFilter.GaussianBlur(25)), np.float32)
+    shade = np.clip(blur / max(float(np.percentile(blur[a[..., 3] > 0], 90)), 1.0), 0.35, 1.15)[..., None]
+    bb = im.getbbox()
+    cell = max(4, (bb[2] - bb[0]) // 9)
+    yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    sel = ((xx // cell + yy // cell) % 2 == 0)[..., None]
+    rgb = np.where(sel, c1 * 1.25, c2 + 10) * shade
+    out = a.copy()
+    out[..., :3] = np.clip(rgb, 0, 255)
+    return Image.fromarray(out.astype(np.uint8), "RGBA")
+
+
 def model_thumb(slug: str) -> Image.Image:
     import io
     import httpx
@@ -150,6 +171,8 @@ def model_thumb(slug: str) -> Image.Image:
     r = httpx.get(url, timeout=30, headers={"User-Agent": "OrcaForge"})
     r.raise_for_status()
     im = Image.open(io.BytesIO(r.content)).convert("RGBA")
+    if slug == "flannel-shirt":
+        im = buffalo_photo(im)
     crop = im.crop(im.getbbox())
     w, h = crop.size
     side = int(max(w, h) * 1.08)
