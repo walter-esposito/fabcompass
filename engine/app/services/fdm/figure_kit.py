@@ -157,9 +157,9 @@ SLEEVE_PIVOT = (0.19, 1.38)       # attaccatura della manica (m: in fuori, altez
 ARM_REAL = 0.56                   # dall'attaccatura al polso
 
 
-# capi a un colore solo: il dettaglio piccolo del modello (il cordino dei
-# pantaloni della tuta) sul pupazzetto era una macchia bianca (2026-12-03)
-ONE_COLOR = {"jogger-sweatpants"}
+# cordino in vita: quello del modello sul pupazzetto era una macchia bianca;
+# lo tolgo e ne disegno due uguali che pendono dall'elastico (2026-12-03)
+WAIST_CORDS = {"jogger-sweatpants"}
 
 SLEEVE_BODY = 0.8     # maniche: frazione della scala del busto del capo vero
 
@@ -741,7 +741,7 @@ def build(p: dict, colors: List[str], preview: bool):
     mc = {}
     for role, key_m, k_, w_ in MODEL_ROLES:
         if ch[key_m] != "no":
-            cents, lbs, _c = model_colors(ch[key_m], 1 if ch[key_m] in ONE_COLOR else k_)
+            cents, lbs, _c = model_colors(ch[key_m], k_)
             mc[role] = len(cents)
             shares = np.bincount(lbs, minlength=len(cents)) / max(1, len(lbs))
             for j, cc in enumerate(cents):
@@ -1594,10 +1594,10 @@ def build(p: dict, colors: List[str], preview: bool):
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
         lab = model_colors(name, 2)[1]
         pat = load_pat(name, len(X))
-        if name in ONE_COLOR:
+        cords_ = name in WAIST_CORDS and int(lab.max()) >= 1
+        if cords_:
             keep_ = lab == 0
-            X, Y, Z, pat = X[keep_], Y[keep_], Z[keep_], pat[keep_]
-            lab = np.zeros(len(X), lab.dtype)
+            X, Y, Z, pat, lab = X[keep_], Y[keep_], Z[keep_], pat[keep_], lab[keep_]
         top_ = float(Y.max())
         waist = Y > top_ - 0.04
         wx_ = float(np.abs(X[waist]).max())
@@ -1617,7 +1617,44 @@ def build(p: dict, colors: List[str], preview: bool):
             # avvolge invece di farsi bucare
             rx_, ry_, rz_ = leg_rings(float(zz.min()), z_crotch, leg_r * 0.85 + 0.4)
             px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
-        return points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=skirt_, smooth_mm=1.0), lab_pts
+        f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=skirt_, smooth_mm=1.0)
+        if cords_:
+            f, lab_pts = front_cords(f, lab_pts, 1, tw * 0.08, z_waist - 0.6, z_crotch - leg_r * 1.4, knot=True)
+        return f, lab_pts
+
+    def front_cords(f, lab_pts, j, dx, z_top, z_bot, knot=False):
+        """Due cordini uguali sul davanti (felpa, pantaloni della tuta), a
+        x = +-dx, appoggiati alla stoffa, dal più alto al più basso; col
+        nodino in fondo se knot."""
+        cx_l, cy_l, cz_l = [], [], []
+        for sd in (-1, 1):
+            ix = int(round((sd * dx - g.lo[0]) / g.step))
+            for zc_ in np.arange(z_bot, z_top, g.step * 0.5):
+                iz = int(round((zc_ - g.lo[2]) / g.step))
+                if not (0 <= ix < g.shape[0] and 0 <= iz < g.shape[2]):
+                    continue
+                col_ = np.nonzero(f[ix, :, iz] > 0)[0]
+                if len(col_):
+                    cx_l.append(sd * dx)
+                    cy_l.append(g.lo[1] + col_[0] * g.step - 0.25)
+                    cz_l.append(zc_)
+        if not cx_l:
+            return f, lab_pts
+        cx_a, cy_a, cz_a = np.array(cx_l), np.array(cy_l), np.array(cz_l)
+        f = np.maximum(f, points_field(cx_a, cy_a, cz_a, rv_mm=0.45, fill=False))
+        if knot:
+            for sd in (-1, 1):
+                m_ = cx_a * sd > 0
+                if m_.any():
+                    k_ = int(np.argmin(np.where(m_, cz_a, np.inf)))
+                    f = np.maximum(f, cone(g, (cx_a[k_], cy_a[k_], cz_a[k_]),
+                                           (cx_a[k_], cy_a[k_], cz_a[k_] - 0.2), 0.6, 0.6))
+                    cx_a = np.append(cx_a, [cx_a[k_]] * 2)
+                    cy_a = np.append(cy_a, [cy_a[k_] - 0.5, cy_a[k_]])
+                    cz_a = np.append(cz_a, [cz_a[k_] - 0.1, cz_a[k_] - 0.7])
+        lab_pts = tuple(np.concatenate([a, b]) for a, b in
+                        zip(lab_pts, (cx_a, cy_a, cz_a, np.full(len(cx_a), j, lab_pts[3].dtype))))
+        return f, lab_pts
 
     def garment(name):
         info = cidx[name]
@@ -1754,26 +1791,10 @@ def build(p: dict, colors: List[str], preview: bool):
             for a_, b_, r_s in sl_fill:
                 f = np.maximum(f, cone(g, a_, b_, r_s, r_s))
         if cord_j is not None:
-            # cordini: due, uguali, dal collo giù sul petto, appena davanti
-            cx_l, cy_l, cz_l = [], [], []
-            for sd in (-1, 1):
-                # ben separati e sotto la scollatura: più in alto si univano
-                # sotto il collo (2026-12-03)
-                ix = int(round((sd * tw * 0.15 - g.lo[0]) / g.step))
-                for zc_ in np.arange(z_neck - body_h * 0.40, z_neck - body_h * 0.10, g.step * 0.5):
-                    iz = int(round((zc_ - g.lo[2]) / g.step))
-                    if not (0 <= ix < g.shape[0] and 0 <= iz < g.shape[2]):
-                        continue
-                    col_ = np.nonzero(f[ix, :, iz] > 0)[0]
-                    if len(col_):
-                        cx_l.append(sd * tw * 0.15)
-                        cy_l.append(g.lo[1] + col_[0] * g.step - 0.25)
-                        cz_l.append(zc_)
-            if cx_l:
-                cx_a, cy_a, cz_a = np.array(cx_l), np.array(cy_l), np.array(cz_l)
-                f = np.maximum(f, points_field(cx_a, cy_a, cz_a, rv_mm=0.45, fill=False))
-                lab_pts = tuple(np.concatenate([a, b]) for a, b in
-                                zip(lab_pts, (cx_a, cy_a, cz_a, np.full(len(cx_a), cord_j, lab_pts[3].dtype))))
+            # cordini: due, uguali, dal collo giù sul petto; ben separati e
+            # sotto la scollatura (più in alto si univano sotto il collo)
+            f, lab_pts = front_cords(f, lab_pts, cord_j, tw * 0.15, z_neck - body_h * 0.10,
+                                     z_neck - body_h * 0.40)
         return f, lab_pts
 
     def shoes(name):
