@@ -52,6 +52,8 @@ export default function GuidedJob({
   const [zeroZ, setZeroZ] = useState(false);
   const [airOk, setAirOk] = useState(false);
   const [finalChecks, setFinalChecks] = useState<boolean[]>([false, false, false]);
+  // soffio d'aria sul pezzo durante il lavoro (M7): di serie acceso
+  const [blow, setBlow] = useState(true);
   const [job, setRunJob] = useState<Run | null>(null);
   const [transfer, setTransfer] = useState<Z1Transfer | null>(null);
   const [play, setPlay] = useState<Z1Play | null>(null);
@@ -135,7 +137,7 @@ export default function GuidedJob({
       setRunJob({ kind, jobId: sel.id, phase: "prepare" });
       const target = kind === "aria" ? await api.cncAirCut(sel.id, LIFT) : sel;
       setRunJob({ kind, jobId: target.id, phase: "send" });
-      setTransfer(await api.cncFileUploadJob(machineId, target.id));
+      setTransfer(await api.cncFileUploadJob(machineId, target.id, undefined, blow));
     } catch (e) {
       setRunJob(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -528,6 +530,10 @@ export default function GuidedJob({
                 </label>
               ))}
             </div>
+            <label className="check">
+              <input type="checkbox" checked={blow} onChange={(e) => setBlow(e.target.checked)} />{" "}
+              {t("Soffio d'aria sul pezzo durante il lavoro (tiene via i trucioli dalla fresa)")}
+            </label>
             <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api.cncMachineOutput(machineId, "vacuum", !status?.outputs?.vacuum))}>
               {status?.outputs?.vacuum ? t("Spegni l'aspirazione") : t("Accendi l'aspirazione")}
             </button>{" "}

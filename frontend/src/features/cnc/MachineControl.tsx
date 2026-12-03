@@ -515,6 +515,14 @@ export default function MachineControl({
             >
               {outputs.vacuum ? t("Aspirazione accesa") : t("Aspirazione spenta")}
             </button>
+            <button
+              className={"btn " + (outputs.air ? "btn-primary" : "btn-secondary")}
+              disabled={busy || machineId === ""}
+              title={t("Soffio d'aria dal mandrino sul pezzo: tiene via i trucioli dalla fresa.")}
+              onClick={() => void run(() => api.cncMachineOutput(machineId, "air", !outputs.air))}
+            >
+              {outputs.air ? t("Soffio d'aria acceso") : t("Soffio d'aria spento")}
+            </button>
           </div>
           <div className="muted small">{t("Lo stato è quello letto dalla macchina.")}</div>
         </div>

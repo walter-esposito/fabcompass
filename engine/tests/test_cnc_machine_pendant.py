@@ -115,6 +115,20 @@ def test_luce_e_aspirazione_lette_dalla_macchina(sim):
         machine.machine_set_output(mac, "laser", True)
 
 
+def test_soffio_aria_acceso_e_ricordato(sim):
+    mac = _mac(sim)
+    st = machine.machine_set_output(mac, "air", True)
+    assert "M7" in sim.commands_seen and st["outputs"]["air"] is True
+    st = machine.machine_set_output(mac, "air", False)
+    assert "M9" in sim.commands_seen and st["outputs"]["air"] is False
+
+
+def test_lavoro_senza_soffio_aria():
+    g = b"G21\nG90\nM7\nM3 S10000\nG1 X1 F100\nM5\nM9\nM30\n"
+    out = machine.without_air(g).decode()
+    assert "M7" not in out.split("\n") and "M9" in out and "G1 X1 F100" in out
+
+
 def test_movimenti_solo_a_macchina_ferma(sim):
     sim.force_state("Run")
     with pytest.raises(RuntimeError, match="ferma"):

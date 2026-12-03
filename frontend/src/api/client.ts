@@ -268,7 +268,7 @@ export interface CncMachineStatus {
   /** Compensazione utensile attiva ("none" | "length" | ...). */
   compensation: string | null;
   /** Uscite lette dalla macchina (assenti = stato non noto). */
-  outputs?: { light?: boolean; vacuum?: boolean };
+  outputs?: { light?: boolean; vacuum?: boolean; air?: boolean };
 }
 
 export interface FacingParams {
@@ -430,7 +430,7 @@ export const api = {
     }),
   cncMachineSafeZ: (machineId: string) =>
     http<CncMachineStatus>(`/api/cnc/machines/${machineId}/safe-z`, { method: "POST" }),
-  cncMachineOutput: (machineId: string, name: "light" | "vacuum", on: boolean) =>
+  cncMachineOutput: (machineId: string, name: "light" | "vacuum" | "air", on: boolean) =>
     http<CncMachineStatus>(`/api/cnc/machines/${machineId}/output`, {
       method: "POST",
       body: JSON.stringify({ name, on }),
@@ -477,10 +477,10 @@ export const api = {
       `/api/cnc/machines/${encodeURIComponent(machineId)}/files?path=${encodeURIComponent(path)}`,
       { method: "DELETE" },
     ),
-  cncFileUploadJob: (machineId: string, jobId: string, name?: string) =>
+  cncFileUploadJob: (machineId: string, jobId: string, name?: string, air?: boolean) =>
     http<Z1Transfer>(`/api/cnc/machines/${encodeURIComponent(machineId)}/files/upload-job`, {
       method: "POST",
-      body: JSON.stringify({ job_id: jobId, name }),
+      body: JSON.stringify({ job_id: jobId, name, air }),
     }),
   cncFileUpload: async (machineId: string, file: File): Promise<Z1Transfer> => {
     const form = new FormData();

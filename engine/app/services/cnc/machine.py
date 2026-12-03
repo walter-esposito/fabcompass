@@ -151,10 +151,28 @@ def _open_makera(machine):
     return _link_for(machine)
 
 
+# soffio d'aria (M7/M9): la Z1 non lo riporta nello stato, si ricorda
+# l'ultimo comando dato da qui (2026-12-03)
+_AIR: dict = {}
+
+
+def _air_key(machine):
+    if isinstance(machine, dict):
+        return machine.get("id") or "z1"
+    return getattr(machine, "id", None) or "z1"
+
+
+def _with_air(machine, st: dict) -> dict:
+    key = _air_key(machine)
+    if key in _AIR and isinstance(st, dict):
+        st.setdefault("outputs", {})["air"] = _AIR[key]
+    return st
+
+
 def machine_status(machine) -> dict:
     link = _open_makera(machine)
     try:
-        return link.status()
+        return _with_air(machine, link.status())
     finally:
         link.close()
 
@@ -388,7 +406,17 @@ def machine_probe_z(machine, max_depth: float, feed: float) -> dict:
 
 
 def machine_set_output(machine, name: str, on: bool) -> dict:
-    return _with_link(machine, lambda l: l.set_output(name, on))
+    st = _with_link(machine, lambda l: l.set_output(name, on))
+    if name == "air":
+        _AIR[_air_key(machine)] = bool(on)
+    return _with_air(machine, st)
+
+
+def without_air(data: bytes) -> bytes:
+    """G-code senza il soffio d'aria: via le righe "M7" (l'M9 finale resta,
+    spegne e basta)."""
+    lines = data.decode("utf-8", "replace").splitlines(keepends=True)
+    return "".join(ln for ln in lines if ln.strip().upper() != "M7").encode("utf-8")
 
 
 def machine_feed_hold(machine) -> dict:

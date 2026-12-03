@@ -418,8 +418,9 @@ class MakeraLink:
         return out
 
     def set_output(self, name: str, on: bool) -> dict:
-        """Luce (M821/M822) o aspirazione (M851/M852)."""
-        codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852")}
+        """Luce (M821/M822), aspirazione (M851/M852) o soffio d'aria sul
+        pezzo (M7/M9, lo stesso che i lavori accendono all'inizio)."""
+        codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852"), "air": ("M7", "M9")}
         if name not in codes:
             raise ValueError(f"uscita sconosciuta: {name}")
         self.command(codes[name][0] if on else codes[name][1])

@@ -593,6 +593,9 @@ def cnc_files_delete(machine_id: str, path: str) -> dict:
 class CncUploadJobIn(BaseModel):
     job_id: str
     name: Optional[str] = None
+    # soffio d'aria sul pezzo durante il lavoro (M7 all'inizio): False lo
+    # toglie dal file mandato (2026-12-03)
+    air: Optional[bool] = None
 
 
 @app.post("/api/cnc/machines/{machine_id}/files/upload-job")
@@ -602,6 +605,8 @@ def cnc_files_upload_job(machine_id: str, body: CncUploadJobIn) -> dict:
     if not job or not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="G-code del lavoro non disponibile")
     data = Path(job.gcode_path).read_bytes()
+    if body.air is False:
+        data = cnc_machine.without_air(data)
     name = body.name or f"orcaforge-{job.name or job.id}"
     return _z1_files_call(machine_id, lambda m: cnc_machine.start_upload(m, machine_id, name, data))
 
@@ -741,7 +746,7 @@ class CncAxesIn(BaseModel):
 
 
 class CncOutputIn(BaseModel):
-    name: str                  # "light" | "vacuum"
+    name: str                  # "light" | "vacuum" | "air"
     on: bool
 
 
