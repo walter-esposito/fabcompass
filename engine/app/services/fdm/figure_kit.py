@@ -1616,6 +1616,27 @@ def build(p: dict, colors: List[str], preview: bool):
         kind = info["kind"]
         top_ = info["top"]
         hreal = Y + (1.44 - info.get("sh", top_ - 0.06))
+        cord_j = None
+        if "hoodie" in name:
+            # felpa (2026-12-03): il cappuccio del modello è alzato e sulla
+            # testa grande del pupazzetto finiva schiacciato sul collo: lo
+            # abbasso sulla schiena (ribaltato all'indietro dalla nuca). I
+            # cordini del modello (pochi punti, storti) li tolgo: li disegno
+            # io, uguali e simmetrici
+            rgb_ = model_colors(name, 4)[0]
+            if len(rgb_) > 1:
+                cord_j = 1 + int(np.argmax(rgb_[1:].sum(1)))
+                drop = lab == cord_j
+                X, Y, Z, hreal, lab, pat = X[~drop], Y[~drop], Z[~drop], hreal[~drop], lab[~drop], pat[~drop]
+            nb = (hreal > 1.42) & (hreal < 1.50)
+            z0 = float(Z[nb].min()) if nb.any() else float(Z.min())
+            hood = hreal > 1.50
+            th = np.radians(165)
+            dz, dh = Z[hood] - z0, hreal[hood] - 1.50
+            Z = Z.copy()
+            hreal = hreal.copy()
+            Z[hood] = z0 + (dz * np.cos(th) - dh * np.sin(th)) * 0.55
+            hreal[hood] = 1.50 + dz * np.sin(th) + dh * np.cos(th)
         keep = sleeve_cut(X, hreal)
         # maniche del modello lungo le NOSTRE braccia (dritte lungo i
         # fianchi): ogni punto tiene la distanza dall'attaccatura e lo
@@ -1691,6 +1712,25 @@ def build(p: dict, colors: List[str], preview: bool):
             # manica: un tubo attorno al braccio (aperto ai polsini)
             f = np.maximum(f, points_field(np.concatenate(sl_x), np.concatenate(sl_y), np.concatenate(sl_z),
                                            rv_mm=0.55, slices=True, smooth_mm=0.8))
+        if cord_j is not None:
+            # cordini: due, uguali, dal collo giù sul petto, appena davanti
+            cx_l, cy_l, cz_l = [], [], []
+            for sd in (-1, 1):
+                ix = int(round((sd * tw * 0.11 - g.lo[0]) / g.step))
+                for zc_ in np.arange(z_neck - body_h * 0.36, z_neck - 0.2, g.step * 0.5):
+                    iz = int(round((zc_ - g.lo[2]) / g.step))
+                    if not (0 <= ix < g.shape[0] and 0 <= iz < g.shape[2]):
+                        continue
+                    col_ = np.nonzero(f[ix, :, iz] > 0)[0]
+                    if len(col_):
+                        cx_l.append(sd * tw * 0.11)
+                        cy_l.append(g.lo[1] + col_[0] * g.step - 0.25)
+                        cz_l.append(zc_)
+            if cx_l:
+                cx_a, cy_a, cz_a = np.array(cx_l), np.array(cy_l), np.array(cz_l)
+                f = np.maximum(f, points_field(cx_a, cy_a, cz_a, rv_mm=0.45, fill=False))
+                lab_pts = tuple(np.concatenate([a, b]) for a, b in
+                                zip(lab_pts, (cx_a, cy_a, cz_a, np.full(len(cx_a), cord_j, lab_pts[3].dtype))))
         return f, lab_pts
 
     def shoes(name):
@@ -1714,9 +1754,48 @@ def build(p: dict, colors: List[str], preview: bool):
         up = (sz_ > z_shoe * 0.7) & (rr_ < rl)
         k_ = np.where(up, rl / np.maximum(rr_, 1e-6), 1.0)
         sx_, sy_ = side * lx + dx_ * k_, sy_ * k_
-        return points_field(sx_, sy_, sz_,
-                            rv_mm=0.4, slices=True,      # vuote dentro: ogni fetta piena
-                            open_mm=0.0 if name in ("flip-flops", "leather-sandal") else 0.8), (sx_, sy_, sz_, lab)
+        f = points_field(sx_, sy_, sz_, rv_mm=0.4, slices=True,      # vuote dentro: ogni fetta piena
+                         open_mm=0.0 if name in ("flip-flops", "leather-sandal") else 0.8)
+        return f, ("bands", shoe_bands(Y, lab, kz))
+
+    def shoe_bands(Y, lab, kz):
+        """Colori della scarpa a FASCE orizzontali (2026-12-03): battistrada,
+        bordo della suola, tomaia, letti dal modello dal basso in alto. A
+        macchie (lacci, strisce) la suola veniva confusa; a fasce ogni strato
+        della stampa ha un solo colore della scarpa. -> [(z0, z1, gruppo)]"""
+        bw = 0.005
+        dom = []
+        for b0 in np.arange(0.0, float(Y.max()) + bw, bw):
+            sel = (Y >= b0) & (Y < b0 + bw)
+            dom.append(int(np.bincount(lab[sel]).argmax()) if sel.sum() >= 20 else (dom[-1] if dom else 0))
+        segs = []                                    # fasce della suola (sotto 6 cm)
+        for i, d_ in enumerate(dom):
+            y0 = i * bw
+            if y0 >= 0.06:
+                break
+            if segs and segs[-1][2] == d_:
+                segs[-1][1] = y0 + bw
+            else:
+                segs.append([y0, y0 + bw, d_])
+        # fasce troppo sottili (meno di 8 mm veri) unite alla vicina
+        merged = []
+        for sg in segs:
+            if merged and (sg[1] - sg[0] < 0.008 or merged[-1][1] - merged[-1][0] < 0.008):
+                if sg[1] - sg[0] > merged[-1][1] - merged[-1][0]:
+                    merged[-1][2] = sg[2]
+                merged[-1][1] = sg[1]
+            else:
+                merged.append(list(sg))
+        merged = merged[:2]
+        top_y = merged[-1][1] if merged else 0.0
+        above = lab[Y >= top_y]
+        upper = int(np.bincount(above).argmax()) if len(above) else (merged[-1][2] if merged else 0)
+        if merged and merged[-1][2] == upper:
+            merged.pop()
+            top_y = merged[-1][1] if merged else 0.0
+        bands = [(z0 * kz, z1 * kz, d_) for z0, z1, d_ in merged]
+        bands.append((top_y * kz, 1e9, upper))
+        return [((-1e9 if i == 0 else b[0]), b[1], b[2]) for i, b in enumerate(bands)]
 
     def label_volume(px_, py_, pz_, lab):
         """Gruppo di colore del punto del capo più vicino, cella per cella
@@ -1745,6 +1824,13 @@ def build(p: dict, colors: List[str], preview: bool):
         suole, lacci) come una pelle di 1 mm sopra, dove i punti del modello
         hanno quel colore."""
         f, lp = res
+        if isinstance(lp[0], str) and lp[0] == "bands":
+            # scarpe: ogni fascia di altezza tutta di un colore
+            for z0, z1, j in lp[1]:
+                key = role if j == 0 else f"{role}{j + 1}"
+                fb = np.minimum(f, np.minimum(g.z - z0, z1 - g.z)).astype(np.float32)
+                add(fb, C.get(key, C[role]))
+            return
         add(f, C[role])
         n_ = mc.get(role, 1)
         if n_ < 2:
