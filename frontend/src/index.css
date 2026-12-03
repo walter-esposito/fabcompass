@@ -1181,6 +1181,9 @@ li {
   border-radius: var(--radius);
 }
 
+/* scelte tante (es. 1-8 colori): vanno a capo invece di uscire dal riquadro */
+.seg.seg-wrap { display: flex; flex-wrap: wrap; max-width: 100%; }
+
 .seg > button {
   padding: 4px 12px;
   background: transparent;

@@ -442,7 +442,7 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     <>
       <label>
         {t("Quanti colori")}
-        <div className="seg">
+        <div className="seg seg-wrap">
           {countOpts.map((n) => (
             <button key={n} type="button" className={curCount === n ? "active" : ""} onClick={() => pickCount(n)}>
               {n === "1" ? t("Un colore") : t("{{n}} colori", { n })}
