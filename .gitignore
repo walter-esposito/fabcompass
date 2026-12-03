@@ -16,3 +16,6 @@ engine/build/
 frontend/src-tauri/target/
 frontend/src-tauri/gen/
 release/
+
+# note interne di sviluppo (solo sul PC, mai nel repository pubblico)
+AGENTS.md
