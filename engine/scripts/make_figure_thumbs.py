@@ -135,6 +135,29 @@ def render(params: dict, key: str) -> Image.Image:
     return sq.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+# vestiti dei modelli: la foto del capo da vinish.dev (CC BY 4.0), che si
+# riconosce subito; sul pupazzetto di prova pantaloni e scarpe sembravano
+# tutti uguali (2026-12-03)
+VINISH_FOLDER = {"shoes": "shoes", "bottom": "pants-shorts-and-skirts", "top": "shirts-and-tops",
+                 "dress": "dresses", "suit": "suits-and-uniforms"}
+
+
+def model_thumb(slug: str) -> Image.Image:
+    import io
+    import httpx
+    kind = K.clothes_index()[slug]["kind"]
+    url = f"https://models.vinish.dev/{VINISH_FOLDER[kind]}/{slug}.webp"
+    r = httpx.get(url, timeout=30, headers={"User-Agent": "OrcaForge"})
+    r.raise_for_status()
+    im = Image.open(io.BytesIO(r.content)).convert("RGBA")
+    crop = im.crop(im.getbbox())
+    w, h = crop.size
+    side = int(max(w, h) * 1.08)
+    sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    sq.alpha_composite(crop, ((side - w) // 2, (side - h) // 2))
+    return sq.resize((SIZE, SIZE), Image.LANCZOS)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for key, vals in CHOICES.items():
@@ -143,8 +166,11 @@ def main():
         for v in vals:
             if only_vals and v not in only_vals:
                 continue
-            params = dict(BASE, **EXTRA.get(key, {}), **{key: v})
-            im = render(params, key)
+            if key.endswith("_m") and v != "no":
+                im = model_thumb(v)
+            else:
+                params = dict(BASE, **EXTRA.get(key, {}), **{key: v})
+                im = render(params, key)
             path = OUT / f"{key}-{v}.webp"
             im.save(path, "WEBP", quality=85)
             print(path.name, flush=True)

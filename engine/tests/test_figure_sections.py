@@ -243,3 +243,26 @@ def test_kit_vestiti_e_scarpe_dai_modelli(finto):
     m = S.build("pupazzetto", {"image": finto, "height": 80, "maglia_m": "t-shirt", "sotto_m": "blue-jeans",
                                "scarpe_m": "running-shoe"}, preview=True)
     assert 79 <= m.height <= 84
+
+
+def test_kit_vestiti_dei_modelli_si_distinguono(finto):
+    """2026-12-03: pantaloni e scarpe dei modelli venivano tutti uguali.
+    Ora la sagoma resta quella del modello: i pantaloni larghi sono più
+    larghi dei jeans in fondo, le scarpe alte più alte delle ballerine."""
+    def verts(params, key):
+        m = S.build("pupazzetto", dict({"image": finto, "height": 80, "ncolors": 8}, **params), preview=True)
+        fil = next(p["filament"] for p in m.extra["parts"] if p["key"] == key)
+        vs = [np.asarray(pt.mesh[0], float) for pt in m.parts if pt.color == fil]
+        return np.vstack(vs)
+
+    def hem_width(name):
+        v = verts({"sotto_m": name}, "bottom")
+        low = v[v[:, 2] < v[:, 2].min() + 3]
+        return float(np.ptp(low[:, 0]))
+
+    def shoe_top(name):
+        v = verts({"scarpe_m": name, "sotto_m": "denim-shorts"}, "shoes")
+        return float(v[v[:, 2] < 20][:, 2].max())
+
+    assert hem_width("wide-leg-trousers") > hem_width("jogger-sweatpants") * 1.15
+    assert shoe_top("canvas-high-top") > shoe_top("ballet-flat") * 1.6

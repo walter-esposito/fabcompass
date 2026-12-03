@@ -555,6 +555,9 @@ def build(p: dict, colors: List[str], preview: bool):
     tw = float(np.clip(meas["body_w"] or 0.27, 0.18, 0.4)) * H
     arm_r = float(np.clip(0.095 * np.clip(meas["body_w"] or 0.27, 0.18, 0.4), 0.019, 0.034)) * H
     leg_r = float(np.clip(meas["leg_w"] or 0.045, 0.03, 0.07)) * H
+    # le due gambe insieme non più larghe del busto (con gambe più larghe
+    # del busto maglie e vestiti venivano bucati ai fianchi)
+    leg_r = min(leg_r, max(tw * 0.25, 0.03 * H))
     kd = FS.HEAD_K.get(str(p.get("testa") or "normale"), 0.88)
     n_head = HEAD_N.get(str(p.get("forma_testa") or "normale"), 2.6)
     body_k = FS.BODY_K.get(str(p.get("corpo") or "normale"), 0.62)
@@ -669,8 +672,10 @@ def build(p: dict, colors: List[str], preview: bool):
             add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r * 0.85), C["skin"])
         elif m_bottom is not None or (m_top is not None and cidx.get(m_top, {}).get("kind") == "suit"):
             # sotto un completo le gambe sono del colore del completo
+            # gamba sottile: la forma la dà il capo (con la gamba piena tutti
+            # i pantaloni sembravano uguali)
             leg_c = C["top"] if m_bottom is None else C["bottom"]
-            add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r * 0.9), leg_c)
+            add(capsule(g, (x, 0, z_shoe), (x, 0, z_crotch + leg_r * 0.5), leg_r * 0.6), leg_c)
         elif ch["sotto"] == "pantaloncini":
             zk = z_shoe + legs_h * 0.55
             add(capsule(g, (x, 0, z_shoe), (x, 0, zk), leg_r * 0.92), C["skin"])
@@ -692,7 +697,10 @@ def build(p: dict, colors: List[str], preview: bool):
         add(skirt.astype(np.float32), C["top"] if ch["sotto"] == "vestito" else C["bottom"])
     else:
         # cintura dei pantaloni: la parte bassa del busto col colore di sotto
-        add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + 0.6, td / 2 + 0.6, body_h / 2),
+        # (sotto un capo dei modelli la cintura resta dentro: gli spigoli
+        # bucavano la maglia vicino alle mani)
+        bw_ = 0.0 if m_top is not None else 0.6
+        add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + bw_, td / 2 + bw_, body_h / 2),
                      min(tw, td) * 0.35), z_crotch + body_h * 0.12 - g.z), C["bottom"])
     neck_r = tw * 0.17
     add(capsule(g, (0, 0, z_neck - 2), (0, 0, hz - c_ * 0.6), neck_r), C["skin"])
@@ -1190,7 +1198,7 @@ def build(p: dict, colors: List[str], preview: bool):
                 chain(*down(pts, rads, pe, z_end, a * 1.1, b * 1.12, a * 0.1))
         return out
 
-    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True, slices=False):
+    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True, slices=False, open_mm=0.0, hull=False, hull_z=None):
         """Punti di una superficie (mm) -> solido pieno: le celle toccate,
         ingrossate di rv_mm, riempite dentro; solo nel loro riquadro."""
         from scipy import ndimage
@@ -1214,9 +1222,21 @@ def build(p: dict, colors: List[str], preview: bool):
             # riempire; in 3D un guscio aperto sotto restava un disco sottile
             for kz in range(occ.shape[2]):
                 if occ[:, :, kz].any():
-                    occ[:, :, kz] = ndimage.binary_fill_holes(occ[:, :, kz])
+                    sl = ndimage.binary_fill_holes(occ[:, :, kz])
+                    if hull and (hull_z is None or g.lo[2] + (lo_[2] + kz) * g.step > hull_z):
+                        # gonne: la fetta diventa (quasi) convessa, gambe
+                        # comprese: un tubo unico, non due gambe che bucano
+                        for ax_ in (1, 0, 1):
+                            fw_ = np.maximum.accumulate(sl, axis=ax_)
+                            bw_ = np.flip(np.maximum.accumulate(np.flip(sl, ax_), axis=ax_), ax_)
+                            sl = fw_ & bw_
+                    occ[:, :, kz] = sl
         if fill:
             occ = ndimage.binary_fill_holes(occ)
+        if open_mm > 0:
+            # via i pezzetti più sottili di open_mm (lacci, fibbie): non si
+            # stampano e sembrano sporco
+            occ = ndimage.binary_opening(occ, iterations=max(1, int(round(open_mm / g.step))))
         inside = ndimage.distance_transform_edt(occ)
         outside = ndimage.distance_transform_edt(~occ)
         f[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]] = gaussian_filter(
@@ -1337,54 +1357,156 @@ def build(p: dict, colors: List[str], preview: bool):
     z_sh = z_neck - arm_r * 1.0
     our_h = (0.0, z_shoe, z_crotch, z_waist, z_sh, z_neck)
 
-    def garment(name):
-        info = cidx[name]
+    def leg_rings(z0, z1, r):
+        """Punti di due tubi attorno alle gambe fra z0 e z1: uniti al capo
+        (fette convesse) lo fanno girare attorno alle gambe del pupazzetto,
+        che possono essere più larghe di quelle del modello."""
+        zl = np.arange(z0, z1, g.step)
+        if not len(zl):
+            e = np.zeros(0)
+            return e, e, e
+        A, ZL = np.meshgrid(np.linspace(0, 2 * np.pi, 24, endpoint=False), zl)
+        xs = np.concatenate([(sd * lx + r * np.cos(A)).ravel() for sd in (-1, 1)])
+        ys = np.concatenate([(r * np.sin(A)).ravel()] * 2)
+        return xs, ys, np.concatenate([ZL.ravel()] * 2)
+
+    def bottom_garment(name):
+        """Pantaloni e gonne: UNA sola scala orizzontale per tutto il capo
+        (vita del modello = vita del pupazzetto), così la sagoma resta quella
+        del modello: jeans dritti, palazzo larghi, joggers stretti alla
+        caviglia, gonne svasate. Prima la scala cambiava con l'altezza e
+        tutti i pantaloni venivano uguali, con una gobba sui fianchi
+        (2026-12-03). In altezza: vita -> vita, cavallo -> cavallo e l'orlo
+        sopra le scarpe (si vedono)."""
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        top_ = float(Y.max())
+        waist = Y > top_ - 0.04
+        wx_ = float(np.abs(X[waist]).max())
+        zf, zb = float(Z[waist].max()), float(Z[waist].min())
+        # la parte più larga fra busto e gambe (con le gambe più larghe del
+        # busto la gonna finiva DENTRO le gambe)
+        s_x = (max(tw / 2, lx + leg_r * 0.85) + 0.5) / wx_
+        s_y = (max(td / 2, leg_r * 0.85) + 0.5) / max((zf - zb) / 2, 1e-3)
+        hreal = Y + (1.0 - top_)
+        z_hem = z_shoe + 0.4
+        zz = np.interp(hreal, (0.0, 0.08, 0.80, 1.0), (z_hem - 0.3, z_hem, z_crotch, z_waist))
+        px_, py_ = X * s_x, -(Z - (zf + zb) / 2) * s_y
+        skirt_ = "skirt" in name
+        if skirt_:
+            # le gambe dentro la gonna (anelli appena più larghi): la gonna le
+            # avvolge invece di farsi bucare
+            rx_, ry_, rz_ = leg_rings(float(zz.min()), z_crotch, leg_r * 0.85 + 0.4)
+            px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
+        return points_field(px_, py_, zz, rv_mm=0.5, slices=True, hull=skirt_)
+
+    def garment(name):
+        info = cidx[name]
+        if info["kind"] == "bottom":
+            return bottom_garment(name)
+        # maglie, vestiti, divise (2026-12-03): UNA scala per il busto, presa
+        # sul petto (spalle -> spalle), e per le gambe delle divise una presa
+        # sui fianchi; niente più compressioni diverse a ogni altezza (gobbe
+        # sui fianchi, orli a campana, capi tutti uguali). L'orlo di maglie e
+        # vestiti avvolge le gambe (fette convesse con le gambe dentro).
+        pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
+        X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        kind = info["kind"]
         top_ = info["top"]
-        hreal = Y + ((1.0 - top_) if info["kind"] == "bottom" else (1.44 - info.get("sh", top_ - 0.06)))
-        if info["kind"] in ("top", "dress", "suit"):
-            # maniche (nei modelli aperte e inclinate): fuori dal busto, sopra i
-            # fianchi (nei vestiti solo sopra la vita: sotto c'è la gonna)
-            keep = ~((np.abs(X) > 0.23) & (hreal > (1.0 if info["kind"] == "dress" else 0.6)))
-            X, Y, Z, hreal = X[keep], Y[keep], Z[keep], hreal[keep]
-        zz = np.interp(hreal, REAL_H, our_h)
+        hreal = Y + (1.44 - info.get("sh", top_ - 0.06))
+        # maniche (nei modelli aperte e inclinate verso il basso): a ogni
+        # altezza il taglio cade nel vuoto fra busto e manica; dove sono
+        # attaccate (spalle) a 25 cm. Col taglio fisso a 23 cm giacche e
+        # tute larghe perdevano i fianchi (buchi col colore sotto).
+        ax_abs = np.abs(X)
+        keep = np.ones_like(X, bool)
+        for h0 in np.arange(0.6, 1.7, 0.02):
+            sel = (hreal >= h0) & (hreal < h0 + 0.02)
+            if sel.sum() < 20:
+                continue
+            v = np.sort(ax_abs[sel])
+            gaps = np.diff(v)
+            gaps[v[:-1] < 0.15] = 0
+            k = int(gaps.argmax())
+            if gaps[k] > 0.015:
+                cut_x = (v[k] + v[k + 1]) / 2
+            elif h0 >= 1.0:
+                cut_x = 0.25
+            else:
+                continue
+            keep &= ~(sel & (ax_abs > cut_x))
+        X, Y, Z, hreal = X[keep], Y[keep], Z[keep], hreal[keep]
+
+        def span(sel, fallback):
+            if sel.sum() < 50:
+                sel = fallback
+            return float(np.abs(X[sel]).max()), float(Z[sel].max()), float(Z[sel].min())
+
+        allp = np.ones_like(X, bool)
+        cx_, cf_, cb_ = span((hreal > 1.2) & (hreal < 1.38) & (np.abs(X) < 0.23), allp)
+        s_t = (tw / 2 + 0.9) / cx_
+        d_t = (td / 2 + 0.9) / max((cf_ - cb_) / 2, 1e-3)
+        c_t = (cf_ + cb_) / 2
+        if kind == "suit":
+            hx_, hf_, hb_ = span((hreal > 0.82) & (hreal < 0.92), allp)
+            s_l = (max(tw / 2, lx + leg_r * 0.85) + 0.6) / hx_
+            d_l = (max(td / 2, leg_r * 0.85) + 0.6) / max((hf_ - hb_) / 2, 1e-3)
+            c_l = (hf_ + hb_) / 2
+        else:
+            s_l, d_l, c_l = s_t, d_t, c_t
+        t = np.clip((hreal - 0.80) / 0.15, 0, 1)                     # 0 gambe -> 1 busto
+        sx = s_l * (1 - t) + s_t * t
+        sy = d_l * (1 - t) + d_t * t
+        cz = c_l * (1 - t) + c_t * t
+        z_hem = z_shoe + 0.4
+        zz = np.interp(hreal, REAL_H, (z_hem - 0.3, z_hem) + our_h[2:])
         over = hreal > REAL_H[-1]                                    # colletti, cappucci
         zz[over] = z_neck + (hreal[over] - REAL_H[-1]) * (z_neck - z_sh) / (REAL_H[-1] - REAL_H[-2])
-        t = np.clip((hreal - 0.75) / 0.15, 0, 1)                     # 0 gambe -> 1 busto
-        sx = (lx / 0.09) * (1 - t) + (tw / 2 / 0.19) * t
-        sz = (leg_r / 0.065) * (1 - t) + ((td / 2 + 0.6) / 0.13) * t
-        px_, py_ = X * sx, -Z * sz
-        # nel busto il capo resta attorno al corpo del pupazzetto (l'orlo della
-        # giacca allargato sembrava una gonna) e gonne e vestiti restano
-        # svasati ma non larghi il doppio: compressione morbida lungo
-        # un'ellisse (la forma tonda resta, niente scatole)
-        flare = info["kind"] == "dress" or "skirt" in name
-        body = (hreal > (0.85 if flare else 0.7)) & (hreal < 1.6)
-        skirt_ = hreal <= (0.85 if flare else 0.7)
-        ax_ = np.where(body, tw / 2 + 1.2, tw * 0.75)
-        ay_ = np.where(body, td / 2 + 1.0, td * 0.85)
-        rr_ = np.sqrt((px_ / ax_) ** 2 + (py_ / ay_) ** 2) + 1e-9
-        k_ = np.tanh(rr_) / rr_
-        squash = body | (skirt_ & flare)
-        px_ = np.where(squash, px_ * k_ * 1.15, px_)
-        py_ = np.where(squash, py_ * k_ * 1.15, py_)
-        return points_field(px_, py_, zz, rv_mm=0.8, slices=True)
+        px_, py_ = X * sx, -(Z - cz) * sy
+        z_leg_top = z_crotch + leg_r * 0.5
+        if kind == "suit":
+            # le gambe dei pantaloni restano due; sopra il cavallo fette piene
+            return points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top)
+        if zz.min() < z_leg_top:
+            r_ = leg_r * 0.85 + 0.4 if kind == "dress" else leg_r + 0.6
+            rx_, ry_, rz_ = leg_rings(max(float(zz.min()), z_shoe), z_leg_top, r_)
+            px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
+        return points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True)
 
     def shoes(name):
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        # scarpe da pupazzetto: grosse e larghe, ma l'altezza segue la
+        # lunghezza (prima era fissa a 3,6 mm: alte, basse e ballerine
+        # uguali). Il tallone sotto la gamba, la punta che sporge davanti.
         side = np.where(X >= 0, 1.0, -1.0)
-        kx = leg_r * 2.3 / 0.10
-        ky = leg_r * 3.2 / 0.33
-        kz = max(z_shoe, 1.5) / 0.07
-        return points_field(side * lx + (X - side * 0.06) * kx, -Z * ky - leg_r * 0.35, Y * kz, rv_mm=0.6)
+        xc = np.where(side > 0, X[side > 0].mean(), X[side < 0].mean())
+        z_heel, z_len = float(Z.min()), float(np.ptp(Z))
+        ky = leg_r * 4.4 / z_len
+        kx = leg_r * 2.6 / (2 * float(np.abs(X - xc).max()))
+        kz = ky * 1.15
+        sx_, sy_, sz_ = side * lx + (X - xc) * kx, -(Z - (z_heel + 0.3 * z_len)) * ky, Y * kz
+        # il collo della scarpa (alte, da basket) attorno alla caviglia: la
+        # gamba del pupazzetto è più grossa, lo spingo fuori o resta dentro
+        dx_, rr_ = sx_ - side * lx, np.hypot(sx_ - side * lx, sy_)
+        rl = leg_r * 0.9 + 0.4
+        up = (sz_ > z_shoe * 0.7) & (rr_ < rl)
+        k_ = np.where(up, rl / np.maximum(rr_, 1e-6), 1.0)
+        sx_, sy_ = side * lx + dx_ * k_, sy_ * k_
+        return points_field(sx_, sy_, sz_,
+                            rv_mm=0.4, slices=True,      # vuote dentro: ogni fetta piena
+                            open_mm=0.0 if name in ("flip-flops", "leather-sandal") else 0.8)
 
     if m_bottom is not None:
         add(garment(m_bottom), C["bottom"])
     if m_top is not None:
         add(garment(m_top), C["top"])
     if ch["scarpe_m"] != "no":
+        if ch["scarpe_m"] in ("flip-flops", "leather-sandal"):
+            # sandali: il piede nudo fra le strisce
+            for s in (-1, 1):
+                add(rbox(g, (s * lx, -leg_r * 0.8, 1.4 + leg_r * 0.25), (leg_r * 0.9, leg_r * 1.7, leg_r * 0.25),
+                         leg_r * 0.22), C["skin"])
         add(shoes(ch["scarpe_m"]), C["shoes"])
     if m_bottom is not None or m_top is not None:
         comps.extend(hands_q)
