@@ -11,8 +11,6 @@ pyserial>=3.5
 httpx>=0.28.1
 paho-mqtt>=2.0
 
-# Opzionali (fase 1+): installati se vuoi i toolpath avanzati
-pymill>=1.4
 trimesh>=4.0
 # Booleane robuste (dividere i modelli grandi con fori per i perni): Apache-2.0
 manifold3d>=3.0

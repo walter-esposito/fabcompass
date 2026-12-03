@@ -197,8 +197,12 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 - **Font delle scritte (Biglietto/Portachiavi):** Lilita One, Archivo Black,
   Bebas Neue, Pacifico, Black Ops One (Google Fonts) — SIL Open Font
   License 1.1; file e licenze in `engine/app/services/fdm/fonts/`.
-- **Frontend (JavaScript/TypeScript):** React, Vite, React Router — licenza MIT.
-- **Desktop:** Tauri — licenza MIT / Apache-2.0.
+- **Frontend (JavaScript/TypeScript):** React, Vite, React Router, three.js,
+  React Three Fiber, i18next / react-i18next — licenza MIT; TypeScript —
+  Apache-2.0.
+- **Desktop e mobile:** Tauri — licenza MIT / Apache-2.0; Capacitor — MIT.
+- **Collegamento USB (Grbl) e upload dei file:** pyserial — BSD-3-Clause;
+  python-multipart — Apache-2.0.
 - **Calcolo (griglie, distanze, filtri):** NumPy, SciPy — licenza BSD-3-Clause;
   trimesh e svgpathtools — MIT; segno — BSD; FullControl — GPL-3.0
   (compatibile con la AGPL-3.0 di OrcaForge).
