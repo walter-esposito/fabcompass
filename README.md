@@ -135,6 +135,11 @@ Non serve spendere niente. Se OrcaForge ti è utile:
 - segnala i problemi e racconta le tue prove nelle [Issues](../../issues),
   soprattutto se hai una macchina che non abbiamo ancora provato.
 
+Se vuoi contribuire attivamente e far progredire il progetto più
+velocemente, **abbonati al [canale](https://www.youtube.com/@waltermakerlabs)**
+(abbonamento facoltativo, a pagamento). L'abbonamento non dà niente in più
+nel programma: OrcaForge resta uguale e gratuito per tutti.
+
 ## Per sviluppatori
 
 App web (React + TypeScript + Vite + three.js) impacchettata con Tauri, più
