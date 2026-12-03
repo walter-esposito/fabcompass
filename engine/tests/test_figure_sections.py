@@ -266,3 +266,18 @@ def test_kit_vestiti_dei_modelli_si_distinguono(finto):
 
     assert hem_width("wide-leg-trousers") > hem_width("jogger-sweatpants") * 1.15
     assert shoe_top("canvas-high-top") > shoe_top("ballet-flat") * 1.6
+
+
+def test_kit_vestiti_coi_colori_e_il_motivo_del_modello(finto):
+    """2026-12-03: i capi dei modelli hanno i LORO colori e motivi (righe
+    della maglia da rugby, quadri della flanella), non il colore della foto;
+    la flanella ha le maniche lunghe anche se la foto le aveva corte."""
+    from app.services.fdm import figure_kit as K
+    rgb, lab, _c = K.model_colors("rugby-shirt", 3)
+    assert len(rgb) >= 2 and len(lab) > 1000
+    assert K.model_sleeves("flannel-shirt") == "lunghe" and K.model_sleeves("t-shirt") == "corte"
+    m = S.build("pupazzetto", {"image": finto, "height": 80, "ncolors": 8, "maglia_m": "rugby-shirt"}, preview=True)
+    keys = {p["key"]: p["filament"] for p in m.extra["parts"]}
+    assert "top2" in keys and keys["top2"] != keys["top"]
+    # le righe sono davvero sul pupazzetto (un pezzo di quel colore)
+    assert any(pt.color == keys["top2"] for pt in m.parts)

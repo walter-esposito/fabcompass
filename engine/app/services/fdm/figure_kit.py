@@ -63,6 +63,110 @@ def clothes_index() -> dict:
         return {}
 
 
+_MCOL: dict = {}
+
+
+def model_colors(name: str, k: int):
+    """Colori di un capo dei modelli (texture e materiali, salvati punto per
+    punto): fino a k gruppi (k-means in Lab), dal più esteso; i gruppi sotto
+    il 4% dei punti si uniscono al più vicino. -> (colori RGB (n, 3),
+    gruppo di ogni punto). Senza colori nel file: un solo grigio."""
+    key = (name, k)
+    if key in _MCOL:
+        return _MCOL[key]
+    d = np.load(CLOTHES_DIR / f"{name}.npz")
+    n = len(d["p"])
+    if "c" not in d.files:
+        res = (np.array([[128, 128, 128]], np.float32), np.zeros(n, np.int8),
+               P._lab(np.array([[128, 128, 128]], np.float32)))
+        _MCOL[key] = res
+        return res
+    from scipy.cluster.vq import kmeans2
+    c = d["c"].astype(np.float32)
+    lab = P._lab(c)
+    sub = lab[:: max(1, n // 20000)]
+    cent, _ = kmeans2(sub, k, minit="++", seed=1)
+
+    def near(cn):
+        return np.argmin(((lab[:, None, :] - cn[None]) ** 2).sum(-1), axis=1)
+
+    lb = near(cent)
+    cnt = np.bincount(lb, minlength=len(cent))
+    good = cnt >= 0.04 * n
+    cent = cent[good] if good.any() else cent[[int(cnt.argmax())]]
+    lb = near(cent)
+    cnt = np.bincount(lb, minlength=len(cent))
+    order = np.argsort(-cnt)
+    remap = np.empty(len(order), int)
+    remap[order] = np.arange(len(order))
+    lb = remap[lb].astype(np.int8)
+    rgb = np.array([c[lb == j].mean(0) for j in range(len(order))], np.float32)
+    labc = P._lab(rgb)
+    # i colori dei materiali sono "sotto la luce": nella miniatura (e sul
+    # pupazzetto stampato) si vedono più chiari e vivi
+    lin = (rgb / 255.0) ** 2.2 * 1.45
+    rgb = np.clip(255.0 * lin ** (1 / 2.2), 0, 255)
+    grey = rgb.mean(1, keepdims=True)
+    rgb = np.clip(grey + (rgb - grey) * 1.25, 0, 255).astype(np.float32)
+    _MCOL[key] = (rgb, lb, labc)
+    return _MCOL[key]
+
+
+def sleeve_cut(X: np.ndarray, hreal: np.ndarray) -> np.ndarray:
+    """Punti del busto (True) e delle maniche (False) di una maglia dei
+    modelli (maniche aperte e inclinate verso il basso): a ogni altezza il
+    taglio cade nel vuoto fra busto e manica; dove sono attaccate (spalle) a
+    25 cm. Col taglio fisso a 23 cm giacche e tute larghe perdevano i fianchi."""
+    ax_abs = np.abs(X)
+    keep = np.ones_like(X, bool)
+    for h0 in np.arange(0.6, 1.7, 0.02):
+        sel = (hreal >= h0) & (hreal < h0 + 0.02)
+        if sel.sum() < 20:
+            continue
+        v = np.sort(ax_abs[sel])
+        gaps = np.diff(v)
+        gaps[v[:-1] < 0.15] = 0
+        k = int(gaps.argmax())
+        if gaps[k] > 0.015:
+            cut_x = (v[k] + v[k + 1]) / 2
+        elif h0 >= 1.0:
+            cut_x = 0.25
+        else:
+            continue
+        keep &= ~(sel & (ax_abs > cut_x))
+    return keep
+
+
+SLEEVE_PIVOT = (0.19, 1.38)       # attaccatura della manica (m: in fuori, altezza)
+ARM_REAL = 0.56                   # dall'attaccatura al polso
+
+
+def sleeve_frame(xr, hr):
+    """Asse di una manica (verso il polsino) dall'attaccatura: lunghezza
+    lungo l'asse e scostamento di lato di ogni punto."""
+    v = np.column_stack([xr - SLEEVE_PIVOT[0], hr - SLEEVE_PIVOT[1]])
+    dist = np.hypot(v[:, 0], v[:, 1])
+    d = v[dist >= np.quantile(dist, 0.9)].mean(0)
+    d = d / max(float(np.linalg.norm(d)), 1e-9)
+    return v @ d, v @ np.array([-d[1], d[0]])
+
+
+def model_sleeves(name: str) -> str:
+    """«lunghe», «corte» o «no»: quanto del braccio coprono le maniche."""
+    info = clothes_index().get(name)
+    if not info or info["kind"] == "bottom" or info["kind"] == "shoes":
+        return "no"
+    pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
+    X, Y = pts[:, 0], pts[:, 1]
+    hreal = Y + (1.44 - info.get("sh", info["top"] - 0.06))
+    m = ~sleeve_cut(X, hreal) & (hreal > 0.6) & (X > 0)
+    if m.sum() < 200:
+        return "no"
+    t, _n = sleeve_frame(X[m], hreal[m])
+    frac = float(np.quantile(t, 0.99)) / ARM_REAL
+    return "lunghe" if frac > 0.7 else "corte"
+
+
 # altezze di un corpo adulto (m da terra) e le stesse sul pupazzetto
 REAL_H = (0.0, 0.08, 0.80, 1.00, 1.44, 1.52)
 # testa del manichino dei modelli (metri): mezza larghezza, in alto, in basso, mezza profondità
@@ -84,7 +188,16 @@ CHEEKS = ("media", "alta", "bassa")          # quanto sale la barba sulle guance
 NECK = ("auto", "girocollo", "alto", "v", "camicia")
 PART_LABELS = {"skin": "Pelle", "hair": "Capelli", "brows": "Sopracciglia", "beard": "Barba",
                "eyes": "Occhi e bocca", "glasses": "Occhiali", "top": "Maglia", "sleeve": "Maniche",
-               "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta", "hat": "Cappello"}
+               "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta", "hat": "Cappello",
+               # capi dei modelli: i loro altri colori (quadri, righe, suole...)
+               "top2": "Maglia, 2° colore", "top3": "Maglia, 3° colore",
+               "bottom2": "Pantaloni o gonna, 2° colore",
+               "shoes2": "Scarpe, 2° colore", "shoes3": "Scarpe, 3° colore"}
+# capi dei modelli: parte, campo, quanti colori, peso di ogni colore
+# (pesi alti: il motivo del capo resta, si uniscono prima i colori del corpo,
+# 2026-12-03 richiesta dell'utente)
+MODEL_ROLES = (("top", "maglia_m", 3, (3.5, 2.8, 2.2)), ("bottom", "sotto_m", 2, (2.5, 1.8)),
+               ("shoes", "scarpe_m", 3, (2.0, 1.6, 1.2)))
 FACE_OPTS = {"guance": CHEEKS, "occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
 SLEEVES = ("auto", "lunghe", "corte")
@@ -499,6 +612,11 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     for key, kinds in (("maglia_m", ("top", "dress", "suit")), ("sotto_m", ("bottom",)), ("scarpe_m", ("shoes",))):
         v = p.get(key, "no")
         out[key] = v if v in idx_ and idx_[v]["kind"] in kinds else "no"
+    if out["maglia_m"] != "no":
+        # le maniche le decide il capo (la flanella ha le maniche lunghe
+        # anche se nella foto erano corte)
+        ms = model_sleeves(out["maglia_m"])
+        out["maniche"] = "lunghe" if ms == "lunghe" else "corte"
     hat = p.get("cappello", "no")
     out["cappello"] = hat if hat in HATS else "no"
     nk = p.get("collo", "auto")
@@ -595,6 +713,17 @@ def build(p: dict, colors: List[str], preview: bool):
                                          and not _close(zc["arm_low"], zc["top"], 25)
                                          and not _close(zc["arm_low"], zc["skin"], 25)) else None, 1.0),
             "beard": (zc["beard"] if ch["barba"] != "no" else None, 1.0)}
+    # capi dei modelli: i LORO colori (come nella miniatura), non quelli
+    # della foto (2026-12-03: la flanella usciva viola a tinta unita)
+    mc = {}
+    for role, key_m, k_, w_ in MODEL_ROLES:
+        if ch[key_m] != "no":
+            cents = model_colors(ch[key_m], k_)[0]
+            mc[role] = len(cents)
+            for j, cc in enumerate(cents):
+                want[role if j == 0 else f"{role}{j + 1}"] = (cc, w_[j])
+    if "top" in mc:
+        want["sleeve"] = (None, 1.0)
     if want["beard"][0] is not None:
         for other in ("hair", "top", "shoes"):
             oc = want[other][0]
@@ -642,6 +771,11 @@ def build(p: dict, colors: List[str], preview: bool):
         present.insert(present.index("top") + 1, "sleeve")
     if ch["cappello"] != "no":
         present.insert(1, "hat")
+    for role, n_ in mc.items():
+        for j in range(n_ - 1, 0, -1):
+            present.insert(present.index(role) + 1, f"{role}{j + 1}")
+    if "top" in mc and "sleeve" in present:
+        present.remove("sleeve")
 
     box = (g.lo, step, g.shape)
     comps: List[Tuple[object, int]] = []      # (solido, colore) dal meno al più importante
@@ -727,7 +861,10 @@ def build(p: dict, colors: List[str], preview: bool):
         sh = (s * (tw / 2 + arm_r * 0.2), 0, z_neck - arm_r * 1.3)
         wr = (s * (tw / 2 + arm_r * 1.6), -arm_r * 0.1, z_crotch + arm_r * 0.6)
         el = (sh[0] + 0.48 * (wr[0] - sh[0]) + s * arm_r * 0.15, 0, sh[2] + 0.48 * (wr[2] - sh[2]))
-        if ch["maniche"] == "lunghe":
+        if m_top is not None:
+            add(cone(g, el, wr, arm_r * 0.95, arm_r * 0.72), C["skin"])
+            add(cone(g, sh, el, arm_r * 0.98, arm_r * 0.92), C["skin"])
+        elif ch["maniche"] == "lunghe":
             add(cone(g, sh, el, arm_r * 1.12, arm_r * 1.0), C["top"])
             add(cone(g, el, wr, arm_r * 1.0, arm_r * 0.8), C["sleeve"])
         else:
@@ -1370,6 +1507,40 @@ def build(p: dict, colors: List[str], preview: bool):
         ys = np.concatenate([(r * np.sin(A)).ravel()] * 2)
         return xs, ys, np.concatenate([ZL.ravel()] * 2)
 
+    def paint_pattern(name, k, lab, pat, px_, py_, pz_, s_h):
+        """Tessuti a motivo (quadri, pois, scozzese, fiori): la texture si
+        proietta sul capo del pupazzetto (attorno al corpo e in altezza), un
+        quadro grande quanto sul capo vero in proporzione: quadri dritti.
+        Seguendo le pieghe del modello venivano macchie (2026-12-03)."""
+        d = np.load(CLOTHES_DIR / f"{name}.npz")
+        if "tex" not in d.files or not pat.any():
+            return lab
+        tex = d["tex"]
+        tile_f = max(float(d["tile"]) * s_h, 6.0)
+        r_ = float(np.median(np.hypot(px_[pat], py_[pat])))
+        cen = model_colors(name, k)[2]
+        th_, tw_ = tex.shape[:2]
+
+        def proj(x_, y_, z_):
+            u = np.arctan2(x_, -y_) * r_ / tile_f
+            v = z_ / tile_f
+            col = tex[(np.floor(np.mod(-v, 1.0) * th_).astype(int)) % th_,
+                      (np.floor(np.mod(u, 1.0) * tw_).astype(int)) % tw_]
+            return np.argmin(((P._lab(col.astype(np.float32))[:, None, :] - cen[None]) ** 2).sum(-1), axis=1)
+
+        # le celle del motivo hanno il gruppo + 16: add_model le ricolora
+        # dalla loro posizione (quadri dritti, non dai punti del modello)
+        PROJ[name] = proj
+        out = lab.astype(np.int16).copy()
+        out[pat] = 16
+        return out
+
+    PROJ: dict = {}
+
+    def load_pat(name, n):
+        d = np.load(CLOTHES_DIR / f"{name}.npz")
+        return d["pat"].astype(bool) if "pat" in d.files else np.zeros(n, bool)
+
     def bottom_garment(name):
         """Pantaloni e gonne: UNA sola scala orizzontale per tutto il capo
         (vita del modello = vita del pupazzetto), così la sagoma resta quella
@@ -1380,6 +1551,8 @@ def build(p: dict, colors: List[str], preview: bool):
         sopra le scarpe (si vedono)."""
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        lab = model_colors(name, 2)[1]
+        pat = load_pat(name, len(X))
         top_ = float(Y.max())
         waist = Y > top_ - 0.04
         wx_ = float(np.abs(X[waist]).max())
@@ -1392,13 +1565,14 @@ def build(p: dict, colors: List[str], preview: bool):
         z_hem = z_shoe + 0.4
         zz = np.interp(hreal, (0.0, 0.08, 0.80, 1.0), (z_hem - 0.3, z_hem, z_crotch, z_waist))
         px_, py_ = X * s_x, -(Z - (zf + zb) / 2) * s_y
+        lab_pts = (px_, py_, zz, paint_pattern(name, 2, lab, pat, px_, py_, zz, s_x))
         skirt_ = "skirt" in name
         if skirt_:
             # le gambe dentro la gonna (anelli appena più larghi): la gonna le
             # avvolge invece di farsi bucare
             rx_, ry_, rz_ = leg_rings(float(zz.min()), z_crotch, leg_r * 0.85 + 0.4)
             px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
-        return points_field(px_, py_, zz, rv_mm=0.5, slices=True, hull=skirt_)
+        return points_field(px_, py_, zz, rv_mm=0.5, slices=True, hull=skirt_), lab_pts
 
     def garment(name):
         info = cidx[name]
@@ -1411,31 +1585,42 @@ def build(p: dict, colors: List[str], preview: bool):
         # vestiti avvolge le gambe (fette convesse con le gambe dentro).
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        lab = model_colors(name, 3)[1]
+        pat = load_pat(name, len(X))
         kind = info["kind"]
         top_ = info["top"]
         hreal = Y + (1.44 - info.get("sh", top_ - 0.06))
-        # maniche (nei modelli aperte e inclinate verso il basso): a ogni
-        # altezza il taglio cade nel vuoto fra busto e manica; dove sono
-        # attaccate (spalle) a 25 cm. Col taglio fisso a 23 cm giacche e
-        # tute larghe perdevano i fianchi (buchi col colore sotto).
-        ax_abs = np.abs(X)
-        keep = np.ones_like(X, bool)
-        for h0 in np.arange(0.6, 1.7, 0.02):
-            sel = (hreal >= h0) & (hreal < h0 + 0.02)
-            if sel.sum() < 20:
+        keep = sleeve_cut(X, hreal)
+        # maniche del modello lungo le NOSTRE braccia (dritte lungo i
+        # fianchi): ogni punto tiene la distanza dall'attaccatura e lo
+        # scostamento dall'asse della manica, così restano polsini, quadri e
+        # righe (prima le maniche si buttavano: braccia a tinta unita)
+        sl_x, sl_y, sl_z, sl_l, sl_p = [], [], [], [], []
+        for sd in (-1, 1):
+            m_ = ~keep & (hreal > 0.6) & (np.sign(X) == sd)
+            if m_.sum() < 200:
                 continue
-            v = np.sort(ax_abs[sel])
-            gaps = np.diff(v)
-            gaps[v[:-1] < 0.15] = 0
-            k = int(gaps.argmax())
-            if gaps[k] > 0.015:
-                cut_x = (v[k] + v[k + 1]) / 2
-            elif h0 >= 1.0:
-                cut_x = 0.25
-            else:
-                continue
-            keep &= ~(sel & (ax_abs > cut_x))
-        X, Y, Z, hreal = X[keep], Y[keep], Z[keep], hreal[keep]
+            t_, n_ = sleeve_frame(X[m_] * sd, hreal[m_])
+            n_ = n_ - np.median(n_)
+            zr = Z[m_] - np.median(Z[m_])
+            r_real = max(float(np.median(np.hypot(n_, zr))), 0.02)
+            sh_ = np.array([sd * (tw / 2 + arm_r * 0.2), 0.0, z_neck - arm_r * 1.3])
+            wr_ = np.array([sd * (tw / 2 + arm_r * 1.6), -arm_r * 0.1, z_crotch + arm_r * 0.6])
+            la = float(np.linalg.norm(wr_ - sh_))
+            da = (wr_ - sh_) / la
+            pa = np.array([-da[2], 0.0, da[0]])
+            if pa[0] * sd < 0:
+                pa = -pa
+            k_r = arm_r * 1.22 / r_real
+            ok = (t_ > -0.03) & (t_ < ARM_REAL * 1.02)
+            tt = np.clip(t_[ok], 0, None) * la / ARM_REAL
+            pos = sh_[None] + da[None] * tt[:, None] + pa[None] * (n_[ok] * k_r)[:, None]
+            sl_x.append(pos[:, 0])
+            sl_y.append(pos[:, 1] - zr[ok] * k_r)
+            sl_z.append(pos[:, 2])
+            sl_l.append(lab[m_][ok])
+            sl_p.append(pat[m_][ok])
+        X, Y, Z, hreal, lab, pat = X[keep], Y[keep], Z[keep], hreal[keep], lab[keep], pat[keep]
 
         def span(sel, fallback):
             if sel.sum() < 50:
@@ -1463,19 +1648,29 @@ def build(p: dict, colors: List[str], preview: bool):
         over = hreal > REAL_H[-1]                                    # colletti, cappucci
         zz[over] = z_neck + (hreal[over] - REAL_H[-1]) * (z_neck - z_sh) / (REAL_H[-1] - REAL_H[-2])
         px_, py_ = X * sx, -(Z - cz) * sy
+        ax_, ay_, az_ = np.concatenate([px_] + sl_x), np.concatenate([py_] + sl_y), np.concatenate([zz] + sl_z)
+        lab_pts = (ax_, ay_, az_, paint_pattern(name, 3, np.concatenate([lab] + sl_l),
+                                                np.concatenate([pat] + sl_p), ax_, ay_, az_, s_t))
         z_leg_top = z_crotch + leg_r * 0.5
         if kind == "suit":
             # le gambe dei pantaloni restano due; sopra il cavallo fette piene
-            return points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top)
-        if zz.min() < z_leg_top:
-            r_ = leg_r * 0.85 + 0.4 if kind == "dress" else leg_r + 0.6
-            rx_, ry_, rz_ = leg_rings(max(float(zz.min()), z_shoe), z_leg_top, r_)
-            px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
-        return points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True)
+            f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top)
+        else:
+            if zz.min() < z_leg_top:
+                r_ = leg_r * 0.85 + 0.4 if kind == "dress" else leg_r + 0.6
+                rx_, ry_, rz_ = leg_rings(max(float(zz.min()), z_shoe), z_leg_top, r_)
+                px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
+            f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True)
+        if sl_x:
+            # manica: un tubo attorno al braccio (aperto ai polsini)
+            f = np.maximum(f, points_field(np.concatenate(sl_x), np.concatenate(sl_y), np.concatenate(sl_z),
+                                           rv_mm=0.45))
+        return f, lab_pts
 
     def shoes(name):
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
+        lab = model_colors(name, 3)[1]
         # scarpe da pupazzetto: grosse e larghe, ma l'altezza segue la
         # lunghezza (prima era fissa a 3,6 mm: alte, basse e ballerine
         # uguali). Il tallone sotto la gamba, la punta che sporge davanti.
@@ -1495,19 +1690,69 @@ def build(p: dict, colors: List[str], preview: bool):
         sx_, sy_ = side * lx + dx_ * k_, sy_ * k_
         return points_field(sx_, sy_, sz_,
                             rv_mm=0.4, slices=True,      # vuote dentro: ogni fetta piena
-                            open_mm=0.0 if name in ("flip-flops", "leather-sandal") else 0.8)
+                            open_mm=0.0 if name in ("flip-flops", "leather-sandal") else 0.8), (sx_, sy_, sz_, lab)
 
+    def label_volume(px_, py_, pz_, lab):
+        """Gruppo di colore del punto del capo più vicino, cella per cella
+        (-1 fuori dal riquadro del capo)."""
+        from scipy import ndimage
+        ix = np.round((px_ - g.lo[0]) / g.step).astype(int)
+        iy = np.round((py_ - g.lo[1]) / g.step).astype(int)
+        iz = np.round((pz_ - g.lo[2]) / g.step).astype(int)
+        ok = (ix >= 0) & (iy >= 0) & (iz >= 0) & (ix < g.shape[0]) & (iy < g.shape[1]) & (iz < g.shape[2])
+        ix, iy, iz, lab = ix[ok], iy[ok], iz[ok], lab[ok]
+        out = np.full(g.shape, -1, np.int8)
+        if not len(ix):
+            return out
+        lo_ = np.maximum([ix.min() - 6, iy.min() - 6, iz.min() - 6], 0)
+        hi_ = np.minimum([ix.max() + 7, iy.max() + 7, iz.max() + 7], g.shape)
+        L = np.full(tuple(int(v) for v in hi_ - lo_), -1, np.int8)
+        lab = np.asarray(lab).astype(np.int8)
+        L[ix - lo_[0], iy - lo_[1], iz - lo_[2]] = lab
+        idx = ndimage.distance_transform_edt(L < 0, return_distances=False, return_indices=True)
+        # bordi fra i colori più puliti (righe e quadri meno sfrangiati)
+        out[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]] = ndimage.median_filter(L[tuple(idx)], size=3)
+        return out
+
+    def add_model(res, role):
+        """Il capo col suo primo colore; gli altri colori (quadri, righe,
+        suole, lacci) come una pelle di 1 mm sopra, dove i punti del modello
+        hanno quel colore."""
+        f, lp = res
+        add(f, C[role])
+        n_ = mc.get(role, 1)
+        if n_ < 2:
+            return
+        lv = label_volume(*lp)
+        proj = PROJ.get(MODEL_NAME[role])
+        if proj is not None:
+            sel = (lv == 16) & (f > -1.5) & (f < 1.5)
+            ii = np.nonzero(sel)
+            lv[ii] = proj(g.x[ii[0], 0, 0], g.y[0, ii[1], 0], g.z[0, 0, ii[2]]).astype(np.int8)
+        for j in range(1, n_):
+            key = f"{role}{j + 1}"
+            if C.get(key, C[role]) == C[role]:
+                continue
+            # appena SOPRA la superficie del capo (0,25 mm): alla stessa
+            # altezza restava coperto da una pellicola del primo colore
+            # (fuori dalla zona un valore appena negativo: con -5 lo
+            # sfumato di add() cancellava quasi tutto lo strato sottile)
+            shell = np.minimum(f + 0.3, 1.5 - f)
+            fj = np.where(lv == j, shell, np.minimum(shell, -0.6)).astype(np.float32)
+            add(fj, C[key])
+
+    MODEL_NAME = {"top": m_top, "bottom": m_bottom, "shoes": ch["scarpe_m"]}
     if m_bottom is not None:
-        add(garment(m_bottom), C["bottom"])
+        add_model(garment(m_bottom), "bottom")
     if m_top is not None:
-        add(garment(m_top), C["top"])
+        add_model(garment(m_top), "top")
     if ch["scarpe_m"] != "no":
         if ch["scarpe_m"] in ("flip-flops", "leather-sandal"):
             # sandali: il piede nudo fra le strisce
             for s in (-1, 1):
                 add(rbox(g, (s * lx, -leg_r * 0.8, 1.4 + leg_r * 0.25), (leg_r * 0.9, leg_r * 1.7, leg_r * 0.25),
                          leg_r * 0.22), C["skin"])
-        add(shoes(ch["scarpe_m"]), C["shoes"])
+        add_model(shoes(ch["scarpe_m"]), "shoes")
     if m_bottom is not None or m_top is not None:
         comps.extend(hands_q)
 
