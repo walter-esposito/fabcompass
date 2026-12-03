@@ -151,28 +151,10 @@ def _open_makera(machine):
     return _link_for(machine)
 
 
-# soffio d'aria (M7/M9): la Z1 non lo riporta nello stato, si ricorda
-# l'ultimo comando dato da qui (2026-12-03)
-_AIR: dict = {}
-
-
-def _air_key(machine):
-    if isinstance(machine, dict):
-        return machine.get("id") or "z1"
-    return getattr(machine, "id", None) or "z1"
-
-
-def _with_air(machine, st: dict) -> dict:
-    key = _air_key(machine)
-    if key in _AIR and isinstance(st, dict):
-        st.setdefault("outputs", {})["air"] = _AIR[key]
-    return st
-
-
 def machine_status(machine) -> dict:
     link = _open_makera(machine)
     try:
-        return _with_air(machine, link.status())
+        return link.status()
     finally:
         link.close()
 
@@ -406,17 +388,36 @@ def machine_probe_z(machine, max_depth: float, feed: float) -> dict:
 
 
 def machine_set_output(machine, name: str, on: bool) -> dict:
-    st = _with_link(machine, lambda l: l.set_output(name, on))
-    if name == "air":
-        _AIR[_air_key(machine)] = bool(on)
-    return _with_air(machine, st)
+    return _with_link(machine, lambda l: l.set_output(name, on))
+
+
+def _is_air_on(line: str) -> bool:
+    w = line.strip().upper().split()
+    return bool(w) and w[0] in ("M7", "M331.1")
 
 
 def without_air(data: bytes) -> bytes:
-    """G-code senza il soffio d'aria: via le righe "M7" (l'M9 finale resta,
-    spegne e basta)."""
+    """G-code senza il soffio d'aria: via le righe che lo accendono
+    ("M331.1 S.." soffio automatico col mandrino, o il vecchio "M7");
+    lo spegnimento finale resta, spegne e basta."""
     lines = data.decode("utf-8", "replace").splitlines(keepends=True)
-    return "".join(ln for ln in lines if ln.strip().upper() != "M7").encode("utf-8")
+    return "".join(ln for ln in lines if not _is_air_on(ln)).encode("utf-8")
+
+
+def with_antistatic(data: bytes) -> bytes:
+    """G-code con lo ionizzatore antistatico acceso per tutto il lavoro:
+    "M331.4" in testa e "M332.4" prima della fine programma (M30/M2),
+    o in coda se manca."""
+    text = data.decode("utf-8", "replace")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        lines[-1] += nl
+    end = next((i for i in range(len(lines) - 1, -1, -1)
+                if lines[i].strip().upper().split()[:1] in (["M30"], ["M2"])), len(lines))
+    lines.insert(end, "M332.4" + nl)
+    lines.insert(0, "M331.4" + nl)
+    return "".join(lines).encode("utf-8")
 
 
 def machine_feed_hold(machine) -> dict:

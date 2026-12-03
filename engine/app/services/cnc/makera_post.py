@@ -8,7 +8,10 @@ Differenze chiave rispetto a Grbl (già applicate qui):
 - G4 dwell in SECONDI (P1 = 1s), non millisecondi.
 - Fine programma: M30 (Grbl usa M2).
 - No G94: il feed e' sempre in mm/min.
-- Air assist (aspirazione trucioli): M7 (on) / M9 (off); Grbl usa M8/M9 per refrigerante.
+- Soffio d'aria sul pezzo: sulla Z1 Pro M7/M9 sono DISATTIVATI nel firmware
+  (switch.air commentato in configZ1Pro.default). Si usa il soffio automatico
+  "M331.1 S<0-100>": a ogni M3 si accende la ventola del mandrino, a M5 si
+  spegne; "M332.1" toglie il modo (MakeraZ1Firmware SimpleShell.cpp).
 - G28 NON e' homing: su Makera e' "vai alla posizione di sgombero" (non lo usiamo).
 - Mandrino: M3 S<rpm> / M5 (uguale a Grbl).
 - Override feed/mandrino: M220 S<%> / M223 S<%> (specifici Makera, non emessi in MVP).
@@ -29,6 +32,10 @@ from .postprocessor import Move, _fmt
 # limite; i commenti si accorciano.
 MAX_LINE = 63
 
+# potenza del soffio d'aria del mandrino in % (default firmware della
+# ventola mandrino: 50)
+AIR_PCT = 50
+
 
 def comment(text: str) -> str:
     """Riga di commento "; testo" lunga al massimo MAX_LINE caratteri."""
@@ -48,7 +55,7 @@ class MakeraPost:
         lines.append("G17")            # piano XY
         lines.append(comment("OrcaForge - Makera (Smoothieware)"))
         if self.air_assist:
-            lines.append("M7")          # air assist on (aspirazione trucioli)
+            lines.append(f"M331.1 S{AIR_PCT}")   # soffio automatico col mandrino
         for mv in moves:
             if mv.comment:
                 lines.append(comment(mv.comment))
@@ -73,6 +80,7 @@ class MakeraPost:
                 if len(parts) > 1:
                     lines.append(" ".join(parts))
         lines.append("M5")             # mandrino off
-        lines.append("M9")             # air assist off (no-op se disattivato)
+        if self.air_assist:
+            lines.append("M332.1")     # soffio automatico off
         lines.append("M30")            # fine programma (Makera)
         return "\n".join(lines) + "\n"

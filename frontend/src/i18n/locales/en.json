@@ -4940,5 +4940,9 @@
   "Soffio d'aria dal mandrino sul pezzo: tiene via i trucioli dalla fresa.": "Air blow from the spindle onto the workpiece: keeps chips away from the bit.",
   "Soffio d'aria acceso": "Air blow on",
   "Soffio d'aria spento": "Air blow off",
-  "Soffio d'aria sul pezzo durante il lavoro (tiene via i trucioli dalla fresa)": "Air blow on the workpiece during the job (keeps chips away from the bit)"
+  "Soffio d'aria sul pezzo durante il lavoro (tiene via i trucioli dalla fresa)": "Air blow on the workpiece during the job (keeps chips away from the bit)",
+  "Ionizzatore antistatico: toglie l'elettricità statica che fa attaccare i trucioli (plastica, acrilico).": "Anti-static ionizer: removes the static electricity that makes chips stick (plastic, acrylic).",
+  "Ionizzatore acceso": "Ionizer on",
+  "Ionizzatore spento": "Ionizer off",
+  "Ionizzatore antistatico durante il lavoro (utile con plastica e acrilico)": "Anti-static ionizer during the job (useful with plastic and acrylic)"
 }

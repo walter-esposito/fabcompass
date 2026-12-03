@@ -115,18 +115,48 @@ def test_luce_e_aspirazione_lette_dalla_macchina(sim):
         machine.machine_set_output(mac, "laser", True)
 
 
-def test_soffio_aria_acceso_e_ricordato(sim):
+def test_soffio_aria_ventola_mandrino_letto_dalla_macchina(sim):
+    """Sulla Z1 Pro M7 e' disattivato nel firmware: il soffio sul pezzo
+    e' la ventola del mandrino (M811/M812), stato dal campo F di diagnose."""
     mac = _mac(sim)
     st = machine.machine_set_output(mac, "air", True)
-    assert "M7" in sim.commands_seen and st["outputs"]["air"] is True
+    assert "M811" in sim.commands_seen and sim.air and st["outputs"]["air"] is True
     st = machine.machine_set_output(mac, "air", False)
-    assert "M9" in sim.commands_seen and st["outputs"]["air"] is False
+    assert "M812" in sim.commands_seen and not sim.air and st["outputs"]["air"] is False
+    assert "M7" not in sim.commands_seen
+
+
+def test_ionizzatore_letto_dalla_macchina(sim):
+    mac = _mac(sim)
+    st = machine.machine_set_output(mac, "antistatic", True)
+    assert "M331.4" in sim.commands_seen and sim.antistatic
+    assert st["outputs"]["antistatic"] is True
+    st = machine.machine_set_output(mac, "antistatic", False)
+    assert not sim.antistatic and st["outputs"]["antistatic"] is False
 
 
 def test_lavoro_senza_soffio_aria():
-    g = b"G21\nG90\nM7\nM3 S10000\nG1 X1 F100\nM5\nM9\nM30\n"
-    out = machine.without_air(g).decode()
-    assert "M7" not in out.split("\n") and "M9" in out and "G1 X1 F100" in out
+    g = b"G21\nG90\nM331.1 S50\nM3 S10000\nG1 X1 F100\nM5\nM332.1\nM30\n"
+    out = machine.without_air(g).decode().split("\n")
+    assert not any(l.startswith("M331.1") for l in out)
+    assert "M332.1" in out and "G1 X1 F100" in out
+
+
+def test_lavoro_con_ionizzatore():
+    g = b"G21\nM3 S10000\nG1 X1 F100\nM5\nM30\n"
+    out = machine.with_antistatic(g).decode().split("\n")
+    assert out[0] == "M331.4"
+    assert out.index("M332.4") == out.index("M30") - 1
+
+
+def test_post_makera_soffio_automatico_non_m7():
+    from app.services.cnc.makera_post import MakeraPost
+    from app.services.cnc.postprocessor import Move
+    gc = MakeraPost({"air_assist": True}).to_gcode(
+        [Move(m="M3", s=10000), Move(g="G1", x=1, f=100), Move(m="M5")]).split("\n")
+    assert "M7" not in gc and "M9" not in gc
+    assert gc.index("M331.1 S50") < gc.index("M3 S10000")
+    assert gc.index("M332.1") < gc.index("M30")
 
 
 def test_movimenti_solo_a_macchina_ferma(sim):

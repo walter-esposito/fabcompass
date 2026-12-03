@@ -477,10 +477,10 @@ def test_e2e_makera_z1pro(tmp_path):
     res = pipeline.generate(path, _e2e_machine("makera_z1pro"), ops, tools,
                             material=_FR4_16)
     gc = res["gcode"]
-    # Dialetto Makera (MakeraPost): M30 finale, senza G94, aria M7
+    # Dialetto Makera (MakeraPost): M30 finale, senza G94, soffio M331.1
     assert "M30" in gc
     assert "G94" not in gc
-    assert "M7" in gc
+    assert "M331.1 S50" in gc
     _assert_e2e_paths(res, ["G0 X30 Y15 Z5", "G0 X40 Y25 Z5"])
 
 

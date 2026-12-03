@@ -65,7 +65,7 @@ def test_makera_post_dialect_differs_from_grbl():
     assert "G4 P1" in gc              # dwell in SECONDI (1000 ms -> 1 s)
     assert "M30" in gc                # fine programma Makera
     assert "M2" not in gc
-    assert "M7" in gc                 # air assist on
+    assert "M331.1 S50" in gc         # soffio automatico on
     assert "M3 S12000" in gc
     assert "G28" not in gc            # G28 su Makera = clearance position, non homing
 
@@ -94,7 +94,7 @@ def test_generate_selects_makera_postprocessor(tmp_path):
     gc = res["gcode"]
     assert "M30" in gc and "G94" not in gc
     assert "M3 S12000" in gc
-    assert "M7" in gc
+    assert "M331.1 S50" in gc
 
 
 def test_profile_generate_on_synthetic_dxf(tmp_path):

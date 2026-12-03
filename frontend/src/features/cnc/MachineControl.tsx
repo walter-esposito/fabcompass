@@ -523,6 +523,14 @@ export default function MachineControl({
             >
               {outputs.air ? t("Soffio d'aria acceso") : t("Soffio d'aria spento")}
             </button>
+            <button
+              className={"btn " + (outputs.antistatic ? "btn-primary" : "btn-secondary")}
+              disabled={busy || machineId === ""}
+              title={t("Ionizzatore antistatico: toglie l'elettricità statica che fa attaccare i trucioli (plastica, acrilico).")}
+              onClick={() => void run(() => api.cncMachineOutput(machineId, "antistatic", !outputs.antistatic))}
+            >
+              {outputs.antistatic ? t("Ionizzatore acceso") : t("Ionizzatore spento")}
+            </button>
           </div>
           <div className="muted small">{t("Lo stato è quello letto dalla macchina.")}</div>
         </div>

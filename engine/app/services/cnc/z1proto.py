@@ -236,8 +236,9 @@ SAFE_Z_MACHINE = -2.0
 
 def parse_diag(text: str) -> dict:
     """Uscite dalla risposta "diagnose" (frame 0x82):
-    '{S:...|G:light,beep,extendin,extendout,pwm|...}'. G[0] = luce
-    (M821/M822), G[3] = aspirazione / uscita extendout (M851/M852).
+    '{S:...|F:stato,valore|G:light,beep,extendin,extendout,pwm|...}'.
+    G[0] = luce (M821/M822), G[3] = aspirazione / uscita extendout
+    (M851/M852), F[0] = ventola mandrino = soffio d'aria (M811/M812).
     Campi assenti -> chiave assente (stato non noto)."""
     body = text.strip()
     if "{" in body:
@@ -256,6 +257,10 @@ def parse_diag(text: str) -> dict:
             out["light"] = g[0] == "1"
         if len(g) > 3 and g[3] != "":
             out["vacuum"] = g[3] == "1"
+    f = fields.get("F")
+    if f and f[0] != "":
+        # acceso con valore 0 = spento (il modo automatico a M5 lo azzera)
+        out["air"] = f[0] == "1" and (len(f) < 2 or f[1] not in ("0", ""))
     return out
 
 

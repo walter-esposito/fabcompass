@@ -261,6 +261,10 @@ class MakeraLink:
                         st = z1proto.parse_status(frame.payload.decode("utf-8", "replace").strip())
                         st["outputs"] = (z1proto.parse_diag(self.last_diag)
                                          if self.last_diag else {})
+                        sp = st.get("spindle") or ()
+                        if len(sp) > 9:
+                            # S[9] = ionizzatore antistatico (M331.4)
+                            st["outputs"]["antistatic"] = sp[9] >= 0.5
                         self.last_status = st
                         return st
         except self.LinkTimeout:
@@ -418,9 +422,13 @@ class MakeraLink:
         return out
 
     def set_output(self, name: str, on: bool) -> dict:
-        """Luce (M821/M822), aspirazione (M851/M852) o soffio d'aria sul
-        pezzo (M7/M9, lo stesso che i lavori accendono all'inizio)."""
-        codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852"), "air": ("M7", "M9")}
+        """Luce (M821/M822), aspirazione / uscita extend (M851/M852), soffio
+        d'aria sul pezzo dal mandrino (ventola mandrino M811/M812: sulla
+        Z1 Pro M7/M9 sono disattivati nel firmware) e ionizzatore
+        antistatico (M331.4/M332.4). Codici dal firmware ufficiale
+        MakeraZ1Firmware, configZ1Pro.default / Laser.cpp (2026-12-03)."""
+        codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852"),
+                 "air": ("M811", "M812"), "antistatic": ("M331.4", "M332.4")}
         if name not in codes:
             raise ValueError(f"uscita sconosciuta: {name}")
         self.command(codes[name][0] if on else codes[name][1])

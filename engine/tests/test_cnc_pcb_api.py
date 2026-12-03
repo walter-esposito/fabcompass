@@ -171,7 +171,7 @@ def test_pcb_job_201_ready_makera(client):
     # centri dei fori (spostati di +2.5 mm dal margine di origine in
     # basso a sinistra: raggio max utensile 1.5 + 1.0).
     gc = client.get(f"/api/cnc/jobs/{job_id}/gcode").text
-    assert "M7" in gc and "M30" in gc
+    assert "M331.1 S50" in gc and "M30" in gc
     assert "G94" not in gc and "M2" not in gc
     assert "G0 X32.5 Y17.5 Z5" in gc and "G0 X42.5 Y27.5 Z5" in gc
     assert "G0 X30 Y15 Z5" not in gc

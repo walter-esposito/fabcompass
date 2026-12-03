@@ -169,7 +169,7 @@ def test_import_cnc_dxf_via_pipeline(client, tmp_path):
     # G-code scritto in GCODE_DIR (patchato a tmp) dalla pipeline.
     assert body["gcode_path"].endswith(f"{job_id}.nc")
     gcode = Path(body["gcode_path"]).read_text(encoding="utf-8")
-    assert "M7" in gcode and "M30" in gcode  # dialetto Makera
+    assert "M331.1 S50" in gcode and "M30" in gcode  # dialetto Makera
     assert body["dimensions"] is None
     assert body["source"] is None
     assert body["notes"] is None
