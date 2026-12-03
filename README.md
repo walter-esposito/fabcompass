@@ -116,7 +116,8 @@ Scarica l'installatore per Windows dalla pagina
 [Releases](../../releases) e avvialo. Al primo avvio una breve guida
 controlla che sul PC ci sia tutto (OrcaSlicer per la stampa 3D).
 
-<!-- TODO: macOS / Linux? Per ora solo Windows -->
+Durante la beta OrcaForge è disponibile solo per **Windows**. Le versioni
+per **macOS** e **Linux** arriveranno appena si esce dalla beta.
 
 ## Gratis, per sempre
 
@@ -124,7 +125,15 @@ OrcaForge è e resterà gratuito, senza pubblicità e senza link di
 affiliazione nel programma. È software libero: puoi leggerne il codice,
 modificarlo e ridistribuirlo secondo la licenza.
 
-<!-- TODO: come sostenere il progetto (canale YouTube? pagina del sito?) -->
+### Come sostenere il progetto
+
+Non serve spendere niente. Se OrcaForge ti è utile:
+
+- **iscriviti al canale YouTube [Walter Maker Labs](https://www.youtube.com/@waltermakerlabs)**:
+  lì provo le macchine che uso davvero, con misure, errori e risultati reali;
+- metti una ⭐ al progetto qui su GitHub;
+- segnala i problemi e racconta le tue prove nelle [Issues](../../issues),
+  soprattutto se hai una macchina che non abbiamo ancora provato.
 
 ## Per sviluppatori
 
