@@ -136,7 +136,7 @@ Non serve spendere niente. Se OrcaForge ti è utile:
   soprattutto se hai una macchina che non abbiamo ancora provato.
 
 Se vuoi contribuire attivamente e far progredire il progetto più
-velocemente, **abbonati al [canale](https://www.youtube.com/@waltermakerlabs)**
+velocemente, **[abbonati al canale](https://www.youtube.com/@waltermakerlabs/join)**
 (abbonamento facoltativo, a pagamento). L'abbonamento non dà niente in più
 nel programma: OrcaForge resta uguale e gratuito per tutti.
 
