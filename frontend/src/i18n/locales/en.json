@@ -4944,5 +4944,9 @@
   "Ionizzatore antistatico: toglie l'elettricità statica che fa attaccare i trucioli (plastica, acrilico).": "Anti-static ionizer: removes the static electricity that makes chips stick (plastic, acrylic).",
   "Ionizzatore acceso": "Ionizer on",
   "Ionizzatore spento": "Ionizer off",
-  "Ionizzatore antistatico durante il lavoro (utile con plastica e acrilico)": "Anti-static ionizer during the job (useful with plastic and acrylic)"
+  "Ionizzatore antistatico durante il lavoro (utile con plastica e acrilico)": "Anti-static ionizer during the job (useful with plastic and acrylic)",
+  "Ventola della macchina: raffredda l'elettronica e l'interno della Z1.": "Machine fan: cools the electronics and the inside of the Z1.",
+  "Ventola macchina accesa": "Machine fan on",
+  "Ventola macchina spenta": "Machine fan off",
+  "Uscita extra della Z1 (Extend output): serve solo se ci hai collegato un aspiratore.": "Z1 extra output (Extend output): only useful if you have connected a vacuum to it."
 }

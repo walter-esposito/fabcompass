@@ -135,6 +135,14 @@ def test_ionizzatore_letto_dalla_macchina(sim):
     assert not sim.antistatic and st["outputs"]["antistatic"] is False
 
 
+def test_ventola_macchina_letta_dalla_macchina(sim):
+    mac = _mac(sim)
+    st = machine.machine_set_output(mac, "fan", True)
+    assert "M801" in sim.commands_seen and sim.fan and st["outputs"]["fan"] is True
+    st = machine.machine_set_output(mac, "fan", False)
+    assert "M802" in sim.commands_seen and not sim.fan and st["outputs"]["fan"] is False
+
+
 def test_lavoro_senza_soffio_aria():
     g = b"G21\nG90\nM331.1 S50\nM3 S10000\nG1 X1 F100\nM5\nM332.1\nM30\n"
     out = machine.without_air(g).decode().split("\n")

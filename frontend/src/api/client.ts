@@ -268,7 +268,7 @@ export interface CncMachineStatus {
   /** Compensazione utensile attiva ("none" | "length" | ...). */
   compensation: string | null;
   /** Uscite lette dalla macchina (assenti = stato non noto). */
-  outputs?: { light?: boolean; vacuum?: boolean; air?: boolean; antistatic?: boolean };
+  outputs?: { light?: boolean; vacuum?: boolean; air?: boolean; antistatic?: boolean; fan?: boolean };
 }
 
 export interface FacingParams {
@@ -430,7 +430,7 @@ export const api = {
     }),
   cncMachineSafeZ: (machineId: string) =>
     http<CncMachineStatus>(`/api/cnc/machines/${machineId}/safe-z`, { method: "POST" }),
-  cncMachineOutput: (machineId: string, name: "light" | "vacuum" | "air" | "antistatic", on: boolean) =>
+  cncMachineOutput: (machineId: string, name: "light" | "vacuum" | "air" | "antistatic" | "fan", on: boolean) =>
     http<CncMachineStatus>(`/api/cnc/machines/${machineId}/output`, {
       method: "POST",
       body: JSON.stringify({ name, on }),

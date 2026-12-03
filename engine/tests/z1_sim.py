@@ -42,7 +42,7 @@ _RE_M223 = re.compile(r"^M223\s+S\s*(\d+(?:\.\d+)?)", re.I)
 _RE_M3 = re.compile(r"^M3\b", re.I)
 _RE_M5 = re.compile(r"^M5\b", re.I)
 _RE_GCODE = re.compile(r"^[GFM]\d")
-_RE_OUTPUT = re.compile(r"^M(821|822|851|852|811|812|331\.4|332\.4|331\.1|332\.1)(?![\d.])", re.I)
+_RE_OUTPUT = re.compile(r"^M(821|822|851|852|811|812|801|802|331\.4|332\.4|331\.1|332\.1)(?![\d.])", re.I)
 _RE_GWORD = re.compile(r"\bG(\d+)\b", re.I)
 _SIM_LIMITS = ((-206.0, -1.0), (-206.0, -1.0), (-102.0, -1.0))
 _RE_AXIS = re.compile(r"([XYZ])([-+]?(?:\d+(?:\.\d+)?|\.\d+))", re.I)
@@ -83,6 +83,7 @@ class Z1Sim:
         self._light = False               # M821/M822
         self._vacuum = False              # M851/M852
         self._air = False                 # M811/M812 ventola mandrino
+        self._fan = False                 # M801/M802 ventola macchina
         self._antistatic = False          # M331.4/M332.4
         self._blowing = False             # M331.1/M332.1
         # limiti di corsa reali Z1 (coordinate macchina): oltre -> allarme
@@ -276,7 +277,7 @@ class Z1Sim:
             self._send_info([_MODEL_LINE.format(state=self._state)])
         elif cmd == "diagnose":
             # diagnostics 0x82: I=1 se boot estop, 0 altrimenti
-            payload = (f"{{S:0,0|F:{int(self._air)},{50 if self._air else 0}|G:{int(self._light)},0,0,"
+            payload = (f"{{S:0,0|V:{int(self._fan)},{30 if self._fan else 0}|F:{int(self._air)},{50 if self._air else 0}|G:{int(self._light)},0,0,"
                        f"{int(self._vacuum)},80|I:{1 if self._estop else 0}}}")
             self._send(z1proto.FRAME_TYPES["diagnostics"],
                        payload.encode("ascii"))
@@ -346,6 +347,8 @@ class Z1Sim:
                 code = m_out.group(1)
                 if code in ("821", "822"):
                     self._light = code == "821"
+                elif code in ("801", "802"):
+                    self._fan = code == "801"
                 elif code in ("811", "812"):
                     self._air = code == "811"
                 elif code in ("331.4", "332.4"):
@@ -538,6 +541,10 @@ class Z1Sim:
     @property
     def air(self) -> bool:
         return self._air
+
+    @property
+    def fan(self) -> bool:
+        return self._fan
 
     @property
     def antistatic(self) -> bool:

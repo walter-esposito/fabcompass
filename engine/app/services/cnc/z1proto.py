@@ -257,6 +257,10 @@ def parse_diag(text: str) -> dict:
             out["light"] = g[0] == "1"
         if len(g) > 3 and g[3] != "":
             out["vacuum"] = g[3] == "1"
+    v = fields.get("V")
+    if v and v[0] != "":
+        # Z1 / Z1 Pro: V = ventola macchina (powerfan M801/M802)
+        out["fan"] = v[0] == "1" and (len(v) < 2 or v[1] not in ("0", ""))
     f = fields.get("F")
     if f and f[0] != "":
         # acceso con valore 0 = spento (il modo automatico a M5 lo azzera)

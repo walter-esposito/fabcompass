@@ -425,10 +425,11 @@ class MakeraLink:
         """Luce (M821/M822), aspirazione / uscita extend (M851/M852), soffio
         d'aria sul pezzo dal mandrino (ventola mandrino M811/M812: sulla
         Z1 Pro M7/M9 sono disattivati nel firmware) e ionizzatore
-        antistatico (M331.4/M332.4). Codici dal firmware ufficiale
+        antistatico (M331.4/M332.4), ventola macchina (powerfan M801/M802). Codici dal firmware ufficiale
         MakeraZ1Firmware, configZ1Pro.default / Laser.cpp (2026-12-03)."""
         codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852"),
-                 "air": ("M811", "M812"), "antistatic": ("M331.4", "M332.4")}
+                 "air": ("M811", "M812"), "antistatic": ("M331.4", "M332.4"),
+                 "fan": ("M801", "M802")}
         if name not in codes:
             raise ValueError(f"uscita sconosciuta: {name}")
         self.command(codes[name][0] if on else codes[name][1])

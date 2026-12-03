@@ -750,7 +750,7 @@ class CncAxesIn(BaseModel):
 
 
 class CncOutputIn(BaseModel):
-    name: str                  # "light" | "vacuum" | "air" | "antistatic"
+    name: str                  # "light" | "vacuum" | "air" | "antistatic" | "fan"
     on: bool
 
 

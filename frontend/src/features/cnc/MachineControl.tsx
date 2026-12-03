@@ -511,6 +511,7 @@ export default function MachineControl({
             <button
               className={"btn " + (outputs.vacuum ? "btn-primary" : "btn-secondary")}
               disabled={busy || machineId === ""}
+              title={t("Uscita extra della Z1 (Extend output): serve solo se ci hai collegato un aspiratore.")}
               onClick={() => void run(() => api.cncMachineOutput(machineId, "vacuum", !outputs.vacuum))}
             >
               {outputs.vacuum ? t("Aspirazione accesa") : t("Aspirazione spenta")}
@@ -530,6 +531,14 @@ export default function MachineControl({
               onClick={() => void run(() => api.cncMachineOutput(machineId, "antistatic", !outputs.antistatic))}
             >
               {outputs.antistatic ? t("Ionizzatore acceso") : t("Ionizzatore spento")}
+            </button>
+            <button
+              className={"btn " + (outputs.fan ? "btn-primary" : "btn-secondary")}
+              disabled={busy || machineId === ""}
+              title={t("Ventola della macchina: raffredda l'elettronica e l'interno della Z1.")}
+              onClick={() => void run(() => api.cncMachineOutput(machineId, "fan", !outputs.fan))}
+            >
+              {outputs.fan ? t("Ventola macchina accesa") : t("Ventola macchina spenta")}
             </button>
           </div>
           <div className="muted small">{t("Lo stato è quello letto dalla macchina.")}</div>
