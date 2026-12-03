@@ -14,7 +14,7 @@ from app.services.connections import discovery as d
 A1_NOTIFY = (
     b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nServer: UPnP/1.0\r\n"
     b"Location: 192.168.1.149\r\nNT: urn:bambulab-com:device:3dprinter:1\r\n"
-    b"USN: 0309DA542102594\r\nCache-Control: max-age=1800\r\n"
+    b"USN: 0309DA500000001\r\nCache-Control: max-age=1800\r\n"
     b"DevModel.bambu.com: N1\r\nDevName.bambu.com: A1 Mini\r\nDevSignal.bambu.com: -75\r\n"
     b"DevConnect.bambu.com: cloud\r\nDevBind.bambu.com: occupied\r\n"
     b"DevVersion.bambu.com: 01.07.01.00\r\n\r\n"
@@ -32,7 +32,7 @@ def test_parse_ssdp_bambu():
     assert dev["ip"] == "192.168.1.149"
     assert dev["kind"] == "bambu_lan"
     assert dev["model"] == "A1 mini"
-    assert dev["serial"] == "0309DA542102594"
+    assert dev["serial"] == "0309DA500000001"
     assert dev["mode"] == "cloud"
     assert dev["firmware"] == "01.07.01.00"
 
@@ -64,7 +64,7 @@ def test_classify_http():
 
 
 def test_bambu_model_from_serial():
-    assert d.bambu_model_from_serial("0309DA542102594") == "A1 mini"
+    assert d.bambu_model_from_serial("0309DA500000001") == "A1 mini"
     assert d.bambu_model_from_serial("01P00A123456789") == "P1S"
     assert d.bambu_model_from_serial("ZZZ") is None
     assert d.bambu_model_from_serial(None) is None
@@ -123,7 +123,7 @@ def test_endpoint_matches_devices(monkeypatch):
     async def fake(seconds, wide):
         return {"devices": [{"ip": "192.168.1.149", "kind": "bambu_lan", "port": 8883,
                              "brand": "Bambu Lab", "model": "A1 mini",
-                             "serial": "0309DA542102594", "name": "A1 Mini",
+                             "serial": "0309DA500000001", "name": "A1 Mini",
                              "firmware": None}],
                 "networks": ["192.168.1.0/24"], "took_ms": 1}
 
@@ -133,5 +133,5 @@ def test_endpoint_matches_devices(monkeypatch):
     assert r.status_code == 200
     dev = r.json()["devices"][0]
     assert dev["best"] == "bambu_lab_a1_mini"
-    assert dev["serial"] == "0309DA542102594"
+    assert dev["serial"] == "0309DA500000001"
     assert r.json()["networks"] == ["192.168.1.0/24"]

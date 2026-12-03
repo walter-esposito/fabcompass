@@ -754,7 +754,7 @@ export function ConfigForm({
               value={uuid}
               onChange={(e) => setUuid(e.target.value)}
               disabled={saving || testing}
-              placeholder="es. 0309DA542102594"
+              placeholder="es. 0309DA500000001"
             />
           </label>
           <label>
