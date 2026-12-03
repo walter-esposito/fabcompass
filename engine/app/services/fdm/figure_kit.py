@@ -84,16 +84,32 @@ def model_colors(name: str, k: int):
     from scipy.cluster.vq import kmeans2
     c = d["c"].astype(np.float32)
     lab = P._lab(c)
-    sub = lab[:: max(1, n // 20000)]
-    cent, _ = kmeans2(sub, k, minit="++", seed=1)
+    sub = lab[:: max(1, n // 30000)]
+    # tanti gruppi, poi i k più DIVERSI fra loro (non i più grandi): prima
+    # uscivano due bianchi quasi uguali e la cravatta rossa spariva
+    cent, _ = kmeans2(sub, 10, minit="++", seed=1)
 
     def near(cn):
         return np.argmin(((lab[:, None, :] - cn[None]) ** 2).sum(-1), axis=1)
 
-    lb = near(cent)
-    cnt = np.bincount(lb, minlength=len(cent))
-    good = cnt >= 0.04 * n
-    cent = cent[good] if good.any() else cent[[int(cnt.argmax())]]
+    share = np.bincount(near(cent), minlength=len(cent)) / n
+    cand = [i for i in range(len(cent)) if share[i] >= 0.003]
+    chosen = [max(cand, key=lambda i: share[i])]
+    while len(chosen) < k:
+        best, bs = None, 0.0
+        for i in cand:
+            if i in chosen:
+                continue
+            dmin = min(float(np.sqrt(((cent[i] - cent[j]) ** 2).sum())) for j in chosen)
+            if dmin < 10:
+                continue
+            sc = np.sqrt(share[i]) * min(dmin, 50) / 50
+            if sc > bs:
+                best, bs = i, sc
+        if best is None:
+            break
+        chosen.append(best)
+    cent = cent[chosen]
     lb = near(cent)
     cnt = np.bincount(lb, minlength=len(cent))
     order = np.argsort(-cnt)
@@ -190,13 +206,13 @@ PART_LABELS = {"skin": "Pelle", "hair": "Capelli", "brows": "Sopracciglia", "bea
                "eyes": "Occhi e bocca", "glasses": "Occhiali", "top": "Maglia", "sleeve": "Maniche",
                "bottom": "Pantaloni o gonna", "shoes": "Scarpe", "base": "Basetta", "hat": "Cappello",
                # capi dei modelli: i loro altri colori (quadri, righe, suole...)
-               "top2": "Maglia, 2° colore", "top3": "Maglia, 3° colore",
+               "top2": "Maglia, 2° colore", "top3": "Maglia, 3° colore", "top4": "Maglia, 4° colore",
                "bottom2": "Pantaloni o gonna, 2° colore",
                "shoes2": "Scarpe, 2° colore", "shoes3": "Scarpe, 3° colore"}
 # capi dei modelli: parte, campo, quanti colori, peso di ogni colore
 # (pesi alti: il motivo del capo resta, si uniscono prima i colori del corpo,
 # 2026-12-03 richiesta dell'utente)
-MODEL_ROLES = (("top", "maglia_m", 3, (3.5, 2.8, 2.2)), ("bottom", "sotto_m", 2, (2.5, 1.8)),
+MODEL_ROLES = (("top", "maglia_m", 4, (3.5, 2.8, 2.2, 1.8)), ("bottom", "sotto_m", 2, (2.5, 1.8)),
                ("shoes", "scarpe_m", 3, (2.0, 1.6, 1.2)))
 FACE_OPTS = {"guance": CHEEKS, "occhi": EYES, "sopracciglia": BROWS, "bocca": MOUTH, "naso": NOSE, "orecchie": EARS}
 BOTTOM = ("auto", "pantaloni", "pantaloncini", "gonna", "vestito")
@@ -718,10 +734,14 @@ def build(p: dict, colors: List[str], preview: bool):
     mc = {}
     for role, key_m, k_, w_ in MODEL_ROLES:
         if ch[key_m] != "no":
-            cents = model_colors(ch[key_m], k_)[0]
+            cents, lbs, _c = model_colors(ch[key_m], k_)
             mc[role] = len(cents)
+            shares = np.bincount(lbs, minlength=len(cents)) / max(1, len(lbs))
             for j, cc in enumerate(cents):
-                want[role if j == 0 else f"{role}{j + 1}"] = (cc, w_[j])
+                # un dettaglio piccolo (cravatta) pesa meno: non deve
+                # ricolorare i capelli quando i filamenti non bastano
+                wj = w_[j] if j == 0 else w_[j] * float(np.clip(np.sqrt(shares[j]) * 2.5, 0.3, 1.0))
+                want[role if j == 0 else f"{role}{j + 1}"] = (cc, wj)
     if "top" in mc:
         want["sleeve"] = (None, 1.0)
     if want["beard"][0] is not None:
@@ -862,8 +882,11 @@ def build(p: dict, colors: List[str], preview: bool):
         wr = (s * (tw / 2 + arm_r * 1.6), -arm_r * 0.1, z_crotch + arm_r * 0.6)
         el = (sh[0] + 0.48 * (wr[0] - sh[0]) + s * arm_r * 0.15, 0, sh[2] + 0.48 * (wr[2] - sh[2]))
         if m_top is not None:
+            # spalla un po' più dentro e più bassa: sporgeva dal capo (puntini
+            # di pelle sulle spalle)
+            sh_in = (sh[0] - s * arm_r * 0.5, sh[1], sh[2] - arm_r * 0.6)
             add(cone(g, el, wr, arm_r * 0.95, arm_r * 0.72), C["skin"])
-            add(cone(g, sh, el, arm_r * 0.98, arm_r * 0.92), C["skin"])
+            add(cone(g, sh_in, el, arm_r * 0.9, arm_r * 0.88), C["skin"])
         elif ch["maniche"] == "lunghe":
             add(cone(g, sh, el, arm_r * 1.12, arm_r * 1.0), C["top"])
             add(cone(g, el, wr, arm_r * 1.0, arm_r * 0.8), C["sleeve"])
@@ -1335,7 +1358,8 @@ def build(p: dict, colors: List[str], preview: bool):
                 chain(*down(pts, rads, pe, z_end, a * 1.1, b * 1.12, a * 0.1))
         return out
 
-    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True, slices=False, open_mm=0.0, hull=False, hull_z=None):
+    def points_field(px_, py_, pz_, rv_mm=0.8, fill=True, slices=False, open_mm=0.0, hull=False, hull_z=None,
+                     smooth_mm=0.0):
         """Punti di una superficie (mm) -> solido pieno: le celle toccate,
         ingrossate di rv_mm, riempite dentro; solo nel loro riquadro."""
         from scipy import ndimage
@@ -1376,8 +1400,10 @@ def build(p: dict, colors: List[str], preview: bool):
             occ = ndimage.binary_opening(occ, iterations=max(1, int(round(open_mm / g.step))))
         inside = ndimage.distance_transform_edt(occ)
         outside = ndimage.distance_transform_edt(~occ)
+        # smooth_mm: i capi si lisciano (le pieghe dei modelli, a questa scala,
+        # sembravano bozzi: «spiegazzati», 2026-12-03)
         f[lo_[0]:hi_[0], lo_[1]:hi_[1], lo_[2]:hi_[2]] = gaussian_filter(
-            ((inside - outside) * g.step).astype(np.float32), 1.0)
+            ((inside - outside) * g.step).astype(np.float32), max(1.0, smooth_mm / g.step))
         return f
 
     def mannequin_field(path, dy=0.0):
@@ -1572,7 +1598,7 @@ def build(p: dict, colors: List[str], preview: bool):
             # avvolge invece di farsi bucare
             rx_, ry_, rz_ = leg_rings(float(zz.min()), z_crotch, leg_r * 0.85 + 0.4)
             px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
-        return points_field(px_, py_, zz, rv_mm=0.5, slices=True, hull=skirt_), lab_pts
+        return points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=skirt_, smooth_mm=1.0), lab_pts
 
     def garment(name):
         info = cidx[name]
@@ -1585,7 +1611,7 @@ def build(p: dict, colors: List[str], preview: bool):
         # vestiti avvolge le gambe (fette convesse con le gambe dentro).
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
-        lab = model_colors(name, 3)[1]
+        lab = model_colors(name, 4)[1]
         pat = load_pat(name, len(X))
         kind = info["kind"]
         top_ = info["top"]
@@ -1649,22 +1675,22 @@ def build(p: dict, colors: List[str], preview: bool):
         zz[over] = z_neck + (hreal[over] - REAL_H[-1]) * (z_neck - z_sh) / (REAL_H[-1] - REAL_H[-2])
         px_, py_ = X * sx, -(Z - cz) * sy
         ax_, ay_, az_ = np.concatenate([px_] + sl_x), np.concatenate([py_] + sl_y), np.concatenate([zz] + sl_z)
-        lab_pts = (ax_, ay_, az_, paint_pattern(name, 3, np.concatenate([lab] + sl_l),
+        lab_pts = (ax_, ay_, az_, paint_pattern(name, 4, np.concatenate([lab] + sl_l),
                                                 np.concatenate([pat] + sl_p), ax_, ay_, az_, s_t))
         z_leg_top = z_crotch + leg_r * 0.5
         if kind == "suit":
             # le gambe dei pantaloni restano due; sopra il cavallo fette piene
-            f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top)
+            f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top, smooth_mm=1.1)
         else:
             if zz.min() < z_leg_top:
                 r_ = leg_r * 0.85 + 0.4 if kind == "dress" else leg_r + 0.6
                 rx_, ry_, rz_ = leg_rings(max(float(zz.min()), z_shoe), z_leg_top, r_)
                 px_, py_, zz = np.concatenate([px_, rx_]), np.concatenate([py_, ry_]), np.concatenate([zz, rz_])
-            f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True)
+            f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, smooth_mm=1.1)
         if sl_x:
             # manica: un tubo attorno al braccio (aperto ai polsini)
             f = np.maximum(f, points_field(np.concatenate(sl_x), np.concatenate(sl_y), np.concatenate(sl_z),
-                                           rv_mm=0.45))
+                                           rv_mm=0.55, slices=True, smooth_mm=0.8))
         return f, lab_pts
 
     def shoes(name):
@@ -1738,7 +1764,11 @@ def build(p: dict, colors: List[str], preview: bool):
             # (fuori dalla zona un valore appena negativo: con -5 lo
             # sfumato di add() cancellava quasi tutto lo strato sottile)
             shell = np.minimum(f + 0.3, 1.5 - f)
-            fj = np.where(lv == j, shell, np.minimum(shell, -0.6)).astype(np.float32)
+            # zona allargata di una cella: fra due colori non resta una fessura
+            # del primo colore (righe nere fra due bianchi)
+            from scipy.ndimage import binary_dilation
+            zone = binary_dilation(lv == j)
+            fj = np.where(zone, shell, np.minimum(shell, -0.6)).astype(np.float32)
             add(fj, C[key])
 
     MODEL_NAME = {"top": m_top, "bottom": m_bottom, "shoes": ch["scarpe_m"]}
