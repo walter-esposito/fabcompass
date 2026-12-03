@@ -145,7 +145,15 @@ def _remove_job_files(job: Job) -> None:
         try:
             p = Path(job.design_file).resolve()
             p.relative_to(DESIGNS_DIR.resolve())
-            p.unlink(missing_ok=True)
+            # lo stesso file puo' essere di un job ancora in elenco: i
+            # caricamenti tengono il nome del file, e ricaricando "logo.svg"
+            # la pulizia del job vecchio cancellava il file appena caricato
+            # (il lavoro nuovo falliva: "No such file") (2026-12-03)
+            in_use = any(j.id != job.id and j.design_file
+                         and Path(j.design_file).resolve() == p
+                         for j in _JOBS.values())
+            if not in_use:
+                p.unlink(missing_ok=True)
         except (ValueError, OSError):
             pass
 
