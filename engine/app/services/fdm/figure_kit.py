@@ -118,6 +118,19 @@ def model_colors(name: str, k: int):
     lb = remap[lb].astype(np.int8)
     rgb = np.array([c[lb == j].mean(0) for j in range(len(order))], np.float32)
     labc = P._lab(rgb)
+    # colori quasi uguali (ombre della trama a maglia del cardigan) in uno
+    # solo: stampati finivano su due filamenti diversi, a macchie (2026-12-03)
+    kept = [0]
+    for j in range(1, len(rgb)):
+        if min(float(np.sqrt(((labc[j] - labc[i]) ** 2).sum())) for i in kept) >= 14:
+            kept.append(j)
+    if len(kept) < len(rgb):
+        to = np.array([kept[int(np.argmin([((labc[j] - labc[i]) ** 2).sum() for i in kept]))]
+                       for j in range(len(rgb))])
+        newi = {k_: n_ for n_, k_ in enumerate(kept)}
+        lb = np.array([newi[int(t_)] for t_ in to])[lb].astype(np.int8)
+        rgb = np.array([c[lb == j].mean(0) for j in range(len(kept))], np.float32)
+        labc = P._lab(rgb)
     # i colori dei materiali sono "sotto la luce": nella miniatura (e sul
     # pupazzetto stampato) si vedono più chiari e vivi
     lin = (rgb / 255.0) ** 2.2 * 1.45
@@ -160,6 +173,18 @@ ARM_REAL = 0.56                   # dall'attaccatura al polso
 # cordino in vita: quello del modello sul pupazzetto era una macchia bianca;
 # lo tolgo e ne disegno due uguali che pendono dall'elastico (2026-12-03)
 WAIST_CORDS = {"jogger-sweatpants"}
+
+# maglie a righe: nel modello le righe sono colori dei punti e sul pupazzetto
+# venivano macchie (righe più sottili di quanto si stampa); le rifaccio a
+# fasce orizzontali dritte, non più sottili di 1,6 mm (2026-12-03)
+STRIPES = {"striped-long-sleeve-tee", "rugby-shirt"}
+STRIPE_MIN_MM = 1.6
+# righine verticali (abito chemisier): nel modello sono più sottili di quanto
+# si stampa e venivano macchie; le rifaccio dritte -> (passo, larghezza) mm
+VSTRIPES = {"shirt-dress": (3.2, 1.3)}
+# camicie e polo: colletto, abbottonatura e bottoni disegnati (nel modello
+# non si vedevano) -> numero di bottoni
+SHIRT_FRONT = {"dress-shirt": 6, "flannel-shirt": 6, "shirt-dress": 5, "polo-shirt": 2}
 
 SLEEVE_BODY = 0.8     # maniche: frazione della scala del busto del capo vero
 
@@ -635,6 +660,10 @@ def auto_choices(p: dict, meas: dict, c: dict) -> Dict[str, str]:
     for key, kinds in (("maglia_m", ("top", "dress", "suit")), ("sotto_m", ("bottom",)), ("scarpe_m", ("shoes",))):
         v = p.get(key, "no")
         out[key] = v if v in idx_ and idx_[v]["kind"] in kinds else "no"
+    if out["maglia_m"] != "no" and idx_[out["maglia_m"]]["kind"] in ("dress", "suit"):
+        # abiti e divise hanno già la loro parte sotto: i pantaloni del
+        # modello spuntavano sotto il tubino (2026-12-03)
+        out["sotto_m"] = "no"
     if out["maglia_m"] != "no":
         # le maniche le decide il capo (la flanella ha le maniche lunghe
         # anche se nella foto erano corte)
@@ -741,7 +770,7 @@ def build(p: dict, colors: List[str], preview: bool):
     mc = {}
     for role, key_m, k_, w_ in MODEL_ROLES:
         if ch[key_m] != "no":
-            cents, lbs, _c = model_colors(ch[key_m], k_)
+            cents, lbs, _c = model_colors(ch[key_m], 2 if ch[key_m] in STRIPES else k_)
             mc[role] = len(cents)
             shares = np.bincount(lbs, minlength=len(cents)) / max(1, len(lbs))
             for j, cc in enumerate(cents):
@@ -862,21 +891,27 @@ def build(p: dict, colors: List[str], preview: bool):
         # (sotto un capo dei modelli la cintura resta dentro: gli spigoli
         # bucavano la maglia vicino alle mani)
         bw_ = 0.0 if m_top is not None else 0.6
-        add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + bw_, td / 2 + bw_, body_h / 2),
-                     min(tw, td) * 0.35), z_crotch + body_h * 0.12 - g.z), C["bottom"])
+        # sotto un abito niente cintura: dove l'abito stringe in vita gli
+        # spigoli bucavano i fianchi (macchie nere o marroni) (2026-12-03)
+        if m_top is None or cidx.get(m_top, {}).get("kind") != "dress":
+            add(cut(rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + bw_, td / 2 + bw_, body_h / 2),
+                         min(tw, td) * 0.35), z_crotch + body_h * 0.12 - g.z), C["bottom"])
     neck_r = tw * 0.17
     add(capsule(g, (0, 0, z_neck - 2), (0, 0, hz - c_ * 0.6), neck_r), C["skin"])
-    if ch["collo"] == "alto":
+    # sotto un capo dei modelli il colletto è quello del capo: lo scollo a V
+    # di pelle bucava il maglione (macchie sul petto) (2026-12-03)
+    collo_ = ch["collo"] if m_top is None else "no"
+    if collo_ == "alto":
         # collo alto: un tubo della maglia fino sotto il mento
         add(cone(g, (0, 0, z_neck - 1), (0, 0, hz - c_ * 0.82), neck_r + 1.4, neck_r + 1.0), C["top"])
-    elif ch["collo"] == "v":
+    elif collo_ == "v":
         # scollo a V: un triangolo di pelle sul petto
         zv = z_neck - body_h * 0.3
         vee = np.minimum(np.minimum((g.z - zv) * 0.55 - np.abs(g.x), -(g.y + td / 2 - 1.2)),
                          rbox(g, (0, 0, (z_crotch + z_neck) / 2), (tw / 2 + 0.3, td / 2 + 0.3, body_h / 2),
                               min(tw, td) * 0.35))
         add(vee.astype(np.float32), C["skin"])
-    elif ch["collo"] == "camicia":
+    elif collo_ == "camicia":
         # colletto: due punte che scendono sul petto
         for s in (-1, 1):
             add(cone(g, (s * neck_r * 1.05, -neck_r * 0.3, z_neck + 0.8),
@@ -1622,25 +1657,99 @@ def build(p: dict, colors: List[str], preview: bool):
             f, lab_pts = front_cords(f, lab_pts, 1, tw * 0.08, z_waist - 0.6, z_crotch - leg_r * 1.4, knot=True)
         return f, lab_pts
 
+    def front_pts(f, dx, z_top, z_bot, out=0.25):
+        """Punti appena davanti alla stoffa (campo f) lungo x = dx."""
+        cx_l, cy_l, cz_l = [], [], []
+        ix = int(round((dx - g.lo[0]) / g.step))
+        for zc_ in np.arange(z_bot, z_top, g.step * 0.5):
+            iz = int(round((zc_ - g.lo[2]) / g.step))
+            if not (0 <= ix < g.shape[0] and 0 <= iz < g.shape[2]):
+                continue
+            col_ = np.nonzero(f[ix, :, iz] > 0)[0]
+            if len(col_):
+                cx_l.append(dx)
+                cy_l.append(g.lo[1] + col_[0] * g.step - out)
+                cz_l.append(zc_)
+        return np.array(cx_l), np.array(cy_l), np.array(cz_l)
+
+    def shirt_front(f, n_btn, z_hem_):
+        """Camicia: colletto a due punte, abbottonatura in rilievo al centro
+        e i bottoni."""
+        for s_ in (-1, 1):
+            f = np.maximum(f, cone(g, (s_ * neck_r * 1.1, -neck_r * 0.2, z_neck + 0.6),
+                                   (s_ * neck_r * 0.3, -td / 2 - 0.5, z_neck - body_h * 0.14), 1.3, 0.7))
+            f = np.maximum(f, cone(g, (s_ * neck_r * 1.1, neck_r * 0.5, z_neck + 0.6),
+                                   (s_ * neck_r * 1.1, -neck_r * 0.2, z_neck + 0.6), 1.3, 1.3))
+        z_top_ = z_neck - body_h * 0.10
+        z_bot_ = z_hem_ + 1.0 if n_btn > 3 else z_neck - body_h * 0.32
+        px, py, pz = front_pts(f, 0.0, z_top_, z_bot_, out=0.1)
+        if len(px):
+            # abbottonatura: una striscia appena in rilievo
+            for dx_ in (-0.6, 0.0, 0.6):
+                f = np.maximum(f, points_field(px + dx_, py, pz, rv_mm=0.4, fill=False))
+            for zb_ in np.linspace(z_top_ - 0.8, z_bot_ + 0.6, n_btn):
+                k_ = int(np.argmin(np.abs(pz - zb_)))
+                f = np.maximum(f, cone(g, (0.0, py[k_] - 0.2, pz[k_]), (0.0, py[k_] - 0.45, pz[k_]), 0.65, 0.6))
+        return f
+
+    def vstripes(name, lab_pts):
+        """Righine verticali dritte fra il primo colore e quello più blu: le
+        celle dei due colori si ricolorano dalla posizione attorno al busto."""
+        rgb_ = model_colors(name, 4)[0]
+        if len(rgb_) < 2:
+            return lab_pts
+        jb = 1 + int(np.argmax(rgb_[1:, 2] - rgb_[1:, 0]))
+        per, wid = VSTRIPES[name]
+        px_, py_, pz_, lb_ = lab_pts
+        r_ = float(np.median(np.hypot(px_, py_)))
+
+        def proj(x_, y_, z_):
+            u = np.arctan2(x_, -y_) * r_
+            return np.where(np.mod(u + wid / 2, per) < wid, jb, 0)
+
+        PROJ[name] = proj
+        lb_ = np.asarray(lb_).astype(np.int16).copy()
+        # tutto tranne la cintura (il colore più "cuoio")
+        warm = rgb_[:, 0] - rgb_[:, 2]
+        jw = int(np.argmax(warm)) if warm.max() > 40 else -1
+        lb_[(lb_ != jw) & (lb_ < 16)] = 16
+        return (px_, py_, pz_, lb_)
+
+    def stripe_bands(lab2, hreal_, X_, zz_):
+        """Fasce delle righe: (z0, z1, colore) dal fondo alla cima del capo
+        (lab2: gruppo di colore, su 2, di ogni punto)."""
+        tor = np.abs(X_) < 0.15
+        tor &= (hreal_ > 0.95) & (hreal_ < 1.40)
+        b_ = np.floor(hreal_[tor] / 0.005).astype(int)
+        L_ = lab2[tor]
+        seq = [int(np.bincount(L_[b_ == k]).argmax()) for k in np.unique(b_)]
+        runs, cur = [], 1
+        for a_, c_ in zip(seq, seq[1:]):
+            if a_ == c_:
+                cur += 1
+            else:
+                runs.append(cur)
+                cur = 1
+        run_m = float(np.median(runs)) * 0.005 if runs else 0.05
+        half = max(run_m * (z_sh - z_waist) / 0.44, STRIPE_MIN_MM)
+        z0_, z1_ = float(zz_.min()) - 1.0, z_neck + 3.0
+        j0 = seq[0] if seq else 0
+        out, k_ = [], 0
+        z_ = z0_
+        while z_ < z1_:
+            out.append((z_ if k_ else -1e9, z_ + half if z_ + half < z1_ else 1e9, j0 if k_ % 2 == 0 else 1 - j0))
+            z_ += half
+            k_ += 1
+        return out
+
     def front_cords(f, lab_pts, j, dx, z_top, z_bot, knot=False):
         """Due cordini uguali sul davanti (felpa, pantaloni della tuta), a
         x = +-dx, appoggiati alla stoffa, dal più alto al più basso; col
         nodino in fondo se knot."""
-        cx_l, cy_l, cz_l = [], [], []
-        for sd in (-1, 1):
-            ix = int(round((sd * dx - g.lo[0]) / g.step))
-            for zc_ in np.arange(z_bot, z_top, g.step * 0.5):
-                iz = int(round((zc_ - g.lo[2]) / g.step))
-                if not (0 <= ix < g.shape[0] and 0 <= iz < g.shape[2]):
-                    continue
-                col_ = np.nonzero(f[ix, :, iz] > 0)[0]
-                if len(col_):
-                    cx_l.append(sd * dx)
-                    cy_l.append(g.lo[1] + col_[0] * g.step - 0.25)
-                    cz_l.append(zc_)
-        if not cx_l:
+        sides = [front_pts(f, sd * dx, z_top, z_bot) for sd in (-1, 1)]
+        cx_a, cy_a, cz_a = (np.concatenate([c[i] for c in sides]) for i in range(3))
+        if not len(cx_a):
             return f, lab_pts
-        cx_a, cy_a, cz_a = np.array(cx_l), np.array(cy_l), np.array(cz_l)
         f = np.maximum(f, points_field(cx_a, cy_a, cz_a, rv_mm=0.45, fill=False))
         if knot:
             for sd in (-1, 1):
@@ -1667,7 +1776,7 @@ def build(p: dict, colors: List[str], preview: bool):
         # vestiti avvolge le gambe (fette convesse con le gambe dentro).
         pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
         X, Y, Z = pts[:, 0], pts[:, 1], pts[:, 2]
-        lab = model_colors(name, 4)[1]
+        lab = model_colors(name, 2 if name in STRIPES else 4)[1]
         pat = load_pat(name, len(X))
         kind = info["kind"]
         top_ = info["top"]
@@ -1749,6 +1858,12 @@ def build(p: dict, colors: List[str], preview: bool):
 
         allp = np.ones_like(X, bool)
         cx_, cf_, cb_ = span((hreal > 1.2) & (hreal < 1.38) & (np.abs(X) < 0.23), allp)
+        if kind == "top":
+            # polsini del modello rimasti accanto ai fianchi: allargavano l'orlo
+            # in due alette (dolcevita) (2026-12-03)
+            ok_ = ~((hreal < 1.2) & (np.abs(X) > cx_ * 1.12))
+            X, Y, Z, hreal, lab, pat = X[ok_], Y[ok_], Z[ok_], hreal[ok_], lab[ok_], pat[ok_]
+            allp = np.ones_like(X, bool)
         s_t = (tw / 2 + 0.9) / cx_
         d_t = (td / 2 + 0.9) / max((cf_ - cb_) / 2, 1e-3)
         c_t = (cf_ + cb_) / 2
@@ -1795,6 +1910,12 @@ def build(p: dict, colors: List[str], preview: bool):
             # sotto la scollatura (più in alto si univano sotto il collo)
             f, lab_pts = front_cords(f, lab_pts, cord_j, tw * 0.15, z_neck - body_h * 0.10,
                                      z_neck - body_h * 0.40)
+        if name in SHIRT_FRONT:
+            f = shirt_front(f, SHIRT_FRONT[name], float(zz.min()))
+        if name in VSTRIPES:
+            lab_pts = vstripes(name, lab_pts)
+        if name in STRIPES:
+            return f, ("bands", stripe_bands(lab, hreal, X, zz))
         return f, lab_pts
 
     def shoes(name):
@@ -1902,7 +2023,8 @@ def build(p: dict, colors: List[str], preview: bool):
             return
         lv = label_volume(*lp)
         proj = PROJ.get(MODEL_NAME[role])
-        even = "even" in np.load(CLOTHES_DIR / f"{MODEL_NAME[role]}.npz").files
+        even = ("even" in np.load(CLOTHES_DIR / f"{MODEL_NAME[role]}.npz").files
+                or MODEL_NAME[role] in VSTRIPES)
         if proj is not None:
             sel = (lv == 16) & (f > -1.5) & (f < 1.5)
             ii = np.nonzero(sel)
