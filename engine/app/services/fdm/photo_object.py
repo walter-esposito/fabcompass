@@ -1429,11 +1429,10 @@ def _figurine_fields():
                ("cardigan", "Cardigan"), ("turtleneck", "Dolcevita"), ("blouse", "Camicetta"),
                ("little-black-dress", "Tubino"), ("wrap-dress", "Abito a portafoglio"),
                ("shirt-dress", "Abito chemisier"), ("knit-sweater-dress", "Abito in maglia"),
-               ("satin-slip-dress", "Sottoveste di raso"), ("floral-sundress", "Prendisole a fiori"),
+               ("floral-sundress", "Prendisole a fiori"),
                ("polka-dot-swing-dress", "Abito a pois"), ("two-piece-business-suit", "Completo da ufficio"),
                ("double-breasted-pinstripe-suit", "Gessato doppiopetto"), ("waiter-uniform", "Cameriere"),
-               ("security-guard-uniform", "Guardia"), ("mechanic-coveralls", "Tuta da meccanico"),
-               ("firefighter-turnout-gear", "Pompiere"), ("marching-band-uniform", "Banda musicale")], "Vestiti")
+               ("security-guard-uniform", "Guardia"), ("mechanic-coveralls", "Tuta da meccanico")], "Vestiti")
             g("sotto_m", "Pantaloni o gonna (modello)", "no",
               [("no", "Quelli disegnati"), ("blue-jeans", "Jeans"), ("chino-trousers", "Chino"),
                ("cargo-pants", "Cargo"), ("dress-trousers", "Pantaloni eleganti"),

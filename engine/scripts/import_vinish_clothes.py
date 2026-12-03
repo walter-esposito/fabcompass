@@ -68,6 +68,41 @@ def apply_buffalo(d: dict, mat_name: str) -> dict:
     return d
 
 
+# fiori: quelli del modello (piccoli, di tanti colori) sul pupazzetto erano
+# macchie; li rifaccio grandi e semplici, cinque petali e il centro
+# (fondo, petali, centro) (2026-12-03)
+FLOWERS = {"Floral": ((236, 186, 70), (205, 35, 60), (250, 246, 236))}
+
+
+def simple_flowers(base, petal, centre, n=128):
+    """Texture: due fiori a cinque petali per ripetizione, sfalsati."""
+    yy, xx = (np.mgrid[0:n, 0:n] + 0.5) / n
+    out = np.empty((n, n, 3), np.uint8)
+    out[:] = base
+    for cx, cy in ((0.25, 0.25), (0.75, 0.75)):
+        dx = (xx - cx + 0.5) % 1.0 - 0.5
+        dy = (yy - cy + 0.5) % 1.0 - 0.5
+        for k in range(5):
+            a = 2 * np.pi * k / 5
+            m = (dx - 0.1 * np.cos(a)) ** 2 + (dy - 0.1 * np.sin(a)) ** 2 < 0.075 ** 2
+            out[m] = petal
+        out[dx ** 2 + dy ** 2 < 0.05 ** 2] = centre
+    return out
+
+
+def apply_flowers(d: dict, mat_name: str) -> dict:
+    base, petal, centre = FLOWERS[mat_name]
+    d = dict(d)
+    d["tex"] = simple_flowers(base, petal, centre)
+    c = d["c"].copy()
+    idx = np.nonzero(d["pat"])[0]
+    k = np.arange(len(idx)) % 10
+    c[idx] = np.where((k < 6)[:, None], np.array(base, np.uint8),
+                      np.where((k < 9)[:, None], np.array(petal, np.uint8), np.array(centre, np.uint8)))
+    d["c"] = c
+    return d
+
+
 def _lin(c):
     c = np.asarray(c, np.float64) / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -139,6 +174,10 @@ def main(src: Path):
                 tile = float(np.sqrt(gp.area / max(np.ptp(uv[:, 0]) * np.ptp(uv[:, 1]), 1e-6)))
                 flags = np.concatenate([np.full(max(50, int(N_PTS * g.area / area)), g is gp) for g in parts])
                 extra = {"tex": _srgb(_lin(tex) * fac), "pat": flags, "tile": np.float32(tile)}
+                if mat.name in FLOWERS:
+                    bf = apply_flowers(dict(extra, c=cols), mat.name)
+                    cols = bf.pop("c")
+                    extra = bf
                 if mat.name in BUFFALO:
                     bf = apply_buffalo(dict(extra, c=cols), mat.name)
                     cols = bf.pop("c")

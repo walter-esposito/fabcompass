@@ -199,6 +199,23 @@ def sleeve_frame(xr, hr):
     return v @ d, v @ np.array([-d[1], d[0]])
 
 
+def skirt_flare(name: str) -> float:
+    """Abiti: quanto la gonna, all'altezza delle mani, è più larga del petto
+    (1 = dritta). Con le gonne a ruota le braccia finivano dentro."""
+    info = clothes_index().get(name)
+    if not info or info["kind"] != "dress":
+        return 1.0
+    pts = np.load(CLOTHES_DIR / f"{name}.npz")["p"].astype(np.float64)
+    X, Y = pts[:, 0], pts[:, 1]
+    hreal = Y + (1.44 - info.get("sh", info["top"] - 0.06))
+    keep = sleeve_cut(X, hreal)
+    ch_ = keep & (hreal > 1.2) & (hreal < 1.38) & (np.abs(X) < 0.23)
+    hm_ = keep & (hreal > 0.72) & (hreal < 0.9)
+    if ch_.sum() < 50 or hm_.sum() < 50:
+        return 1.0
+    return float(np.abs(X[hm_]).max() / np.abs(X[ch_]).max())
+
+
 def model_sleeves(name: str) -> str:
     """«lunghe», «corte» o «no»: quanto del braccio coprono le maniche."""
     info = clothes_index().get(name)
@@ -745,6 +762,17 @@ def build(p: dict, colors: List[str], preview: bool):
     W = max(hw, tw + 4 * arm_r) / 2 + 6
     D = max(b, td / 2 + 2, leg_r * 2.2) + 6
     top_room = _hair_top(ch["capelli"], a, c_)
+    if ch["capelli"].startswith("v_"):
+        # capelli dei modelli larghi (afro): prima uscivano tagliati piatti ai
+        # lati, sembravano due buchi (2026-12-03)
+        try:
+            v_ = np.load(HAIR_DIR / f"{ch['capelli'][2:]}.npz")["v"]
+            W = max(W, a * float(np.abs(v_[:, 0]).max()) / MANNEQUIN[0] + 4)
+            D = max(D, b * float(np.abs(v_[:, 2]).max()) / MANNEQUIN[3] + 4)
+        except OSError:
+            pass
+    if ch["maglia_m"] != "no":
+        W += arm_r * 4.5 * (skirt_flare(ch["maglia_m"]) > 1.2)     # braccia aperte sopra la gonna
     hb = _hat_box(ch["cappello"])
     if hb is not None:
         # cappello: tesa larga e cupola alta (in proporzione alla nostra testa)
@@ -853,6 +881,12 @@ def build(p: dict, colors: List[str], preview: bool):
     m_bottom = ch["sotto_m"] if ch["sotto_m"] != "no" else None
     m_top = ch["maglia_m"] if ch["maglia_m"] != "no" else None
     m_sleeves = model_sleeves(m_top) if m_top is not None else "no"
+    # gonne a ruota: le braccia si aprono quanto basta per restare fuori
+    # dalla gonna (prendisole, abito a pois: le braccia sparivano) (2026-12-03)
+    arm_out = 0.0
+    if m_top is not None and cidx.get(m_top, {}).get("kind") == "dress":
+        arm_out = float(np.clip((tw / 2 + 0.9) * skirt_flare(m_top) + arm_r * 0.9 - (tw / 2 + arm_r * 1.6),
+                                0.0, arm_r * 4.5))
     bare_legs = (m_bottom is not None and any(w in m_bottom for w in ("skirt", "shorts"))) or (
         m_top is not None and cidx.get(m_top, {}).get("kind") == "dress")
     if m_top is not None and cidx.get(m_top, {}).get("kind") == "suit":
@@ -922,7 +956,7 @@ def build(p: dict, colors: List[str], preview: bool):
     # avambraccio che si stringe al polso, mano piccola e piatta col pollice
     for s in (-1, 1):
         sh = (s * (tw / 2 + arm_r * 0.2), 0, z_neck - arm_r * 1.3)
-        wr = (s * (tw / 2 + arm_r * 1.6), -arm_r * 0.1, z_crotch + arm_r * 0.6)
+        wr = (s * (tw / 2 + arm_r * 1.6 + arm_out), -arm_r * 0.1, z_crotch + arm_r * 0.6)
         el = (sh[0] + 0.48 * (wr[0] - sh[0]) + s * arm_r * 0.15, 0, sh[2] + 0.48 * (wr[2] - sh[2]))
         if m_top is not None:
             # spalla un po' più dentro e più bassa: sporgeva dal capo (puntini
@@ -1501,8 +1535,22 @@ def build(p: dict, colors: List[str], preview: bool):
 
     # ---- capelli (stessa forma della testa, appena più grande)
     hs = ch["capelli"]
+    hat_f = (mannequin_field(HATS_DIR / f"{ch['cappello']}.npz", dy=HAT_LIFT)
+             if ch["cappello"] != "no" else None)
+
+    def under_hat(hf_):
+        """Col cappello i capelli restano sotto la tesa (le punte bucavano
+        la cupola) (2026-12-03)."""
+        if hat_f is None:
+            return hf_
+        zi = np.nonzero((hat_f > 0).any(axis=(0, 1)))[0]
+        if not len(zi):
+            return hf_
+        z_b = float(g.lo[2] + zi[0] * g.step) + 1.0
+        return np.minimum(hf_, z_b - g.z).astype(np.float32)
+
     if hs.startswith("v_"):
-        add(model_hair(hs[2:]), C["hair"])
+        add(under_hat(model_hair(hs[2:])), C["hair"])
     elif hs != "calvo":
         shell = head_f(g.x, g.y, g.z) + {"ricci": a * 0.12, "rasati": max(0.6, a * 0.025),
                                          "ciuffo": max(0.6, a * 0.035)}.get(hs, a * 0.07)
@@ -1554,13 +1602,13 @@ def build(p: dict, colors: List[str], preview: bool):
             # i capelli corti girano attorno all'orecchio (prima lo coprivano in alto)
             for ec_ in ear_cs:
                 hair = cut(hair, -ellipsoid(g, ec_, (a * 0.3, b * 0.24 * ek, ear_rz * (1.75 if style == "punta" else 1.3))))
-        add(hair, C["hair"])
+        add(under_hat(hair), C["hair"])
 
     # ---- cappello (modello di vinish.dev), sopra i capelli
     if ch["cappello"] != "no":
         # più in alto che sulla testa vera: sul pupazzetto gli occhi sono più
         # in alto e la tesa li copriva
-        add(mannequin_field(HATS_DIR / f"{ch['cappello']}.npz", dy=HAT_LIFT), C["hat"])
+        add(hat_f, C["hat"])
 
     # ---- vestiti e scarpe dei modelli (vinish.dev, CC BY 4.0): ogni altezza
     # del corpo vero va alla stessa altezza del pupazzetto (gambe corte, busto
@@ -1823,7 +1871,7 @@ def build(p: dict, colors: List[str], preview: bool):
             zr = Z[m_] - np.median(Z[m_])
             r_real = max(float(np.median(np.hypot(n_, zr))), 0.02)
             sh_ = np.array([sd * (tw / 2 + arm_r * 0.2), 0.0, z_neck - arm_r * 1.3])
-            wr_ = np.array([sd * (tw / 2 + arm_r * 1.6), -arm_r * 0.1, z_crotch + arm_r * 0.6])
+            wr_ = np.array([sd * (tw / 2 + arm_r * 1.6 + arm_out), -arm_r * 0.1, z_crotch + arm_r * 0.6])
             la = float(np.linalg.norm(wr_ - sh_))
             da = (wr_ - sh_) / la
             pa = np.array([-da[2], 0.0, da[0]])
@@ -1890,6 +1938,14 @@ def build(p: dict, colors: List[str], preview: bool):
         if kind == "suit":
             # le gambe dei pantaloni restano due; sopra il cavallo fette piene
             f = points_field(px_, py_, zz, rv_mm=0.6, slices=True, hull=True, hull_z=z_leg_top, smooth_mm=1.1)
+            if "coveralls" not in name:
+                # giacca e pantaloni dello stesso colore sembravano una tuta
+                # unica: la giacca un po' più in fuori, col suo orlo a gradino
+                # (2026-12-03)
+                z_j = float(np.interp(0.76, REAL_H, (z_hem - 0.3, z_hem) + our_h[2:]))
+                f = np.where(g.z > z_j, f + 0.5, f)
+                # e un solco all'orlo: si legge anche sul blu scuro
+                f = np.where(np.abs(g.z - z_j - 0.2) < 0.45, f - 0.6, f).astype(np.float32)
         else:
             # con i pantaloni del modello sotto niente anelli sulle gambe: stavano
             # appena sotto la stoffa dei pantaloni e i quadri della maglia ci
