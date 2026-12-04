@@ -520,6 +520,9 @@ class Model:
     process_set: Dict[str, str] = field(default_factory=dict)
     # colori scelti dal generatore (es. presi dalla foto): non quelli passati
     auto_colors: bool = False
+    # le parti sospese sono solo ponti corti fra pareti (es. il tetto dei
+    # mattoncini): il controllo non propone i supporti
+    bridges_only: bool = False
     # anteprima gia' pronta (es. litofania in controluce) al posto della vista
     image_png: Optional[bytes] = None
     # oggetto 3D da foto: come passare dai mm del pezzo alle coordinate del
@@ -1438,6 +1441,7 @@ def filename(kind: str, params: Optional[dict]) -> str:
 # medagliette, lampada): si registrano in KINDS/BUILDERS.
 from . import ideas3d  # noqa: E402,F401
 from . import parametric3d  # noqa: E402,F401
+from . import bricks3d  # noqa: E402,F401
 from . import stencil  # noqa: E402,F401
 from . import relief3d  # noqa: E402,F401
 from . import photo_object  # noqa: E402,F401

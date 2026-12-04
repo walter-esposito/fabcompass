@@ -572,6 +572,7 @@ def tool_jobs() -> dict:
         "tool-barattolo": retro("barattolo", {}, az=-30, el=25),
         "tool-vite": retro("vite", {}, az=-30, el=20),
         "tool-staffa": retro("staffa", {}, az=-40, el=25),
+        "tool-mattoncino": retro("mattoncino", {"studs_x": 2, "studs_y": 4}, az=-35, el=35),
         "tool-gcodegen": lambda: place(spiral_lines(), "fdm", shadow=False),
         "tool-colori": lambda: place(spools(), "fdm"),
         "tool-laser-scritta": lambda: place(laser("scritta", {"text": "Ciao"}), "laser"),

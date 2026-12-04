@@ -4167,6 +4167,10 @@ async def get_fdm_checks(job_id: str) -> dict:
                         "overhangs": None, "error": str(exc)}
 
         result = await asyncio.to_thread(run)
+        ov = result.get("overhangs")
+        if ov and (job.process_overrides or {}).get("bridges_only"):
+            # solo ponti corti fra pareti (es. mattoncini): niente avviso
+            result["overhangs"] = {**ov, "needs_support": False, "bridges_only": True}
         for old in [k for k in _FDM_CHECKS if k not in _JOBS]:
             del _FDM_CHECKS[old]  # job eliminati dal retention
         _FDM_CHECKS[job_id] = result
@@ -5100,6 +5104,8 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
         _with_presets, machine, ({"process_set": m.process_set} if m.process_set else None), None, body.filament_preset)
     if swaps:
         overrides = dict(overrides or {}, swaps=swaps)
+    if getattr(m, "bridges_only", False):
+        overrides = dict(overrides or {}, bridges_only=True)
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{signs3d.filename(body.kind, body.params)}"
     dest = DESIGNS_DIR / design_name
