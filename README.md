@@ -24,7 +24,8 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
 - Prepara la stampa con i profili ufficiali della tua stampante (motore OrcaSlicer).
 - Generatori pronti: targhe e insegne, portachiavi e sottobicchieri, biglietti,
   QR code in 3D, foto in rilievo o a colori, texture sulle superfici,
-  mattoncini a incastro compatibili con quelli più diffusi.
+  mattoncini a incastro compatibili con quelli più diffusi e un catalogo di 177
+  pezzi con il loro numero (3001, 3039, 1751…; serve OpenSCAD, gratuito).
 - **Pupazzetto da foto:** dalla foto di una persona un pupazzetto a colori con
   la testa grande, con capelli, barba e occhiali scelti dalla foto.
 - Stampe a più colori, con scelta dello spurgo al cambio colore.
@@ -232,7 +233,7 @@ autori. Qui l'elenco in breve; licenze, versioni e dettagli d'uso sono in
 - [cnc-facing](https://github.com/nilsan/cnc-facing) (MPL-2.0): idee per la spianatura.
 - [Potrace](https://potrace.sourceforge.net/) (GPL-2.0+): idee per trasformare le foto in linee.
 - [Modelado](https://github.com/alegauss/modelado) (Apache-2.0): idea del rilievo e dell'oggetto 3D da foto.
-- [LEGO.scad](https://github.com/cfinke/LEGO.scad) (MIT): misure e giochi dei mattoncini a incastro.
+- [LEGO.scad](https://github.com/cfinke/LEGO.scad) (MIT): misure dei mattoncini a incastro e catalogo di 177 pezzi (incluso con la sua licenza).
 - La [guida alle calibrazioni di OrcaSlicer](https://www.orcaslicer.com/wiki/guides/calibration_guide):
   ordine e valori delle prove di calibrazione.
 

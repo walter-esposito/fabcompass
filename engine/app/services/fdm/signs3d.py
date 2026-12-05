@@ -1442,6 +1442,7 @@ def filename(kind: str, params: Optional[dict]) -> str:
 from . import ideas3d  # noqa: E402,F401
 from . import parametric3d  # noqa: E402,F401
 from . import bricks3d  # noqa: E402,F401
+from . import bricks_catalog  # noqa: E402,F401
 from . import stencil  # noqa: E402,F401
 from . import relief3d  # noqa: E402,F401
 from . import photo_object  # noqa: E402,F401

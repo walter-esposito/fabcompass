@@ -1,0 +1,1885 @@
+[
+ {
+  "code": "1126",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "type": "round-tile",
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "1751",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "2291",
+  "args": {
+   "width": 2.0,
+   "length": 10.0,
+   "brand": "duplo",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "2300",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "brand": "duplo",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "2301",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 2.0,
+   "brand": "duplo",
+   "type": "curve",
+   "stud_type": "hollow",
+   "curve_type": "concave"
+  },
+  "note": ""
+ },
+ {
+  "code": "2302",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "brand": "duplo",
+   "type": "curve",
+   "curve_type": "concave",
+   "stud_type": "hollow",
+   "curve_stud_rows": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "2419",
+  "args": {
+   "width": 6.0,
+   "length": 3.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "full",
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "2431",
+  "args": {
+   "width": 1.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "2445",
+  "args": {
+   "width": 2.0,
+   "length": 12.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "2450",
+  "args": {
+   "width": 3.0,
+   "length": 3.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "2453",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "height": 5.0,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "2454",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 5.0,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "2456",
+  "args": {
+   "width": 2.0,
+   "length": 6.0
+  },
+  "note": ""
+ },
+ {
+  "code": "2465",
+  "args": {
+   "width": 1.0,
+   "length": 16.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3001",
+  "args": {
+   "width": 2.0,
+   "length": 4.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3002",
+  "args": {
+   "width": 2.0,
+   "length": 3.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3003",
+  "args": {
+   "width": 2.0,
+   "length": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3004",
+  "args": {
+   "width": 1.0,
+   "length": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3005",
+  "args": {
+   "width": 1.0,
+   "length": 1.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3006",
+  "args": {
+   "width": 2.0,
+   "length": 10.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3007",
+  "args": {
+   "width": 2.0,
+   "length": 8.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3008",
+  "args": {
+   "width": 1.0,
+   "length": 8.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3009",
+  "args": {
+   "width": 1.0,
+   "length": 6.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3010",
+  "args": {
+   "width": 1.0,
+   "length": 4.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3011",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "brand": "duplo",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "3020",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3021",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3022",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3023",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3024",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3027",
+  "args": {
+   "width": 6.0,
+   "length": 16.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3028",
+  "args": {
+   "width": 6.0,
+   "length": 12.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3029",
+  "args": {
+   "width": 4.0,
+   "length": 12.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3030",
+  "args": {
+   "width": 4.0,
+   "length": 10.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3031",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3032",
+  "args": {
+   "width": 4.0,
+   "length": 6.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3033",
+  "args": {
+   "width": 6.0,
+   "length": 10.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3034",
+  "args": {
+   "width": 2.0,
+   "length": 8.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3035",
+  "args": {
+   "width": 4.0,
+   "length": 8.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3036",
+  "args": {
+   "width": 6.0,
+   "length": 8.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3037",
+  "args": {
+   "width": 4.0,
+   "length": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3038",
+  "args": {
+   "width": 3.0,
+   "length": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3039",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3040",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3062",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "type": "round",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "3068",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "3069",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "3070",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "3254",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3297",
+  "args": {
+   "width": 4.0,
+   "length": 3.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3298",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3437",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "brand": "duplo",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "3456",
+  "args": {
+   "width": 6.0,
+   "length": 14.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3460",
+  "args": {
+   "width": 1.0,
+   "length": 8.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3544",
+  "args": {
+   "width": 3.0,
+   "length": 8.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "stud_notches": true,
+   "wing_base_length": 1.0,
+   "wing_end_width": 1.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3545",
+  "args": {
+   "width": 3.0,
+   "length": 8.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "stud_notches": true,
+   "wing_base_length": 1.0,
+   "wing_end_width": 1.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3622",
+  "args": {
+   "width": 1.0,
+   "length": 3.0
+  },
+  "note": ""
+ },
+ {
+  "code": "3623",
+  "args": {
+   "width": 1.0,
+   "length": 3.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3666",
+  "args": {
+   "width": 1.0,
+   "length": 6.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3678",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "3702",
+  "args": {
+   "width": 1.0,
+   "length": 8.0,
+   "horizontal_axle_holes": true,
+   "horizontal_axle_hole_shape": "round"
+  },
+  "note": ""
+ },
+ {
+  "code": "3709",
+  "args": {
+   "width": 4.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "vertical_axle_holes": true,
+   "vertical_axle_hole_shape": "round",
+   "type": "bricks"
+  },
+  "note": ""
+ },
+ {
+  "code": "3710",
+  "args": {
+   "width": 1.0,
+   "length": 4.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3766",
+  "args": {
+   "width": 4.0,
+   "length": 6.0,
+   "type": "round",
+   "height": 0.3333333333333333,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "3795",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3811",
+  "args": {
+   "width": 32.0,
+   "length": 32.0,
+   "type": "baseplate"
+  },
+  "note": ""
+ },
+ {
+  "code": "3832",
+  "args": {
+   "width": 2.0,
+   "length": 10.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "3857",
+  "args": {
+   "width": 16.0,
+   "length": 32.0,
+   "type": "baseplate"
+  },
+  "note": ""
+ },
+ {
+  "code": "3958",
+  "args": {
+   "width": 6.0,
+   "length": 6.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "4032",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "type": "round",
+   "height": 0.3333333333333333,
+   "vertical_axle_holes": true,
+   "vertical_axle_hole_shape": "cross",
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "4161",
+  "args": {
+   "width": 3.0,
+   "length": 3.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "4162",
+  "args": {
+   "width": 1.0,
+   "length": 8.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "4186",
+  "args": {
+   "width": 48.0,
+   "length": 48.0,
+   "type": "baseplate"
+  },
+  "note": ""
+ },
+ {
+  "code": "4196",
+  "args": {
+   "width": 6.0,
+   "length": 12.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "4199",
+  "args": {
+   "width": 2.0,
+   "length": 8.0,
+   "brand": "duplo",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "4268",
+  "args": {
+   "width": 24.0,
+   "length": 24.0,
+   "brand": "duplo",
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "4282",
+  "args": {
+   "width": 2.0,
+   "length": 16.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "4286",
+  "args": {
+   "width": 1.0,
+   "length": 3.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "4445",
+  "args": {
+   "width": 8.0,
+   "length": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "4460",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 3.0,
+   "type": "slope",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "4477",
+  "args": {
+   "width": 1.0,
+   "length": 10.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "4672",
+  "args": {
+   "width": 4.0,
+   "length": 8.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "6106",
+  "args": {
+   "width": 6.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_end_width": 2.0,
+   "wing_base_length": 3.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "6111",
+  "args": {
+   "width": 1.0,
+   "length": 10.0
+  },
+  "note": ""
+ },
+ {
+  "code": "6112",
+  "args": {
+   "width": 1.0,
+   "length": 12.0
+  },
+  "note": ""
+ },
+ {
+  "code": "6141",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "type": "round",
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "6178",
+  "args": {
+   "width": 6.0,
+   "length": 12.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "************\n*__________*\n*__________*\n*__________*\n*__________*\n*__________*\n",
+   "stud_matrix_columns": 12.0
+  },
+  "note": ""
+ },
+ {
+  "code": "6179",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "****\n____\n____\n____",
+   "stud_matrix_columns": 4.0
+  },
+  "note": ""
+ },
+ {
+  "code": "6180",
+  "args": {
+   "width": 4.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "******\n*____*\n*____*\n*____*",
+   "stud_matrix_columns": 6.0
+  },
+  "note": ""
+ },
+ {
+  "code": "6205",
+  "args": {
+   "width": 6.0,
+   "length": 16.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "****************\n*______________*\n*______________*\n*______________*\n*______________*\n*______________*\n",
+   "stud_matrix_columns": 16.0
+  },
+  "note": ""
+ },
+ {
+  "code": "6474",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 1.5,
+   "brand": "duplo",
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "6490",
+  "args": {
+   "width": 8.0,
+   "length": 16.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "6636",
+  "args": {
+   "width": 1.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "10202",
+  "args": {
+   "width": 6.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "11169",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 1.5,
+   "brand": "duplo",
+   "type": "curve",
+   "stud_type": "hollow",
+   "curve_stud_rows": 2.0,
+   "curve_type": "concave"
+  },
+  "note": ""
+ },
+ {
+  "code": "11170",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 1.5,
+   "brand": "duplo",
+   "type": "curve",
+   "curve_type": "convex",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "11212",
+  "args": {
+   "width": 3.0,
+   "length": 3.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "11344",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 2.0,
+   "brand": "duplo",
+   "type": "curve",
+   "curve_type": "convex",
+   "stud_type": "hollow",
+   "curve_stud_rows": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "14181",
+  "args": {
+   "width": 4.0,
+   "length": 9.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "full",
+   "wing_base_length": 4.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "14716",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "height": 3.0
+  },
+  "note": ""
+ },
+ {
+  "code": "14721",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "14769",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "type": "round-tile",
+   "height": 0.3333333333333333,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "22886",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 3.0
+  },
+  "note": ""
+ },
+ {
+  "code": "23949",
+  "args": {
+   "width": 6.0,
+   "length": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "24299",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "24307",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "25549",
+  "args": {
+   "width": 4.0,
+   "length": 6.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "26603",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "30145",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 3.0
+  },
+  "note": ""
+ },
+ {
+  "code": "30249",
+  "args": {
+   "width": 1.0,
+   "length": 6.0,
+   "height": 5.0,
+   "type": "slope",
+   "slope_stud_rows": 2.0,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "30355",
+  "args": {
+   "width": 6.0,
+   "length": 12.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 4.0,
+   "wing_end_width": 3.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "30356",
+  "args": {
+   "width": 6.0,
+   "length": 12.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 4.0,
+   "wing_end_width": 3.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "30363",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "30503",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "30504",
+  "args": {
+   "width": 8.0,
+   "length": 8.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "31110",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "32064",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "horizontal_axle_holes": true,
+   "horizontal_axle_hole_shape": "cross"
+  },
+  "note": ""
+ },
+ {
+  "code": "33243",
+  "args": {
+   "width": 1.0,
+   "length": 3.0,
+   "type": "curve",
+   "curve_type": "concave",
+   "height": 2.0,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "33909",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "**",
+   "stud_matrix_columns": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "35114",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "brand": "duplo",
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "35480",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "type": "round",
+   "height": 0.3333333333333333,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "40666",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "41539",
+  "args": {
+   "width": 8.0,
+   "length": 8.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "41740",
+  "args": {
+   "width": 1.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "*__*",
+   "stud_matrix_columns": 4.0
+  },
+  "note": ""
+ },
+ {
+  "code": "41769",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 1.0,
+   "wing_end_width": 2.0,
+   "stud_notches": true
+  },
+  "note": "There's an extra stud on the base of the wing compared to the LEGO part."
+ },
+ {
+  "code": "41770",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 1.0,
+   "wing_end_width": 2.0,
+   "stud_notches": true
+  },
+  "note": "There's an extra stud on the base of the wing compared to the LEGO part."
+ },
+ {
+  "code": "42022",
+  "args": {
+   "width": 1.0,
+   "length": 6.0,
+   "type": "curve",
+   "curve_type": "convex",
+   "height": 2.0,
+   "curve_stud_rows": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "43722",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "43723",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "44126",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "type": "curve",
+   "curve_type": "convex",
+   "height": 2.0,
+   "curve_stud_rows": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "44524",
+  "args": {
+   "width": 2.0,
+   "length": 8.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "47397",
+  "args": {
+   "width": 3.0,
+   "length": 12.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 1.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "47398",
+  "args": {
+   "width": 3.0,
+   "length": 12.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 1.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "48205",
+  "args": {
+   "width": 4.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "48208",
+  "args": {
+   "width": 4.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "49311",
+  "args": {
+   "width": 1.0,
+   "length": 4.0,
+   "height": 3.0
+  },
+  "note": ""
+ },
+ {
+  "code": "49570",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "height": 3.0,
+   "brand": "duplo",
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "49618",
+  "args": {
+   "width": 1.0,
+   "length": 8.0,
+   "height": 3.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "50303",
+  "args": {
+   "width": 6.0,
+   "length": 7.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "full",
+   "wing_base_length": 3.0,
+   "wing_end_width": 2.0,
+   "stud_notches": true
+  },
+  "note": "wing_base_length doesn't match what is actually generated. It should be 2."
+ },
+ {
+  "code": "50304",
+  "args": {
+   "width": 3.0,
+   "length": 8.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 3.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "50305",
+  "args": {
+   "width": 3.0,
+   "length": 8.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 3.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "51262",
+  "args": {
+   "width": 8.0,
+   "length": 8.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "51739",
+  "args": {
+   "width": 4.0,
+   "length": 2.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "full",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "54200",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "height": 0.6666666666666666,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "54383",
+  "args": {
+   "width": 3.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "54384",
+  "args": {
+   "width": 3.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 0.0,
+   "wing_end_width": 1.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "60477",
+  "args": {
+   "width": 1.0,
+   "length": 4.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "60479",
+  "args": {
+   "width": 1.0,
+   "length": 12.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "60481",
+  "args": {
+   "width": 1.0,
+   "length": 2.0,
+   "height": 2.0,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "63864",
+  "args": {
+   "width": 1.0,
+   "length": 3.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "63871",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "height": 2.0,
+   "brand": "duplo",
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "65140",
+  "args": {
+   "width": 8.0,
+   "length": 8.0,
+   "type": "round",
+   "height": 0.3333333333333333,
+   "stud_notches": true,
+   "round_radius": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "65474",
+  "args": {
+   "width": 6.0,
+   "length": 8.0,
+   "type": "round-tile",
+   "height": 0.3333333333333333,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "65734",
+  "args": {
+   "width": 1.0,
+   "length": 4.0,
+   "type": "curve",
+   "curve_type": "convex",
+   "height": 2.6666666666666665
+  },
+  "note": ""
+ },
+ {
+  "code": "66857",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "type": "round-tile",
+   "height": 0.3333333333333333,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "67095",
+  "args": {
+   "width": 3.0,
+   "length": 3.0,
+   "type": "round-tile",
+   "height": 0.3333333333333333,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "68869",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "type": "round-tile",
+   "height": 0.6666666666666666,
+   "stud_notches": true,
+   "round_radius": 1.0
+  },
+  "note": "This doesn't match the real brick along the flat edges."
+ },
+ {
+  "code": "69729",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "70676",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 2.0,
+   "brand": "duplo",
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "76371",
+  "args": {
+   "width": 2.0,
+   "length": 1.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 2.0
+  },
+  "note": ""
+ },
+ {
+  "code": "77850",
+  "args": {
+   "width": 1.0,
+   "length": 3.0,
+   "type": "round",
+   "height": 0.3333333333333333,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "78329",
+  "args": {
+   "width": 1.0,
+   "length": 5.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "78443",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "left",
+   "wing_base_length": 1.0,
+   "wing_end_width": 2.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "78444",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "height": 0.3333333333333333,
+   "type": "wing",
+   "wing_type": "right",
+   "wing_base_length": 1.0,
+   "wing_end_width": 2.0,
+   "stud_notches": true
+  },
+  "note": ""
+ },
+ {
+  "code": "85861",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "type": "round",
+   "height": 0.3333333333333333,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "85984",
+  "args": {
+   "width": 2.0,
+   "length": 1.0,
+   "height": 0.6666666666666666,
+   "type": "slope"
+  },
+  "note": ""
+ },
+ {
+  "code": "86996",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "height": 0.6666666666666666,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "87074",
+  "args": {
+   "width": 2.0,
+   "length": 3.0,
+   "brand": "duplo",
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "87079",
+  "args": {
+   "width": 2.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "88646",
+  "args": {
+   "width": 3.0,
+   "length": 4.0,
+   "height": 0.3333333333333333,
+   "stud_matrix_string": "____****____",
+   "stud_matrix_columns": 4.0
+  },
+  "note": ""
+ },
+ {
+  "code": "90498",
+  "args": {
+   "width": 8.0,
+   "length": 16.0,
+   "height": 0.3333333333333333,
+   "type": "tile"
+  },
+  "note": ""
+ },
+ {
+  "code": "91405",
+  "args": {
+   "width": 16.0,
+   "length": 16.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "91988",
+  "args": {
+   "width": 2.0,
+   "length": 14.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "92438",
+  "args": {
+   "width": 8.0,
+   "length": 16.0,
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "98138",
+  "args": {
+   "width": 1.0,
+   "length": 1.0,
+   "type": "round-tile",
+   "height": 0.3333333333333333
+  },
+  "note": ""
+ },
+ {
+  "code": "98222",
+  "args": {
+   "width": 4.0,
+   "length": 4.0,
+   "brand": "duplo",
+   "type": "round",
+   "height": 0.5,
+   "stud_notches": true,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "98225",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "brand": "duplo",
+   "type": "round",
+   "height": 2.0,
+   "stud_notches": true,
+   "stud_type": "hollow"
+  },
+  "note": ""
+ },
+ {
+  "code": "98233",
+  "args": {
+   "width": 2.0,
+   "length": 6.0,
+   "brand": "duplo",
+   "stud_type": "hollow",
+   "height": 0.5
+  },
+  "note": ""
+ },
+ {
+  "code": "98560",
+  "args": {
+   "width": 2.0,
+   "length": 2.0,
+   "height": 3.0,
+   "type": "slope"
+  },
+  "note": ""
+ }
+]

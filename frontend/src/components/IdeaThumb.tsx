@@ -23,6 +23,7 @@ const THUMBS: Record<string, Record<string, string>> = {
     vite: "tool-vite",
     staffa: "tool-staffa",
     mattoncino: "tool-mattoncino",
+    pezzo_catalogo: "tool-pezzo-catalogo",
     stencil: "tool-stencil",
     rilievo: "tool-fdm-rilievo",
     oggetto3d: "tool-fdm-oggetto3d",
