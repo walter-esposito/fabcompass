@@ -14,7 +14,7 @@ HAS_OPENSCAD = openscad.find() is not None
 
 def test_catalogo_completo_e_senza_marchi():
     cat = B.catalog()
-    assert len(cat) == 177 and "3001" in cat and "1751" in cat and "1126" in cat
+    assert len(cat) == 179 and "4032" in cat and "98225" in cat and "3001" in cat and "1751" in cat and "1126" in cat
     assert not set(cat) & B.EXCLUDED
     assert cat["3001"]["label"] == "Mattoncino 2x4" and cat["3001"]["family"] == "mattoncini"
     assert cat["1751"]["label"] == "Tegola liscia 4x4"
@@ -30,7 +30,7 @@ def test_campi_un_elenco_per_famiglia():
         f = fields["pezzo_" + fam]
         assert f["show_if"] == {"famiglia": [fam]}
         assert f["default"] in [o[0] for o in f["options"]]
-    assert sum(len(fields["pezzo_" + k]["options"]) for k, _ in B.FAMILIES) == 177
+    assert sum(len(fields["pezzo_" + k]["options"]) for k, _ in B.FAMILIES) == 179
 
 
 def test_sorgente_openscad():
@@ -60,6 +60,7 @@ def test_senza_openscad_spiega_cosa_fare(tmp_path, monkeypatch):
     ("tegole", "1751", (31.8, 31.8, 3.2)),          # liscia: niente bottoncini
     ("tegole", "1126", (15.8, 7.8, 3.2)),
     ("grandi", "3437", (31.8, 31.8, 23.7)),         # formato grande: passo e altezza doppi
+    ("tondi", "4032", (15.8, 15.8, 5.0)),           # tondo 2x2: i bottoncini ci sono (riga modificata)
 ])
 def test_misure_dei_pezzi(fam, code, size):
     m = S.build("pezzo_catalogo", {"famiglia": fam, "pezzo_" + fam: code}, preview=True)

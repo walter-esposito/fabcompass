@@ -1,7 +1,7 @@
 """Pezzi a incastro dal catalogo (2026-12-04), fra le «Idee da stampare».
 
-I pezzi di esempio di LEGO.scad (177 dei 179: vedi EXCLUDED) di Christopher Finke (MIT, copia in
-lego_scad/ con la sua licenza; commit d717ca8): mattoncini, piastrine,
+I 179 pezzi di esempio di LEGO.scad di Christopher Finke (MIT, copia in
+lego_scad/ con la sua licenza; commit d717ca8, una riga modificata: vedi «OrcaForge» in LEGO.scad): mattoncini, piastrine,
 tegole, pendenze, ali, curve, basi e il formato grande. Ogni pezzo ha il suo
 numero di catalogo (3001, 1751…) e si genera con OpenSCAD, che si installa
 a parte come per «Disegna un pezzo con Claude Code». I modelli fatti si
@@ -35,8 +35,8 @@ FIT = {"stretto": 1.02, "normale": 1.0, "morbido": 0.98, "molto_morbido": 0.96}
 QUALITY = {True: (0.5, 12), False: (0.25, 6)}   # ($fs, $fa)
 PITCH = 8.0          # passo dei bottoncini (formato grande: il doppio)
 
-# tondi 2x2: con la versione attuale di LEGO.scad escono senza bottoncini
-EXCLUDED = {"4032", "98225"}
+# nessuno escluso: i tondi 2x2 (4032, 98225) li ha sistemati la modifica in LEGO.scad
+EXCLUDED: set = set()
 
 FAMILIES: List[Tuple[str, str]] = [
     ("mattoncini", "Mattoncini"), ("piastrine", "Piastrine"), ("tegole", "Tegole lisce"),
@@ -252,7 +252,7 @@ def _fields() -> List[dict]:
 NEW_KINDS: Dict[str, dict] = {
     "pezzo_catalogo": {
         "label": "Pezzi a incastro dal catalogo", "group": "Giochi",
-        "desc": "177 pezzi pronti, ognuno con il suo numero di catalogo (per esempio 3001, 3039, 1751): "
+        "desc": "179 pezzi pronti, ognuno con il suo numero di catalogo (per esempio 3001, 3039, 1751): "
                 "mattoncini, tegole, pendenze, ali, curve, basi e formato grande. Serve OpenSCAD, gratuito.",
         "colors": [("Pezzo", "#1e6fd9")],
         "fields": _fields(),

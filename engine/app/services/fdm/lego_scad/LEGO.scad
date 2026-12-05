@@ -1343,7 +1343,9 @@ module block(
             in_corner_y = (diry < 0) ? (sy - stud_r < ccy) : (sy + stud_r > ccy)
         )
         in_corner_x && in_corner_y
-        && sqrt((sx - ccx) ^ 2 + (sy - ccy) ^ 2) + stud_r > round_distance;
+        // OrcaForge (2026-12-05): tollera 0,25 mm, se no i tondi 2x2 (4032, 98225)
+        // perdono i bottoncini, che sporgono dal cerchio di appena 0,16 mm
+        && sqrt((sx - ccx) ^ 2 + (sy - ccy) ^ 2) + stud_r > round_distance + 0.25;
 
     function pos_in_roadway(x, y) = (
         x >= real_roadway_x
