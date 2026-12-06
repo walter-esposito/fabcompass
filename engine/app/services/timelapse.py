@@ -154,11 +154,25 @@ def video_path(name: str) -> Optional[Path]:
     return p if p.exists() else None
 
 
+def poster_path(name: str) -> Optional[Path]:
+    """Ultimo fotogramma come JPEG (fatto una volta, poi riusato)."""
+    p = video_path(name)
+    if not p:
+        return None
+    out = _root() / f"{name}.jpg"
+    if not out.exists() or out.stat().st_mtime < p.stat().st_mtime:
+        with Image.open(p) as im:
+            im.seek(max(0, getattr(im, "n_frames", 1) - 1))
+            im.convert("RGB").save(out, "JPEG", quality=80)
+    return out
+
+
 def delete(name: str) -> bool:
     p = video_path(name)
     if not p:
         return False
     p.unlink(missing_ok=True)
+    (_root() / f"{name}.jpg").unlink(missing_ok=True)
     (_root() / f"{name}.json").unlink(missing_ok=True)
     import shutil
     shutil.rmtree(_root() / "frames" / name, ignore_errors=True)

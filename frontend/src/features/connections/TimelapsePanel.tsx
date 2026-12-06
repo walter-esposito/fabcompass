@@ -18,6 +18,8 @@ export default function TimelapsePanel({ machineId, onlyCurrent = false }: { mac
   const [err, setErr] = useState("");
   // nome della registrazione vista qui: il video finito ha lo stesso nome
   const [mine, setMine] = useState<string | null>(null);
+  // un video alla volta, e solo quando lo si clicca (prima partivano tutti)
+  const [playing, setPlaying] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api
@@ -83,7 +85,19 @@ export default function TimelapsePanel({ machineId, onlyCurrent = false }: { mac
         <div className="timelapse-list">
           {videos.map((v) => (
             <figure key={v.name}>
-              <img src={`/api/timelapse/${encodeURIComponent(v.name)}`} alt={t("Timelapse")} loading="lazy" />
+              <button
+                type="button"
+                className="timelapse-play"
+                onClick={() => setPlaying((cur) => (cur === v.name ? null : v.name))}
+                aria-label={playing === v.name ? t("Ferma il timelapse") : t("Guarda il timelapse")}
+              >
+                <img
+                  src={`/api/timelapse/${encodeURIComponent(v.name)}${playing === v.name ? "" : "/poster"}`}
+                  alt={t("Timelapse")}
+                  loading="lazy"
+                />
+                {playing !== v.name && <span className="timelapse-icon" aria-hidden="true">▶</span>}
+              </button>
               <figcaption className="small">
                 {v.created} · {t("{{n}} foto", { n: v.frames })} ·{" "}
                 <a href={`/api/timelapse/${encodeURIComponent(v.name)}`} download={`${v.name}.webp`}>

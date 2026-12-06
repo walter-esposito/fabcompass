@@ -118,6 +118,10 @@
 .timelapse-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .timelapse-list figure { margin: 0; width: 240px; }
 .timelapse-list img { width: 100%; border-radius: var(--radius-s); border: 1px solid var(--border); }
+.timelapse-play { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.timelapse-play img { display: block; }
+.timelapse-icon { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 22px; padding-left: 4px; }
+.timelapse-play:hover .timelapse-icon, .timelapse-play:focus-visible .timelapse-icon { background: rgba(0, 0, 0, 0.75); }
 
 /* Controllo errori con la fotocamera */
 .watch { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }

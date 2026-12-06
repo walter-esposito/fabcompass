@@ -7480,6 +7480,16 @@ def timelapse_file(name: str) -> Response:
     return Response(content=p.read_bytes(), media_type="image/webp")
 
 
+@app.get("/api/timelapse/{name}/poster")
+def timelapse_poster(name: str) -> Response:
+    """Immagine ferma (l'ultimo fotogramma, la stampa finita): il video
+    animato parte solo quando lo si clicca."""
+    p = tl.poster_path(name)
+    if not p:
+        raise HTTPException(status_code=404, detail="timelapse non trovato")
+    return Response(content=p.read_bytes(), media_type="image/jpeg")
+
+
 @app.delete("/api/timelapse/{name}")
 def timelapse_delete(name: str) -> dict:
     if not tl.delete(name):
