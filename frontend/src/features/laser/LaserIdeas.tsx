@@ -431,6 +431,12 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                 {t("Valori di partenza: per il tuo materiale fai prima la «Prova materiale».")}
               </div>
             )}
+            {preset?.fit_note && (
+              <div className={preset.blocked ? "error small" : "warn small"} role={preset.blocked ? "alert" : undefined}>
+                {preset.blocked ? "⛔ " : "⚠️ "}
+                {t(preset.fit_note)}
+              </div>
+            )}
             {cutsSomething && (
               <label>
                 {t("Ritaglia il pezzo con il laser")}

@@ -58,7 +58,7 @@ export const TRACKS: Track[] = [
     id: "laser",
     title: "Laser",
     route: "/laser",
-    intro: "Incidere e tagliare in sicurezza: messa a fuoco, potenza, velocità, kerf, foto e scatole a incastro.",
+    intro: "Incidere e tagliare in sicurezza: tipi di laser e nanometri, messa a fuoco, potenza, velocità, kerf, foto, scatole a incastro, galvo e MOPA.",
     badge: "Laserista",
   },
   {
@@ -438,6 +438,60 @@ export const LESSONS: Lesson[] = [
   },
   // ----------------------------------------------------------- Laser
   {
+    id: "laser-10",
+    track: "laser",
+    title: "Che laser hai? Colori e nanometri",
+    minutes: 10,
+    goal: "Riconoscere il tipo di laser dalla lunghezza d'onda e capire cosa cambia: materiali, occhiali e sicurezza.",
+    learn: [
+      "La lunghezza d'onda, in nanometri (nm), è il «colore» della luce del laser. Decide quali materiali la assorbono, e quindi si incidono, e quali la lasciano passare o la riflettono.",
+      "Diodo blu, 445-455 nm: il più diffuso fra i laser da hobby, come il Mecpow X5 Pro. Luce blu visibile. Va bene su legno, cartone, pelle, sughero, plexiglass scuro, ardesia e alluminio anodizzato; il trasparente lo attraversa.",
+      "Infrarosso a 1064 nm: laser a fibra, MOPA e moduli a diodo infrarosso. Luce invisibile. Sono fatti per metalli e molte plastiche; il MOPA regola anche la durata degli impulsi e fa i colori sull'acciaio.",
+      "CO2, 10 600 nm: infrarosso lontano, invisibile. Taglia bene il legno spesso e il plexiglass trasparente e satina il vetro; sui metalli nudi non incide.",
+      "UV a 355 nm e verde a 532 nm: laser «freddi», per marcature fini su plastica e vetro e per i disegni dentro i blocchi di cristallo K9.",
+      "Gli occhiali proteggono solo dalle lunghezze d'onda scritte sopra (per esempio «190-540 nm OD6+»): quelli per il blu non proteggono dall'infrarosso e viceversa. Con i laser invisibili il rischio è maggiore, perché il raggio non si vede.",
+    ],
+    steps: [
+      "Leggi l'etichetta del laser o il manuale: trovi la potenza (W) e la lunghezza d'onda (nm).",
+      "Controlla gli occhiali: sull'astina c'è scritto per quali nm proteggono e con che densità ottica (OD). Il tuo laser deve essere compreso.",
+      "In OrcaForge, nella pagina Laser, accanto al nome della macchina trovi i suoi nm; se mancano, OrcaForge considera un diodo blu.",
+      "Scegli un materiale nell'elenco: se il tuo laser non lo lavora, OrcaForge te lo dice prima di preparare il lavoro.",
+    ],
+    quiz: [
+      {
+        q: "Un laser a diodo blu da 445 nm incide il plexiglass trasparente?",
+        options: [
+          "Sì, a piena potenza",
+          "No: la luce blu lo attraversa senza scaldarlo",
+          "Sì, ma solo lentamente",
+        ],
+        correct: 1,
+        explain: "Il trasparente non assorbe il blu: il raggio passa e rischia di bruciare il piano sotto. Con il diodo si usa il plexiglass nero o colorato scuro.",
+      },
+      {
+        q: "Gli occhiali per il laser blu (445 nm) vanno bene con un laser a fibra da 1064 nm?",
+        options: [
+          "Sì, gli occhiali laser sono tutti uguali",
+          "No: devono riportare anche i 1064 nm",
+          "Sì, se sono più scuri",
+        ],
+        correct: 1,
+        explain: "Ogni lente filtra solo alcune lunghezze d'onda: deve esserci scritta quella del tuo laser, con una densità ottica adeguata.",
+      },
+      {
+        q: "Perché i laser a fibra sono adatti ai metalli?",
+        options: [
+          "Perché i metalli assorbono bene l'infrarosso a 1064 nm e la fibra concentra l'energia in impulsi brevissimi",
+          "Perché sono più grandi",
+          "Perché usano un gas",
+        ],
+        correct: 0,
+        explain: "A 1064 nm il metallo assorbe molto più che con il blu, e gli impulsi brevi e potenti lo fondono o lo colorano in un punto piccolissimo.",
+      },
+    ],
+    make: "Attacca al laser un'etichetta con potenza, nanometri e gli occhiali da usare.",
+  },
+  {
     id: "laser-1",
     track: "laser",
     title: "Prima incisione: un cerchio",
@@ -613,20 +667,20 @@ export const LESSONS: Lesson[] = [
     track: "laser",
     title: "Potenza e velocità per materiale",
     minutes: 10,
-    goal: "Scegliere potenza e velocità di incisione e taglio leggendo una matrice di test.",
+    goal: "Scegliere potenza e velocità di incisione e taglio leggendo la griglia di prova.",
     learn: [
       "Ogni materiale ha la sua coppia di potenza e velocità: il cartone si taglia a poca potenza e velocità alta, l'MDF serve più potenza e meno velocità.",
-      "La matrice di test è una griglia di quadrati: si confrontano le caselle sulla stessa lastra per trovare la potenza e la velocità giuste.",
+      "La «Prova materiale» incide una griglia: ogni casella ha la sua potenza e la sua velocità, così si confrontano sulla stessa lastra.",
       "Troppa potenza brucia e allarga il taglio (kerf); poca potenza non attraversa o incide solo in superficie.",
       "I valori consigliati sono prudenti: si parte da lì e si sale a piccoli passi finché l'incisione o il taglio è pulito.",
     ],
-    sample: "laser_matrice",
+    tool: { to: "/laser?tab=prova", label: "Apri la «Prova materiale»" },
     steps: [
-      "Apri la matrice di test: si apre il laser guidato con la griglia già caricata (sei quadrati da 10 mm).",
-      "Scegli il materiale (es. MDF 3 mm o cartone) e attiva solo \"Incidi le linee\" con i valori consigliati.",
-      "Esegui la matrice e osserva: l'incisione deve essere netta e uniforme in tutte le caselle.",
-      "Se è debole, rifalla con un po' più di potenza o meno velocità e confronta le caselle sulla stessa lastra.",
-      "Per il taglio si fa lo stesso con \"Taglia la forma\": si trova la coppia che attraversa pulita, poi si misura il kerf come nel test dedicato.",
+      "Apri la «Prova materiale»: la griglia ha una riga per ogni potenza e una colonna per ogni velocità, con i valori incisi accanto.",
+      "Scegli il laser e il materiale (per esempio MDF 3 mm o cartone) e lascia «Incisione».",
+      "Incidi la griglia su un ritaglio e osserva: la casella giusta è scura e uniforme, senza bruciature.",
+      "Se tutte sono deboli, rifalla con potenze più alte o velocità più basse e confronta sulla stessa lastra.",
+      "Per il taglio scegli «Taglio»: la casella giusta è la più veloce che cade da sola. Poi misura il kerf come nel test dedicato.",
     ],
     quiz: [
       {
@@ -1256,6 +1310,114 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Taglia e monta la scatola con coperchio: deve stare insieme anche senza colla.",
+  },
+  {
+    id: "laser-11",
+    track: "laser",
+    title: "Ogni laser il suo materiale: la prova",
+    minutes: 12,
+    goal: "Capire perché un materiale si incide o no con il tuo laser e trovare i valori giusti con la griglia di prova.",
+    learn: [
+      "Un materiale si lavora se assorbe la luce del laser: il legno scuro meglio di quello chiaro, il nero meglio del bianco.",
+      "Bianco e trasparente sono i più difficili per il diodo blu: la luce rimbalza o passa. Il plexiglass trasparente non si lavora; il vetro solo con un trucco, cioè tempera nera o nastro di carta bagnato sopra.",
+      "Metalli nudi: con il diodo blu o il CO2 serve uno spray per marcatura laser; con fibra e MOPA si incidono direttamente.",
+      "La «Prova materiale» incide una griglia: le righe sono le potenze, le colonne le velocità. È il modo sicuro di conoscere il tuo materiale con il tuo laser.",
+    ],
+    tool: { to: "/laser?tab=prova", label: "Apri la «Prova materiale»" },
+    steps: [
+      "Apri la «Prova materiale» e scegli il tuo laser e il materiale.",
+      "Lascia 5 righe e 5 colonne: potenza dal 20 al 100%, velocità da 500 a 4000 mm/min.",
+      "Fai la prova del riquadro, poi incidi su un ritaglio del materiale.",
+      "Scegli la casella più bella, scura e pulita senza bruciature intorno, e scrivi quei valori in «Impostazioni avanzate».",
+      "Prova a scegliere «Plexiglass TRASPARENTE» con un laser a diodo: OrcaForge ti ferma e spiega perché.",
+    ],
+    quiz: [
+      {
+        q: "Nella griglia, qual è la casella migliore?",
+        options: [
+          "La più scura in assoluto",
+          "La prima scura e pulita, senza bruciature intorno",
+          "Quella con la potenza al 100%",
+        ],
+        correct: 1,
+        explain: "Oltre il punto giusto si brucia: bordi anneriti, fumo che macchia e materiale che si deforma. Si sceglie la prima casella pulita.",
+      },
+      {
+        q: "Vuoi incidere un bicchiere di vetro con il diodo blu. Cosa fai?",
+        options: [
+          "Potenza al massimo",
+          "Lo copro con tempera nera o nastro di carta bagnato, incido e poi lavo",
+          "Non si può fare in nessun modo",
+        ],
+        correct: 1,
+        explain: "La tempera assorbe il blu e scalda il vetro proprio sotto: resta una leggera satinatura. Con un CO2 o un UV si incide direttamente.",
+      },
+      {
+        q: "Per marcare l'acciaio inox con il diodo blu serve…",
+        options: [
+          "Uno spray per marcatura laser",
+          "Più velocità",
+          "Niente, si incide come il legno",
+        ],
+        correct: 0,
+        explain: "Il metallo nudo riflette la luce blu. Lo spray la assorbe e si fonde sul metallo, lasciando un segno nero che resiste ai lavaggi.",
+      },
+    ],
+    make: "Incidi la griglia sul legno e su un secondo materiale, confrontale e annota la casella migliore di ognuno.",
+  },
+  {
+    id: "laser-12",
+    track: "laser",
+    title: "Galvo, fibra e MOPA",
+    minutes: 12,
+    goal: "Capire come lavora un laser galvo a fibra o MOPA: messa a fuoco, luce rossa e parametri per incidere e colorare i metalli.",
+    learn: [
+      "Nei laser a portale, come i diodi, la testa si muove sugli assi. Nei galvo due specchietti deviano il raggio: migliaia di mm al secondo, su un'area piccola decisa dalla lente (per esempio 110×110 mm).",
+      "Il galvo si mette a fuoco con l'altezza: si regola la distanza fra lente e pezzo, di solito finché due puntini rossi si sovrappongono o con il distanziale fornito.",
+      "La luce rossa disegna sul pezzo il contorno del lavoro prima di accendere il laser: si sposta il pezzo finché il riquadro è dove serve.",
+      "Nella fibra contano potenza, velocità, frequenza (kHz) e distanza fra le righe. Il MOPA aggiunge la durata dell'impulso (ns): impulsi corti e frequenze alte danno un segno fine e chiaro, impulsi lunghi più calore e un'incisione profonda.",
+      "I colori sull'acciaio inox nascono dal calore: uno strato sottilissimo di ossido che, a seconda dello spessore, appare oro, viola, blu o verde. Si trovano con una griglia di prova di frequenze e durate.",
+      "I laser a fibra sono infrarosso invisibile e molto potenti: occhiali per 1064 nm sempre, anche con lo schermo di protezione.",
+    ],
+    steps: [
+      "Accendi il laser con la luce rossa e metti il pezzo sul piano.",
+      "Regola l'altezza finché i due puntini rossi si sovrappongono, o usa il distanziale: quella è la messa a fuoco.",
+      "Con la luce rossa controlla dove cadrà l'incisione e sposta il pezzo se serve.",
+      "Per i colori MOPA fai prima una griglia di frequenze e durate dell'impulso su un ritaglio dello stesso acciaio, con potenza e velocità fisse.",
+    ],
+    quiz: [
+      {
+        q: "Come si mette a fuoco un laser galvo?",
+        options: [
+          "Regolando l'altezza fra lente e pezzo",
+          "Cambiando la velocità",
+          "Non serve metterlo a fuoco",
+        ],
+        correct: 0,
+        explain: "La lente concentra il raggio a una distanza fissa: si porta il pezzo a quella distanza alzando o abbassando la testa.",
+      },
+      {
+        q: "Da cosa dipendono i colori sull'acciaio fatti con il MOPA?",
+        options: [
+          "Dal colore della luce del laser",
+          "Dallo spessore dell'ossido creato dal calore, scelto con frequenza e durata degli impulsi",
+          "Da una vernice",
+        ],
+        correct: 1,
+        explain: "La luce è sempre la stessa, a 1064 nm: cambia quanto calore arriva, e quindi lo spessore dell'ossido che dà il colore.",
+      },
+      {
+        q: "A cosa serve la luce rossa?",
+        options: [
+          "A incidere piano",
+          "A vedere dove cadrà il lavoro, prima di accendere il laser",
+          "A raffreddare il pezzo",
+        ],
+        correct: 1,
+        explain: "La luce rossa è debole e innocua per il pezzo: segue il contorno del lavoro così puoi sistemare il pezzo prima di incidere.",
+      },
+    ],
+    make: "Con un galvo MOPA fai una griglia di colori su un ritaglio di acciaio inox e tieni la tabella dei valori.",
   },
   // ------------------------------------------------- Stampa 3D (2026-11-21)
   {

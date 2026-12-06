@@ -24,6 +24,7 @@ from ..fdm import stencil as ST
 from ..fdm import signs3d as S
 from ..fdm.signs3d import Canvas, _choice, _f, FONT_FIELD, bbox, check_text, dilate, erode, star_pts
 from . import raster as R
+from . import wavelengths as W
 
 # ================================================================ preset
 
@@ -43,6 +44,10 @@ MATERIALS: Dict[str, dict] = {
     "ardesia": {"name": "Ardesia (solo incisione)", "engrave": (60, 2000), "cut": None, "invert": True},
     "alluminio_anod": {"name": "Alluminio anodizzato (solo incisione)", "engrave": (90, 1500), "cut": None,
                        "invert": True},
+    # 2026-12-06: materiali che dipendono dal tipo di laser (vedi wavelengths.py)
+    "acrilico_trasparente": {"name": "Plexiglass TRASPARENTE 3 mm", "engrave": (30, 3000), "cut": (100, 150, 3)},
+    "vetro": {"name": "Vetro (solo incisione)", "engrave": (40, 2000), "cut": None},
+    "acciaio_inox": {"name": "Acciaio inox (solo incisione)", "engrave": (100, 800), "cut": None},
 }
 
 
@@ -63,8 +68,10 @@ def presets(machine: dict) -> List[dict]:
                 cut = {"power": cp, "speed": int(min(vmax, cs * min(k, 2))), "passes": max(1, math.ceil(passes / k))}
             else:
                 cut = {"power": cp, "speed": int(cs * max(k, 0.3)), "passes": math.ceil(passes / k)}
+        verdict, why = W.check(mid, machine)
         out.append({"id": mid, "name": m["name"], "engrave": {"power": ep, "speed": e_speed},
-                    "cut": cut, "invert": bool(m.get("invert"))})
+                    "cut": cut, "invert": bool(m.get("invert")),
+                    "fit": verdict, "fit_note": why, "blocked": verdict == W.NO})
     return out
 
 
@@ -879,6 +886,9 @@ def build(kind: str, params: Optional[dict], machine: dict, material: str = "com
           do_cut: bool = True) -> R.Program:
     p = parse(kind, params)
     pre = preset_for(machine, material)
+    if pre["blocked"]:
+        raise ValueError(pre["fit_note"])
+    fit_note = pre["fit_note"] if pre["fit"] == W.TRICK else None
     ov = overrides or {}
     pre = {"engrave": dict(pre["engrave"]), "cut": dict(pre["cut"]) if pre["cut"] else None,
            "invert": pre["invert"]}
@@ -898,5 +908,7 @@ def build(kind: str, params: Optional[dict], machine: dict, material: str = "com
         raise ValueError("qualità: fine, normale o veloce")
     kerf = float(((machine.get("laser") or {}).get("kerf")) or 0.1)
     ctx = Ctx(machine, pre, INTERVALS[quality], kerf, do_cut)
+    if fit_note:
+        ctx.notes.append(fit_note)
     prog = BUILDERS[kind](p, ctx)
     return prog

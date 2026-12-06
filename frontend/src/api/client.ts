@@ -2163,6 +2163,11 @@ export interface LaserPreset {
   engrave: { power: number; speed: number };
   cut: { power: number; speed: number; passes: number } | null;
   invert: boolean;
+  // il materiale con il tipo di laser della macchina (2026-12-06):
+  // "ok", "trucco" (serve un accorgimento) o "no" (non si lavora)
+  fit?: "ok" | "trucco" | "no";
+  fit_note?: string | null;
+  blocked?: boolean;
 }
 
 export interface LaserIdeaRequest {
