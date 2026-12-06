@@ -234,7 +234,7 @@ SOFT_LIMITS = {"X": (-206.0, -1.0), "Y": (-206.0, -1.0), "Z": (-102.0, -1.0)}
 SAFE_Z_MACHINE = -2.0
 
 
-def parse_diag(text: str) -> dict:
+def parse_diag(text: str, diag_map: dict | None = None) -> dict:
     """Uscite dalla risposta "diagnose" (frame 0x82):
     '{S:...|F:stato,valore|G:light,beep,extendin,extendout,pwm|...}'.
     G[0] = luce (M821/M822), G[3] = aspirazione / uscita extendout
@@ -250,33 +250,39 @@ def parse_diag(text: str) -> dict:
         if ":" in part:
             k, _, v = part.partition(":")
             fields[k.strip()] = [x.strip() for x in v.split(",")]
+    # campo -> uscita; default Z1 / Z1 Pro: V = ventola macchina (powerfan
+    # M801/M802), F = ventola mandrino (soffio), G[3] = extendout.
+    # Carvera: V = aspiratore, R = aria; Carvera Air: V = powerfan
+    # (makera_models). Sulla Carvera G[3] e' sempre 0 (firmware), non si usa.
+    dm = diag_map if diag_map is not None else {"V": "fan", "F": "air", "G3": "vacuum"}
     out: dict = {}
     g = fields.get("G")
     if g:
         if len(g) > 0 and g[0] != "":
             out["light"] = g[0] == "1"
-        if len(g) > 3 and g[3] != "":
-            out["vacuum"] = g[3] == "1"
-    v = fields.get("V")
-    if v and v[0] != "":
-        # Z1 / Z1 Pro: V = ventola macchina (powerfan M801/M802)
-        out["fan"] = v[0] == "1" and (len(v) < 2 or v[1] not in ("0", ""))
-    f = fields.get("F")
-    if f and f[0] != "":
+        if "G3" in dm and len(g) > 3 and g[3] != "":
+            out[dm["G3"]] = g[3] == "1"
+    for key in ("V", "F", "R"):
+        val = fields.get(key)
+        if key not in dm or not val or val[0] == "":
+            continue
         # acceso con valore 0 = spento (il modo automatico a M5 lo azzera)
-        out["air"] = f[0] == "1" and (len(f) < 2 or f[1] not in ("0", ""))
+        out[dm[key]] = val[0] == "1" and (len(val) < 2 or val[1] not in ("0", ""))
     return out
 
 
+# Z1: "model = Z1 Pro, 4, 4, 0, Idle"; Carvera: "model = C1, 1, 5, 0"
+# (nome, id, FuncSetting, indirizzo sonda: CarveraFirmware SimpleShell)
 _MODEL_RE = re.compile(
-    r"^model\s*=\s*([^,]+),\s*(\d+),\s*(\d+)(?:,\s*\d+,\s*([A-Za-z]+))?$"
+    r"^model\s*=\s*([^,]+),\s*(\d+),\s*(\d+)(?:,\s*\d+(?:,\s*([A-Za-z]+))?)?$"
 )
 
 
 def parse_model(line: str) -> tuple:
     """Parsa la riga model dell'handshake: (nome, id, revisione, stato|None).
 
-    Esempio: "model = Z1 Pro, 4, 4, 0, Idle" -> ("Z1 Pro", 4, 4, "Idle").
+    Esempi: "model = Z1 Pro, 4, 4, 0, Idle" -> ("Z1 Pro", 4, 4, "Idle");
+    "model = C1, 1, 5, 0" (Carvera) -> ("C1", 1, 5, None).
     """
     m = _MODEL_RE.match(line.strip())
     if not m:

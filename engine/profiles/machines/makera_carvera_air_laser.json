@@ -1,0 +1,17 @@
+{
+  "id": "makera_carvera_air_laser",
+  "name": "Makera Carvera Air - modulo laser",
+  "brand": "Makera",
+  "model": "Carvera Air (modulo laser)",
+  "process": "laser",
+  "bed": {"x": 300, "y": 200, "z": 0},
+  "home_origin": "min",
+  "gcode_dialect": "makera_laser",
+  "postprocessor": "makera_laser",
+  "makera_model": "CA1",
+  "spindle": {},
+  "laser": {"max_power_w": 5, "wavelength_nm": 450, "source": "diode", "power_unit": "percent", "default_power": 50},
+  "connection": {"type": "tcp", "host": null, "port": 2222, "wifi_ssid": "Carvera_Air", "bluetooth": false},
+  "file_extension": ".nc",
+  "notes": "Modulo laser a diodo blu della Carvera Air (5 W). Stessi comandi della Z1 (M321/M322/M325: Laser.cpp di MakeraInc/CarveraFirmware v1.0.9, verificato 2026-12-06 senza macchina vera). Area come la fresatura; da confermare su una Carvera Air vera."
+}

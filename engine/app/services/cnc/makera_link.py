@@ -22,7 +22,7 @@ import socket
 import time
 from typing import Callable, Optional
 
-from . import z1proto
+from . import makera_models, z1proto
 
 _POLL_INTERVAL = 0.25
 _PAUSE_TIMEOUT = 80.0
@@ -46,6 +46,7 @@ class MakeraLink:
         self.model_id = None
         self.model_rev = None
         self.model_state = None
+        self.model = None          # makera_models.MODELS[...] dopo l'handshake
         self._sock = None
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(self.timeout)
@@ -93,8 +94,10 @@ class MakeraLink:
                 name, model_id, model_rev, state = z1proto.parse_model(line)
             except ValueError:
                 continue
-            if model_id not in (3, 4):
-                raise ValueError(f"modello Makera non riconosciuto (id {model_id})")
+            model = makera_models.get(model_id, name)
+            if model is None:
+                raise ValueError(f"modello Makera non riconosciuto ({name}, id {model_id})")
+            self.model = model
             self.model_name = name
             self.model_id = model_id
             self.model_rev = model_rev
@@ -259,10 +262,10 @@ class MakeraLink:
                         self.last_diag = frame.payload.decode("utf-8", "replace")
                     if frame.type == z1proto.FRAME_TYPES["status"]:
                         st = z1proto.parse_status(frame.payload.decode("utf-8", "replace").strip())
-                        st["outputs"] = (z1proto.parse_diag(self.last_diag)
+                        st["outputs"] = (z1proto.parse_diag(self.last_diag, self._model()["diag"])
                                          if self.last_diag else {})
                         sp = st.get("spindle") or ()
-                        if len(sp) > 9:
+                        if len(sp) > 9 and "antistatic" in self._model()["outputs"]:
                             # S[9] = ionizzatore antistatico (M331.4)
                             st["outputs"]["antistatic"] = sp[9] >= 0.5
                         self.last_status = st
@@ -272,6 +275,13 @@ class MakeraLink:
 
     # -- movimenti manuali e uscite (dal pendant makera-z1-pendant, MIT) ------
 
+    def _model(self) -> dict:
+        """Modello collegato (Z1 Pro se manca: comportamento di sempre)."""
+        return self.model or makera_models.MODELS[4]
+
+    def _limits(self) -> dict:
+        return self._model()["limits"]
+
     def _require_idle(self, what: str) -> dict:
         st = self.status()
         if st.get("state") != "Idle":
@@ -279,11 +289,10 @@ class MakeraLink:
                 f"{what}: la macchina deve essere ferma (stato {st.get('state')})")
         return st
 
-    @staticmethod
-    def _check_limits(target_m: dict) -> None:
+    def _check_limits(self, target_m: dict) -> None:
         """target_m: asse -> quota MACCHINA; ValueError se fuori corsa."""
         for ax, v in target_m.items():
-            lo, hi = z1proto.SOFT_LIMITS[ax]
+            lo, hi = self._limits()[ax]
             if v < lo - 1e-6 or v > hi + 1e-6:
                 raise ValueError(
                     f"movimento {ax} fuori dalla corsa della macchina "
@@ -301,7 +310,7 @@ class MakeraLink:
             if d == 0.0:
                 continue
             if i < len(mpos):
-                lo, hi = z1proto.SOFT_LIMITS[ax]
+                lo, hi = self._limits()[ax]
                 d = min(max(mpos[i] + d, lo), hi) - mpos[i]
             if abs(d) >= 0.0005:
                 words.append(f"{ax}{d:.3f}")
@@ -351,10 +360,11 @@ class MakeraLink:
         return self.status()
 
     def safe_z(self) -> dict:
-        """Alza la fresa alla quota sicura: G53 G0 Z-2 (subito sotto la
-        home: Z0 andrebbe oltre il limite e darebbe allarme)."""
+        """Alza la fresa alla quota sicura: G53 G0 Z-2 sulla Z1, Z-3 sulle
+        Carvera (coordinate.clearance_z), subito sotto la home: Z0 andrebbe
+        oltre il limite e darebbe allarme."""
         self._require_idle("alzata fresa")
-        self.command(f"G53 G0 Z{z1proto.SAFE_Z_MACHINE:g}", timeout=60.0)
+        self.command(f"G53 G0 Z{self._model()['safe_z']:g}", timeout=60.0)
         return self.status()
 
     # -- lavoro guidato (2026-11-27): cambio utensile e zero Z con la sonda --
@@ -390,7 +400,7 @@ class MakeraLink:
         mpos, wpos = st.get("mpos") or [], st.get("wpos") or []
         if len(mpos) < 3 or len(wpos) < 3:
             raise RuntimeError("la macchina non dice dove si trova: riprova")
-        lo, _hi = z1proto.SOFT_LIMITS["Z"]
+        lo, _hi = self._limits()["Z"]
         d = min(float(max_depth), mpos[2] - lo - 0.5)
         if d < 1.0:
             raise ValueError("la sonda e' gia' in fondo alla corsa: alzala prima di tastare")
@@ -422,16 +432,15 @@ class MakeraLink:
         return out
 
     def set_output(self, name: str, on: bool) -> dict:
-        """Luce (M821/M822), aspirazione / uscita extend (M851/M852), soffio
-        d'aria sul pezzo dal mandrino (ventola mandrino M811/M812: sulla
-        Z1 Pro M7/M9 sono disattivati nel firmware) e ionizzatore
-        antistatico (M331.4/M332.4), ventola macchina (powerfan M801/M802). Codici dal firmware ufficiale
-        MakeraZ1Firmware, configZ1Pro.default / Laser.cpp (2026-12-03)."""
-        codes = {"light": ("M821", "M822"), "vacuum": ("M851", "M852"),
-                 "air": ("M811", "M812"), "antistatic": ("M331.4", "M332.4"),
-                 "fan": ("M801", "M802")}
+        """Accende/spegne un'uscita con i codici del modello collegato
+        (makera_models): sulla Z1 luce M821/M822, aspirazione = extendout
+        M851/M852, soffio = ventola mandrino M811/M812 (M7/M9 disattivati),
+        ionizzatore M331.4/M332.4, ventola macchina M801/M802; sulla Carvera
+        aspiratore M801/M802 e aria M7/M9; sulla Carvera Air ventola M801/M802."""
+        model = self._model()
+        codes = model["outputs"]
         if name not in codes:
-            raise ValueError(f"uscita sconosciuta: {name}")
+            raise ValueError(f"la {model['name']} non ha questa uscita: {name}")
         self.command(codes[name][0] if on else codes[name][1])
         return self.status()
 

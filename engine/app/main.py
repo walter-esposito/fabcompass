@@ -528,7 +528,7 @@ def cnc_machine_status(machine_id: str) -> dict:
 
 def _z1_camera_host(machine_id: str) -> str:
     machine = _effective_machine(machine_id)
-    if (machine.get("gcode_dialect") or "") != "smoothieware":
+    if (machine.get("gcode_dialect") or "") != "smoothieware" or not (machine.get("makera") or {}).get("camera", True):
         raise HTTPException(status_code=422, detail="telecamera disponibile solo sulle Makera Z1")
     host = ((machine.get("connection") or {}).get("host") or "").strip()
     if not host:
@@ -2577,16 +2577,22 @@ def _save_user_machine(profile: dict) -> MachineProfile:
 # ------------------------------------------------ le mie macchine (2026-12-02)
 
 
+# fresatrice Makera -> il suo modulo laser (è la stessa macchina)
+_LASER_MODULE = {"makera_z1pro": "makera_z1pro_laser", "makera_carvera": "makera_carvera_laser",
+                 "makera_carvera_air": "makera_carvera_air_laser"}
+
+
 def _initial_mine() -> List[str]:
     """Prima volta (file assente): macchine aggiunte dall'utente + quelle
-    collegate in rete (Makera compresa). Il modulo laser della Z1 va con la
-    Z1: è la stessa macchina."""
+    collegate in rete (Makera compresa). Il modulo laser della Z1 (o della
+    Carvera) va con la sua fresatrice: è la stessa macchina."""
     ids = [mid for mid in MACHINES if mid not in _BUILTIN_MACHINES]
     for c in list_connections()["connections"]:
         if c["configured"]:
             ids.append(c["machine_id"])
-    if "makera_z1pro" in ids and "makera_z1pro_laser" in MACHINES:
-        ids.append("makera_z1pro_laser")
+    for cnc, laser in _LASER_MODULE.items():
+        if cnc in ids and laser in MACHINES and laser not in ids:
+            ids.append(laser)
     return ids
 
 
@@ -2594,8 +2600,9 @@ def _mine_add(machine_id: str) -> None:
     """Aggiunta o collegata: entra fra le mie macchine (mai blocca la chiamata)."""
     try:
         my_machines.add(machine_id, _initial_mine() if not my_machines.exists() else ())
-        if machine_id == "makera_z1pro" and "makera_z1pro_laser" in MACHINES:
-            my_machines.add("makera_z1pro_laser")
+        laser = _LASER_MODULE.get(machine_id)
+        if laser and laser in MACHINES:
+            my_machines.add(laser)
     except OSError:
         logging.getLogger(__name__).warning("non riesco a salvare le mie macchine")
 

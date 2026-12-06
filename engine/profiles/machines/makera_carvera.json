@@ -1,0 +1,22 @@
+{
+  "id": "makera_carvera",
+  "name": "Makera Carvera",
+  "brand": "Makera",
+  "model": "Carvera (C1)",
+  "process": "cnc",
+  "bed": {"x": 360.0, "y": 240.0, "z": 130.0},
+  "home_origin": "min",
+  "gcode_dialect": "smoothieware",
+  "postprocessor": "makera_smoothieware",
+  "makera_model": "C1",
+  "makera": {"model": "C1", "outputs": ["light", "vacuum", "air"], "camera": false, "atc": true},
+  "spindle": {"max_rpm": 15000, "collet": "1/8in (3.175 mm), ER11 opzionale"},
+  "air_assist": true,
+  "work_origin": "angolo in basso a sinistra (Anchor 1), offset X/Y = 0",
+  "tool_change": "automatico (ATC, rastrelliera da 6 utensili + sonda)",
+  "probe": "sonda 3D senza fili (XYZ) + misura utensile automatica; auto-leveling",
+  "connection": {"type": "tcp", "host": null, "port": 2222, "wifi_ssid": "Carvera", "bluetooth": false},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 15000, "max_rapid": 20000},
+  "notes": "Integrata il 2026-12-06 SENZA macchina vera: ogni comando e' verificato sul firmware ufficiale MakeraInc/CarveraFirmware v1.0.9 (riga 'model = C1, 1, ...', config.default: aspiratore M801/M802, aria M7/M9, luce M821/M822, soft endstop -371/-250/-135, quota di sgombero Z -3, mandrino 15000 rpm), engine/app/services/cnc/makera_models.py. Stesso protocollo della Z1 (TCP 2222, frame 0x8668). Niente M331.1 (soffio automatico solo Z1). Area di lavoro dichiarata da Makera 360x240 mm; corsa Z dal soft endstop (135 mm) meno il margine. Da confermare su una Carvera vera."
+}

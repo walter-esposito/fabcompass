@@ -33,11 +33,14 @@ function isProbe(n: number | undefined): boolean {
 
 export default function GuidedJob({
   machineId,
+  outputs = ["light", "vacuum", "air", "antistatic", "fan"],
   status,
   busy,
   run,
 }: {
   machineId: string;
+  // uscite del modello (Carvera Air: niente aria, niente ionizzatore)
+  outputs?: string[];
   status: CncMachineStatus | null;
   busy: boolean;
   run: (fn: () => Promise<unknown>) => void;
@@ -138,7 +141,7 @@ export default function GuidedJob({
       setRunJob({ kind, jobId: sel.id, phase: "prepare" });
       const target = kind === "aria" ? await api.cncAirCut(sel.id, LIFT) : sel;
       setRunJob({ kind, jobId: target.id, phase: "send" });
-      setTransfer(await api.cncFileUploadJob(machineId, target.id, undefined, blow, ionize));
+      setTransfer(await api.cncFileUploadJob(machineId, target.id, undefined, blow && outputs.includes("air"), ionize && outputs.includes("antistatic")));
     } catch (e) {
       setRunJob(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -531,17 +534,25 @@ export default function GuidedJob({
                 </label>
               ))}
             </div>
-            <label className="check">
-              <input type="checkbox" checked={blow} onChange={(e) => setBlow(e.target.checked)} />{" "}
-              {t("Soffio d'aria sul pezzo durante il lavoro (tiene via i trucioli dalla fresa)")}
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={ionize} onChange={(e) => setIonize(e.target.checked)} />{" "}
-              {t("Ionizzatore antistatico durante il lavoro (utile con plastica e acrilico)")}
-            </label>
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api.cncMachineOutput(machineId, "vacuum", !status?.outputs?.vacuum))}>
-              {status?.outputs?.vacuum ? t("Spegni l'aspirazione") : t("Accendi l'aspirazione")}
-            </button>{" "}
+            {outputs.includes("air") && (
+              <label className="check">
+                <input type="checkbox" checked={blow} onChange={(e) => setBlow(e.target.checked)} />{" "}
+                {t("Soffio d'aria sul pezzo durante il lavoro (tiene via i trucioli dalla fresa)")}
+              </label>
+            )}
+            {outputs.includes("antistatic") && (
+              <label className="check">
+                <input type="checkbox" checked={ionize} onChange={(e) => setIonize(e.target.checked)} />{" "}
+                {t("Ionizzatore antistatico durante il lavoro (utile con plastica e acrilico)")}
+              </label>
+            )}
+            {outputs.includes("vacuum") && (
+              <>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api.cncMachineOutput(machineId, "vacuum", !status?.outputs?.vacuum))}>
+                  {status?.outputs?.vacuum ? t("Spegni l'aspirazione") : t("Accendi l'aspirazione")}
+                </button>{" "}
+              </>
+            )}
             <button type="button" className="btn btn-primary" disabled={!ready || !finalChecks.every(Boolean) || !sel} onClick={() => void launch("vero")}>
               {t("Avvia il lavoro vero")}
             </button>

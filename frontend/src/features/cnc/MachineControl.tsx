@@ -65,6 +65,11 @@ export default function MachineControl({
   const [found, setFound] = useState<{ name: string; host: string; port: number; state: string | null }[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const isMakera = (machine?.gcode_dialect ?? "") === "smoothieware";
+  // Modello Makera dal profilo (2026-12-06): uscite e telecamera cambiano
+  // fra Z1, Carvera e Carvera Air (engine services/cnc/makera_models.py).
+  const mk = (machine?.makera ?? {}) as { model?: string; outputs?: string[]; camera?: boolean };
+  const outs = mk.outputs ?? ["light", "vacuum", "air", "antistatic", "fan"];
+  const short = mk.model === "C1" ? "Carvera" : mk.model === "CA1" ? "Carvera Air" : "Z1";
 
   useEffect(() => {
     setStatus(null);
@@ -278,7 +283,7 @@ export default function MachineControl({
           <div className="empty">
             <div className="empty-title">{t("Controllo diretto non disponibile per questa macchina")}</div>
             <div className="empty-sub">
-              {t("Il controllo da OrcaForge (spostamenti, azzeramento, luce…) per ora funziona con la Makera Z1. Per questa macchina usa il suo programma di controllo; da OrcaForge puoi preparare e scaricare il file.")}
+              {t("Il controllo da OrcaForge (spostamenti, azzeramento, luce…) per ora funziona con le Makera Z1 e Carvera. Per questa macchina usa il suo programma di controllo; da OrcaForge puoi preparare e scaricare il file.")}
             </div>
           </div>
         </div>
@@ -288,8 +293,8 @@ export default function MachineControl({
         <div className="panel cnc-connect">
           <h3>{t("Collega la macchina")}</h3>
           <ol className="account-steps">
-            <li>{t("Accendi la Z1 e aspetta che finisca di andare all'origine (si muove da sola all'accensione).")}</li>
-            <li>{t("Il PC e la Z1 devono essere sulla stessa rete Wi-Fi (la Z1 si collega alla rete con l'app Makera).")}</li>
+            <li>{t("Accendi la {{m}} e aspetta che finisca di andare all'origine (si muove da sola all'accensione).", { m: short })}</li>
+            <li>{t("Il PC e la {{m}} devono essere sulla stessa rete Wi-Fi (la {{m}} si collega alla rete con l'app Makera).", { m: short })}</li>
             <li>{t("Premi «Cerca in rete» e scegli la tua macchina.")}</li>
           </ol>
           <button className="btn btn-primary" disabled={scanning || machineId === ""} onClick={() => void scan()}>
@@ -367,15 +372,15 @@ export default function MachineControl({
         <FirstMoves machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
       </details>
 
-      <Z1Probe machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
+      <Z1Probe machineId={machineId} model={mk.model ?? "Z1P"} status={status} busy={busy} run={(fn) => void run(fn)} />
 
       {/* Lavoro guidato (2026-11-27): sonda, pezzo, zeri, prova in aria, lavoro */}
       <details className="panel first-moves guided-job">
-        <summary>{t("Lavoro guidato con la Z1: dalla sonda al pezzo finito")}</summary>
-        <GuidedJob machineId={machineId} status={status} busy={busy} run={(fn) => void run(fn)} />
+        <summary>{t("Lavoro guidato con la {{m}}: dalla sonda al pezzo finito", { m: short })}</summary>
+        <GuidedJob machineId={machineId} outputs={outs} status={status} busy={busy} run={(fn) => void run(fn)} />
       </details>
 
-      <Z1Camera machineId={machineId} />
+      {mk.camera !== false && <Z1Camera machineId={machineId} />}
 
       <Z1Files machineId={machineId} />
 
@@ -499,47 +504,51 @@ export default function MachineControl({
         </div>
 
         <div className="panel">
-          <h3>{t("Luce e aspirazione")}</h3>
+          <h3>{outs.includes("vacuum") ? t("Luce e aspirazione") : t("Luce e ventola")}</h3>
           <div className="cnc-outputs">
-            <button
+            {outs.includes("light") && <button
               className={"btn " + (outputs.light ? "btn-primary" : "btn-secondary")}
               disabled={busy || machineId === ""}
               onClick={() => void run(() => api.cncMachineOutput(machineId, "light", !outputs.light))}
             >
               {outputs.light ? t("Luce accesa") : t("Luce spenta")}
-            </button>
-            <button
+            </button>}
+            {outs.includes("vacuum") && <button
               className={"btn " + (outputs.vacuum ? "btn-primary" : "btn-secondary")}
               disabled={busy || machineId === ""}
-              title={t("Uscita extra della Z1 (Extend output): serve solo se ci hai collegato un aspiratore.")}
+              title={mk.model === "C1"
+                ? t("Aspiratore della Carvera: tira via polvere e trucioli mentre fresi.")
+                : t("Uscita extra della Z1 (Extend output): serve solo se ci hai collegato un aspiratore.")}
               onClick={() => void run(() => api.cncMachineOutput(machineId, "vacuum", !outputs.vacuum))}
             >
               {outputs.vacuum ? t("Aspirazione accesa") : t("Aspirazione spenta")}
-            </button>
-            <button
+            </button>}
+            {outs.includes("air") && <button
               className={"btn " + (outputs.air ? "btn-primary" : "btn-secondary")}
               disabled={busy || machineId === ""}
-              title={t("Soffio d'aria dal mandrino sul pezzo: tiene via i trucioli dalla fresa.")}
+              title={mk.model === "C1"
+                ? t("Aria compressa sul pezzo (serve il compressore collegato alla Carvera): tiene via i trucioli dalla fresa.")
+                : t("Soffio d'aria dal mandrino sul pezzo: tiene via i trucioli dalla fresa.")}
               onClick={() => void run(() => api.cncMachineOutput(machineId, "air", !outputs.air))}
             >
               {outputs.air ? t("Soffio d'aria acceso") : t("Soffio d'aria spento")}
-            </button>
-            <button
+            </button>}
+            {outs.includes("antistatic") && <button
               className={"btn " + (outputs.antistatic ? "btn-primary" : "btn-secondary")}
               disabled={busy || machineId === ""}
               title={t("Ionizzatore antistatico: toglie l'elettricità statica che fa attaccare i trucioli (plastica, acrilico).")}
               onClick={() => void run(() => api.cncMachineOutput(machineId, "antistatic", !outputs.antistatic))}
             >
               {outputs.antistatic ? t("Ionizzatore acceso") : t("Ionizzatore spento")}
-            </button>
-            <button
+            </button>}
+            {outs.includes("fan") && <button
               className={"btn " + (outputs.fan ? "btn-primary" : "btn-secondary")}
               disabled={busy || machineId === ""}
-              title={t("Ventola della macchina: raffredda l'elettronica e l'interno della Z1.")}
+              title={t("Ventola della macchina: raffredda l'elettronica e l'interno della {{m}}.", { m: short })}
               onClick={() => void run(() => api.cncMachineOutput(machineId, "fan", !outputs.fan))}
             >
               {outputs.fan ? t("Ventola macchina accesa") : t("Ventola macchina spenta")}
-            </button>
+            </button>}
           </div>
           <div className="muted small">{t("Lo stato è quello letto dalla macchina.")}</div>
         </div>

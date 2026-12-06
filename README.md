@@ -83,6 +83,7 @@ Ultima verifica completa: 3 dicembre 2026.
 | Snapmaker U1 | Stampe complete; stato, filamenti delle 4 testine, luce e fotocamera |
 | Bambu Lab A1 mini | Stampe complete |
 | Makera Z1 Pro (CNC) | Collegamento, stato, movimento degli assi, luce, soffio d'aria sul pezzo, ionizzatore, ventola della macchina, elenco dei file, fotocamera. **Una lavorazione completa non è ancora stata fatta.** |
+| Makera Carvera e Carvera Air (CNC e modulo laser) | **Mai provate su una macchina vera.** Ogni comando (modello, corsa degli assi, luce, aspiratore, aria compressa, ventola, cambio utensile, sonda, memoria) è controllato sul firmware ufficiale di Makera e su un simulatore. |
 
 **Prove automatiche (senza macchine)**
 

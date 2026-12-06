@@ -24,11 +24,15 @@ export function toolName(n: number | undefined, t: (s: string, o?: Record<string
 
 export default function Z1Probe({
   machineId,
+  model = "Z1P",
   status,
   busy,
   run,
 }: {
   machineId: string;
+  // "Z1P" (Z1 / Z1 Pro), "C1" (Carvera), "CA1" (Carvera Air): le spiegazioni
+  // passo passo qui sotto sono quelle della Z1; per le Carvera una sola nota
+  model?: string;
   status: CncMachineStatus | null;
   busy: boolean;
   run: (fn: () => Promise<unknown>) => void;
@@ -42,7 +46,7 @@ export default function Z1Probe({
 
   return (
     <div className="panel z1-probe">
-      <h3>{t("La sonda della Z1")}</h3>
+      <h3>{model === "Z1P" ? t("La sonda della Z1") : t("La sonda")}</h3>
 
       <div className={"z1-probe-live" + (isProbe ? " is-probe" : "")}>
         <span className="muted small">{t("Ora nel mandrino c'è:")}</span>{" "}
@@ -70,6 +74,16 @@ export default function Z1Probe({
         </div>
       )}
 
+      {model !== "Z1P" && (
+        <div className="muted small">
+          {model === "C1"
+            ? t("Sulla Carvera la sonda 3D senza fili sta nella rastrelliera degli utensili: con il cambio utensile automatico la macchina la prende e la rimette da sola. Tienila carica.")
+            : t("Sulla Carvera Air la sonda si monta a mano nel mandrino al posto della fresa; quando la macchina si ferma per il cambio, montala e premi «Montato, continua».")}{" "}
+          {t("Serve per lo zero Z sulla superficie del pezzo e per la livellazione.")}
+        </div>
+      )}
+
+      {model === "Z1P" && <>
       <details open={!isProbe}>
         <summary>{t("Cos'è e a cosa serve")}</summary>
         <ul>
@@ -121,6 +135,7 @@ export default function Z1Probe({
           <li>{t("Sonde e accessori hanno il codolo della loro misura: se hai cambiato la pinza del mandrino, rimetti quella giusta.")}</li>
         </ul>
       </details>
+      </>}
     </div>
   );
 }

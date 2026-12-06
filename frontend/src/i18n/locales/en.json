@@ -5058,5 +5058,17 @@
   "Per il taglio scegli «Taglio»: la casella giusta è la più veloce che cade da sola. Poi misura il kerf come nel test dedicato.": "For cutting choose “Cutting”: the right square is the fastest one that drops out on its own. Then measure the kerf as in the dedicated test.",
   "La «Prova materiale» incide una griglia: ogni casella ha la sua potenza e la sua velocità, così si confrontano sulla stessa lastra.": "The “Material test” engraves a grid: each square has its own power and speed, so they can be compared on the same sheet.",
   "Scegliere potenza e velocità di incisione e taglio leggendo la griglia di prova.": "Choose engraving and cutting power and speed by reading the test grid.",
-  "Incidere e tagliare in sicurezza: tipi di laser e nanometri, messa a fuoco, potenza, velocità, kerf, foto, scatole a incastro, galvo e MOPA.": "Engraving and cutting safely: laser types and nanometres, focus, power, speed, kerf, photos, finger-joint boxes, galvo and MOPA."
+  "Incidere e tagliare in sicurezza: tipi di laser e nanometri, messa a fuoco, potenza, velocità, kerf, foto, scatole a incastro, galvo e MOPA.": "Engraving and cutting safely: laser types and nanometres, focus, power, speed, kerf, photos, finger-joint boxes, galvo and MOPA.",
+  "Il controllo da OrcaForge (spostamenti, azzeramento, luce…) per ora funziona con le Makera Z1 e Carvera. Per questa macchina usa il suo programma di controllo; da OrcaForge puoi preparare e scaricare il file.": "Control from OrcaForge (moves, zeroing, light…) currently works with the Makera Z1 and Carvera. For this machine use its own control program; from OrcaForge you can prepare and download the file.",
+  "Accendi la {{m}} e aspetta che finisca di andare all'origine (si muove da sola all'accensione).": "Turn on the {{m}} and wait until it finishes homing (it moves by itself at power-on).",
+  "Il PC e la {{m}} devono essere sulla stessa rete Wi-Fi (la {{m}} si collega alla rete con l'app Makera).": "The PC and the {{m}} must be on the same Wi-Fi network (the {{m}} joins the network through the Makera app).",
+  "Lavoro guidato con la {{m}}: dalla sonda al pezzo finito": "Guided job with the {{m}}: from the probe to the finished part",
+  "Aspiratore della Carvera: tira via polvere e trucioli mentre fresi.": "Carvera dust extraction: removes dust and chips while you mill.",
+  "Aria compressa sul pezzo (serve il compressore collegato alla Carvera): tiene via i trucioli dalla fresa.": "Compressed air on the workpiece (needs the compressor connected to the Carvera): keeps chips away from the bit.",
+  "Ventola della macchina: raffredda l'elettronica e l'interno della {{m}}.": "Machine fan: cools the electronics and the inside of the {{m}}.",
+  "Luce e ventola": "Light and fan",
+  "La sonda": "The probe",
+  "Sulla Carvera la sonda 3D senza fili sta nella rastrelliera degli utensili: con il cambio utensile automatico la macchina la prende e la rimette da sola. Tienila carica.": "On the Carvera the wireless 3D probe sits in the tool rack: with the automatic tool changer the machine picks it up and puts it back by itself. Keep it charged.",
+  "Sulla Carvera Air la sonda si monta a mano nel mandrino al posto della fresa; quando la macchina si ferma per il cambio, montala e premi «Montato, continua».": "On the Carvera Air you fit the probe in the spindle by hand instead of the bit; when the machine stops for the change, fit it and press “Mounted, continue”.",
+  "Serve per lo zero Z sulla superficie del pezzo e per la livellazione.": "It is used for the Z zero on the workpiece surface and for levelling."
 }

@@ -35,6 +35,12 @@ _MAX_DELAY = 0.05      # sleep massimo tra un frame e l'altro (spec: <= 0.05)
 _SUSPEND_LAG = 0.05    # ritardo Wait -> Pause durante "suspend"
 _RECV_TIMEOUT = 0.25   # timeout accept/recv: permette lo stop senza deadlock
 _MODEL_LINE = "model = Z1 Pro, 4, 4, 0, {state}"
+# Carvera (CarveraFirmware SimpleShell::model_command): niente stato in coda
+_MODEL_LINES = {"Z1P": _MODEL_LINE, "C1": "model = C1, 1, 5, 0", "CA1": "model = CA1, 2, 0, 0"}
+# soft endstop per modello (config.default / config2.default della Carvera)
+_LIMITS = {"Z1P": ((-206.0, -1.0), (-206.0, -1.0), (-102.0, -1.0)),
+           "C1": ((-371.0, -1.0), (-250.0, -1.0), (-135.0, -1.0)),
+           "CA1": ((-302.0, -1.0), (-212.0, -1.0), (-121.0, -1.0))}
 
 # Classificazione dei comandi testuali (frame 0xA2)
 _RE_M220 = re.compile(r"^M220\s+S\s*(\d+(?:\.\d+)?)", re.I)
@@ -42,9 +48,8 @@ _RE_M223 = re.compile(r"^M223\s+S\s*(\d+(?:\.\d+)?)", re.I)
 _RE_M3 = re.compile(r"^M3\b", re.I)
 _RE_M5 = re.compile(r"^M5\b", re.I)
 _RE_GCODE = re.compile(r"^[GFM]\d")
-_RE_OUTPUT = re.compile(r"^M(821|822|851|852|811|812|801|802|331\.4|332\.4|331\.1|332\.1)(?![\d.])", re.I)
+_RE_OUTPUT = re.compile(r"^M(821|822|851|852|811|812|801|802|331\.4|332\.4|331\.1|332\.1|7|9)(?![\d.])", re.I)
 _RE_GWORD = re.compile(r"\bG(\d+)\b", re.I)
-_SIM_LIMITS = ((-206.0, -1.0), (-206.0, -1.0), (-102.0, -1.0))
 _RE_AXIS = re.compile(r"([XYZ])([-+]?(?:\d+(?:\.\d+)?|\.\d+))", re.I)
 
 
@@ -64,7 +69,10 @@ class Z1Sim:
         delay: float = 0.001,
         soft_limits: bool = False,
         start_mpos: tuple | None = None,
+        model: str = "Z1P",
     ) -> None:
+        # modello simulato: "Z1P" (default), "C1" Carvera, "CA1" Carvera Air
+        self.model = model
         # Iniezione guasti e ritardi (delay clampato a 0..0.05)
         self._estop = bool(estop)
         self._drop_acks = drop_acks
@@ -274,11 +282,19 @@ class Z1Sim:
         if cmd == "model":
             # handshake: SOLO la riga model (comando di shell: il firmware
             # reale non manda "ok")
-            self._send_info([_MODEL_LINE.format(state=self._state)])
+            self._send_info([_MODEL_LINES[self.model].format(state=self._state)])
         elif cmd == "diagnose":
             # diagnostics 0x82: I=1 se boot estop, 0 altrimenti
             payload = (f"{{S:0,0|V:{int(self._fan)},{30 if self._fan else 0}|F:{int(self._air)},{50 if self._air else 0}|G:{int(self._light)},0,0,"
                        f"{int(self._vacuum)},80|I:{1 if self._estop else 0}}}")
+            if self.model == "C1":
+                # Kernel::get_diagnose_string: V = aspiratore, R = aria;
+                # G[3] (extendout) sempre 0 per un errore del firmware
+                payload = (f"{{S:0,0|V:{int(self._vacuum)},{80 if self._vacuum else 0}|F:0,0"
+                           f"|G:{int(self._light)},0,0,0,0|T:0|R:{int(self._air)}|C:0}}")
+            elif self.model == "CA1":
+                payload = (f"{{S:0,0|V:{int(self._fan)},{100 if self._fan else 0}|F:0,0"
+                           f"|G:{int(self._light)},0,0,0,0|T:0}}")
             self._send(z1proto.FRAME_TYPES["diagnostics"],
                        payload.encode("ascii"))
         elif cmd == "$H":
@@ -345,7 +361,23 @@ class Z1Sim:
             m_out = _RE_OUTPUT.match(cmd)
             if m_out is not None:
                 code = m_out.group(1)
-                if code in ("821", "822"):
+                if self.model != "Z1P":
+                    # Carvera: M801/M802 = aspiratore (C1) o ventola (CA1),
+                    # M7/M9 = aria (solo C1); M331.x/M851/M811 non toccano
+                    # le uscite simulate
+                    if code in ("821", "822"):
+                        self._light = code == "821"
+                    elif code in ("801", "802") and self.model == "C1":
+                        self._vacuum = code == "801"
+                    elif code in ("801", "802"):
+                        self._fan = code == "801"
+                    elif code in ("7", "9") and self.model == "C1":
+                        self._air = code == "7"
+                    self._send_info(["ok"])
+                    return
+                if code in ("7", "9"):
+                    pass                      # Z1 Pro: M7/M9 disattivati
+                elif code in ("821", "822"):
                     self._light = code == "821"
                 elif code in ("801", "802"):
                     self._fan = code == "801"
@@ -424,7 +456,7 @@ class Z1Sim:
                 new[axis] = v + self._offset[axis]
         if self._soft_limits:
             for axis in range(3):
-                lo, hi = _SIM_LIMITS[axis]
+                lo, hi = _LIMITS[self.model][axis]
                 if not lo - 1e-6 <= new[axis] <= hi + 1e-6:
                     self.halt(4, f"ALARM: Soft Endstop {'XYZ'[axis]} was exceeded")
                     return
@@ -456,8 +488,11 @@ class Z1Sim:
             f"|MPos:{m[0]:.4f},{m[1]:.4f},{m[2]:.4f},0.0000,0.0000"
             f"|WPos:{w[0]:.4f},{w[1]:.4f},{w[2]:.4f},0.0000,0.0000"
             f"|F:0.0,6000.0,{self._feed_override:.1f}"
-            f"|S:0.0,0.0,{self._spindle_override:.1f},0,32.5,38.1,{int(self._blowing)},0,0,{int(self._antistatic)}"
-            f"|T:{self._tool},0.000,{self._tool_target}|L:0, 0, 0, 0.0, 100.0"
+            + (f"|S:0.0,0.0,{self._spindle_override:.1f},0,32.5,38.1,{int(self._blowing)},0,0,{int(self._antistatic)}"
+               if self.model == "Z1P" else
+               # Carvera: 9 valori (niente ionizzatore)
+               f"|S:0.0,0.0,{self._spindle_override:.1f},0,32.5,38.1,0,0,0")
+            + f"|T:{self._tool},0.000,{self._tool_target}|L:0, 0, 0, 0.0, 100.0"
         )
         # campi opzionali: P solo in Run/Pause, H solo in Alarm (poi C)
         if self._state in ("Run", "Pause"):

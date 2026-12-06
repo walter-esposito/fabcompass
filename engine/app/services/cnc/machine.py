@@ -88,10 +88,7 @@ def _read_ack(s) -> None:
 
 def _send_makera(machine, lines: List[str], mid) -> dict:
     """Invio reale a macchina Makera (framed TCP, reference OpenSpindle MIT)."""
-    from . import makera_link
-
-    host, port = _link_target(machine)
-    link = makera_link.MakeraLink(host, port)
+    link = _link_for(machine)
     try:
         _check_active_tool(link.status(), lines)
         link.send_lines(lines)
@@ -132,7 +129,30 @@ def _link_for(machine):
     from . import makera_link
 
     host, port = _link_target(machine)
-    return makera_link.MakeraLink(host, port)
+    link = makera_link.MakeraLink(host, port)
+    try:
+        _check_model(machine, link)
+    except Exception:
+        link.close()
+        raise
+    return link
+
+
+def _check_model(machine, link) -> None:
+    """Il profilo scelto deve essere quello della macchina collegata: una
+    Carvera ha corsa, uscite e soffio diversi dalla Z1 e un programma fatto
+    per l'una non va mandato all'altra."""
+    from . import makera_models
+
+    m = machine.model_dump() if hasattr(machine, "model_dump") else (machine or {})
+    want = makera_models.by_key(m.get("makera_model"))
+    got = getattr(link, "model", None)
+    if want is None or got is None or makera_models.same_family(want, got):
+        return
+    raise RuntimeError(
+        f"all'indirizzo salvato risponde una {got['name']}, ma il profilo scelto è "
+        f"«{m.get('name') or want['name']}»: scegli il profilo {got['name']} (o correggi "
+        "l'indirizzo IP) e riprova.")
 
 
 def _link_target(machine):

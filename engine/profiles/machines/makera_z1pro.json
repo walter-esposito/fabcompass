@@ -8,6 +8,8 @@
   "home_origin": "min",
   "gcode_dialect": "smoothieware",
   "postprocessor": "makera_smoothieware",
+  "makera_model": "Z1P",
+  "makera": {"model": "Z1P", "outputs": ["light", "vacuum", "air", "antistatic", "fan"], "camera": true, "atc": false},
   "spindle": {"max_rpm": 12000, "collet": "1/8in (3.175 mm)"},
   "air_assist": true,
   "work_origin": "angolo in basso a sinistra (Anchor 1), offset X/Y = 0",
@@ -18,4 +20,3 @@
   "limits": {"max_feed": 15000, "max_rapid": 20000},
   "notes": "Fonti: Makera Wiki (Z1 Manual/QuickStart, Supported Codes, Speeds & Feeds) + FAQ ufficiale makera.com - agg. 2026-10. Mandrino max 12000 rpm (utensili metal; 10000 legno/plastica). Firmware basato su Smoothieware (NON Grbl): vedere engine/app/services/cnc/makera_post.py. Riferimento post-processor ufficiale: GitHub MakeraInc/CarveraProfiles. Bed: 200x200x100 mm (3 assi) + 4 asse 80x150 mm (rotary opzionale) - fonte FAQ ufficiale makera.com 2026-10 (confidenza alta, Z1); Z1 Pro stesso chassis: verificare su macchina. Fase 1 (2026-11-09): invio e comandi via protocollo framed TCP (reference OpenSpindle, MIT); al primo collegamento immettere connection.host (IP della macchina, porta 2222)."
 }
-

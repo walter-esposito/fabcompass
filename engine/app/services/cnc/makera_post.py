@@ -18,6 +18,12 @@ Differenze chiave rispetto a Grbl (già applicate qui):
 - Modulo laser (fase 2): M321..M325. Luci: M821 (on) / M822 (off).
 
 Cambio utensile sulla Z1 Pro: manuale (leva) -> si emette un commento di conferma.
+
+Famiglia Carvera (2026-12-06, MakeraInc/CarveraFirmware v1.0.9): niente
+M331.1 (solo modi 0 e 3 di M331 esistono), l'aria compressa sul pezzo e'
+M7/M9 sulla Carvera (switch.air in config.default); la Carvera Air non ha
+l'aria (switch.air commentato in config2.default). Il profilo dice il modello
+in "makera_model" ("Z1P", "C1", "CA1").
 """
 
 from __future__ import annotations
@@ -47,6 +53,13 @@ class MakeraPost:
     def __init__(self, machine: dict):
         self.machine = machine or {}
         self.air_assist = bool(self.machine.get("air_assist"))
+        self.model = str(self.machine.get("makera_model") or "Z1P")
+        if self.model == "CA1":
+            self.air_assist = False        # la Carvera Air non ha l'aria
+        if self.model in ("C1", "CA1"):
+            self.air_on, self.air_off = "M7", "M9"     # aria compressa (C1)
+        else:
+            self.air_on, self.air_off = f"M331.1 S{AIR_PCT}", "M332.1"  # soffio col mandrino
 
     def to_gcode(self, moves: List[Move]) -> str:
         lines: List[str] = []
@@ -55,12 +68,13 @@ class MakeraPost:
         lines.append("G17")            # piano XY
         lines.append(comment("OrcaForge - Makera (Smoothieware)"))
         if self.air_assist:
-            lines.append(f"M331.1 S{AIR_PCT}")   # soffio automatico col mandrino
+            lines.append(self.air_on)
         for mv in moves:
             if mv.comment:
                 lines.append(comment(mv.comment))
             if mv.tool:
-                lines.append(comment(f"{mv.tool} - CAMBIO UTENSILE MANUALE (leva)"))
+                lines.append(comment(f"{mv.tool} - CAMBIO UTENSILE" if self.model == "C1"
+                                     else f"{mv.tool} - CAMBIO UTENSILE MANUALE (leva)"))
             if mv.m:
                 extra = f" S{_fmt(mv.s)}" if (mv.s and mv.m in ("M3", "M4")) else ""
                 lines.append(f"{mv.m}{extra}")
@@ -81,6 +95,6 @@ class MakeraPost:
                     lines.append(" ".join(parts))
         lines.append("M5")             # mandrino off
         if self.air_assist:
-            lines.append("M332.1")     # soffio automatico off
+            lines.append(self.air_off)
         lines.append("M30")            # fine programma (Makera)
         return "\n".join(lines) + "\n"

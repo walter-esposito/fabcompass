@@ -1,0 +1,22 @@
+{
+  "id": "makera_carvera_air",
+  "name": "Makera Carvera Air",
+  "brand": "Makera",
+  "model": "Carvera Air (CA1)",
+  "process": "cnc",
+  "bed": {"x": 300.0, "y": 200.0, "z": 115.0},
+  "home_origin": "min",
+  "gcode_dialect": "smoothieware",
+  "postprocessor": "makera_smoothieware",
+  "makera_model": "CA1",
+  "makera": {"model": "CA1", "outputs": ["light", "fan"], "camera": false, "atc": false},
+  "spindle": {"max_rpm": 13000, "collet": "1/8in (3.175 mm)"},
+  "air_assist": false,
+  "work_origin": "angolo in basso a sinistra (Anchor 1), offset X/Y = 0",
+  "tool_change": "manuale a leva (Quick Tool Change)",
+  "probe": "sonda con filo (Z) + misura utensile; auto-leveling",
+  "connection": {"type": "tcp", "host": null, "port": 2222, "wifi_ssid": "Carvera_Air", "bluetooth": false},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 15000, "max_rapid": 20000},
+  "notes": "Integrata il 2026-12-06 SENZA macchina vera: ogni comando e' verificato sul firmware ufficiale MakeraInc/CarveraFirmware v1.0.9 (riga 'model = CA1, 2, ...', config2.default: ventola macchina M801/M802, luce M821/M822, niente aria (switch.air commentato), soft endstop -302/-212/-121, quota di sgombero Z -3, mandrino 13000 rpm), engine/app/services/cnc/makera_models.py. Stesso protocollo della Z1 (TCP 2222, frame 0x8668). Area di lavoro dichiarata da Makera 300x200 mm; corsa Z dal soft endstop (121 mm) meno il margine. Da confermare su una Carvera Air vera."
+}
