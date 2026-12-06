@@ -10,7 +10,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.1.0-beta), Windows.** Le funzioni principali sono
+> **Stato: beta pubblica (0.2.0-beta), Windows.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 
@@ -77,7 +77,7 @@ Dettagli e stato delle prove: [docs/compatibilita.md](docs/compatibilita.md).
 
 ## Cosa è stato provato
 
-Ultima verifica completa: 3 dicembre 2026.
+Ultima verifica completa: 6 dicembre 2026.
 
 **Prove sulle macchine vere**
 
@@ -91,7 +91,7 @@ Ultima verifica completa: 3 dicembre 2026.
 
 **Prove automatiche (senza macchine)**
 
-- 1428 test automatici del motore, tutti superati, più la compilazione
+- 1517 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

@@ -1,6 +1,6 @@
 [package]
 name = "orcaforge"
-version = "0.1.0-beta"
+version = "0.2.0-beta"
 description = "OrcaForge desktop shell (Tauri v2)"
 edition = "2021"
 
