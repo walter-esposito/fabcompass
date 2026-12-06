@@ -84,6 +84,7 @@ Ultima verifica completa: 3 dicembre 2026.
 | Bambu Lab A1 mini | Stampe complete |
 | Makera Z1 Pro (CNC) | Collegamento, stato, movimento degli assi, luce, soffio d'aria sul pezzo, ionizzatore, ventola della macchina, elenco dei file, fotocamera. **Una lavorazione completa non è ancora stata fatta.** |
 | Makera Carvera e Carvera Air (CNC e modulo laser) | **Mai provate su una macchina vera.** Ogni comando (modello, corsa degli assi, luce, aspiratore, aria compressa, ventola, cambio utensile, sonda, memoria) è controllato sul firmware ufficiale di Makera e su un simulatore. |
+| Laser galvo con scheda JCZ/EZCAD2 (ComMarker B4 e laser UV/verdi) e foto nel cristallo K9 | **Nessun lavoro laser vero.** Collegamento diretto via USB senza EZCAD: protocollo, luce rossa, punti e asse Z provati solo sul simulatore della scheda. Sul B4 (fibra 1064 nm) OrcaForge usa solo la luce rossa; dentro il cristallo servono laser verdi o UV. |
 
 **Prove automatiche (senza macchine)**
 

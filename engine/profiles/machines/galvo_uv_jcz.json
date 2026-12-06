@@ -1,0 +1,17 @@
+{
+  "id": "galvo_uv_jcz",
+  "name": "Laser UV galvo (scheda JCZ/EZCAD2)",
+  "brand": "Generico",
+  "model": "UV 355 nm 3-5 W, galvo, scheda JCZ LMC",
+  "process": "laser",
+  "bed": {"x": 110.0, "y": 110.0, "z": 0.0},
+  "home_origin": "center",
+  "gcode_dialect": "jcz_galvo",
+  "postprocessor": "jcz_galvo",
+  "spindle": {},
+  "laser": {"max_power_w": 5, "wavelength_nm": 355, "source": "uv", "power_unit": "percent", "default_power": 60},
+  "galvo": {"board": "jcz_lmc", "lens_mm": 110.0, "z_axis": null},
+  "connection": {"type": "usb_galvo", "vid": "0x9588", "pid": "0x9899"},
+  "file_extension": ".ply",
+  "notes": "Profilo generico per i laser UV con specchi e scheda JCZ LMC (EZCAD2), i piu' usati per incidere dentro il cristallo K9. Lente 110 x 110 mm: se la tua e' diversa cambia galvo.lens_mm. Asse Z motorizzato collegato alla scheda: imposta galvo.z_axis = {\"steps_per_mm\": ..., \"invert\": false} (passi del motore per mm, dal manuale o da EZCAD) per i lavori a piu' strati. Mai provato su una macchina vera (2026-12-06)."
+}

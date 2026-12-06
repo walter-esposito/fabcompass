@@ -27,6 +27,7 @@ import Wizard from "../../components/Wizard";
 import BusyIndicator from "../../components/BusyIndicator";
 // ToolpathViewer vive ancora in features/cnc: in fase 1 si sposterà in ui/ condivisa.
 import ToolpathViewer from "../cnc/ToolpathViewer";
+import CrystalPanel from "./CrystalPanel";
 import BoxGenerator from "./BoxGenerator";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -76,8 +77,8 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "prova">("disegno");
-  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "prova"] as const, setTab);
+  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "prova" | "cristallo">("disegno");
+  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "prova", "cristallo"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   // anteprima della foto trasformata in linee (ImageToLines), nel riquadro grande
@@ -108,7 +109,8 @@ export default function LaserPage() {
     api
       .machines()
       .then((m) => {
-        const laser = m.filter((x) => x.process === "laser");
+        // i galvo JCZ (B4, UV) non usano il G-code: solo nella scheda Cristallo
+        const laser = m.filter((x) => x.process === "laser" && x.gcode_dialect !== "jcz_galvo");
         setMachines(laser);
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
@@ -206,6 +208,8 @@ export default function LaserPage() {
               ? t("Portachiavi, targhette, sottobicchieri, segnalibri, scritte piene e i tuoi disegni: con copie e incastro sul foglio.")
               : tab === "prova"
               ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
+              : tab === "cristallo"
+              ? t("Una foto dentro un blocco di cristallo K9, a puntini, con un laser verde o UV collegato direttamente: niente EZCAD.")
               : tab === "casse"
               ? t("Crea una scatola a incastro dalle misure in millimetri: il disegno dei pezzi si aggiorna da solo e da lì prepari il taglio laser.")
               : t("Incidi o taglia legno, compensato, cartone, plexiglass… da un disegno 2D: 1 file → 2 operazioni → 3 anteprima → 4 invio. I valori consigliati sono già compilati.")}
@@ -222,6 +226,7 @@ export default function LaserPage() {
           { id: "foto", label: "Foto", thumb: "laser-foto" },
           { id: "casse", label: "Casse", thumb: "laser-scatola" },
           { id: "prova", label: "Prova materiale", thumb: "laser-prova" },
+          { id: "cristallo", label: "Cristallo", thumb: "laser-cristallo" },
         ]}
       />
 
@@ -236,6 +241,8 @@ export default function LaserPage() {
         />
       ) : tab === "prova" ? (
         <LaserIdeas key="prova" only={["prova"]} intro={t("Ogni casella è incisa con una potenza (righe) e una velocità (colonne) diverse: guarda quale viene meglio e usa quei valori.")} />
+      ) : tab === "cristallo" ? (
+        <CrystalPanel />
       ) : tab === "casse" ? <BoxGenerator /> : (
         <>
         {/* Passi in alto, uno alla volta (2026-11-25): disegno, laser,

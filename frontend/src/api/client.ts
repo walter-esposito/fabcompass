@@ -303,6 +303,40 @@ export interface FacingPreview {
   preview: Preview;
 }
 
+export interface CrystalParams {
+  photo_b64: string;
+  machine_id?: string | null;
+  block: number[];
+  mode: "2d" | "3d";
+  width?: number | null;
+  pitch: number;
+  layers: number;
+  layer_gap: number;
+  relief: number;
+  subject: boolean;
+  gamma?: number;
+}
+
+export interface CrystalPreview {
+  summary: { points: number; layers: number; minutes: number; x: number[] | null; y: number[] | null; depth: number[] | null; notes: string[] };
+  front_png_b64: string;
+  side_png_b64: string;
+  manual_focus_mm?: number;
+  laser?: { family: string; verdict: string; inside_ok: boolean; note: string | null };
+  blocked?: string[];
+}
+
+export interface GalvoState {
+  connected: boolean;
+  sim: boolean;
+  fire: boolean;
+  tracing: boolean;
+  info: { serial: string; version: number[] } | null;
+  job: { phase: string; layer?: number; layers?: number; points?: number; done?: number; error?: string };
+  driver?: { present: boolean | null; driver: string | null; ok: boolean | null; name: string | null };
+  sim_state?: { light: boolean; jumps: number; fired: number };
+}
+
 export const api = {
   health: () => http<Health>("/health"),
   machines: () => http<MachineProfile[]>("/api/machines"),
@@ -585,6 +619,25 @@ export const api = {
   // Generatore di casse (laser): piattina 2D da misure + job laser.
   // con machineId i pannelli si incastrano sul piano della macchina
   // (anche girati) e, se non ci stanno, si dividono in piu' fogli (sheets)
+  // cristallo K9 e laser galvo JCZ via USB (2026-12-06)
+  crystalPreview: (p: CrystalParams) =>
+    http<CrystalPreview>("/api/laser/crystal/preview", { method: "POST", body: JSON.stringify(p) }),
+  crystalPly: async (p: CrystalParams): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/laser/crystal/ply`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
+  galvoState: (machineId: string) => http<GalvoState>(`/api/galvo/${machineId}/state`),
+  galvoConnect: (machineId: string, sim: boolean) =>
+    http<GalvoState>(`/api/galvo/${machineId}/connect`, { method: "POST", body: JSON.stringify({ sim }) }),
+  galvoDisconnect: (machineId: string) => http<GalvoState>(`/api/galvo/${machineId}/disconnect`, { method: "POST" }),
+  galvoFrame: (machineId: string, r: { x0: number; y0: number; x1: number; y1: number; seconds?: number }) =>
+    http<GalvoState>(`/api/galvo/${machineId}/frame`, { method: "POST", body: JSON.stringify(r) }),
+  galvoStop: (machineId: string) => http<GalvoState>(`/api/galvo/${machineId}/stop`, { method: "POST" }),
+  galvoCrystalStart: (machineId: string, p: CrystalParams & { dwell_us: number; power: number; freq_khz: number; confirmations: string[]; sim: boolean }) =>
+    http<GalvoState>(`/api/galvo/${machineId}/crystal/start`, { method: "POST", body: JSON.stringify(p) }),
   laserBox: (p: BoxParams, machineId?: string) =>
     http<BoxFlatPreview>("/api/laser/box", {
       method: "POST",

@@ -35,7 +35,8 @@ hiddenimports = collect_submodules("app") + [
     "uvicorn.lifespan.on", "multipart", "python_multipart",
 ]
 # librerie con file dati o librerie native proprie
-for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fullcontrol", "segno", "paho"):
+for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fullcontrol", "segno", "paho",
+            "usb", "libusb_package"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

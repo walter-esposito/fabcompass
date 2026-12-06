@@ -25,3 +25,8 @@ onnxruntime>=1.17
 # Filtri e distanze sulle griglie (oggetto 3D da foto, ritocchi, foto
 # laser, sagome): era usato ma mancava qui. Licenza BSD-3-Clause
 scipy>=1.11
+# Laser galvo con scheda JCZ/EZCAD collegati via USB (2026-12-06):
+# pyusb (BSD-3-Clause) + libusb-package (Apache-2.0, contiene la DLL di
+# libusb, LGPL-2.1, per Windows)
+pyusb>=1.2
+libusb-package>=1.0.26

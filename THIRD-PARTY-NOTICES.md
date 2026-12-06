@@ -47,6 +47,8 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 | [Potrace](https://potrace.sourceforge.net/) e "Center Line Trace" di LightBurn | idee per la vettorizzazione da foto (services/trace.py: contorno e linea centrale). Nessun codice copiato | GPL-2.0+ / proprietario |
 | [LEGO.scad](https://github.com/cfinke/LEGO.scad) di Christopher Finke | misure e giochi dei mattoncini a incastro (passo 8 mm, giochi 0,1 e 0,03 mm, tubi e perni sotto): fdm/bricks3d.py, senza codice copiato. Il file LEGO.scad (commit d717ca8) e il catalogo dei suoi esempi sono inclusi in engine/app/services/fdm/lego_scad/ con la licenza originale (LICENSE) e una sola riga modificata (tolleranza di 0,25 mm sui bottoncini dei pezzi tondi 2x2, segnata «OrcaForge» nel file): li usa «Pezzi a incastro dal catalogo» (fdm/bricks_catalog.py) tramite OpenSCAD. LEGO è un marchio del LEGO Group; OrcaForge non è affiliato | MIT |
 | [MakeraZ1Firmware](https://github.com/MakeraInc/MakeraZ1Firmware) | sorgente consultato per verificare il comportamento del firmware (SimpleShell, SpindleControl, Robot, config Z1 Pro). Nessun codice copiato | GPL-3.0 |
+| [CarveraFirmware](https://github.com/MakeraInc/CarveraFirmware) (v1.0.9) | sorgente consultato per i comandi di Carvera e Carvera Air (SimpleShell, Kernel, Player, ATCHandler, Laser, config.default e config2.default): cnc/makera_models.py. Nessun codice copiato | GPL-3.0 |
+| [MeerK40t](https://github.com/meerk40t/meerk40t), driver balormk (Copyright (c) 2021 meerk40t) | protocollo delle schede galvo JCZ/BJJCZ LMC (EZCAD2): codici dei comandi, pacchetti da 12 byte e da 0xC00, sequenza di avvio, bit della porta per la luce rossa, file di correzione .cor. laser/galvo/jcz.py riscrive da capo questa parte; aggiunti i blocchi di sicurezza di OrcaForge | MIT |
 
 ## Modelli 3D di terzi (inclusi nel programma)
 
@@ -156,6 +158,10 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   progetto [U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache-2.0)
   scaricati una volta dalle release di [rembg](https://github.com/danielgatis/rembg)
   (MIT) in `~/.orcaforge/models`: girano sul PC, la foto non viene inviata.
+- **Laser galvo via USB:** [pyusb](https://github.com/pyusb/pyusb) — licenza
+  BSD-3-Clause; [libusb-package](https://github.com/pyocd/libusb-package) —
+  Apache-2.0, che contiene la libreria [libusb](https://libusb.info)
+  (LGPL-2.1, collegata dinamicamente come DLL separata).
 - **Rilievo da foto (profondità stimata):** modello
   [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf)
   (Apache-2.0; le versioni Base e Large, non commerciali, NON sono usate),

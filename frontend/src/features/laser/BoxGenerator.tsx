@@ -63,7 +63,8 @@ export default function BoxGenerator() {
     api
       .machines()
       .then((m) => {
-        const laser = m.filter((x) => x.process === "laser");
+        // i galvo JCZ (B4, UV) non usano il G-code: solo nella scheda Cristallo
+        const laser = m.filter((x) => x.process === "laser" && x.gcode_dialect !== "jcz_galvo");
         setMachines(laser);
         setMachineId((cur) => cur || laser[0]?.id || "");
       })

@@ -225,6 +225,11 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="OrcaForge Engine", version="0.0.1", lifespan=_lifespan)
 
+# cristallo K9 e laser galvo JCZ via USB (2026-12-06)
+from .routes_galvo import router as _galvo_router  # noqa: E402
+
+app.include_router(_galvo_router)
+
 
 def _load_profiles(kind: str) -> dict:
     out: dict = {}
@@ -1617,6 +1622,10 @@ def _laser_machine(machine_id: str) -> MachineProfile:
     m = MACHINES[machine_id]
     if m.process != Process.LASER:
         raise HTTPException(status_code=404, detail=f"{m.name} non e' un laser")
+    if m.gcode_dialect == "jcz_galvo":
+        # i galvo JCZ non leggono G-code: si comandano dalla scheda Cristallo
+        raise HTTPException(status_code=422, detail=f"{m.name} è un laser galvo e non usa il G-code: "
+                            "usalo dalla scheda «Cristallo» della pagina Laser")
     return m
 
 

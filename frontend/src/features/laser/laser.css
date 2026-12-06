@@ -77,3 +77,29 @@
   margin: 0 auto 8px;
   border-radius: var(--radius);
 }
+/* Cristallo K9 (2026-12-06): anteprime affiancate, puntini bianchi sul nero */
+.crystal-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.crystal-previews figure {
+  margin: 0;
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+.crystal-previews img {
+  width: 100%;
+  border-radius: 6px;
+  background: #0c0c0e;
+}
+.galvo .row-buttons {
+  margin: 8px 0;
+}
+.crystal .row,
+.galvo .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
