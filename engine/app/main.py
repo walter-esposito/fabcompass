@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import dataclasses
+import hashlib
 import inspect
 import io
 import math
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -5124,6 +5126,225 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
         overrides = dict(overrides or {}, bridges_only=True)
     job_id = uuid.uuid4().hex[:8]
     design_name = f"fdm_{job_id}_{signs3d.filename(body.kind, body.params)}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, data)
+    job = Job(id=job_id, name=design_name, process=Process.FDM,
+              design_file=str(dest), machine_id=body.machine_id,
+              status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# --------------------------------------------------------------------------
+# Piatto con oggetti diversi (fdm/plate.py, 2026-12-06): idee di OrcaForge
+# e file STL/3MF dell'utente, disposti da soli sul piatto della stampante;
+# quello che non ci sta va su un altro piatto.
+#   POST /api/fdm/plate/upload  -> salva un file (id = hash), misure
+#   POST /api/fdm/plate/preview -> piatti (vista dall'alto), colori, avvisi
+#   POST /api/fdm/plate/model   -> 3MF di un piatto da scaricare
+#   POST /api/fdm/plate/job     -> 202 job FDM di un piatto
+# La posizione finale la sceglie OrcaSlicer (dispone sempre i 3MF senza
+# piatto suo); noi decidiamo cosa va su ogni piatto: verificato anche con
+# un piatto pieno (49 pezzi sulla U1, tutti dentro).
+
+PLATE_DIR = DESIGNS_DIR / "piatto"
+_PLATE_FILE_RE = re.compile(r"^[0-9a-f]{16}\.(stl|3mf|obj|ply)$")
+PLATE_MAX_ITEMS = 30
+
+
+class PlateItemIn(BaseModel):
+    source: str = "idea"                  # "idea" | "file"
+    kind: Optional[str] = None            # idea: tipo di signs3d
+    params: Dict[str, Any] = {}
+    colors: Optional[List[str]] = None
+    multicolor: bool = True
+    file_id: Optional[str] = None         # file: id da /api/fdm/plate/upload
+    color: str = "#f2f2f2"
+    label: Optional[str] = None
+    copies: int = 1
+
+
+class PlateIn(BaseModel):
+    machine_id: str
+    items: List[PlateItemIn]
+
+
+class PlateJobIn(PlateIn):
+    plate: int = 0
+    filament_preset: Optional[str] = None
+
+
+_PLATE_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+
+
+def _plate_item(spec: PlateItemIn):
+    """Un oggetto del piatto (in cache: l'anteprima si rifà a ogni modifica)."""
+    import dataclasses
+    from .services.fdm import plate as fdm_plate
+    if isinstance(spec.copies, bool) or not 1 <= int(spec.copies) <= MAX_COPIES:
+        raise ValueError(f"Copie: scegli un numero da 1 a {MAX_COPIES}.")
+    key = json.dumps(spec.model_dump(exclude={"copies"}), sort_keys=True, default=str)
+    item = _PLATE_CACHE.get(key)
+    if item is None:
+        if spec.source == "file":
+            fid = spec.file_id or ""
+            if not _PLATE_FILE_RE.match(fid) or not (PLATE_DIR / fid).is_file():
+                raise ValueError("File non trovato: caricalo di nuovo.")
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", spec.color or ""):
+                raise ValueError("Colore non valido.")
+            item = fdm_plate.from_file((PLATE_DIR / fid).read_bytes(), fid, spec.color)
+            if spec.label:
+                item.name = spec.label[:40]
+        elif spec.source == "idea":
+            if not spec.kind or spec.kind not in signs3d.KINDS:
+                raise ValueError("Oggetto sconosciuto.")
+            item = fdm_plate.from_idea(spec.kind, spec.params, spec.colors, spec.multicolor,
+                                       label=(spec.label or None))
+        else:
+            raise ValueError("Tipo di oggetto sconosciuto.")
+        _PLATE_CACHE[key] = item
+        while len(_PLATE_CACHE) > 40:
+            _PLATE_CACHE.popitem(last=False)
+    else:
+        _PLATE_CACHE.move_to_end(key)
+    return dataclasses.replace(item, copies=int(spec.copies))
+
+
+def _plate_build(body: PlateIn):
+    """(oggetti, piatti, misure del piatto). ValueError col motivo."""
+    from .services.fdm import plate as fdm_plate
+    bx, by, bz = _split_bed(body.machine_id)
+    if not body.items:
+        raise ValueError("Aggiungi almeno un oggetto al piatto.")
+    if len(body.items) > PLATE_MAX_ITEMS:
+        raise ValueError(f"Al massimo {PLATE_MAX_ITEMS} oggetti diversi per volta.")
+    items = [_plate_item(s) for s in body.items]
+    for it in items:
+        if it.bounds()[2] > bz:
+            raise ValueError(f"«{it.name}» è alto {it.bounds()[2]:.0f} mm, la stampante arriva a "
+                             f"{bz:.0f} mm: dividilo in pezzi con «Dividi un modello grande».")
+    return items, fdm_plate.layout(items, (bx, by)), (bx, by)
+
+
+def _plate_3mf(items, placed, machine=None):
+    """3MF di un piatto: (dati, impostazioni, solo ponti, cambi colore, avvisi)."""
+    from .services.fdm import color_swaps, plate as fdm_plate
+    used = [items[i] for i in sorted({p.item for p in placed})]
+    settings, bridges, notes = fdm_plate.merged_settings(used)
+    pal = fdm_plate.palette(used)
+    grp = fdm_plate.groups(items, placed, pal)
+    swaps: List[dict] = []
+    if machine is not None and len(pal) > 1:
+        info = _mixing_info(machine)
+        slots = int(info.get("tools") or 1) if info.get("available") else 1
+        if 2 <= slots < len(pal):
+            ranges = color_swaps.z_ranges(
+                [(m, verts) for _n, parts, _o in grp for _pn, m, verts, _t in parts])
+            slot_of, sw = color_swaps.plan(ranges, slots)
+            msgs = color_swaps.swap_messages(sw, {c: pal[c] for c in ranges})
+            first: Dict[int, int] = {}
+            for c in sorted(ranges, key=lambda c: ranges[c][0]):
+                first.setdefault(slot_of[c], c)
+            grp = [(n, [(pn, slot_of.get(m, 0), v, t) for pn, m, v, t in parts], o) for n, parts, o in grp]
+            pal = [pal[first[i]] for i in range(max(slot_of.values()) + 1)]
+            swaps = [{"z": s["z"], "slot": s["slot"], "message": msg} for s, msg in zip(sw, msgs)]
+    data = color_export.write_3mf_plate(grp, {i: c for i, c in enumerate(pal)})
+    return data, settings, bridges, swaps, notes
+
+
+@app.post("/api/fdm/plate/upload")
+async def fdm_plate_upload(file: UploadFile = File(...)) -> dict:
+    from .services.fdm import plate as fdm_plate
+    name = Path(file.filename or "modello.stl").name
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in ("stl", "3mf", "obj", "ply"):
+        raise HTTPException(status_code=422, detail="Servono file STL, 3MF, OBJ o PLY.")
+    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"file troppo grande (max {MAX_UPLOAD_MB} MB)")
+    try:
+        item = await asyncio.to_thread(fdm_plate.from_file, data, name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    fid = f"{hashlib.sha256(data).hexdigest()[:16]}.{ext}"
+    PLATE_DIR.mkdir(parents=True, exist_ok=True)
+    if not (PLATE_DIR / fid).is_file():
+        await asyncio.to_thread((PLATE_DIR / fid).write_bytes, data)
+    w, d, h = item.bounds()
+    return {"file_id": fid, "name": item.name, "width_mm": round(w, 1), "depth_mm": round(d, 1),
+            "height_mm": round(h, 1)}
+
+
+@app.post("/api/fdm/plate/preview")
+async def fdm_plate_preview(body: PlateIn) -> dict:
+    from .services.fdm import plate as fdm_plate
+
+    def work():
+        items, plates, bed = _plate_build(body)
+        out = []
+        for pl in plates:
+            used = [items[i] for i in sorted({p.item for p in pl})]
+            try:
+                _s, _b, notes = fdm_plate.merged_settings(used)
+                err = None
+            except ValueError as exc:
+                notes, err = [], str(exc)
+            out.append({"png_b64": base64.b64encode(fdm_plate.plate_png(items, pl, bed)).decode("ascii"),
+                        "pieces": len(pl),
+                        "items": [{"index": i, "count": sum(p.item == i for p in pl)}
+                                  for i in sorted({p.item for p in pl})],
+                        "colors": fdm_plate.palette(used), "notes": notes, "error": err})
+        return {"bed": list(bed), "plates": out,
+                "items": [{"name": it.name, "size_mm": [round(x, 1) for x in it.bounds()],
+                           "colors": fdm_plate.palette([it])} for it in items]}
+
+    try:
+        return await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _plate_pick(body: PlateJobIn, machine=None):
+    items, plates, _bed = _plate_build(body)
+    if not 0 <= body.plate < len(plates):
+        raise ValueError("Piatto inesistente: rifai l'anteprima.")
+    return _plate_3mf(items, plates[body.plate], machine)
+
+
+@app.post("/api/fdm/plate/model")
+async def fdm_plate_model(body: PlateJobIn) -> Response:
+    try:
+        data, *_ = await asyncio.to_thread(_plate_pick, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(content=data, media_type="model/3mf", headers={
+        "Content-Disposition": f'attachment; filename="piatto_{body.plate + 1}.3mf"'})
+
+
+@app.post("/api/fdm/plate/job", status_code=202)
+async def create_fdm_plate_job(body: PlateJobIn) -> dict:
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[body.machine_id]
+    if machine.process != Process.FDM:
+        raise HTTPException(status_code=404, detail=f"{machine.name} non e' una stampante FDM")
+    try:
+        data, settings, bridges, swaps, _notes = await asyncio.to_thread(_plate_pick, body, machine)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, ({"process_set": settings} if settings else None), None, body.filament_preset)
+    if swaps:
+        overrides = dict(overrides or {}, swaps=swaps)
+    if bridges:
+        overrides = dict(overrides or {}, bridges_only=True)
+    job_id = uuid.uuid4().hex[:8]
+    design_name = f"fdm_{job_id}_piatto_{body.plate + 1}.3mf"
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_bytes, data)
     job = Job(id=job_id, name=design_name, process=Process.FDM,

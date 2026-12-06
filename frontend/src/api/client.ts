@@ -1338,6 +1338,33 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...r, machine_id: machineId, filament_preset: filamentPreset }),
     }),
+  // Piatto con oggetti diversi (2026-12-06): idee + file dell'utente
+  plateUpload: async (file: File): Promise<PlateUpload> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/fdm/plate/upload`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+  },
+  platePreview: (machineId: string, items: PlateItemSpec[]) =>
+    http<PlatePreview>("/api/fdm/plate/preview", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, items }),
+    }),
+  plateModel: async (machineId: string, items: PlateItemSpec[], plate: number): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/fdm/plate/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ machine_id: machineId, items, plate }),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
+  plateJob: (machineId: string, items: PlateItemSpec[], plate: number, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/plate/job", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, items, plate, filament_preset: filamentPreset }),
+    }),
   photoModel: async (p: PhotoParams): Promise<Blob> => {
     const res = await fetch(`${BASE}/api/fdm/photo/model`, {
       method: "POST",
@@ -2180,6 +2207,39 @@ export interface OptionalModel {
   mb: number;
   error: string | null;
   license: string;
+}
+
+export interface PlateItemSpec {
+  source: "idea" | "file";
+  kind?: string;
+  params?: Record<string, string | number>;
+  colors?: string[];
+  multicolor?: boolean;
+  file_id?: string;
+  color?: string;
+  label?: string;
+  copies: number;
+}
+
+export interface PlateUpload {
+  file_id: string;
+  name: string;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+}
+
+export interface PlatePreview {
+  bed: [number, number];
+  plates: {
+    png_b64: string;
+    pieces: number;
+    items: { index: number; count: number }[];
+    colors: string[];
+    notes: string[];
+    error: string | null;
+  }[];
+  items: { name: string; size_mm: [number, number, number]; colors: string[] }[];
 }
 
 export interface RetroRequest {

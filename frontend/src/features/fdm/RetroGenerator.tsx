@@ -14,6 +14,8 @@ import TouchUp, { OP_COLOR, TOOL_OP, parseEdits, toField, toMm, type Edit, type 
 import type { Vec3 } from "./StlPreview";
 import FigureGallery from "./FigureGallery";
 import PartColors from "./PartColors";
+import { Link } from "react-router-dom";
+import { plateStore, smallThumb } from "./plateStore";
 
 // Scheda "Insegne e retrò" (2026-11-20, engine fdm/signs3d): insegna neon,
 // portachiavi videogioco, targa, poster "Ricercato", tramonto anni '80,
@@ -72,6 +74,8 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [downloadBusy, setDownloadBusy] = useState(false);
+  // aggiunto al piatto con più oggetti (scheda «Piatto»): mostra il link
+  const [addedToPlate, setAddedToPlate] = useState(false);
   // anteprime delle immagini caricate (per campo), solo per l'interfaccia
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   // la foto vera caricata (prima del pupazzetto disegnato dall'IA): resta
@@ -227,6 +231,29 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     };
     reader.readAsDataURL(f);
   }
+
+  // l'idea com'è adesso va nel piatto con più oggetti (scheda «Piatto»)
+  async function addToPlate() {
+    if (!request || !preview || !kind) return;
+    const thumb = await smallThumb(preview.view_png_b64);
+    plateStore.add({
+      title: kind.label,
+      subtitle: preview.filename.replace(/\.[^.]+$/, "").replace(/_/g, " "),
+      thumb,
+      spec: {
+        source: "idea",
+        kind: request.kind,
+        params: request.params,
+        colors: request.colors,
+        multicolor: request.multicolor,
+        label: t(kind.label),
+        copies: request.copies,
+      },
+    });
+    if (alive.current) setAddedToPlate(true);
+  }
+
+  useEffect(() => setAddedToPlate(false), [request]);
 
   async function download() {
     if (!request) return;
@@ -646,6 +673,16 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                   {t(n)}
                 </div>
               ))}
+              <div className="plate-add">
+                <button className="btn btn-ghost" type="button" onClick={() => void addToPlate()} disabled={previewBusy}>
+                  {t("Aggiungi al piatto con più oggetti")}
+                </button>
+                {addedToPlate && (
+                  <span className="small">
+                    {t("Aggiunto.")} <Link to="/fdm?tab=piatto">{t("Vai al piatto")}</Link>
+                  </span>
+                )}
+              </div>
               <details className="gen-downloads">
                 <summary>{t("Scarica il modello (per usarlo in un altro programma)")}</summary>
                 <button className="btn btn-ghost" type="button" onClick={() => void download()} disabled={downloadBusy}>

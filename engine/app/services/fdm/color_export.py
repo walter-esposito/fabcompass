@@ -372,10 +372,22 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
     copia k parte j -> k*n + j + 1) e ci sono copies oggetti composti,
     ognuno con il suo <item> spostato in X di (larghezza + 5 mm).
     """
-    n = len(objs)
-    top0 = n * copies + 1
     xs = [v[0] for _nm, _mi, vs, _t in objs for v in vs]
     step = (max(xs) - min(xs)) + 5.0 if xs else 0.0
+    groups = [(_copy_name(assembly_name, k, copies), objs, (k * step, 0.0)) for k in range(copies)]
+    return _write_groups(groups, colors, layer_changes, manual_change, project_extra)
+
+
+def _write_groups(groups: list, colors: dict[int, str],
+                  layer_changes: list[tuple[float, int]] = (),
+                  manual_change: bool = False,
+                  project_extra: dict | None = None) -> bytes:
+    """Scrittura comune: groups = [(nome oggetto, parti, (dx, dy))], ogni
+    gruppo un oggetto composto con le sue parti [(nome, materiale,
+    vertici, triangoli)], spostato di (dx, dy) nella build."""
+    sizes = [len(g[1]) for g in groups]
+    first = [sum(sizes[:k]) for k in range(len(groups))]   # id mesh = first[k] + j + 1
+    top0 = sum(sizes) + 1
     content_types = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
@@ -404,9 +416,9 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
     for idx in sorted(colors):
         s.append(f'    <basematerial id="{idx}" name="Color_{idx}" '
                  f'color="{_esc(colors[idx])}"/>')
-    for k in range(copies):
-        for j, (name, mat_index, verts, tris) in enumerate(objs):
-            s.append(f'    <object id="{k * n + j + 1}" type="model" name="{_esc(name)}">')
+    for k, (_gname, parts, _off) in enumerate(groups):
+        for j, (name, mat_index, verts, tris) in enumerate(parts):
+            s.append(f'    <object id="{first[k] + j + 1}" type="model" name="{_esc(name)}">')
             _mesh_xml(s, mat_index, verts, tris, "      ")
             s.append('    </object>')
     s += ['  </resources>', '  <build/>', '</model>']
@@ -418,34 +430,36 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
                     '  <metadata name="Application">OrcaForge</metadata>',
                     '  <metadata name="BambuStudio:3mfVersion">1</metadata>',
                     '  <resources>']
-    for k in range(copies):
-        t += [f'    <object id="{top0 + k}" type="model" name="{_esc(_copy_name(assembly_name, k, copies))}">',
+    for k, (gname, parts, _off) in enumerate(groups):
+        t += [f'    <object id="{top0 + k}" type="model" name="{_esc(gname)}">',
               '      <components>']
-        for j in range(n):
-            t.append(f'        <component p:path="/{_SUB_MODEL}" objectid="{k * n + j + 1}" '
+        for j in range(len(parts)):
+            t.append(f'        <component p:path="/{_SUB_MODEL}" objectid="{first[k] + j + 1}" '
                      f'transform="{_IDENT}"/>')
         t += ['      </components>', '    </object>']
     t += ['  </resources>', '  <build>']
-    for k in range(copies):
-        tr = _IDENT if k == 0 else f"1 0 0 0 1 0 0 0 1 {k * step:.3f} 0 0"
+    for k, (_gname, _parts, (dx, dy)) in enumerate(groups):
+        tr = _IDENT if (dx, dy) == (0.0, 0.0) else f"1 0 0 0 1 0 0 0 1 {dx:.3f} {dy:.3f} 0"
+        if dy == 0.0 and dx != 0.0:
+            tr = f"1 0 0 0 1 0 0 0 1 {dx:.3f} 0 0"     # come prima (file identici)
         t.append(f'    <item objectid="{top0 + k}" transform="{tr}" printable="1"/>')
     t += ['  </build>', '</model>']
     model_xml = "\n".join(t) + "\n"
 
     r: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>', '<config>']
-    for k in range(copies):
+    for k, (gname, parts, _off) in enumerate(groups):
         r += [f'  <object id="{top0 + k}">',
-              f'    <metadata key="name" value="{_esc(_copy_name(assembly_name, k, copies))}"/>',
-              f'    <metadata key="extruder" value="{objs[0][1] + 1}"/>']
-        for j, (name, mat_index, _v, _t) in enumerate(objs):
-            r += [f'    <part id="{k * n + j + 1}" subtype="normal_part">',
+              f'    <metadata key="name" value="{_esc(gname)}"/>',
+              f'    <metadata key="extruder" value="{parts[0][1] + 1}"/>']
+        for j, (name, mat_index, _v, _t) in enumerate(parts):
+            r += [f'    <part id="{first[k] + j + 1}" subtype="normal_part">',
                   f'      <metadata key="name" value="{_esc(name)}"/>',
                   '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>',
                   f'      <metadata key="extruder" value="{mat_index + 1}"/>',
                   '    </part>']
         r.append('  </object>')
     r += ['  <plate>', '    <metadata key="plater_id" value="1"/>']
-    for k in range(copies):
+    for k in range(len(groups)):
         r += ['    <model_instance>',
               f'      <metadata key="object_id" value="{top0 + k}"/>',
               '      <metadata key="instance_id" value="0"/>',
@@ -492,6 +506,30 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
             zi.external_attr = 0
             z.writestr(zi, data.encode("utf-8"))
     return buf.getvalue()
+
+
+def write_3mf_plate(groups: list, colors: dict[int, str],
+                    layer_changes: list[tuple[float, int]] | None = None,
+                    manual_change: bool = False) -> bytes:
+    """Piatto con oggetti DIVERSI (2026-12-06, fdm/plate.py): groups =
+    [(nome, parti, (x, y))], parti = [(nome, materiale, vertici,
+    triangoli)] gia' in mm; ogni gruppo e' un oggetto composto (le parti
+    restano alla loro quota) spostato in (x, y)."""
+    if not groups:
+        raise ValueError("il piatto è vuoto")
+    if not isinstance(colors, dict) or not colors or not all(_valid_hex(v) for v in colors.values()):
+        raise ValueError("colors: serve un dict di colori #rrggbb")
+    clean = []
+    for name, parts, (x, y) in groups:
+        ps = []
+        for pn, mi, v, tr in parts:
+            if mi not in colors:
+                raise ValueError(f"materiale {mi} senza colore")
+            ps.append((pn, mi, *weld_mesh(v, tr)))
+        if not ps:
+            raise ValueError(f"{name}: oggetto vuoto")
+        clean.append((name, ps, (float(x), float(y))))
+    return _write_groups(clean, colors, layer_changes or [], manual_change)
 
 
 def upgrade_legacy_3mf(data: bytes) -> bytes | None:

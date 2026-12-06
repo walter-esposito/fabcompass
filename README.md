@@ -28,6 +28,9 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
   pezzi con il loro numero (3001, 3039, 1751…; serve OpenSCAD, gratuito).
 - **Pupazzetto da foto:** dalla foto di una persona un pupazzetto a colori con
   la testa grande, con capelli, barba e occhiali scelti dalla foto.
+- **Piatto con più oggetti:** idee diverse e i tuoi file STL/3MF/OBJ in una
+  sola stampa (per esempio quattro mattoncini, una targa e uno stencil),
+  disposti da soli in base al piatto; quello che non ci sta va su un altro piatto.
 - Stampe a più colori, con scelta dello spurgo al cambio colore.
 - Calibrazioni guidate (temperatura, flusso, retrazione…), salvate per stampante e filamento.
 - Invio, avvio, pausa, fotocamera e timelapse sulle stampanti collegate in rete.

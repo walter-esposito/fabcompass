@@ -20,6 +20,7 @@ import GcodegenGenerator from "./GcodegenGenerator";
 import BumpGenerator from "./BumpGenerator";
 import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
+import PlatePanel from "./PlatePanel";
 import RecentPrints, { printName } from "./RecentPrints";
 import ClaudeWorkspace from "./ClaudeWorkspace";
 import ScadCustomizer from "./ScadCustomizer";
@@ -43,8 +44,8 @@ export default function FdmPage() {
   // file OpenSCAD scelto: le sue misure si cambiano prima di stampare
   const [scadFile, setScadFile] = useState<File | null>(null);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "gcodegen" | "texture" | "colori" | "calibra">("stampa");
-  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "gcodegen", "texture", "colori", "calibra"] as const, setTab);
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra">("stampa");
+  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra"] as const, setTab);
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -254,6 +255,8 @@ export default function FdmPage() {
           <p className="sub">
             {tab === "retro"
               ? t("Insegne, sagome dalle foto, formine per biscotti, timbri, portafoto, vasi, scatole, medagliette e lampade: scegli, personalizza e stampa.")
+              : tab === "piatto"
+              ? t("Metti insieme oggetti diversi (idee di OrcaForge e i tuoi file 3D) in una sola stampa: OrcaForge li dispone da solo sul piatto della stampante.")
               : tab === "foto"
               ? t("Trasforma una foto in una litofania da guardare in controluce, in un mosaico a colori o in una foto a colori stampata a strati.")
               : tab === "texture"
@@ -281,6 +284,7 @@ export default function FdmPage() {
         items={[
           { id: "stampa", label: "Stampa un modello", thumb: "tool-stampa" },
           { id: "retro", label: "Idee da stampare", thumb: "fdm-vaso" },
+          { id: "piatto", label: "Piatto con più oggetti", thumb: "fdm-piatto" },
           { id: "foto", label: "Foto", thumb: "fdm-foto-litofania" },
           { id: "coaster", label: "Portachiavi", thumb: "fdm-portachiavi" },
           { id: "qr", label: "QR 3D", thumb: "tool-qr" },
@@ -292,7 +296,7 @@ export default function FdmPage() {
         ]}
       />
 
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "piatto" ? <PlatePanel /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel /> : (
         <>
           {/* Passi in alto, uno alla volta (2026-11-25): modello, stampante,
               supporti; poi prepara e stampa. */}
