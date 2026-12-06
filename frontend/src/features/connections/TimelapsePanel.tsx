@@ -8,16 +8,24 @@ import { api, type TimelapseInfo } from "../../api/client";
 
 const INTERVALS = [10, 20, 60];
 
-export default function TimelapsePanel({ machineId }: { machineId: string }) {
+// onlyCurrent (pagina di invio, 2026-12-06): solo la registrazione di questa
+// stampa e, a fine stampa, il suo video; l'archivio completo (tutti i video
+// animati uno sotto l'altro) resta nella pagina Collegamenti.
+export default function TimelapsePanel({ machineId, onlyCurrent = false }: { machineId: string; onlyCurrent?: boolean }) {
   const { t } = useTranslation();
   const [info, setInfo] = useState<TimelapseInfo | null>(null);
   const [interval, setIntervalS] = useState(20);
   const [err, setErr] = useState("");
+  // nome della registrazione vista qui: il video finito ha lo stesso nome
+  const [mine, setMine] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api
       .timelapse(machineId)
-      .then(setInfo)
+      .then((i) => {
+        setInfo(i);
+        if (i.recording) setMine(i.recording.name);
+      })
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, [machineId]);
 
@@ -38,6 +46,7 @@ export default function TimelapsePanel({ machineId }: { machineId: string }) {
   }
 
   const rec = info?.recording;
+  const videos = (info?.videos ?? []).filter((v) => !onlyCurrent || v.name === mine);
   return (
     <div className="timelapse">
       {rec ? (
@@ -70,9 +79,9 @@ export default function TimelapsePanel({ machineId }: { machineId: string }) {
       <div className="muted small">
         {t("Avvialo anche prima di stampare: parte da solo con la stampa e si ferma alla fine. Tieni OrcaForge aperto.")}
       </div>
-      {info && info.videos.length > 0 && (
+      {videos.length > 0 && (
         <div className="timelapse-list">
-          {info.videos.map((v) => (
+          {videos.map((v) => (
             <figure key={v.name}>
               <img src={`/api/timelapse/${encodeURIComponent(v.name)}`} alt={t("Timelapse")} loading="lazy" />
               <figcaption className="small">

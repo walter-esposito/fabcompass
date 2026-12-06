@@ -313,7 +313,7 @@ export default function SendPanel({
             </div>
           )}
           {process === "fdm" && startMsg?.ok && tlMsg && !tlMsg.ok && <div className="status-warn">{tlMsg.text}</div>}
-          {process === "fdm" && startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} />}
+          {process === "fdm" && startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} onlyCurrent />}
           {process === "fdm" && startMsg?.ok && (
             <SpoolDeduct filaments={fileFilaments} printerStatus={printerStatus} />
           )}
