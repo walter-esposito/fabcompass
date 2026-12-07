@@ -2810,8 +2810,13 @@ async def fdm_scale_model(file: UploadFile = File(...), scale: float = Form(...)
 
 @app.post("/api/fdm/split")
 async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(...),
-                          pins: bool = Form(True), scale: float = Form(1.0)) -> dict:
-    """Divide il modello in pezzi che stanno sul piatto, con fori per i perni."""
+                          pins: bool = Form(True), scale: float = Form(1.0),
+                          joint: str = Form("pins")) -> dict:
+    """Divide il modello in pezzi che stanno sul piatto. joint: come si
+    uniscono i pezzi (pins = perni e colla, inserts = viti M3 con inserti
+    filettati, dovetail = coda di rondine)."""
+    if joint not in fdm_split.JOINTS:
+        raise HTTPException(status_code=422, detail="joint: pins, inserts o dovetail")
     bed = _split_bed(machine_id)
     scale = _split_scale(scale)
     data = await file.read()
@@ -2825,7 +2830,7 @@ async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(.
         mesh = items[0]
         if scale != 1:
             fdm_split.scale_mesh(mesh, scale)
-        res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins)
+        res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins, joint)
     except fdm_split.SplitError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if name.lower().endswith(".3mf") and await asyncio.to_thread(fdm_split.is_multicolor_3mf, data):
@@ -2835,6 +2840,11 @@ async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(.
     return {
         "grid": res["grid"],
         "pins": res["pins"],
+        "joint": res["joint"],
+        "inserts": res["inserts"],
+        "screws": {str(k): v for k, v in res["screws"].items()},
+        "screws_from_below": res["screws_from_below"],
+        "dovetails": res["dovetails"],
         "notes": res["notes"],
         "parts": [{"name": p["name"], "size": p["size"],
                    "filename": f"{stem}_pezzo{i + 1}.stl",

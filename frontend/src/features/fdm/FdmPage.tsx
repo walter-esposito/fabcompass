@@ -7,7 +7,7 @@ import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } 
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
 import SupportsToggle from "../../components/SupportsToggle";
 import FdmResultViewer from "./FdmResultViewer";
-import FilamentPicker from "./FilamentPicker";
+import FilamentPicker, { materialOf } from "./FilamentPicker";
 import { RunPanel, SourceBanner, baseName, useIncomingFile } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
 import "./fdm.css";
@@ -423,6 +423,7 @@ export default function FdmPage() {
             <SplitModel
               file={file}
               machineId={machineId}
+              material={materialOf(filamentPreset)}
               onPick={(f) => {
                 setFile(f);
                 setSourceMeta(null);

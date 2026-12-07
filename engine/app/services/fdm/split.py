@@ -400,9 +400,42 @@ def _inside(p, polys) -> bool:
 _TO_Z = {0: (0.0, -90.0, 0.0), 1: (90.0, 0.0, 0.0), 2: (0.0, 0.0, 0.0)}
 
 
+JOINTS = ("pins", "inserts", "dovetail")
+
+# Viti M3 con inserti filettati a caldo (quelli da 5,7 mm, diametro ~4,6):
+# nel pezzo da un lato il foro per l'inserto, nell'altro il foro passante per
+# la vite e, verso l'esterno, il tunnel per la testa e il cacciavite.
+INS_R = 2.0            # foro per l'inserto: 4 mm
+INS_DEPTH = 6.5
+SCREW_R = 1.7          # foro passante: 3,4 mm
+HEAD_R = 3.3           # tunnel per la testa (5,5 mm) e il cacciavite: 6,6 mm
+ENGAGE = 5.0           # quanta vite entra nell'inserto
+HEAD_H = 3.0
+SCREWS = (8, 10, 12, 16, 20, 25, 30)
+MAX_TUNNEL = 40.0      # oltre, il cacciavite non ci arriva bene
+# Pezzi spessi: tasca aperta sulla faccia di sotto (non si vede) vicino al
+# taglio; la vite entra nella tasca e si stringe con la chiave a L da 2,5 mm,
+# come nei mobili.
+POCKET_SCREW = 16      # vite M3x16: 11 mm nel pezzo, 5 nell'inserto
+POCKET_LEN = 14.0      # lunghezza della tasca lungo la vite (testa + chiave)
+POCKET_W = 8.0
+POCKET_EDGE = HEAD_R + 3.0   # altezza della vite sopra il fondo del pezzo
+MAX_POCKET_DEPTH = 30.0
+
+# Coda di rondine verticale sui tagli laterali: un tenone a trapezio su un
+# pezzo, la mortasa (con gioco) sull'altro; si uniscono facendo scorrere un
+# pezzo dall'alto. Verticale perche' cosi' si stampa senza sbalzi.
+DT_W0 = 7.0            # larghezza alla faccia di taglio
+DT_W1 = 10.0           # larghezza in punta
+DT_D = 5.0             # profondita'
+DT_CLEAR = 0.2         # gioco
+
+
 def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
-          pins: bool = True) -> Dict[str, object]:
+          pins: bool = True, joint: str = "pins") -> Dict[str, object]:
     mf = _manifold()
+    if joint not in JOINTS:
+        raise SplitError("Modo di unire i pezzi sconosciuto.")
     lo = mesh.bounds[0].astype(float)
     hi = mesh.bounds[1].astype(float)
     size = hi - lo
@@ -414,46 +447,64 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
         raise SplitError(f"Servirebbero {total} pezzi: troppi. Rimpicciolisci il modello o usa una stampante più grande.")
     solid = _to_manifold(mesh)
     cuts = {ax: [lo[ax] + size[ax] * k / grid[ax] for k in range(1, grid[ax])] for ax in range(3)}
-    # fori dei perni su ogni piano di taglio
     holes = []
     pin_count = 0
+    inserts = 0
+    screws: Dict[int, int] = {}
+    fallback_pins = 0
+    from_below = 0
+    rails = []          # (cella A, cella B, ax, c, u, z0, z1)
     notes: List[str] = []
     if pins:
+        pin_inset = PIN_R + PIN_CLEAR + PIN_EDGE
         for ax in range(3):
-            rx, ry, rz = _TO_Z[ax]
-            rot = solid.rotate((rx, ry, rz))
-            others = [a for a in range(3) if a != ax]
-            for c in cuts[ax]:
-                # coordinata del piano dopo la rotazione
-                probe = np.zeros(3)
-                probe[ax] = c
-                zc = _rotate_point(probe, (rx, ry, rz))[2]
-                sec = rot.slice(float(zc))
-                if sec.is_empty():
+            use_dt = joint == "dovetail" and ax != 2
+            inset = DT_W1 / 2 + DT_CLEAR + 3.0 if use_dt else pin_inset
+            for ci, c in enumerate(cuts[ax]):
+                sites = _plane_sites(solid, ax, c, cuts, inset)
+                if sites is None:
                     continue  # il taglio passa nel vuoto (es. due oggetti staccati)
-                # perni per ogni coppia di pezzi che si toccano su questo piano:
-                # la sezione va divisa dagli altri tagli, altrimenti un perno
-                # al centro cade proprio sul taglio dell'altro asse (2026-12-07)
-                pts = []
-                for e0 in _cells(cuts[others[0]]):
-                    for e1 in _cells(cuts[others[1]]):
-                        cell = _cell_rect(ax, c, others, e0, e1, (rx, ry, rz))
-                        part = sec ^ cell
-                        if part.is_empty():
-                            continue
-                        pts.extend(_pin_points(part, PIN_R + PIN_CLEAR + PIN_EDGE))
-                if not pts:
+                if not sites:
                     notes.append("Un taglio è troppo sottile per i perni: lì i pezzi vanno solo incollati.")
                     continue
-                for (u, v) in pts:
-                    cyl = mf.Manifold.cylinder(2 * PIN_DEPTH + 0.4, PIN_R + PIN_CLEAR, PIN_R + PIN_CLEAR, 32, True)
-                    cyl = cyl.translate((u, v, zc))
-                    if ax != 2:
-                        cyl = _unrotate(cyl, (rx, ry, rz))
-                    holes.append(cyl)
+                if use_dt:
+                    rails.extend(_rails(sites, ax, ci, c, cuts, lo, hi))
+                    continue
+                if joint == "dovetail":
+                    notes.append("Sui tagli orizzontali ho messo i perni: la coda di rondine è sui tagli verticali.")
+                for cell, p in sites:
+                    if joint == "inserts":
+                        # fondo della cella: il bordo del pezzo o un taglio orizzontale
+                        floor = _cells(cuts[2])[cell[1]][0] if ax != 2 else -1e4
+                        got = _insert_site(solid, ax, p, floor)
+                        if got:
+                            holes.extend(got[0])
+                            screws[got[1]] = screws.get(got[1], 0) + 1
+                            inserts += 1
+                            from_below += got[2] == "sotto"
+                            continue
+                        if ax == 2:
+                            notes.append("Sui tagli orizzontali ho messo i perni: le viti sono sui tagli verticali.")
+                        else:
+                            fallback_pins += 1
+                    holes.append(_bar(ax, p, PIN_R + PIN_CLEAR, -PIN_DEPTH - 0.2, PIN_DEPTH + 0.2))
                     pin_count += 1
+    if fallback_pins:
+        notes.append("Dove il pezzo è troppo spesso o troppo sottile per arrivare con il cacciavite ho messo un perno.")
     if holes:
         solid = solid - mf.Manifold.batch_boolean(holes, mf.OpType.Add)
+    tenons: Dict[Tuple[int, int, int], list] = {}
+    mortises: Dict[Tuple[int, int, int], list] = {}
+    for a_cell, b_cell, ax, c, u, z0, z1 in rails:
+        poly = _trapezoid(ax, c, u)
+        prism = mf.CrossSection([poly], mf.FillRule.NonZero).extrude(z1 - z0).translate((0, 0, z0))
+        hole = (mf.CrossSection([poly], mf.FillRule.NonZero).offset(DT_CLEAR, mf.JoinType.Miter)
+                .extrude(z1 - z0 + 2).translate((0, 0, z0 - 1)))
+        tenon = prism ^ solid
+        if tenon.is_empty():
+            continue
+        tenons.setdefault(a_cell, []).append(tenon)
+        mortises.setdefault(b_cell, []).append(hole)
     parts = []
     names_ax = [("sinistra", "destra"), ("davanti", "dietro"), ("sotto", "sopra")]
     big = 1e4
@@ -470,10 +521,16 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
                 ext = np.array(box_hi) - np.array(box_lo)
                 cube = mf.Manifold.cube(tuple(float(v) for v in ext)).translate(tuple(float(v) for v in box_lo))
                 piece = solid ^ cube
+                if (i, j, k) in mortises:
+                    piece = piece - mf.Manifold.batch_boolean(mortises[(i, j, k)], mf.OpType.Add)
+                if (i, j, k) in tenons:
+                    piece = mf.Manifold.batch_boolean([piece] + tenons[(i, j, k)], mf.OpType.Add)
                 if piece.is_empty() or piece.volume() < 1.0:
                     continue
                 idx += 1
-                tm = _on_bed(_to_trimesh(piece), bed)
+                tm = _to_trimesh(piece)
+                before = tm.bounds[0].copy()
+                tm = _on_bed(tm, bed)
                 where = []
                 for ax, n in zip(range(3), (i, j, k)):
                     if grid[ax] > 1:
@@ -482,6 +539,7 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
                 tm.export(buf, file_type="stl")
                 parts.append({"name": f"pezzo {idx}" + (f" ({', '.join(where)})" if where else ""),
                               "size": [round(float(v), 1) for v in tm.extents],
+                              "shift": [float(v) for v in tm.bounds[0] - before],
                               "stl": buf.getvalue()})
     pin_stl = None
     if pin_count:
@@ -496,7 +554,180 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
         _on_bed(trimesh.util.concatenate(row), bed).export(buf, file_type="stl")
         pin_stl = buf.getvalue()
     return {"grid": list(grid), "parts": parts, "pins": pin_count,
-            "pins_stl": pin_stl, "notes": sorted(set(notes))}
+            "pins_stl": pin_stl, "notes": sorted(set(notes)), "joint": joint,
+            "inserts": inserts, "screws": {int(k): v for k, v in sorted(screws.items())},
+            "screws_from_below": from_below,
+            "dovetails": sum(len(v) for v in tenons.values())}
+
+
+def _plane_sites(solid, ax: int, c: float, cuts, inset: float):
+    """Punti di giunzione (nel mondo) su un piano di taglio, per ogni coppia
+    di pezzi che si toccano. None se il taglio passa nel vuoto."""
+    deg = _TO_Z[ax]
+    rot = solid.rotate(deg)
+    others = [a for a in range(3) if a != ax]
+    probe = np.zeros(3)
+    probe[ax] = c
+    zc = _rotate_point(probe, deg)[2]
+    sec = rot.slice(float(zc))
+    if sec.is_empty():
+        return None
+    back = _rot_matrix(deg).T
+    out = []
+    # la sezione va divisa dagli altri tagli, altrimenti un perno al centro
+    # cade proprio sul taglio dell'altro asse
+    for n0, e0 in enumerate(_cells(cuts[others[0]])):
+        for n1, e1 in enumerate(_cells(cuts[others[1]])):
+            part = sec ^ _cell_rect(ax, c, others, e0, e1, deg)
+            if part.is_empty():
+                continue
+            for (u, v) in _pin_points(part, inset):
+                out.append(((n0, n1), back @ np.array([u, v, zc])))
+    return out
+
+
+def _cell_of(ax: int, n_ax: int, key) -> Tuple[int, int, int]:
+    others = [a for a in range(3) if a != ax]
+    idx = [0, 0, 0]
+    idx[ax] = n_ax
+    idx[others[0]], idx[others[1]] = key
+    return tuple(idx)  # type: ignore[return-value]
+
+
+def _bar(ax: int, p, r: float, a: float, b: float):
+    """Cilindro lungo l'asse del taglio, da a a b (mm) rispetto al punto p."""
+    mf = _manifold()
+    cyl = mf.Manifold.cylinder(b - a, r, r, 32).translate((0, 0, a))
+    if ax == 0:
+        cyl = cyl.rotate((0, 90, 0))
+    elif ax == 1:
+        cyl = cyl.rotate((-90, 0, 0))
+    return cyl.translate(tuple(float(v) for v in p))
+
+
+def _reach(solid, ax: int, p, sign: int) -> float:
+    """Quanto materiale c'e' dal piano di taglio verso l'esterno, lungo l'asse."""
+    mf = _manifold()
+    bar = mf.Manifold.cube((0.3, 0.3, 2000.0)).translate((-0.15, -0.15, 0 if sign > 0 else -2000.0))
+    if ax == 0:
+        bar = bar.rotate((0, 90, 0))
+    elif ax == 1:
+        bar = bar.rotate((-90, 0, 0))
+    hit = solid ^ bar.translate(tuple(float(v) for v in p))
+    best = 0.0
+    for comp in hit.decompose():
+        bb = comp.bounding_box()
+        a, b = bb[ax], bb[ax + 3]
+        if sign > 0 and a <= p[ax] + 0.05:
+            best = max(best, b - p[ax])
+        if sign < 0 and b >= p[ax] - 0.05:
+            best = max(best, p[ax] - a)
+    return best
+
+
+def _insert_site(solid, ax: int, p, floor: float = -1e4):
+    """Fori per un inserto e la sua vite: (fori, lunghezza vite, "fuori"|"sotto")
+    oppure None se la vite non si puo' mettere qui."""
+    got = _through_site(solid, ax, p)
+    if got or ax == 2:
+        return got
+    return _pocket_site(solid, ax, p, floor)
+
+
+def _through_site(solid, ax: int, p):
+    """Vite da fuori, perpendicolare al taglio: solo dove il pezzo e' sottile."""
+    reach = {+1: _reach(solid, ax, p, +1), -1: _reach(solid, ax, p, -1)}
+    # la vite dal lato dove l'esterno e' piu' vicino
+    for s in sorted(reach, key=lambda k: reach[k]):
+        t, other = reach[s], reach[-s]
+        if other < INS_DEPTH + 1.5:
+            continue
+        fit = [L for L in SCREWS if 3.0 <= L - ENGAGE <= t - HEAD_H]
+        if not fit:
+            continue
+        L = max(fit)
+        g = L - ENGAGE          # dal piano di taglio all'appoggio della testa
+        if t - g > MAX_TUNNEL:
+            continue
+        holes = [
+            _insert_hole(ax, p, -s),
+            _bar(ax, p, SCREW_R, *sorted((0.2 * -s, s * g))),
+            _bar(ax, p, HEAD_R, *sorted((s * g, s * (t + 1.0)))),
+        ]
+        return holes, L, "fuori"
+    return None
+
+
+def _insert_hole(ax: int, p, side: int):
+    return _bar(ax, p, INS_R, *sorted((-side * 0.2, side * INS_DEPTH)))
+
+
+def _pocket_site(solid, ax: int, p, floor: float = -1e4):
+    """Vite in una tasca aperta sotto il pezzo, vicino al fondo. Nei pezzi
+    sopra un taglio orizzontale la tasca si apre sulla faccia di taglio (si
+    avvita prima di impilare gli strati)."""
+    mf = _manifold()
+    h = 1 - ax
+    down = min(_reach(solid, 2, p, -1), p[2] - floor)
+    q = np.array(p, dtype=float)
+    q[2] = p[2] - down + POCKET_EDGE
+    reach = {+1: _reach(solid, ax, q, +1), -1: _reach(solid, ax, q, -1)}
+    s = -1 if reach[-1] >= reach[+1] else +1   # la tasca nel pezzo piu' profondo
+    g = POCKET_SCREW - ENGAGE
+    if reach[s] < g + POCKET_LEN + 2 or reach[-s] < INS_DEPTH + 1.5:
+        return None
+    mid = q.copy()
+    mid[ax] += s * (g + POCKET_LEN / 2)
+    if min(_reach(solid, h, mid, +1), _reach(solid, h, mid, -1),
+           _reach(solid, h, q, +1), _reach(solid, h, q, -1)) < POCKET_W / 2 + 2:
+        return None
+    depth = _reach(solid, 2, mid, -1)
+    on_cut = mid[2] - depth < floor
+    depth = min(depth, mid[2] - floor)
+    if depth > MAX_POCKET_DEPTH or _reach(solid, 2, mid, +1) < HEAD_R + 3:
+        return None
+    lo = np.zeros(3)
+    hi = np.zeros(3)
+    lo[ax], hi[ax] = sorted((q[ax] + s * g, q[ax] + s * (g + POCKET_LEN)))
+    lo[h], hi[h] = q[h] - POCKET_W / 2, q[h] + POCKET_W / 2
+    lo[2], hi[2] = mid[2] - depth - (0.01 if on_cut else 1.0), q[2] + HEAD_R + 0.5
+    pocket = mf.Manifold.cube(tuple(float(v) for v in hi - lo)).translate(tuple(float(v) for v in lo))
+    holes = [_insert_hole(ax, q, -s), _bar(ax, q, SCREW_R, *sorted((0.2 * -s, s * (g + 0.5)))), pocket]
+    return holes, POCKET_SCREW, "sotto"
+
+
+def _rails(sites, ax: int, ci: int, c: float, cuts, lo, hi):
+    """Code di rondine verticali per un taglio laterale: al massimo una ogni
+    ~2 cm per coppia di pezzi."""
+    h = 1 - ax  # asse orizzontale nel piano di taglio
+    zcells = _cells(cuts[2])
+    by_cell: Dict[tuple, list] = {}
+    for key, p in sites:
+        by_cell.setdefault(key, []).append(float(p[h]))
+    out = []
+    for key, us in by_cell.items():
+        kept: List[float] = []
+        for u in sorted(us):
+            if all(abs(u - k) >= DT_W1 + 8 for k in kept):
+                kept.append(u)
+        z0, z1 = zcells[key[1]]
+        z0, z1 = max(z0, lo[2] - 1.0), min(z1, hi[2] + 1.0)
+        for u in kept:
+            out.append((_cell_of(ax, ci, key), _cell_of(ax, ci + 1, key), ax, c, u, z0, z1))
+    return out
+
+
+def _trapezoid(ax: int, c: float, u: float) -> List[Tuple[float, float]]:
+    """Sezione orizzontale del tenone: stretta sulla faccia di taglio, larga in punta."""
+    h = 1 - ax
+
+    def pt(a: float, b: float) -> Tuple[float, float]:
+        q = [0.0, 0.0]
+        q[ax] = c + a
+        q[h] = u + b
+        return (q[0], q[1])
+
+    return [pt(-0.05, -DT_W0 / 2), pt(DT_D, -DT_W1 / 2), pt(DT_D, DT_W1 / 2), pt(-0.05, DT_W0 / 2)]
 
 
 def _cells(cuts: List[float]) -> List[Tuple[float, float]]:

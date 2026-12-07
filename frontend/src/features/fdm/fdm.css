@@ -751,6 +751,16 @@
   padding: 6px 10px; border-radius: var(--radius-s); background: var(--panel-2); border: 1px solid var(--border);
 }
 .split-list li.is-on { border-color: var(--accent); }
+.split-joint { display: flex; flex-direction: column; gap: 6px; }
+.split-joint label {
+  display: flex; gap: 8px; align-items: flex-start; cursor: pointer;
+  padding: 7px 10px; border-radius: var(--radius-s); background: var(--panel-2); border: 1px solid var(--border);
+}
+.split-joint label.is-on { border-color: var(--accent); }
+.split-joint input { margin-top: 3px; }
+.split-guide > summary { cursor: pointer; }
+.split-guide p { margin: 6px 0; }
+.split-guide ol { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 
 /* Costo del filamento */
 .fdm-price-link { background: none; border: 0; padding: 0; color: var(--accent); font-size: 11.5px; font-weight: 500; cursor: pointer; text-align: left; }

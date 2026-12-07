@@ -133,6 +133,11 @@ export interface SplitCheck {
 export interface SplitResult {
   grid: number[];
   pins: number;
+  joint?: "pins" | "inserts" | "dovetail";
+  inserts: number;
+  screws: Record<string, number>;
+  screws_from_below: number;
+  dovetails: number;
   notes: string[];
   parts: { name: string; size: number[]; filename: string; stl_b64: string }[];
   pins_stl_b64: string | null;
@@ -918,11 +923,12 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as SplitCheck;
   },
-  fdmSplit: async (file: File, machineId: string, scale = 1): Promise<SplitResult> => {
+  fdmSplit: async (file: File, machineId: string, scale = 1, joint = "pins"): Promise<SplitResult> => {
     const form = new FormData();
     form.append("file", file);
     form.append("machine_id", machineId);
     form.append("scale", String(scale));
+    form.append("joint", joint);
     const res = await fetch(`${BASE}/api/fdm/split`, { method: "POST", body: form });
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as SplitResult;

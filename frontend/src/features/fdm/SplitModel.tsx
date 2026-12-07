@@ -13,6 +13,38 @@ const MARGIN = 10; // come services/fdm/split.py
 const MAX_PARTS = 12;
 const QUICK = [50, 100, 150, 200, 300];
 
+// Come unire i pezzi (2026-12-07): perni e colla, viti con inserti filettati,
+// coda di rondine. La geometria la fa il motore (services/fdm/split.py).
+type Joint = "pins" | "inserts" | "dovetail";
+const JOINTS: { id: Joint; label: string; desc: string }[] = [
+  {
+    id: "pins",
+    label: "Perni e colla (consigliato)",
+    desc: "Il più semplice: stampi anche i perni, li infili nei fori e incolli. Serve solo la colla.",
+  },
+  {
+    id: "inserts",
+    label: "Viti con inserti filettati",
+    desc: "Più robusto e si può smontare. Servono inserti M3 a caldo, viti M3 e un saldatore per scaldare gli inserti.",
+  },
+  {
+    id: "dovetail",
+    label: "Coda di rondine",
+    desc: "I pezzi si incastrano facendoli scorrere dall'alto e tengono anche senza colla. Ideale per scatole, pannelli e insegne.",
+  },
+];
+
+// colla per materiale (materialOf di FilamentPicker)
+const GLUE: Record<string, string> = {
+  PLA: "Colla cianoacrilica in gel (tipo Attak): fa presa in pochi secondi. Per pezzi grandi o che reggono peso meglio l'epossidica bicomponente, che lascia 5–30 minuti per sistemarli.",
+  PETG: "Epossidica bicomponente: sul PETG la cianoacrilica tiene poco.",
+  PCTG: "Epossidica bicomponente: sul PCTG la cianoacrilica tiene poco.",
+  ABS: "Acetone: scioglie la superficie e salda i pezzi come se fossero uno solo. Usalo con la finestra aperta e lontano da fiamme.",
+  ASA: "Acetone: scioglie la superficie e salda i pezzi come se fossero uno solo. Usalo con la finestra aperta e lontano da fiamme.",
+  TPU: "Colla per gomma flessibile: le colle rigide si crepano quando il pezzo si piega.",
+};
+const GLUE_ANY = "Epossidica bicomponente: va bene con quasi tutte le plastiche.";
+
 function b64File(b64: string, name: string): File {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -27,10 +59,12 @@ function fmt(v: number): string {
 export default function SplitModel({
   file,
   machineId,
+  material,
   onPick,
 }: {
   file: File | null;
   machineId: string;
+  material?: string;
   onPick: (f: File) => void;
 }) {
   const { t } = useTranslation();
@@ -45,6 +79,7 @@ export default function SplitModel({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(false);
+  const [joint, setJoint] = useState<Joint>("pins");
   const ours = useRef(new Set<File>());
 
   useEffect(() => {
@@ -137,7 +172,7 @@ export default function SplitModel({
     setBusy(true);
     setErr("");
     try {
-      setRes(await api.fdmSplit(source, machineId, k));
+      setRes(await api.fdmSplit(source, machineId, k, joint));
       setApplied(pct);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -212,7 +247,7 @@ export default function SplitModel({
           ? t("Non sta sul piatto. Posso dividere solo un oggetto alla volta: scegli una misura più piccola, oppure scarica l'oggetto da solo (STL).")
           : parts > MAX_PARTS
           ? t("Servirebbero {{n}} pezzi: troppi (massimo {{max}}). Scegli una misura più piccola.", { n: parts, max: MAX_PARTS })
-          : t("Non sta sul piatto: lo divido in {{n}} pezzi con i fori per i perni che li tengono allineati quando li incolli.", { n: parts })}{" "}
+          : t("Non sta sul piatto: lo divido in {{n}} pezzi da unire dopo la stampa. Scegli qui sotto come unirli.", { n: parts })}{" "}
         {project && fits && t("Colori e impostazioni del progetto restano uguali.")}
       </p>
       {fits ? (
@@ -225,9 +260,23 @@ export default function SplitModel({
         parts <= MAX_PARTS &&
         objects === 1 &&
         !res && (
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doSplit()}>
-            {busy ? t("Divido il modello…") : t("Dividi in {{n}} pezzi", { n: parts })}
-          </button>
+          <>
+            <div className="split-joint" role="radiogroup" aria-label={t("Come unire i pezzi")}>
+              <strong className="small">{t("Come unire i pezzi")}</strong>
+              {JOINTS.map((j) => (
+                <label key={j.id} className={joint === j.id ? "is-on" : ""}>
+                  <input type="radio" name="split-joint" checked={joint === j.id} onChange={() => setJoint(j.id)} />
+                  <span>
+                    <strong>{t(j.label)}</strong>
+                    <span className="muted small"> {t(j.desc)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doSplit()}>
+              {busy ? t("Divido il modello…") : t("Dividi in {{n}} pezzi", { n: parts })}
+            </button>
+          </>
         )
       )}
       {fits && picked && pct === applied && pct !== 100 && (
@@ -237,7 +286,9 @@ export default function SplitModel({
         <>
           <strong>{t("Modello diviso in {{n}} pezzi", { n: res.parts.length })}</strong>
           <p className="small muted">
-            {t("Stampa un pezzo alla volta: scegli il pezzo, poi continua con i passi. Alla fine stampa i perni, infilali nei fori e incolla i pezzi.")}
+            {res.pins
+              ? t("Stampa un pezzo alla volta: scegli il pezzo, poi continua con i passi. Alla fine stampa i perni, infilali nei fori e incolla i pezzi.")
+              : t("Stampa un pezzo alla volta: scegli il pezzo, poi continua con i passi. Qui sotto trovi come unirli.")}
           </p>
           <ul className="split-list">
             {res.parts.map((p) => (
@@ -272,9 +323,82 @@ export default function SplitModel({
               {t(n)}
             </div>
           ))}
+          <JoinGuide res={res} material={material ?? ""} />
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              setRes(null);
+              setPicked("");
+            }}
+          >
+            {t("Cambia il modo di unire i pezzi")}
+          </button>
         </>
       )}
       {err && <div className="status-err">{err}</div>}
+    </details>
+  );
+}
+
+function JoinGuide({ res, material }: { res: SplitResult; material: string }) {
+  const { t } = useTranslation();
+  const joint = (res.joint ?? "pins") as Joint;
+  const screws = Object.entries(res.screws ?? {});
+  const glue = GLUE[material] ?? GLUE_ANY;
+  const steps: string[] = [];
+  if (joint === "inserts" && res.inserts) {
+    steps.push(
+      "Scalda il saldatore (circa 200 °C per il PLA, 230–240 °C per PETG e ABS). Appoggia l'inserto sul foro della faccia di taglio e spingilo dentro piano e dritto, finché è a filo. Lascialo raffreddare.",
+    );
+    steps.push(
+      res.screws_from_below
+        ? "Metti la vite nella tasca sotto il pezzo e infilala nel foro verso il taglio (con un po' di nastro sulla chiave non ti cade)."
+        : "Infila la vite nel foro sulla superficie del pezzo.",
+    );
+    steps.push("Accosta i pezzi e stringi con la chiave a L da 2,5 mm, senza forzare: la plastica si spana.");
+    steps.push("Per una giunta definitiva metti anche un po' di colla sulle facce prima di stringere.");
+  } else if (joint === "dovetail" && res.dovetails) {
+    steps.push("Prova l'incastro a secco: fai scendere un pezzo dall'alto sull'altro, i tenoni scorrono nelle scanalature. Se è duro, passa la carta vetrata sui tenoni.");
+    steps.push("Senza colla si può smontare; con un filo di colla sulle facce diventa definitivo.");
+  }
+  if (res.pins) {
+    steps.push(
+      joint === "pins"
+        ? "Prova i perni a secco, senza colla: devono entrare a mano. Se sono stretti, passa la carta vetrata sul perno."
+        : "Dove ci sono i fori per i perni (tagli orizzontali): unisci prima i pezzi dello stesso strato, poi metti uno strato sull'altro con i perni e la colla.",
+    );
+  }
+  if (joint === "pins" || res.pins) {
+    steps.push("Passa la carta vetrata fine (grana 120–180) sulle facce di taglio: la colla tiene meglio.");
+    steps.push("Metti la colla nei fori e sulle facce, poca vicino ai bordi perché non coli fuori, infila i perni e unisci i pezzi.");
+    steps.push("Tienili stretti con nastro di carta o morsetti finché la colla fa presa (l'epossidica: qualche ora prima di caricarli).");
+  }
+  steps.push("Per nascondere le giunte: stucco per modellismo o epossidica nelle fessure, poi carta vetrata e vernice.");
+  return (
+    <details className="split-guide" open>
+      <summary>
+        <strong>{t("Come unire i pezzi")}</strong>
+      </summary>
+      {joint === "inserts" && res.inserts > 0 && (
+        <p className="small">
+          {t("Ti servono {{n}} inserti filettati M3 a caldo (lunghi 5–6 mm, diametro esterno circa 4,5 mm) e viti M3 a testa cilindrica con esagono incassato:", { n: res.inserts })}{" "}
+          {screws.map(([len, n]) => `${n} × ${len} mm`).join(", ")}.
+          {res.screws_from_below > 0 && " " + t("Per stringerle: chiave a L da 2,5 mm.")}
+        </p>
+      )}
+      {joint === "dovetail" && res.dovetails > 0 && (
+        <p className="small">{t("{{n}} incastri a coda di rondine: non servono pezzi in più.", { n: res.dovetails })}</p>
+      )}
+      <p className="small">
+        <strong>{t("Colla")}</strong>
+        {material && material !== "altro" ? ` (${material})` : ""}: {t(glue)}
+      </p>
+      <ol className="small">
+        {steps.map((st) => (
+          <li key={st}>{t(st)}</li>
+        ))}
+      </ol>
     </details>
   );
 }

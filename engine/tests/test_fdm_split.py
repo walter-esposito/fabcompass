@@ -247,3 +247,81 @@ def test_3mf_parti_che_si_toccano_e_modificatori():
     r = S.split(items[0], BED)
     parts = [trimesh.load(io.BytesIO(p["stl"]), file_type="stl") for p in r["parts"]]
     assert len(parts) == 2 and all(p.is_watertight for p in parts) and r["pins"] >= 1
+
+
+# ------------------------------------------------ come unire i pezzi (2026-12-07)
+
+def _placed(r):
+    """I pezzi rimessi al loro posto (sono spostati al centro del piatto)."""
+    out = []
+    for p in r["parts"]:
+        m = trimesh.load(io.BytesIO(p["stl"]), file_type="stl")
+        m.apply_translation(-np.array(p["shift"]))
+        out.append(m)
+    return out
+
+
+def _overlap(a, b, d):
+    import manifold3d as mf
+
+    def M(m):
+        return mf.Manifold(mf.Mesh(vert_properties=np.asarray(m.vertices, np.float32),
+                                   tri_verts=np.asarray(m.faces, np.uint32)))
+    return (M(a).translate(tuple(d)) ^ M(b)).volume()
+
+
+def test_coda_di_rondine_scorre_dall_alto_e_tiene_di_lato():
+    r = S.split(trimesh.creation.box((300, 60, 40)), BED, joint="dovetail")
+    a, b = _placed(r)
+    assert r["dovetails"] >= 1 and r["pins"] == 0 and a.is_watertight and b.is_watertight
+    assert _overlap(a, b, (0, 0, 0)) < 0.01                       # c'e' il gioco
+    for dz in (-30, -5, 5, 30):                                    # scorre in verticale
+        assert _overlap(a, b, (0, 0, dz)) < 0.01
+    assert _overlap(a, b, (-1.0, 0, 0)) > 5                        # tirando di lato si blocca
+
+
+def test_coda_di_rondine_tagli_orizzontali_con_perni():
+    r = S.split(trimesh.creation.cylinder(150, 300, sections=64), BED, joint="dovetail")
+    assert r["dovetails"] >= 8 and r["pins"] >= 4
+    assert any("orizzontali" in n for n in r["notes"])
+    assert all(p.is_watertight for p in _placed(r))
+
+
+def test_viti_con_inserti_in_tasca_sotto():
+    box = trimesh.creation.box((300, 60, 40))
+    r = S.split(box, BED, joint="inserts")
+    a, b = _placed(r)
+    assert r["inserts"] == 2 and r["screws"] == {16: 2} and r["screws_from_below"] == 2 and r["pins"] == 0
+    assert a.is_watertight and b.is_watertight
+    # le tasche si aprono sulla faccia di sotto: il primo mm del pezzo ha
+    # due buchi da 8 x 14 mm
+    import manifold3d as mf
+    missings = []
+    for m in (a, b):
+        lo, hi = m.bounds
+        slab = mf.Manifold.cube((float(hi[0] - lo[0]), float(hi[1] - lo[1]), 1.0)).translate((float(lo[0]), float(lo[1]), float(lo[2])))
+        M = mf.Manifold(mf.Mesh(vert_properties=np.asarray(m.vertices, np.float32), tri_verts=np.asarray(m.faces, np.uint32)))
+        missings.append(slab.volume() - (slab ^ M).volume())
+    assert sorted(missings)[0] == pytest.approx(0, abs=1)
+    assert sorted(missings)[1] == pytest.approx(2 * S.POCKET_W * S.POCKET_LEN, rel=0.05)
+    assert sum(1 for m in (a, b) if m.volume < box.volume / 2 - 500) == 1
+
+
+def test_viti_strati_simmetrici():
+    # 2x2x2: le tasche dei pezzi di sopra restano nei pezzi di sopra
+    r = S.split(trimesh.creation.cylinder(150, 300, sections=64), BED, joint="inserts")
+    ps = list(zip([p["name"] for p in r["parts"]], _placed(r)))
+    low = sum(m.volume for n, m in ps if "sotto" in n)
+    up = sum(m.volume for n, m in ps if "sopra" in n)
+    assert r["inserts"] >= 8 and abs(low - up) < 50
+
+
+def test_api_giunzioni():
+    big = _stl(trimesh.creation.box((300, 60, 40)))
+    with TestClient(main.app) as c:
+        r = c.post("/api/fdm/split", files={"file": ("b.stl", big)},
+                   data={"machine_id": "bambu_lab_a1_mini", "joint": "inserts"}).json()
+        assert r["joint"] == "inserts" and r["screws"] == {"16": 2} and r["pins_stl_b64"] is None
+        r = c.post("/api/fdm/split", files={"file": ("b.stl", big)},
+                   data={"machine_id": "bambu_lab_a1_mini", "joint": "boh"})
+        assert r.status_code == 422
