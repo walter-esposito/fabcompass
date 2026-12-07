@@ -1116,10 +1116,10 @@
 /* Piatto con più oggetti (2026-12-06; compatto su due colonne 2026-12-07) */
 .plate-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
 .plate-col { min-width: 0; }
-.plate-col-preview { position: sticky; top: 12px; }
+
 @media (max-width: 1100px) {
   .plate-grid { grid-template-columns: 1fr; }
-  .plate-col-preview { position: static; }
+
 }
 .plate-machine { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 4px; }
 .plate-machine select { width: auto; min-width: 200px; max-width: 100%; }

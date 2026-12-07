@@ -188,6 +188,135 @@ export default function PlatePanel() {
             </div>
           </Step>
 
+          {entries.length > 0 && (
+            <Step n={3} title={t("Come vengono i piatti")}>
+              {previewError && (
+                <div className="status-err">{t(previewError)}</div>
+              )}
+              {loading && !preview && (
+                <div className="muted">{t("Dispongo gli oggetti…")}</div>
+              )}
+              {preview && (
+                <>
+                  <div className="muted small">
+                    {preview.plates.length === 1
+                      ? t("{{n}} pezzi, tutti su un piatto.", { n: total })
+                      : t(
+                          "{{n}} pezzi: non stanno tutti insieme, servono {{p}} piatti (stampe) uno dopo l'altro.",
+                          {
+                            n: total,
+                            p: preview.plates.length,
+                          },
+                        )}
+                  </div>
+                  {preview.plates.length > 1 && (
+                    <div className="plate-tabs" role="tablist">
+                      {preview.plates.map((p, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          role="tab"
+                          aria-selected={i === plate}
+                          className={
+                            i === plate ? "btn btn-primary" : "btn btn-ghost"
+                          }
+                          onClick={() => setPlate(i)}
+                        >
+                          {t("Piatto {{i}}", { i: i + 1 })} ·{" "}
+                          {t("{{n}} pezzi", { n: p.pieces })}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {cur && (
+                    <div
+                      className={loading ? "plate-view is-busy" : "plate-view"}
+                    >
+                      <img
+                        src={`data:image/png;base64,${cur.png_b64}`}
+                        alt={t("Piatto {{i}} visto dall'alto", {
+                          i: plate + 1,
+                        })}
+                      />
+                      <div>
+                        <ul className="plate-contents small">
+                          {cur.items.map((it) => (
+                            <li key={it.index}>
+                              {it.count} ×{" "}
+                              {entries[it.index]?.spec.source === "idea" &&
+                              entries[it.index]?.subtitle
+                                ? entries[it.index].subtitle
+                                : t(
+                                    entries[it.index]?.title ??
+                                      preview.items[it.index]?.name ??
+                                      "",
+                                  )}
+                            </li>
+                          ))}
+                        </ul>
+                        {/* con troppi colori i colori stanno già nella scelta qui sotto */}
+                        {!cur.pause && (
+                          <div className="plate-colors">
+                            {cur.colors.map((c) => (
+                              <span
+                                key={c}
+                                className="plate-swatch"
+                                style={{ background: c }}
+                                title={c}
+                              />
+                            ))}
+                            <span className="muted small">
+                              {cur.colors.length === 1
+                                ? t("1 colore")
+                                : t("{{n}} colori", { n: cur.colors.length })}
+                            </span>
+                          </div>
+                        )}
+                        {cur.notes.map((n) => (
+                          <div key={n} className="muted small">
+                            {t(n)}
+                          </div>
+                        ))}
+                        {cur.error && (
+                          <div className="hint-warn">{t(cur.error)}</div>
+                        )}
+                        <PlateColors
+                          colors={cur.colors}
+                          tools={cur.tools}
+                          pause={cur.pause}
+                          choice={colorChoice}
+                          onChoice={setColorChoice}
+                          merges={merges}
+                        />
+                        <div className="muted small">
+                          {t(
+                            "La posizione esatta dei pezzi la sceglie lo slicer, ma sul piatto stanno tutti: l'anteprima della stampa li mostra dove saranno davvero.",
+                          )}
+                        </div>
+                        <details className="gen-downloads">
+                          <summary>
+                            {t(
+                              "Scarica il piatto (per usarlo in un altro programma)",
+                            )}
+                          </summary>
+                          <button
+                            className="btn btn-ghost"
+                            type="button"
+                            onClick={() => void download(plate)}
+                          >
+                            {t("3MF del piatto {{i}}", { i: plate + 1 })}
+                          </button>
+                        </details>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </Step>
+          )}
+        </div>
+
+        <div className="plate-col">
           <Step
             n={2}
             title={t("Gli oggetti del piatto")}
@@ -328,167 +457,38 @@ export default function PlatePanel() {
               </ul>
             )}
           </Step>
-        </div>
 
-        <div className="plate-col plate-col-preview">
-          {entries.length > 0 && (
-            <Step n={3} title={t("Come vengono i piatti")}>
-              {previewError && (
-                <div className="status-err">{t(previewError)}</div>
+          {preview && cur && (
+            <GeneratorPrint
+              key={`${specKey}#${plate}#${usePause}`}
+              step={4}
+              title={
+                preview.plates.length > 1
+                  ? t("Stampa il piatto {{i}}", { i: plate + 1 })
+                  : t("Stampalo")
+              }
+              ready={!loading && !cur.error && colorsOk}
+              notReadyHint={
+                cur.error
+                  ? t("Prima sistema gli oggetti di questo piatto.")
+                  : !colorsOk
+                    ? t(
+                        "Prima unisci dei colori o scegli il cambio filamento con pausa (passo 3).",
+                      )
+                    : t("Aspetta l'anteprima dei piatti.")
+              }
+              colors={cur.colors.length > 1 && !cur.pause ? cur.colors : null}
+              colorLabels={cur.colors.map((_c, i) =>
+                t("filamento {{n}}", { n: i + 1 }),
               )}
-              {loading && !preview && (
-                <div className="muted">{t("Dispongo gli oggetti…")}</div>
-              )}
-              {preview && (
-                <>
-                  <div className="muted small">
-                    {preview.plates.length === 1
-                      ? t("{{n}} pezzi, tutti su un piatto.", { n: total })
-                      : t(
-                          "{{n}} pezzi: non stanno tutti insieme, servono {{p}} piatti (stampe) uno dopo l'altro.",
-                          {
-                            n: total,
-                            p: preview.plates.length,
-                          },
-                        )}
-                  </div>
-                  {preview.plates.length > 1 && (
-                    <div className="plate-tabs" role="tablist">
-                      {preview.plates.map((p, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          role="tab"
-                          aria-selected={i === plate}
-                          className={
-                            i === plate ? "btn btn-primary" : "btn btn-ghost"
-                          }
-                          onClick={() => setPlate(i)}
-                        >
-                          {t("Piatto {{i}}", { i: i + 1 })} ·{" "}
-                          {t("{{n}} pezzi", { n: p.pieces })}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {cur && (
-                    <div
-                      className={loading ? "plate-view is-busy" : "plate-view"}
-                    >
-                      <img
-                        src={`data:image/png;base64,${cur.png_b64}`}
-                        alt={t("Piatto {{i}} visto dall'alto", {
-                          i: plate + 1,
-                        })}
-                      />
-                      <div>
-                        <ul className="plate-contents small">
-                          {cur.items.map((it) => (
-                            <li key={it.index}>
-                              {it.count} ×{" "}
-                              {entries[it.index]?.spec.source === "idea" &&
-                              entries[it.index]?.subtitle
-                                ? entries[it.index].subtitle
-                                : t(
-                                    entries[it.index]?.title ??
-                                      preview.items[it.index]?.name ??
-                                      "",
-                                  )}
-                            </li>
-                          ))}
-                        </ul>
-                        {/* con troppi colori i colori stanno già nella scelta qui sotto */}
-                        {!cur.pause && (
-                          <div className="plate-colors">
-                            {cur.colors.map((c) => (
-                              <span
-                                key={c}
-                                className="plate-swatch"
-                                style={{ background: c }}
-                                title={c}
-                              />
-                            ))}
-                            <span className="muted small">
-                              {cur.colors.length === 1
-                                ? t("1 colore")
-                                : t("{{n}} colori", { n: cur.colors.length })}
-                            </span>
-                          </div>
-                        )}
-                        {cur.notes.map((n) => (
-                          <div key={n} className="muted small">
-                            {t(n)}
-                          </div>
-                        ))}
-                        {cur.error && (
-                          <div className="hint-warn">{t(cur.error)}</div>
-                        )}
-                        <PlateColors
-                          colors={cur.colors}
-                          tools={cur.tools}
-                          pause={cur.pause}
-                          choice={colorChoice}
-                          onChoice={setColorChoice}
-                          merges={merges}
-                        />
-                        <div className="muted small">
-                          {t(
-                            "La posizione esatta dei pezzi la sceglie lo slicer, ma sul piatto stanno tutti: l'anteprima della stampa li mostra dove saranno davvero.",
-                          )}
-                        </div>
-                        <details className="gen-downloads">
-                          <summary>
-                            {t(
-                              "Scarica il piatto (per usarlo in un altro programma)",
-                            )}
-                          </summary>
-                          <button
-                            className="btn btn-ghost"
-                            type="button"
-                            onClick={() => void download(plate)}
-                          >
-                            {t("3MF del piatto {{i}}", { i: plate + 1 })}
-                          </button>
-                        </details>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </Step>
+              fixedMachineId={machineId}
+              createJob={(mid, fp) =>
+                api.plateJob(mid, specs, plate, fp, merges, usePause)
+              }
+            />
           )}
         </div>
       </div>
-
-      {preview && cur && (
-        <GeneratorPrint
-          key={`${specKey}#${plate}#${usePause}`}
-          step={4}
-          title={
-            preview.plates.length > 1
-              ? t("Stampa il piatto {{i}}", { i: plate + 1 })
-              : t("Stampalo")
-          }
-          ready={!loading && !cur.error && colorsOk}
-          notReadyHint={
-            cur.error
-              ? t("Prima sistema gli oggetti di questo piatto.")
-              : !colorsOk
-                ? t(
-                    "Prima unisci dei colori o scegli il cambio filamento con pausa (passo 3).",
-                  )
-                : t("Aspetta l'anteprima dei piatti.")
-          }
-          colors={cur.colors.length > 1 && !cur.pause ? cur.colors : null}
-          colorLabels={cur.colors.map((_c, i) =>
-            t("filamento {{n}}", { n: i + 1 }),
-          )}
-          fixedMachineId={machineId}
-          createJob={(mid, fp) =>
-            api.plateJob(mid, specs, plate, fp, merges, usePause)
-          }
-        />
-      )}
     </div>
   );
 }
