@@ -1142,6 +1142,11 @@
 .plate-copies input::-webkit-outer-spin-button, .plate-copies input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .plate-remove { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted, #888); cursor: pointer; }
 .plate-remove:hover { background: rgba(220, 60, 60, 0.15); color: #e05555; }
+.plate-items li.is-bad { border-color: #e05555; }
+.sheet-item-err { grid-column: 1 / -1; margin: 0; }
+.sheet-mode { width: auto; max-width: 160px; padding: 3px 6px; font-size: 12.5px; }
+.sheet-size { margin: 8px 0 4px; }
+.sheet-add { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; }
 .plate-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.4rem 0; }
 .plate-view { display: grid; gap: 8px; margin-top: 6px; }
 .plate-view img { width: 100%; max-width: 400px; height: auto; justify-self: center; border-radius: 8px; border: 1px solid var(--border, #d9dde3); }

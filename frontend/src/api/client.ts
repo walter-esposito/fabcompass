@@ -655,6 +655,13 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.blob();
   },
+  // foglio laser con più oggetti (2026-12-07)
+  laserSheetBlob: (data: string) =>
+    http<{ id: string }>("/api/laser/sheet/blob", { method: "POST", body: JSON.stringify({ data }) }),
+  laserSheetPreview: (r: LaserSheetRequest) =>
+    http<LaserSheetPreview>("/api/laser/sheet/preview", { method: "POST", body: JSON.stringify(r) }),
+  laserSheetJob: (r: LaserSheetRequest, sheet: number) =>
+    http<Job>("/api/laser/sheet/job", { method: "POST", body: JSON.stringify({ ...r, sheet }) }),
   laserIdeaKinds: () => http<{ kinds: RetroKind[] }>("/api/laser/ideas/kinds"),
   laserPresets: (machineId: string) =>
     http<{ materials: LaserPreset[]; s_max?: number | null }>(`/api/laser/presets?machine_id=${encodeURIComponent(machineId)}`),
@@ -2322,6 +2329,32 @@ export interface LaserIdeaRequest {
   nesting: boolean;
   rotate90: boolean;
   cut: boolean;
+}
+
+export interface LaserSheetItemSpec {
+  kind: string;
+  params: Record<string, string | number>;
+  cut: boolean;
+  copies: number;
+  label?: string;
+}
+
+export interface LaserSheetRequest {
+  machine_id: string;
+  material: string;
+  quality?: "fine" | "normale" | "veloce";
+  items: LaserSheetItemSpec[];
+  sheet_w?: number;
+  sheet_h?: number;
+  spacing?: number;
+  rotate90?: boolean;
+}
+
+export interface LaserSheetPreview {
+  sheet: [number, number];
+  items: { index: number; name: string; size_mm: [number, number] | null; error: string | null }[];
+  sheets: { png_b64: string; items: { index: number; count: number }[]; pieces: number; est_time_min: number }[];
+  notes: string[];
 }
 
 export interface LaserIdeaPreview {

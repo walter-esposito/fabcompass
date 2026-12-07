@@ -495,43 +495,58 @@ def _raster_power(prog: Program, x0: float, y1: float, Wn: int, Hn: int, k: floa
         if not len(segs):
             continue
         L = np.hypot(segs[:, 2] - segs[:, 0], segs[:, 3] - segs[:, 1])
-        if not (L > 1e-9).any():
+        segs, L = segs[L > 1e-9], L[L > 1e-9]
+        if not len(segs):
             continue
-        i = int(np.argmax(L))
-        dx, dy = (segs[i, 2] - segs[i, 0]) / L[i], (segs[i, 3] - segs[i, 1]) / L[i]
-        if dx < -1e-9 or (abs(dx) <= 1e-9 and dy < 0):
-            dx, dy = -dx, -dy
-        nx, ny = -dy, dx
-        sa = segs[:, 0] * dx + segs[:, 1] * dy
-        sb = segs[:, 2] * dx + segs[:, 3] * dy
-        t = segs[:, 0] * nx + segs[:, 1] * ny
-        st = np.stack([np.minimum(sa, sb), np.maximum(sa, sb), t, segs[:, 4]], 1)
-        h = _row_pitch(t)
-        if abs(dy) < 1e-9:                       # righe orizzontali: direttamente
-            _strips(A, st, x0, y1, k, h)
-            continue
-        # righe inclinate: disegno nel riferimento delle righe e riporto
-        smin, smax = st[:, 0].min() - h, st[:, 1].max() + h
-        tmin, tmax = t.min() - h, t.max() + h
-        Tw, Th = int((smax - smin) * k) + 2, int((tmax - tmin) * k) + 2
-        Tm = np.zeros((Th, Tw), np.float32)
-        _strips(Tm, st, smin, tmax, k, h)
-        bx0, by0, bx1, by1 = (min(segs[:, 0].min(), segs[:, 2].min()) - h, min(segs[:, 1].min(), segs[:, 3].min()) - h,
-                              max(segs[:, 0].max(), segs[:, 2].max()) + h, max(segs[:, 1].max(), segs[:, 3].max()) + h)
-        c0 = max(0, int((bx0 - x0) * k)); c1 = min(Wn, int((bx1 - x0) * k) + 2)
-        r0 = max(0, int((y1 - by1) * k)); r1 = min(Hn, int((y1 - by0) * k) + 2)
-        if c1 <= c0 or r1 <= r0:
-            continue
-        X = (x0 + (np.arange(c0, c1, dtype=np.float32) + 0.5) / k)[None, :]
-        Y = (y1 - (np.arange(r0, r1, dtype=np.float32) + 0.5) / k)[:, None]
-        S, T = X * dx + Y * dy, X * nx + Y * ny
-        ci = np.floor((S - smin) * k).astype(int)
-        ri = np.floor((tmax - T) * k).astype(int)
-        inside = (ci >= 0) & (ci < Tw) & (ri >= 0) & (ri < Th)
-        v = np.zeros(inside.shape, np.float32)
-        v[inside] = Tm[ri[inside], ci[inside]]
-        np.maximum(A[r0:r1, c0:c1], v, out=A[r0:r1, c0:c1])
+        # pezzi girati in versi diversi (foglio con piu' oggetti, copie di
+        # traverso): ogni verso delle righe si disegna per conto suo
+        d = (segs[:, 2:4] - segs[:, 0:2]) / L[:, None]
+        flip = (d[:, 0] < -1e-9) | ((np.abs(d[:, 0]) <= 1e-9) & (d[:, 1] < 0))
+        d[flip] *= -1
+        keys = np.round(d, 3)
+        for key in np.unique(keys, axis=0):
+            sel = np.all(keys == key, axis=1)
+            _raster_dir(A, segs[sel], L[sel], x0, y1, Wn, Hn, k)
     return A
+
+
+def _raster_dir(A: np.ndarray, segs: np.ndarray, L: np.ndarray, x0: float, y1: float,
+                Wn: int, Hn: int, k: float) -> None:
+    """Righe tutte nello stesso verso, disegnate in A."""
+    i = int(np.argmax(L))
+    dx, dy = (segs[i, 2] - segs[i, 0]) / L[i], (segs[i, 3] - segs[i, 1]) / L[i]
+    if dx < -1e-9 or (abs(dx) <= 1e-9 and dy < 0):
+        dx, dy = -dx, -dy
+    nx, ny = -dy, dx
+    sa = segs[:, 0] * dx + segs[:, 1] * dy
+    sb = segs[:, 2] * dx + segs[:, 3] * dy
+    t = segs[:, 0] * nx + segs[:, 1] * ny
+    st = np.stack([np.minimum(sa, sb), np.maximum(sa, sb), t, segs[:, 4]], 1)
+    h = _row_pitch(t)
+    if abs(dy) < 1e-9:                       # righe orizzontali: direttamente
+        _strips(A, st, x0, y1, k, h)
+        return
+    # righe inclinate: disegno nel riferimento delle righe e riporto
+    smin, smax = st[:, 0].min() - h, st[:, 1].max() + h
+    tmin, tmax = t.min() - h, t.max() + h
+    Tw, Th = int((smax - smin) * k) + 2, int((tmax - tmin) * k) + 2
+    Tm = np.zeros((Th, Tw), np.float32)
+    _strips(Tm, st, smin, tmax, k, h)
+    bx0, by0, bx1, by1 = (min(segs[:, 0].min(), segs[:, 2].min()) - h, min(segs[:, 1].min(), segs[:, 3].min()) - h,
+                          max(segs[:, 0].max(), segs[:, 2].max()) + h, max(segs[:, 1].max(), segs[:, 3].max()) + h)
+    c0 = max(0, int((bx0 - x0) * k)); c1 = min(Wn, int((bx1 - x0) * k) + 2)
+    r0 = max(0, int((y1 - by1) * k)); r1 = min(Hn, int((y1 - by0) * k) + 2)
+    if c1 <= c0 or r1 <= r0:
+        return
+    X = (x0 + (np.arange(c0, c1, dtype=np.float32) + 0.5) / k)[None, :]
+    Y = (y1 - (np.arange(r0, r1, dtype=np.float32) + 0.5) / k)[:, None]
+    S, T = X * dx + Y * dy, X * nx + Y * ny
+    ci = np.floor((S - smin) * k).astype(int)
+    ri = np.floor((tmax - T) * k).astype(int)
+    inside = (ci >= 0) & (ci < Tw) & (ri >= 0) & (ri < Th)
+    v = np.zeros(inside.shape, np.float32)
+    v[inside] = Tm[ri[inside], ci[inside]]
+    np.maximum(A[r0:r1, c0:c1], v, out=A[r0:r1, c0:c1])
 
 
 def program_png(prog: Program, sheet: Optional[Tuple[float, float]] = None, max_px: int = 900) -> bytes:
@@ -867,10 +882,16 @@ def _nest(item_prog: Program, copies: int, sheet_w: float, sheet_h: float, spaci
             placed += 1
     if placed < copies:
         notes.append(f"Sul foglio ne stanno {placed} su {copies}: le altre falle in un secondo foglio.")
-    # tutte le incisioni prima, poi i tagli (prima i fori): i pezzi non si muovono
-    rasters = [op for op in out.ops if isinstance(op, RasterOp)]
-    lines = [op for op in out.ops if isinstance(op, VectorOp) and op.kind != "cut"]
-    cuts = [op for op in out.ops if isinstance(op, VectorOp) and op.kind == "cut"]
+    out.ops = finish_ops(out.ops)
+    return out, placed, notes
+
+
+def finish_ops(ops: List[object]) -> List[object]:
+    """Ordine sul foglio: tutte le incisioni prima, poi le linee, poi i
+    tagli (prima i fori): i pezzi non si muovono mentre si incide."""
+    rasters = [op for op in ops if isinstance(op, RasterOp)]
+    lines = [op for op in ops if isinstance(op, VectorOp) and op.kind != "cut"]
+    cuts = [op for op in ops if isinstance(op, VectorOp) and op.kind == "cut"]
     merged: List[object] = []
     if rasters:
         merged.append(RasterOp(merge_rows([r for op in rasters for r in op.rows]),
@@ -882,5 +903,93 @@ def _nest(item_prog: Program, copies: int, sheet_w: float, sheet_h: float, spaci
             by_param.setdefault((op.power, op.feed, op.passes), []).extend(op.paths)
         for (pw, fd, ps), paths in by_param.items():
             merged.append(VectorOp(order_cuts(paths), pw, fd, ps, "taglio", "cut"))
-    out.ops = merged
-    return out, placed, notes
+    return merged
+
+
+# ======================================== foglio con oggetti diversi (2026-12-07)
+
+def _place(occ: np.ndarray, border: np.ndarray, gap: int, fps: Dict[int, np.ndarray]):
+    """Posto libero piu' in basso a sinistra per una delle impronte:
+    (rot, riga, colonna) dell'angolo in alto a sinistra, o None."""
+    from scipy.ndimage import binary_dilation
+    SH, SW = occ.shape
+    grown = binary_dilation(occ, iterations=gap) | border if occ.any() else border.copy()
+    best = None
+    for rot, fp in fps.items():
+        fh, fw = fp.shape
+        if fh > SH or fw > SW:
+            continue
+        s = (SH + fh, SW + fw)
+        F = np.fft.rfft2(grown.astype(np.float32), s) * np.fft.rfft2(fp[::-1, ::-1].astype(np.float32), s)
+        hit = np.fft.irfft2(F, s)[fh - 1:SH, fw - 1:SW] > 0.5
+        free = np.argwhere(~hit)
+        if not len(free):
+            continue
+        bottom = free[:, 0] + fh
+        k = np.lexsort((free[:, 1], -bottom))[0]
+        r, c = int(free[k, 0]), int(free[k, 1])
+        score = (-(r + fh), c, fh)
+        if best is None or score < best[0]:
+            best = (score, rot, r, c)
+    return None if best is None else best[1:]
+
+
+def nest_many(items: Sequence[Tuple[Program, int]], sheet_w: float, sheet_h: float,
+              spacing: float = 3.0, margin: float = 2.0, rotate90: bool = False,
+              max_sheets: int = 20) -> Tuple[List[Tuple[Program, List[int]]], List[int]]:
+    """Pezzi diversi (programma, copie) sullo stesso foglio, con l'incastro
+    delle forme; quello che non ci sta va su un altro foglio.
+    -> ([(programma del foglio, copie messe per pezzo)], pezzi troppo grandi)."""
+    SW = int(sheet_w / NEST_CELL)
+    SH = int(sheet_h / NEST_CELL)
+    mg = int(math.ceil(margin / NEST_CELL))
+    gap = max(1, int(round(spacing / NEST_CELL)))
+    border = np.ones((SH, SW), bool)
+    if mg and SH > 2 * mg and SW > 2 * mg:
+        border[mg:SH - mg, mg:SW - mg] = False
+    elif not mg:
+        border[:] = False
+    bases, fps_all, too_big = [], [], []
+    for i, (prog, _n) in enumerate(items):
+        base = prog.moved_to_origin()
+        fp0 = footprint_of(base)
+        fps = {rot: _rot_fp(fp0, rot) for rot in ((0, 1, 2, 3) if rotate90 else (0, 2))}
+        if not any(f.shape[0] <= SH - 2 * mg and f.shape[1] <= SW - 2 * mg for f in fps.values()):
+            too_big.append(i)
+        bases.append(base)
+        fps_all.append(fps)
+    # prima i pezzi piu' grandi, poi i piccoli negli spazi rimasti
+    order = sorted((i for i in range(len(items)) if i not in too_big),
+                   key=lambda i: -int(fps_all[i][0].sum()))
+    sheets: List[dict] = []
+    for i in order:
+        full: set = set()          # fogli dove questo pezzo non entra piu'
+        for _c in range(items[i][1]):
+            spot = None
+            for k, sh in enumerate(sheets):
+                if k in full:
+                    continue
+                spot = _place(sh["occ"], border, gap, fps_all[i])
+                if spot:
+                    break
+                full.add(k)
+            if spot is None:
+                if len(sheets) >= max_sheets:
+                    break
+                sheets.append({"occ": np.zeros((SH, SW), bool), "ops": [], "counts": [0] * len(items)})
+                k = len(sheets) - 1
+                spot = _place(sheets[k]["occ"], border, gap, fps_all[i])
+                if spot is None:
+                    break
+            rot, r, c = spot
+            sh = sheets[k]
+            fp = fps_all[i][rot]
+            fh, fw = fp.shape
+            sh["occ"][r:r + fh, c:c + fw] |= fp
+            p = bases[i].transformed(rot)
+            bx0, _by0, _bx1, by1 = p.bounds()
+            p = p.transformed(0, c * NEST_CELL - bx0, (SH - r) * NEST_CELL - by1)
+            sh["ops"] += p.ops
+            sh["counts"][i] += 1
+    out = [(Program(finish_ops(sh["ops"]), []), sh["counts"]) for sh in sheets]
+    return out, too_big

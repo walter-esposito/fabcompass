@@ -2216,6 +2216,207 @@ def laser_rotary_turn(body: _TurnBody) -> dict:
     return out
 
 
+# ------------------------------------------------ foglio laser con più oggetti (2026-12-07)
+# Come il piatto FDM: idee laser diverse (portachiavi, targhette, foto, i
+# tuoi disegni...) sullo stesso foglio, con l'incastro delle forme; quello
+# che non ci sta va su un altro foglio. Le foto e i disegni caricati
+# restano nel motore (blob:<hash>), nel browser solo l'id.
+#   POST /api/laser/sheet/blob     {data} -> {id}
+#   POST /api/laser/sheet/preview  fogli visti dall'alto, misure, avvisi
+#   POST /api/laser/sheet/job      201 job laser READY di un foglio
+
+SHEET_DIR = DESIGNS_DIR / "foglio"
+_SHEET_BLOB_RE = re.compile(r"^blob:([0-9a-f]{16})$")
+SHEET_MAX_ITEMS = 30
+SHEET_MAX_PIECES = 400
+
+
+class LaserSheetItemIn(BaseModel):
+    kind: str
+    params: Dict[str, Any] = {}
+    cut: bool = True
+    copies: int = 1
+    label: Optional[str] = None
+
+
+class LaserSheetIn(BaseModel):
+    machine_id: str = "mecpow_x5pro"
+    material: str = "compensato_3"
+    quality: str = "normale"
+    overrides: Dict[str, Any] = {}
+    items: List[LaserSheetItemIn]
+    sheet_w: Optional[float] = None
+    sheet_h: Optional[float] = None
+    spacing: float = 3.0
+    rotate90: bool = False
+
+
+class LaserSheetJobIn(LaserSheetIn):
+    sheet: int = 0
+
+
+class _BlobIn(BaseModel):
+    data: str
+
+
+@app.post("/api/laser/sheet/blob")
+def laser_sheet_blob(body: _BlobIn) -> dict:
+    """Foto o disegno (base64) di un oggetto del foglio: resta nel motore."""
+    data = body.data.strip()
+    if not data or len(data) > 30 * 1024 * 1024:
+        raise HTTPException(status_code=422, detail="File vuoto o troppo grande (massimo 20 MB).")
+    try:
+        base64.b64decode(data, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="File non valido.") from exc
+    h = hashlib.sha256(data.encode("ascii")).hexdigest()[:16]
+    SHEET_DIR.mkdir(parents=True, exist_ok=True)
+    f = SHEET_DIR / f"{h}.b64"
+    if not f.exists():
+        f.write_text(data, encoding="ascii")
+    return {"id": f"blob:{h}"}
+
+
+def _sheet_params(params: Dict[str, Any]) -> Dict[str, Any]:
+    out = {}
+    for k, v in params.items():
+        m = _SHEET_BLOB_RE.match(v) if isinstance(v, str) else None
+        if m:
+            f = SHEET_DIR / f"{m.group(1)}.b64"
+            if not f.is_file():
+                raise ValueError("Il file di questo oggetto non c'è più: toglilo e aggiungilo di nuovo.")
+            v = f.read_text(encoding="ascii")
+        out[k] = v
+    return out
+
+
+_SHEET_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+
+
+def _sheet_item(spec: LaserSheetItemIn, body: LaserSheetIn, md: dict):
+    """Programma di un oggetto, all'origine (in cache: l'anteprima si rifà a
+    ogni modifica e le foto sono lente)."""
+    key = json.dumps([spec.kind, spec.params, spec.cut, body.machine_id, body.material,
+                      body.quality, body.overrides], sort_keys=True, default=str)
+    hit = _SHEET_CACHE.get(key)
+    if hit is None:
+        try:
+            prog = laser_ideas.build(spec.kind, _sheet_params(spec.params), md, body.material,
+                                     body.overrides, body.quality, spec.cut).moved_to_origin()
+            hit = (prog, None)
+        except ValueError as exc:
+            hit = (None, str(exc))
+        _SHEET_CACHE[key] = hit
+        while len(_SHEET_CACHE) > 40:
+            _SHEET_CACHE.popitem(last=False)
+    else:
+        _SHEET_CACHE.move_to_end(key)
+    return hit
+
+
+def _sheet_build(body: LaserSheetIn, machine: MachineProfile):
+    md = machine.model_dump()
+    if not 1 <= len(body.items) <= SHEET_MAX_ITEMS:
+        raise ValueError(f"Da 1 a {SHEET_MAX_ITEMS} oggetti sul foglio.")
+    for it in body.items:
+        if isinstance(it.copies, bool) or not 1 <= int(it.copies) <= 200:
+            raise ValueError("Copie: da 1 a 200.")
+    if sum(it.copies for it in body.items) > SHEET_MAX_PIECES:
+        raise ValueError(f"Al massimo {SHEET_MAX_PIECES} pezzi in tutto.")
+    if not 0 <= body.spacing <= 50:
+        raise ValueError("Distanza fra i pezzi: da 0 a 50 mm.")
+    pre = laser_ideas.preset_for(md, body.material)
+    if pre["blocked"]:
+        raise ValueError(pre["fit_note"])
+    bed = md.get("bed") or {}
+    sw = float(body.sheet_w or bed.get("x") or 300)
+    sh = float(body.sheet_h or bed.get("y") or 300)
+    if not (10 <= sw <= 3000 and 10 <= sh <= 3000):
+        raise ValueError("Misure del foglio non valide.")
+    infos, progs, notes = [], [], []
+    for i, it in enumerate(body.items):
+        prog, err = _sheet_item(it, body, md)
+        info = {"index": i, "name": it.label or it.kind, "size_mm": None, "error": err}
+        if prog is not None:
+            x0, y0, x1, y1 = prog.bounds()
+            info["size_mm"] = [round(x1 - x0, 1), round(y1 - y0, 1)]
+            for n in prog.notes:
+                if n not in notes:
+                    notes.append(n)
+            progs.append((i, prog))
+        infos.append(info)
+    sheets_raw, too_big = laser_raster.nest_many([(p, body.items[i].copies) for i, p in progs], sw, sh,
+                                                 body.spacing, 2.0, body.rotate90)
+    for k in too_big:
+        i = progs[k][0]
+        w, h = infos[i]["size_mm"]
+        infos[i]["error"] = (f"È più grande del foglio ({w:.0f} × {h:.0f} mm su {sw:.0f} × {sh:.0f} mm): "
+                             "rimpiccioliscilo o usa un foglio più grande.")
+    sheets = []
+    for prog, counts in sheets_raw:
+        per_item = [0] * len(body.items)
+        for k, n in enumerate(counts):
+            per_item[progs[k][0]] += n
+        sheets.append((prog, per_item))
+    placed = sum(sum(c) for _p, c in sheets)
+    wanted = sum(body.items[i].copies for i, _p in progs if all(progs[k][0] != i for k in too_big))
+    if placed < wanted:
+        notes.append(f"Ne ho messi {placed} su {wanted}: con più di 20 fogli il resto non entra.")
+    return sheets, infos, notes, (sw, sh)
+
+
+def _sheet_machine(body: LaserSheetIn) -> MachineProfile:
+    return _laser_machine(body.machine_id)
+
+
+@app.post("/api/laser/sheet/preview")
+async def laser_sheet_preview(body: LaserSheetIn) -> dict:
+    machine = _sheet_machine(body)
+    try:
+        sheets, infos, notes, size = await asyncio.to_thread(_sheet_build, body, machine)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    md = machine.model_dump()
+
+    def one(prog, counts):
+        _g, minutes = laser_raster.program_gcode(prog, md)
+        return {"png_b64": base64.b64encode(laser_raster.program_png(prog, size)).decode("ascii"),
+                "items": [{"index": i, "count": n} for i, n in enumerate(counts) if n],
+                "pieces": sum(counts), "est_time_min": round(minutes, 1)}
+    out = [await asyncio.to_thread(one, p, c) for p, c in sheets]
+    return {"sheet": list(size), "items": infos, "sheets": out, "notes": notes}
+
+
+@app.post("/api/laser/sheet/job", status_code=201)
+async def laser_sheet_job(body: LaserSheetJobIn) -> dict:
+    machine = _sheet_machine(body)
+    try:
+        sheets, infos, _notes, size = await asyncio.to_thread(_sheet_build, body, machine)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not 0 <= body.sheet < len(sheets):
+        raise HTTPException(status_code=422, detail="Foglio inesistente: aggiorna l'anteprima.")
+    bad = [inf for inf in infos if inf["error"]]
+    if bad:
+        raise HTTPException(status_code=422, detail="Prima sistema gli oggetti segnati in rosso: " + bad[0]["error"])
+    prog, _counts = sheets[body.sheet]
+    gcode, minutes = await asyncio.to_thread(laser_raster.program_gcode, prog, machine.model_dump())
+    job_id = uuid.uuid4().hex[:8]
+    name = f"foglio_{body.sheet + 1}_{job_id}"
+    png = DESIGNS_DIR / f"laser_{name}.png"
+    await asyncio.to_thread(png.write_bytes, laser_raster.program_png(prog, size))
+    gfile = GCODE_DIR / f"{job_id}.nc"
+    await asyncio.to_thread(gfile.write_text, gcode, "utf-8")
+    preview = laser_raster.program_preview(prog, machine.id)
+    preview["est_time_min"] = round(minutes, 1)
+    job = Job(id=job_id, name=name, process=Process.LASER, design_file=str(png),
+              machine_id=machine.id, status=JobStatus.READY, created=_now(),
+              gcode_path=str(gfile), preview=preview)
+    _JOBS[job_id] = job
+    _prune_jobs()
+    return _job_payload(job, include_preview=True)
+
+
 # ------------------------------------------------ incastro dei pezzi di un disegno (2026-11-21)
 
 

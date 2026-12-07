@@ -33,6 +33,7 @@ import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
 import LaserCamera from "./LaserCamera";
 import LaserIdeas from "./LaserIdeas";
+import SheetPanel from "./SheetPanel";
 import "./laser.css";
 import "../fdm/fdm.css";
 import MissingMachineLink from "../profiles/MissingMachineLink";
@@ -77,8 +78,8 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "prova" | "cristallo">("disegno");
-  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "prova", "cristallo"] as const, setTab);
+  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo">("disegno");
+  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   // anteprima della foto trasformata in linee (ImageToLines), nel riquadro grande
@@ -206,6 +207,8 @@ export default function LaserPage() {
               ? t("Incidi una foto su legno, cartone, pelle o ardesia: a puntini o a sfumature, con lo sfondo tolto se vuoi.")
               : tab === "idee"
               ? t("Portachiavi, targhette, sottobicchieri, segnalibri, scritte piene e i tuoi disegni: con copie e incastro sul foglio.")
+              : tab === "foglio"
+              ? t("Metti insieme oggetti diversi (idee, foto e i tuoi disegni) sullo stesso foglio: OrcaForge li incastra da solo per usare meno materiale.")
               : tab === "prova"
               ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
               : tab === "cristallo"
@@ -224,6 +227,7 @@ export default function LaserPage() {
           { id: "disegno", label: "Dal tuo disegno", thumb: "tool-laser-disegno" },
           { id: "idee", label: "Idee e scritte", thumb: "laser-targhetta" },
           { id: "foto", label: "Foto", thumb: "laser-foto" },
+          { id: "foglio", label: "Foglio con più oggetti", thumb: "laser-foglio" },
           { id: "casse", label: "Casse", thumb: "laser-scatola" },
           { id: "prova", label: "Prova materiale", thumb: "laser-prova" },
           { id: "cristallo", label: "Cristallo", thumb: "laser-cristallo" },
@@ -239,6 +243,8 @@ export default function LaserPage() {
           only={["portachiavi", "targhetta", "sottobicchiere", "segnalibro", "stencil", "scritta", "disegno"]}
           intro={t("Scegli un'idea, scrivi il testo, scegli il materiale: potenza e velocità sono già pronte.")}
         />
+      ) : tab === "foglio" ? (
+        <SheetPanel />
       ) : tab === "prova" ? (
         <LaserIdeas key="prova" only={["prova"]} intro={t("Ogni casella è incisa con una potenza (righe) e una velocità (colonne) diverse: guarda quale viene meglio e usa quei valori.")} />
       ) : tab === "cristallo" ? (

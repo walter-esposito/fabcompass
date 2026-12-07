@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import {
   api,
   type LaserIdeaPreview,
@@ -19,6 +20,8 @@ import { pickKind, prefillValues, useDeepText } from "../../components/deepLink"
 import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
 import BambuSuiteExport from "./BambuSuiteExport";
+import { smallThumb } from "../fdm/plateStore";
+import { sheetStore, storeBlobs } from "./sheetStore";
 import "../fdm/fdm.css";
 
 // Schede laser "Foto", "Idee e scritte", "Prova materiale" (2026-11-21,
@@ -38,6 +41,22 @@ function visible(f: RetroField, values: Values): boolean {
 function num(s: string): number | undefined {
   const n = Number.parseFloat(s.replace(",", "."));
   return Number.isFinite(n) ? n : undefined;
+}
+
+// Controlli prima di accendere il laser (anche per il foglio con più oggetti).
+export function laserChecklist(machine: MachineProfile | undefined, t: (k: string, o?: Record<string, unknown>) => string): string[] {
+  return [
+    machine?.laser?.wavelength_nm
+      ? t("Indosso occhiali di protezione specifici per questo laser ({{nm}} nm): gli occhiali normali NON proteggono.", {
+          nm: machine.laser.wavelength_nm,
+        })
+      : t("Indosso occhiali di protezione specifici per questo laser: gli occhiali normali NON proteggono."),
+    t("Ho messo a fuoco il laser sulla superficie del materiale (distanza indicata dal produttore)."),
+    t("Ho posizionato il laser sull'angolo in basso a sinistra del materiale e impostato lì lo zero."),
+    t("Aspirazione accesa o finestra aperta: il fumo del taglio è irritante."),
+    t("Il materiale è sicuro per il laser (niente PVC, vinile o similpelle sintetica) e il piano sotto è resistente al calore."),
+    t("Non lascio il laser incustodito e ho un estintore a portata di mano."),
+  ];
 }
 
 export default function LaserIdeas({ only, intro, initialKind }: { only: string[]; intro: string; initialKind?: string }) {
@@ -76,6 +95,8 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
   const [jobBusy, setJobBusy] = useState(false);
   const [jobError, setJobError] = useState("");
   const [loadError, setLoadError] = useState("");
+  // «Aggiungi al foglio con più oggetti»: "" | "busy" | "done" | messaggio d'errore
+  const [sheetState, setSheetState] = useState("");
 
   const alive = useRef(true);
   useEffect(() => {
@@ -227,6 +248,29 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
     };
   }, [request]);
 
+  useEffect(() => setSheetState(""), [request]);
+
+  // l'idea com'è adesso va nel foglio con più oggetti (scheda «Foglio»)
+  async function addToSheet() {
+    if (!request || !preview || !kind) return;
+    setSheetState("busy");
+    try {
+      const fileKeys = kind.fields.filter((f) => f.type === "image" || f.type === "file").map((f) => f.key);
+      const params = await storeBlobs(request.params, fileKeys);
+      const thumb = await smallThumb(preview.png_b64);
+      const textField = kind.fields.find((f) => f.type === "text" && String(values[f.key] ?? "").trim());
+      sheetStore.add({
+        title: kind.label,
+        subtitle: textField ? String(values[textField.key]) : Object.values(fileNames)[0],
+        thumb,
+        spec: { kind: request.kind, params, cut: request.cut, copies: request.copies, label: kind.label },
+      });
+      if (alive.current) setSheetState("done");
+    } catch (e) {
+      if (alive.current) setSheetState(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function prepare() {
     if (!request) return;
     setJobBusy(true);
@@ -329,21 +373,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
   const cutsSomething = kind ? !["prova"].includes(kind.id) : false;
   const bed = machine?.bed as { x?: number; y?: number } | undefined;
 
-  const checklist = useMemo(
-    () => [
-      machine?.laser?.wavelength_nm
-        ? t("Indosso occhiali di protezione specifici per questo laser ({{nm}} nm): gli occhiali normali NON proteggono.", {
-            nm: machine.laser.wavelength_nm,
-          })
-        : t("Indosso occhiali di protezione specifici per questo laser: gli occhiali normali NON proteggono."),
-      t("Ho messo a fuoco il laser sulla superficie del materiale (distanza indicata dal produttore)."),
-      t("Ho posizionato il laser sull'angolo in basso a sinistra del materiale e impostato lì lo zero."),
-      t("Aspirazione accesa o finestra aperta: il fumo del taglio è irritante."),
-      t("Il materiale è sicuro per il laser (niente PVC, vinile o similpelle sintetica) e il piano sotto è resistente al calore."),
-      t("Non lascio il laser incustodito e ho un estintore a portata di mano."),
-    ],
-    [machine, t],
-  );
+  const checklist = useMemo(() => laserChecklist(machine, t), [machine, t]);
 
   return (
     <>
@@ -612,6 +642,34 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                           filename={`orcaforge_${request.kind.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase() || "laser"}.svg`}
                           disabled={!!previewError}
                         />
+                      )}
+                      {request && kind && kind.id !== "prova" && (
+                        <div className="sheet-add">
+                          <button
+                            className="btn btn-ghost"
+                            type="button"
+                            onClick={() => void addToSheet()}
+                            disabled={previewBusy || !!previewError || sheetState === "busy" || sheetState === "done"}
+                          >
+                            {sheetState === "done"
+                              ? t("Aggiunto al foglio ✓")
+                              : sheetState === "busy"
+                              ? t("Aggiungo…")
+                              : t("Aggiungi al foglio con più oggetti")}
+                          </button>
+                          {sheetState === "done" ? (
+                            <Link className="small" to="/laser?tab=foglio">
+                              {t("Vai al foglio")}
+                            </Link>
+                          ) : (
+                            <span className="muted small">
+                              {t("Per incidere e tagliare insieme cose diverse sullo stesso foglio.")}
+                            </span>
+                          )}
+                          {sheetState && sheetState !== "busy" && sheetState !== "done" && (
+                            <div className="status-err small">{sheetState}</div>
+                          )}
+                        </div>
                       )}
                     </div>
                   ) : !previewError ? (
