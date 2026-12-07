@@ -99,17 +99,21 @@ class _Reader3mf:
 
     @staticmethod
     def _mesh(mesh: ET.Element) -> np.ndarray:
-        verts: List[Tuple[float, float, float]] = []
-        faces: List[Tuple[int, int, int]] = []
-        for el in mesh.iter():
-            name = _local(el.tag)
-            if name == "vertex":
-                verts.append((float(el.get("x")), float(el.get("y")), float(el.get("z"))))
-            elif name == "triangle":
-                faces.append((int(el.get("v1")), int(el.get("v2")), int(el.get("v3"))))
-        if not verts or not faces:
+        # vertici e triangoli letti in blocco (2026-12-07): i progetti
+        # MakerWorld arrivano a 90 MB di XML, un elemento alla volta erano
+        # piu' di 10 secondi
+        vs = ts = None
+        for child in mesh:
+            name = _local(child.tag)
+            if name == "vertices":
+                vs = child
+            elif name == "triangles":
+                ts = child
+        if vs is None or ts is None or len(vs) == 0 or len(ts) == 0:
             return np.zeros((0, 3, 3))
-        return np.asarray(verts)[np.asarray(faces)]
+        verts = np.array([(e.get("x"), e.get("y"), e.get("z")) for e in vs], dtype=float)
+        faces = np.array([(e.get("v1"), e.get("v2"), e.get("v3")) for e in ts], dtype=np.int64)
+        return verts[faces]
 
 
 def _root_model(zf: zipfile.ZipFile) -> str:

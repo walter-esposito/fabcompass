@@ -2774,12 +2774,13 @@ async def fdm_split_check(file: UploadFile = File(...), machine_id: str = Form(.
     scale = _split_scale(scale)
     data = await file.read()
     try:
-        mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+        items = await asyncio.to_thread(fdm_split.load_items, data, file.filename or "model.stl", False)
     except fdm_split.SplitError as exc:
         return {"fits": None, "detail": str(exc)}
     if scale != 1:
-        mesh.apply_scale(scale)
-    return fdm_split.check(mesh, bed)
+        for m in items:
+            m.apply_scale(scale)
+    return fdm_split.check_items(items, bed)
 
 
 @app.post("/api/fdm/scale")
@@ -2787,13 +2788,22 @@ async def fdm_scale_model(file: UploadFile = File(...), scale: float = Form(...)
     """Il modello ingrandito o rimpicciolito (STL binario), da stampare intero."""
     scale = _split_scale(scale)
     data = await file.read()
+    name = file.filename or "model.stl"
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(name).stem).strip("_") or "modello"
+    if name.lower().endswith(".3mf"):
+        # progetto (MakerWorld ecc.): colori e impostazioni restano
+        try:
+            out = await asyncio.to_thread(fdm_split.scale_3mf, data, scale)
+        except fdm_split.SplitError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return Response(content=out, media_type="model/3mf", headers={
+            "Content-Disposition": f'attachment; filename="{stem}_{round(scale * 100)}pct.3mf"'})
     try:
-        mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+        mesh = await asyncio.to_thread(fdm_split.load, data, name)
     except fdm_split.SplitError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     mesh.apply_scale(scale)
     out = await asyncio.to_thread(mesh.export, file_type="stl")
-    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(file.filename or "modello").stem).strip("_") or "modello"
     return Response(content=out, media_type="model/stl", headers={
         "Content-Disposition": f'attachment; filename="{stem}_{round(scale * 100)}pct.stl"'})
 
@@ -2805,13 +2815,22 @@ async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(.
     bed = _split_bed(machine_id)
     scale = _split_scale(scale)
     data = await file.read()
+    name = file.filename or "model.stl"
     try:
-        mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+        items = await asyncio.to_thread(fdm_split.load_items, data, name)
+        if len(items) > 1:
+            raise fdm_split.SplitError(
+                f"Il progetto contiene {len(items)} oggetti: posso dividerne solo uno alla volta. "
+                "Scegli una misura che stia sul piatto, oppure scarica l'oggetto da solo (STL).")
+        mesh = items[0]
         if scale != 1:
-            mesh.apply_scale(scale)
+            fdm_split.scale_mesh(mesh, scale)
         res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins)
     except fdm_split.SplitError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if name.lower().endswith(".3mf") and await asyncio.to_thread(fdm_split.is_multicolor_3mf, data):
+        res["notes"] = res["notes"] + [
+            "I pezzi sono senza i colori del progetto: si stampano in un colore solo."]
     stem = Path(file.filename or "modello").stem
     return {
         "grid": res["grid"],

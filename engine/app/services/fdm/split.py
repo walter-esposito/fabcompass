@@ -38,16 +38,37 @@ def _manifold():
         raise SplitError("manca la libreria manifold3d (pip install manifold3d)") from exc
 
 
+def _ext(filename: str) -> str:
+    return (filename.rsplit(".", 1)[-1] or "stl").lower()
+
+
 def load(data: bytes, filename: str) -> trimesh.Trimesh:
-    ext = (filename.rsplit(".", 1)[-1] or "stl").lower()
+    """Tutto il modello in una mesh (per un .3mf: tutti gli oggetti)."""
+    items = load_items(data, filename)
+    if len(items) == 1:
+        return items[0]
+    return _clean(trimesh.util.concatenate(items))
+
+
+def load_items(data: bytes, filename: str, clean: bool = True) -> List[trimesh.Trimesh]:
+    """Gli oggetti del file: uno per STL/OBJ/PLY, uno per ogni oggetto del
+    piatto per un progetto .3mf (MakerWorld, Bambu Studio, OrcaSlicer).
+    clean=False: solo per le misure (piu' veloce, mesh non riparata)."""
+    ext = _ext(filename)
+    if ext == "3mf":
+        return _load_3mf_items(data, clean)
     if ext not in ("stl", "obj", "ply"):
-        raise SplitError("Per dividere il modello serve un file STL, OBJ o PLY.")
+        raise SplitError("Per cambiare la misura serve un file STL, OBJ, PLY o 3MF.")
     try:
         m = trimesh.load(io.BytesIO(data), file_type=ext, force="mesh")
     except Exception as exc:
         raise SplitError("Modello non leggibile.") from exc
     if not isinstance(m, trimesh.Trimesh) or len(m.faces) == 0:
         raise SplitError("Il file non contiene un modello 3D.")
+    return [_clean(m)]
+
+
+def _clean(m: trimesh.Trimesh) -> trimesh.Trimesh:
     m.merge_vertices()
     m.remove_unreferenced_vertices()
     # facce girate al contrario (volume negativo): capita con alcuni
@@ -57,6 +78,184 @@ def load(data: bytes, filename: str) -> trimesh.Trimesh:
     if m.is_watertight and m.volume < 0:
         m.invert()
     return m
+
+
+# ------------------------------------------------ progetti .3mf (2026-12-07)
+# I 3MF scaricati (MakerWorld ecc.) non sono "compilati": contengono i
+# modelli 3D con colori e impostazioni, e OrcaForge li prepara ogni volta.
+# Per cambiarne la misura si scala la trasformazione di ogni oggetto nella
+# build, cosi' colori dipinti, parti e impostazioni restano com'erano.
+
+_SLICED_ONLY = ("Questo file è già preparato per la stampa (contiene solo il G-code): "
+                "non si può cambiare la misura. Scarica il progetto 3MF o l'STL del modello.")
+
+
+def _3mf_items(zf) -> List[Tuple[object, List[np.ndarray], np.ndarray]]:
+    """(elemento <item>, corpi dell'oggetto, matrice) per ogni item della build.
+
+    I corpi restano separati: nei progetti a colori ogni colore e' una
+    parte a se', le parti si toccano e unite in una sola mesh non fanno un
+    solido chiuso. Le parti "modificatore", "negativo" e i blocchi supporti
+    di Bambu/Orca non sono materiale e non contano."""
+    import re
+
+    from . import overhangs as oh
+
+    skip: Dict[str, set] = {}
+    try:
+        ms = zf.read("Metadata/model_settings.config").decode("utf-8", "ignore")
+        for oid, body in re.findall(r'<object id="(\d+)"(.*?)</object>', ms, re.S):
+            for pid, sub in re.findall(r'<part id="(\d+)" subtype="([^"]+)"', body):
+                if sub != "normal_part":
+                    skip.setdefault(oid, set()).add(pid)
+    except KeyError:
+        pass
+    reader = oh._Reader3mf(zf)
+    root_path = "/" + oh._root_model(zf)
+    reader.objects(root_path)
+    root = reader.docs[root_path + "#root"][""]
+
+    def bodies(path: str, oid: str, depth: int, top: bool) -> List[np.ndarray]:
+        obj = reader.objects(path).get(oid)
+        if obj is None or depth > 8:
+            return []
+        out: List[np.ndarray] = []
+        for child in obj:
+            kind = oh._local(child.tag)
+            if kind == "mesh":
+                t = reader._mesh(child)
+                if len(t):
+                    out.append(t)
+            elif kind == "components":
+                for comp in child:
+                    if oh._local(comp.tag) != "component":
+                        continue
+                    cid = comp.get("objectid", "")
+                    if top and cid in skip.get(oid, ()):
+                        continue
+                    m = oh._matrix(comp.get("transform"))
+                    sub = oh._attr(comp, "path") or path
+                    out.extend(_world(t, m) for t in bodies(sub, cid, depth + 1, False))
+        return out
+
+    out = []
+    for el in root.iter():
+        if oh._local(el.tag) != "item":
+            continue
+        out.append((el, bodies(root_path, el.get("objectid", ""), 0, True),
+                    oh._matrix(el.get("transform"))))
+    return out
+
+
+def _world(tris: np.ndarray, m: np.ndarray) -> np.ndarray:
+    return tris @ m[:3, :3] + m[3, :3]
+
+
+def _load_3mf_items(data: bytes, clean: bool = True) -> List[trimesh.Trimesh]:
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            items = _3mf_items(zf)
+    except Exception as exc:
+        raise SplitError("Progetto 3MF non leggibile.") from exc
+    out = []
+    for el, bodies, m in items:
+        if el.get("printable") == "0" or not bodies:
+            continue
+        parts = []
+        for t in bodies:
+            w = _world(t, m).reshape(-1, 3)
+            parts.append(trimesh.Trimesh(vertices=w, faces=np.arange(len(w)).reshape(-1, 3), process=False))
+        whole = parts[0] if len(parts) == 1 else trimesh.util.concatenate(parts)
+        if clean:
+            whole = _clean(whole) if len(parts) == 1 else whole
+            if len(parts) > 1:
+                whole.metadata["bodies"] = [_clean(p) for p in parts]
+        out.append(whole)
+    if not out:
+        raise SplitError(_SLICED_ONLY)
+    return out
+
+
+def scale_mesh(mesh: trimesh.Trimesh, scale: float) -> None:
+    """Scala la mesh (e i corpi separati di un oggetto a piu' parti)."""
+    mesh.apply_scale(scale)
+    for b in mesh.metadata.get("bodies") or []:
+        b.apply_scale(scale)
+
+
+def is_multicolor_3mf(data: bytes) -> bool:
+    """Il progetto usa piu' colori (oggetti su filamenti diversi o colori dipinti)?"""
+    import re
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            names = zf.namelist()
+            ms = (zf.read("Metadata/model_settings.config").decode("utf-8", "ignore")
+                  if "Metadata/model_settings.config" in names else "")
+            if len(set(re.findall(r'key="extruder" value="(\d+)"', ms))) > 1:
+                return True
+            for n in names:
+                if n.endswith(".model") and (b"paint_color" in zf.read(n) or b"mmu_segmentation" in zf.read(n)):
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def scale_3mf(data: bytes, scale: float) -> bytes:
+    """Il progetto .3mf con ogni oggetto ingrandito/rimpicciolito attorno al
+    proprio centro e appoggiato al piatto come prima (resta sul suo piatto
+    nei progetti con piu' piatti). Tutto il resto del file non cambia."""
+    import re
+    import zipfile
+
+    from . import overhangs as oh
+
+    try:
+        zin = zipfile.ZipFile(io.BytesIO(data))
+        root_name = oh._root_model(zin)
+        text = zin.read(root_name).decode("utf-8")
+        items = _3mf_items(zin)
+    except Exception as exc:
+        raise SplitError("Progetto 3MF non leggibile.") from exc
+    if not any(bodies for _el, bodies, _m in items):
+        raise SplitError(_SLICED_ONLY)
+    tfs = []
+    for _el, bodies, m in items:
+        m2 = m.copy()
+        m2[:3, :3] *= scale
+        if bodies:
+            w = _world(np.concatenate(bodies), m).reshape(-1, 3)
+            lo, hi = w.min(axis=0), w.max(axis=0)
+            c = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]])
+            m2[3, :3] = c - scale * (c - m[3, :3])
+        tfs.append(" ".join(f"{v:.9g}" for v in m2[:4, :3].reshape(-1)))
+    tags = list(re.finditer(r"<item\b[^>]*>", text))
+    if len(tags) != len(tfs):
+        raise SplitError("Progetto 3MF non leggibile.")
+    out_text, last = [], 0
+    for mt, tf in zip(tags, tfs):
+        tag = mt.group(0)
+        if re.search(r'\stransform="', tag):
+            tag = re.sub(r'(\s)transform="[^"]*"', lambda g: f'{g.group(1)}transform="{tf}"', tag, count=1)
+        else:
+            tag = re.sub(r"\s*/?>$", lambda g: f' transform="{tf}"' + g.group(0), tag, count=1)
+        out_text.append(text[last:mt.start()])
+        out_text.append(tag)
+        last = mt.end()
+    out_text.append(text[last:])
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            # G-code gia' preparato alla misura vecchia: non vale piu'
+            if re.match(r"Metadata/plate_\d+\.gcode(\.md5)?$", info.filename):
+                continue
+            body = "".join(out_text).encode("utf-8") if info.filename == root_name else zin.read(info)
+            zout.writestr(info, body, compress_type=zipfile.ZIP_DEFLATED)
+    return buf.getvalue()
 
 
 def plan(size: Tuple[float, float, float], bed: Tuple[float, float, float]) -> Tuple[int, int, int]:
@@ -76,14 +275,81 @@ def check(mesh: trimesh.Trimesh, bed: Tuple[float, float, float]) -> Dict[str, o
             "grid": list(n), "parts": int(np.prod(n))}
 
 
+def check_items(items: List[trimesh.Trimesh], bed: Tuple[float, float, float]) -> Dict[str, object]:
+    """Come check, per un progetto con piu' oggetti: misura dell'oggetto
+    piu' "stretto" rispetto al piatto (ogni oggetto si scala attorno al
+    proprio centro, quindi conta quello)."""
+    worst = max(items, key=lambda m: max(float(e) / b for e, b in zip(m.extents, bed)))
+    r = check(worst, bed)
+    r["objects"] = len(items)
+    return r
+
+
 def _to_manifold(mesh: trimesh.Trimesh):
+    bodies = mesh.metadata.get("bodies") or []
+    mf = _manifold()
+    if len(bodies) > 1:
+        # oggetto a piu' parti (es. una per colore): solidi uniti
+        return mf.Manifold.batch_boolean([_to_manifold(b) for b in bodies], mf.OpType.Add)
+    m = _manifold_of(mesh)
+    if m is None:
+        # modelli scaricati: spesso mancano pochi triangoli (OrcaSlicer li
+        # ripara da solo all'apertura); chiudiamo i buchi piccoli e riproviamo
+        m = _manifold_of(_fill_small_holes(mesh))
+    if m is None:
+        raise SplitError("Il modello ha buchi o facce rovinate: riparalo (per esempio con "
+                         "«Ripara modello» di OrcaSlicer) e riprova.")
+    return m
+
+
+def _manifold_of(mesh: trimesh.Trimesh):
     mf = _manifold()
     m = mf.Manifold(mf.Mesh(vert_properties=np.asarray(mesh.vertices, dtype=np.float32),
                             tri_verts=np.asarray(mesh.faces, dtype=np.uint32)))
     if m.status() != mf.Error.NoError or m.is_empty():
-        raise SplitError("Il modello ha buchi o facce rovinate: riparalo (per esempio con "
-                         "«Ripara modello» di OrcaSlicer) e riprova.")
+        return None
     return m
+
+
+MAX_HOLE_EDGES = 64
+
+
+def _fill_small_holes(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Chiude i buchi piccoli (triangoli mancanti, lati spezzati in due) con
+    triangoli a ventaglio. Bordi complicati: la mesh resta com'e'."""
+    f = np.asarray(mesh.faces)
+    if len(f) == 0:
+        return mesh
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]).astype(np.int64)
+    n = int(e.max()) + 1
+    key = e[:, 0] * n + e[:, 1]
+    rev = e[:, 1] * n + e[:, 0]
+    bnd = e[~np.isin(rev, key)]
+    if len(bnd) == 0 or len(bnd) > 4096:
+        return mesh
+    nxt: Dict[int, int] = {}
+    for a, b in bnd.tolist():
+        if a in nxt:
+            return mesh
+        nxt[a] = b
+    faces: List[List[int]] = []
+    seen: set = set()
+    for start in list(nxt):
+        if start in seen:
+            continue
+        loop, cur = [start], nxt[start]
+        seen.add(start)
+        while cur != start and cur in nxt and cur not in seen and len(loop) <= MAX_HOLE_EDGES:
+            loop.append(cur)
+            seen.add(cur)
+            cur = nxt[cur]
+        if cur != start or len(loop) < 3:
+            continue
+        # il lato a->b del buco appartiene a una faccia: quella nuova va b->a
+        faces.extend([loop[0], loop[k + 1], loop[k]] for k in range(1, len(loop) - 1))
+    if not faces:
+        return mesh
+    return trimesh.Trimesh(vertices=mesh.vertices, faces=np.vstack([f, np.asarray(faces)]), process=False)
 
 
 def _to_trimesh(m) -> trimesh.Trimesh:
@@ -207,7 +473,7 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
                 if piece.is_empty() or piece.volume() < 1.0:
                     continue
                 idx += 1
-                tm = _to_trimesh(piece)
+                tm = _on_bed(_to_trimesh(piece), bed)
                 where = []
                 for ax, n in zip(range(3), (i, j, k)):
                     if grid[ax] > 1:
@@ -227,7 +493,7 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
             p.apply_translation(((n % 6) * 9.0, (n // 6) * 9.0, 0))
             row.append(p)
         buf = io.BytesIO()
-        trimesh.util.concatenate(row).export(buf, file_type="stl")
+        _on_bed(trimesh.util.concatenate(row), bed).export(buf, file_type="stl")
         pin_stl = buf.getvalue()
     return {"grid": list(grid), "parts": parts, "pins": pin_count,
             "pins_stl": pin_stl, "notes": sorted(set(notes))}
@@ -255,6 +521,15 @@ def _cell_rect(ax: int, c: float, others: List[int], e0, e1, deg):
     hi = corners.max(axis=0)
     return mf.CrossSection.square((float(hi[0] - lo[0]), float(hi[1] - lo[1]))).translate(
         (float(lo[0]), float(lo[1])))
+
+
+def _on_bed(m: trimesh.Trimesh, bed: Tuple[float, float, float]) -> trimesh.Trimesh:
+    """Al centro del piatto e appoggiato: la CLI di OrcaSlicer non sposta
+    sempre i pezzi lontani (un pezzo a x=400 mm dava "No object is fully
+    inside the print volume" anche se ci stava, 2026-12-07)."""
+    lo, hi = m.bounds
+    m.apply_translation((bed[0] / 2 - (lo[0] + hi[0]) / 2, bed[1] / 2 - (lo[1] + hi[1]) / 2, -lo[2]))
+    return m
 
 
 def _rot_matrix(deg: Tuple[float, float, float]) -> np.ndarray:

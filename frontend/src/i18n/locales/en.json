@@ -5285,5 +5285,14 @@
   "Preparo il modello…": "Preparing the model…",
   "Torna alla misura originale": "Back to the original size",
   "Usa questa misura": "Use this size",
+  "{{n}} oggetti · li ingrandisco o rimpicciolisco tutti insieme": "{{n}} objects · I enlarge or shrink them all together",
+  "L'oggetto più grande a questa misura: {{x}} × {{y}} × {{z}} mm (il piatto è {{bx}} × {{by}} × {{bz}} mm).": "The largest object at this size: {{x}} × {{y}} × {{z}} mm (the bed is {{bx}} × {{by}} × {{bz}} mm).",
+  "Tutti gli oggetti stanno sul piatto.": "All the objects fit on the bed.",
+  "Non sta sul piatto. Posso dividere solo un oggetto alla volta: scegli una misura più piccola, oppure scarica l'oggetto da solo (STL).": "It doesn't fit on the bed. I can only split one object at a time: choose a smaller size, or download the object on its own (STL).",
+  "Colori e impostazioni del progetto restano uguali.": "The project's colors and settings stay the same.",
+  "I pezzi sono senza i colori del progetto: si stampano in un colore solo.": "The pieces don't keep the project's colors: they print in a single color.",
+  "Questo file è già preparato per la stampa (contiene solo il G-code): non si può cambiare la misura. Scarica il progetto 3MF o l'STL del modello.": "This file is already prepared for printing (it only contains G-code): its size can't be changed. Download the model's 3MF project or STL.",
+  "Progetto 3MF non leggibile.": "Unreadable 3MF project.",
+  "Per cambiare la misura serve un file STL, OBJ, PLY o 3MF.": "To change the size you need an STL, OBJ, PLY or 3MF file.",
   "In uso il modello al {{p}}%: continua con i passi.": "Using the model at {{p}}%: continue with the steps."
 }

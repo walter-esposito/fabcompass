@@ -127,6 +127,7 @@ export interface SplitCheck {
   bed?: number[];
   grid?: number[];
   parts?: number;
+  objects?: number;
   detail?: string;
 }
 export interface SplitResult {
@@ -934,8 +935,10 @@ export const api = {
     form.append("scale", String(scale));
     const res = await fetch(`${BASE}/api/fdm/scale`, { method: "POST", body: form });
     if (!res.ok) throw new Error(await parseError(res));
-    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "modello.stl";
-    return new File([await res.blob()], name, { type: "model/stl" });
+    const project = /\.3mf$/i.test(file.name);
+    const name =
+      /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? (project ? "modello.3mf" : "modello.stl");
+    return new File([await res.blob()], name, { type: project ? "model/3mf" : "model/stl" });
   },
 
   // Per quale stampante era preparato un progetto .3mf (null se non lo dice)

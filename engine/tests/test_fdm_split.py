@@ -125,3 +125,125 @@ def test_api_scala_ingrandisci_e_dividi():
         m = trimesh.load(io.BytesIO(r.content), file_type="stl")
         assert np.allclose(m.extents, (90, 60, 30))
         assert c.post("/api/fdm/scale", files={"file": ("p.stl", small)}, data={"scale": "50"}).status_code == 422
+
+
+# ------------------------------------------------ progetti .3mf (2026-12-07)
+
+def _bambu_3mf(boxes, gcode_only=False, colors=1) -> bytes:
+    """Progetto in stile Bambu Studio / MakerWorld: ogni oggetto in un file
+    a parte (p:path), centrato sull'origine, messo sul piatto dal transform
+    dell'item della build."""
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("_rels/.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+        objs, items, ms = [], [], []
+        for n, (dims, pos) in enumerate([] if gcode_only else boxes, start=1):
+            b = trimesh.creation.box(dims)
+            v = "".join(f'<vertex x="{x}" y="{y}" z="{zz}"/>' for x, y, zz in b.vertices)
+            t = "".join(f'<triangle v1="{a}" v2="{c}" v3="{d}"/>' for a, c, d in b.faces)
+            z.writestr(f"3D/Objects/object_{n}.model", '<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter">'
+                       f'<resources><object id="{n}" type="model"><mesh><vertices>{v}</vertices><triangles>{t}</triangles></mesh></object></resources><build/></model>')
+            objs.append(f'<object id="{100 + n}" type="model"><components><component p:path="/3D/Objects/object_{n}.model" objectid="{n}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/></components></object>')
+            items.append(f'<item objectid="{100 + n}" transform="1 0 0 0 1 0 0 0 1 {pos[0]} {pos[1]} {dims[2] / 2}" printable="1"/>')
+            ms.append(f'<object id="{100 + n}"><metadata key="extruder" value="{1 + (n - 1) % colors}"/></object>')
+        z.writestr("3D/3dmodel.model", '<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+                   'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" unit="millimeter" requiredextensions="p">'
+                   f'<resources>{"".join(objs)}</resources><build>{"".join(items)}</build></model>')
+        z.writestr("Metadata/model_settings.config", f'<?xml version="1.0"?><config>{"".join(ms)}</config>')
+        if gcode_only:
+            z.writestr("Metadata/plate_1.gcode", "G28")
+    return buf.getvalue()
+
+
+def test_3mf_misure_e_ridimensiona_attorno_al_centro():
+    data = _bambu_3mf([((40, 30, 20), (90, 90)), ((10, 10, 50), (150, 40))])
+    items = S.load_items(data, "p.3mf")
+    assert len(items) == 2
+    c = S.check_items(items, BED)
+    assert c["objects"] == 2 and c["fits"] and c["size"] == [10.0, 10.0, 50.0]
+    big = S.load_items(S.scale_3mf(data, 2.0), "p.3mf")
+    for a, b in zip(items, big):
+        assert np.allclose(b.extents, a.extents * 2)
+        # stesso centro sul piatto, sempre appoggiato
+        assert np.allclose(b.bounds.mean(axis=0)[:2], a.bounds.mean(axis=0)[:2], atol=1e-6)
+        assert b.bounds[0][2] == pytest.approx(0, abs=1e-6)
+
+
+def test_3mf_un_oggetto_si_divide_piu_oggetti_no():
+    one = _bambu_3mf([((300, 60, 40), (150, 90))])
+    with TestClient(main.app) as c:
+        r = c.post("/api/fdm/split", files={"file": ("progetto.3mf", one)},
+                   data={"machine_id": "bambu_lab_a1_mini"})
+        assert r.status_code == 200 and len(r.json()["parts"]) == 2
+        two = _bambu_3mf([((300, 60, 40), (150, 90)), ((20, 20, 20), (30, 30))])
+        r = c.post("/api/fdm/split", files={"file": ("progetto.3mf", two)},
+                   data={"machine_id": "bambu_lab_a1_mini"})
+        assert r.status_code == 422 and "2 oggetti" in r.json()["detail"]
+        r = c.post("/api/fdm/scale", files={"file": ("pro getto.3mf", two)}, data={"scale": "0.5"})
+        assert r.status_code == 200 and 'filename="pro_getto_50pct.3mf"' in r.headers["content-disposition"]
+        assert len(S.load_items(r.content, "x.3mf")) == 2
+
+
+def test_3mf_colori_persi_nella_divisione_avvisa():
+    data = _bambu_3mf([((300, 60, 40), (150, 90)), ((300, 60, 40), (150, 90))], colors=2)
+    assert S.is_multicolor_3mf(data)
+    assert not S.is_multicolor_3mf(_bambu_3mf([((300, 60, 40), (150, 90))]))
+
+
+def test_3mf_solo_gcode():
+    data = _bambu_3mf([], gcode_only=True)
+    with pytest.raises(S.SplitError, match="già preparato"):
+        S.load_items(data, "p.3mf")
+    with pytest.raises(S.SplitError, match="già preparato"):
+        S.scale_3mf(data, 2)
+
+
+def test_buchi_piccoli_chiusi_e_pezzi_sul_piatto():
+    # modello scaricato con un triangolo mancante: prima "buchi o facce rovinate"
+    b = trimesh.creation.box((300, 60, 40))
+    broken = trimesh.Trimesh(vertices=b.vertices, faces=b.faces[1:], process=False)
+    assert not broken.is_watertight
+    r = S.split(broken, BED)
+    parts = [trimesh.load(io.BytesIO(p["stl"]), file_type="stl") for p in r["parts"]]
+    assert len(parts) == 2 and all(p.is_watertight for p in parts)
+    for p in parts:
+        # al centro del piatto e appoggiato (la CLI non sposta i pezzi lontani)
+        assert p.bounds[0][2] == pytest.approx(0, abs=1e-6)
+        assert np.allclose(p.bounds.mean(axis=0)[:2], [BED[0] / 2, BED[1] / 2], atol=1e-6)
+
+
+def test_3mf_parti_che_si_toccano_e_modificatori():
+    # oggetto a due colori: due parti che si toccano (insieme non fanno un
+    # solido chiuso) + un modificatore che non e' materiale
+    import zipfile
+
+    def mesh_xml(m, oid):
+        v = "".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in m.vertices)
+        t = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in m.faces)
+        return f'<object id="{oid}" type="model"><mesh><vertices>{v}</vertices><triangles>{t}</triangles></mesh></object>'
+
+    a = trimesh.creation.box((150, 60, 40)).apply_translation((-75, 0, 0))
+    b = trimesh.creation.box((150, 60, 40)).apply_translation((75, 0, 0))
+    mod = trimesh.creation.box((500, 500, 500))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("3D/Objects/object_1.model", '<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>'
+                   + mesh_xml(a, 1) + mesh_xml(b, 2) + mesh_xml(mod, 3) + "</resources><build/></model>")
+        comps = "".join(f'<component p:path="/3D/Objects/object_1.model" objectid="{i}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>' for i in (1, 2, 3))
+        z.writestr("3D/3dmodel.model", '<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+                   'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"><resources>'
+                   f'<object id="9" type="model"><components>{comps}</components></object></resources>'
+                   '<build><item objectid="9" transform="1 0 0 0 1 0 0 0 1 100 100 20"/></build></model>')
+        z.writestr("Metadata/model_settings.config", '<?xml version="1.0"?><config><object id="9">'
+                   '<part id="1" subtype="normal_part"><metadata key="extruder" value="1"/></part>'
+                   '<part id="2" subtype="normal_part"><metadata key="extruder" value="2"/></part>'
+                   '<part id="3" subtype="modifier_part"></part></object></config>')
+    data = buf.getvalue()
+    items = S.load_items(data, "p.3mf")
+    assert len(items) == 1 and np.allclose(items[0].extents, (300, 60, 40))
+    r = S.split(items[0], BED)
+    parts = [trimesh.load(io.BytesIO(p["stl"]), file_type="stl") for p in r["parts"]]
+    assert len(parts) == 2 and all(p.is_watertight for p in parts) and r["pins"] >= 1

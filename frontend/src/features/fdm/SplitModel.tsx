@@ -6,6 +6,8 @@ import { api, type SplitCheck, type SplitResult } from "../../api/client";
 // il modello si può ingrandire o rimpicciolire; se diventa (o è già) più
 // grande del piatto, OrcaForge lo divide in pezzi che ci stanno, con i fori
 // per i perni di allineamento. Ogni pezzo si stampa con il flusso normale.
+// Progetti .3mf (MakerWorld ecc., 2026-12-07): la misura cambia dentro il
+// progetto (colori e impostazioni restano); si divide solo con un oggetto.
 
 const MARGIN = 10; // come services/fdm/split.py
 const MAX_PARTS = 12;
@@ -57,7 +59,7 @@ export default function SplitModel({
   }, [file]);
 
   useEffect(() => {
-    if (!source || !machineId || !/\.(stl|obj|ply)$/i.test(source.name)) return;
+    if (!source || !machineId || !/\.(stl|obj|ply|3mf)$/i.test(source.name)) return;
     let cancelled = false;
     api
       .fdmSplitCheck(source, machineId)
@@ -77,11 +79,21 @@ export default function SplitModel({
   const size = base?.size?.map((v) => v * k) ?? null;
   const bed = base?.bed ?? null;
   useEffect(() => {
-    if (base?.size) setLongest(fmt(Math.max(...base.size) * k));
+    // con il punto: un campo numerico non accetta la virgola (336,6 restava vuoto)
+    if (base?.size) setLongest(String(Math.round(Math.max(...base.size) * k * 10) / 10));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, pct]);
 
+  const project = !!source && /\.3mf$/i.test(source.name);
+  if (source && project && base && base.fits === null && base.detail) {
+    return (
+      <div className="split-box">
+        <strong>{t("Dimensione del pezzo")}</strong> <span className="muted small">{t(base.detail)}</span>
+      </div>
+    );
+  }
   if (!source || !base?.size || !size || !bed) return null;
+  const objects = base.objects ?? 1;
 
   const fits = size.every((v, i) => v <= bed[i]);
   const parts = size.reduce((n, v, i) => n * Math.max(1, Math.ceil((v - 1e-6) / Math.max(10, bed[i] - MARGIN))), 1);
@@ -141,6 +153,8 @@ export default function SplitModel({
         <span className="muted small">
           {base.fits === false && pct === 100
             ? t("più grande del piatto: scegli come dividerlo")
+            : objects > 1
+            ? t("{{n}} oggetti · li ingrandisco o rimpicciolisco tutti insieme", { n: objects })
             : t("{{x}} × {{y}} × {{z}} mm · puoi ingrandirlo anche più del piatto: lo divido in pezzi", {
                 x: fmt(size[0]),
                 y: fmt(size[1]),
@@ -178,7 +192,11 @@ export default function SplitModel({
         </div>
       </div>
       <p className="small">
-        {t("A questa misura: {{x}} × {{y}} × {{z}} mm (il piatto è {{bx}} × {{by}} × {{bz}} mm).", {
+        {t(
+          objects > 1
+            ? "L'oggetto più grande a questa misura: {{x}} × {{y}} × {{z}} mm (il piatto è {{bx}} × {{by}} × {{bz}} mm)."
+            : "A questa misura: {{x}} × {{y}} × {{z}} mm (il piatto è {{bx}} × {{by}} × {{bz}} mm).",
+          {
           x: fmt(size[0]),
           y: fmt(size[1]),
           z: fmt(size[2]),
@@ -187,10 +205,15 @@ export default function SplitModel({
           bz: bed[2],
         })}{" "}
         {fits
-          ? t("Sta sul piatto in un pezzo solo.")
+          ? objects > 1
+            ? t("Tutti gli oggetti stanno sul piatto.")
+            : t("Sta sul piatto in un pezzo solo.")
+          : objects > 1
+          ? t("Non sta sul piatto. Posso dividere solo un oggetto alla volta: scegli una misura più piccola, oppure scarica l'oggetto da solo (STL).")
           : parts > MAX_PARTS
           ? t("Servirebbero {{n}} pezzi: troppi (massimo {{max}}). Scegli una misura più piccola.", { n: parts, max: MAX_PARTS })
-          : t("Non sta sul piatto: lo divido in {{n}} pezzi con i fori per i perni che li tengono allineati quando li incolli.", { n: parts })}
+          : t("Non sta sul piatto: lo divido in {{n}} pezzi con i fori per i perni che li tengono allineati quando li incolli.", { n: parts })}{" "}
+        {project && fits && t("Colori e impostazioni del progetto restano uguali.")}
       </p>
       {fits ? (
         (pct !== applied || (pct !== 100 && !picked)) && (
@@ -200,6 +223,7 @@ export default function SplitModel({
         )
       ) : (
         parts <= MAX_PARTS &&
+        objects === 1 &&
         !res && (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doSplit()}>
             {busy ? t("Divido il modello…") : t("Dividi in {{n}} pezzi", { n: parts })}
