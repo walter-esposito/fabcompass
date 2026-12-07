@@ -214,6 +214,8 @@ export function RunPanel({
   filename,
   checklist,
   handoffApp,
+  n,
+  hideDownload = false,
 }: {
   process: Process;
   machineId: string;
@@ -223,18 +225,23 @@ export function RunPanel({
   checklist: string[];
   // stampante senza invio da OrcaForge: nome dello slicer del produttore
   handoffApp?: string;
+  // numero del passo (default ✓) e Scarica già mostrato altrove (piatto, 2026-12-07)
+  n?: number;
+  hideDownload?: boolean;
 }) {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   return (
     <div className="panel guided-step">
       <h3>
-        <span className="guided-n">✓</span> {process === "fdm" ? t("Prima di avviare la stampa") : t("Prima di avviare il lavoro")}
+        <span className="guided-n">{n ?? "✓"}</span> {process === "fdm" ? t("Prima di avviare la stampa") : t("Prima di avviare il lavoro")}
       </h3>
       <div className="guided-help">
-        {t("Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.")}
+        {hideDownload
+          ? t("Spunta tutte le voci per sbloccare l'invio alla stampante.")
+          : t("Puoi scaricare il file e caricarlo sulla macchina (chiavetta USB, scheda SD o app del produttore), oppure inviarlo da qui. Spunta tutte le voci per sbloccare l'invio.")}
       </div>
-      <div className="conn-actions">
+      {!hideDownload && <div className="conn-actions">
         <button
           className="btn btn-secondary"
           onClick={() => downloadText(gcode, filename)}
@@ -244,7 +251,7 @@ export function RunPanel({
             ? t("Scarica il file per la stampante ({{file}}.gcode)", { file: filename.replace(/\.gcode$/, "") })
             : t("Scarica {{file}}", { file: filename })}
         </button>
-      </div>
+      </div>}
       <Checklist items={checklist} onComplete={setReady} />
       {ready && handoffApp ? (
         <HandoffPanel jobId={jobId} app={handoffApp} />

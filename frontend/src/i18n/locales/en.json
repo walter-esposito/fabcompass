@@ -5196,5 +5196,9 @@
   "Una copia in meno": "One copy less",
   "Una copia in più": "One more copy",
   "Cambio filamento con pausa: non si può fare su questo piatto": "Filament change with a pause: not possible on this plate",
-  "I colori in più partono dal piano, insieme agli altri. Funziona quando i colori in più stanno più in alto (per esempio le scritte sopra una targa).": "The extra colours start from the bed, together with the others. It works when the extra colours sit higher up (for example the lettering on top of a sign)."
+  "I colori in più partono dal piano, insieme agli altri. Funziona quando i colori in più stanno più in alto (per esempio le scritte sopra una targa).": "The extra colours start from the bed, together with the others. It works when the extra colours sit higher up (for example the lettering on top of a sign).",
+  "Anteprima e file": "Preview and file",
+  "Il file è pronto: controlla l'anteprima, poi scaricalo o invialo alla stampante (passo {{n}}).": "The file is ready: check the preview, then download it or send it to the printer (step {{n}}).",
+  "Spunta tutte le voci per sbloccare l'invio alla stampante.": "Tick every item to unlock sending to the printer.",
+  "Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}}, nell'ordine qui sopra.": "{{n}}-colour print: load the filaments in slots 1 to {{n}}, in the order shown above."
 }

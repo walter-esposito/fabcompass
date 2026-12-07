@@ -30,6 +30,9 @@ export default function PlatePanel() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [plate, setPlate] = useState(0);
+  // dove vanno i passi 5 e 6 dopo «Prepara la stampa» (sotto il 3 e sotto il 4)
+  const [resultSlot, setResultSlot] = useState<HTMLDivElement | null>(null);
+  const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -314,6 +317,8 @@ export default function PlatePanel() {
               )}
             </Step>
           )}
+          {/* passo 5: anteprima della stampa e file (dopo «Prepara la stampa») */}
+          <div ref={setResultSlot} />
         </div>
 
         <div className="plate-col">
@@ -460,6 +465,7 @@ export default function PlatePanel() {
 
           {preview && cur && (
             <GeneratorPrint
+              slots={{ result: resultSlot, run: runSlot }}
               key={`${specKey}#${plate}#${usePause}`}
               step={4}
               title={
@@ -478,6 +484,7 @@ export default function PlatePanel() {
                     : t("Aspetta l'anteprima dei piatti.")
               }
               colors={cur.colors.length > 1 && !cur.pause ? cur.colors : null}
+              colorNote={t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}}, nell'ordine qui sopra.", { n: cur.colors.length })}
               colorLabels={cur.colors.map((_c, i) =>
                 t("filamento {{n}}", { n: i + 1 }),
               )}
@@ -487,6 +494,8 @@ export default function PlatePanel() {
               }
             />
           )}
+          {/* passo 6: controlli prima di avviare e invio */}
+          <div ref={setRunSlot} />
         </div>
       </div>
     </div>

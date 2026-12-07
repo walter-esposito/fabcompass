@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { RunPanel, Step, baseName } from "../../components/Guided";
+import { RunPanel, Step, baseName, downloadText } from "../../components/Guided";
 import type { Preview } from "../../types";
 import FdmResultViewer from "./FdmResultViewer";
 import FilamentPicker from "./FilamentPicker";
@@ -32,6 +33,7 @@ export default function GeneratorPrint({
   fixedMachineId,
   title,
   filamentChoice = true,
+  slots,
 }: {
   ready: boolean;
   notReadyHint: string;
@@ -48,6 +50,10 @@ export default function GeneratorPrint({
   title?: string;
   // false = il filamento lo sceglie gia' la pagina (es. calibrazioni)
   filamentChoice?: boolean;
+  // pagina su due colonne (piatto, 2026-12-07): a preparazione finita il
+  // risultato va in due passi a sé, «Anteprima e file» (result) e «Prima di
+  // avviare la stampa» (run), nei punti della pagina scelti da chi lo usa
+  slots?: { result: HTMLElement | null; run: HTMLElement | null };
 }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -215,7 +221,7 @@ export default function GeneratorPrint({
           </div>
         )}
         {error && <div className="status-err">{error}</div>}
-        {done && (
+        {done && !(slots?.result && slots.run) && (
           <button type="button" className="btn btn-secondary gen-print-jump" onClick={() => goTo(resultRef.current)}>
             {t("File pronto: vai al risultato ↓")}
           </button>
@@ -232,7 +238,65 @@ export default function GeneratorPrint({
         )}
       </Step>
 
-      {done && job && preview && (
+      {done && job && preview && slots?.result && slots.run && (
+        <>
+          {createPortal(
+            <div ref={resultRef}>
+              <Step n={step + 1} title={t("Anteprima e file")}>
+                <div className="status-ok">
+                  {t("Il file è pronto: controlla l'anteprima, poi scaricalo o invialo alla stampante (passo {{n}}).", { n: step + 2 })}
+                </div>
+                {(job.process_overrides?.swaps ?? []).length > 0 && (
+                  <div className="status-warn">
+                    <strong>{t("Cambi di filamento durante la stampa")}</strong>
+                    <div className="small">
+                      {t("I colori sono più delle testine: a queste altezze la stampa si ferma da sola. Togli il filamento indicato, metti quello nuovo e riprendi la stampa dallo schermo della stampante.")}
+                    </div>
+                    <ul>
+                      {(job.process_overrides?.swaps ?? []).map((s, i) => (
+                        <li key={i}>
+                          {t("a {{z}} mm: {{msg}}", { z: s.z.toLocaleString(undefined, { maximumFractionDigits: 1 }), msg: s.message })}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <FdmResultViewer preview={preview} jobId={job.id} machine={machine} colorHints={colors ?? undefined} />
+                <div className="gen-print-file">
+                  <button className="btn btn-secondary" onClick={() => downloadText(gcode, `${baseName(job.name)}.gcode`)} disabled={!gcode}>
+                    {t("Scarica il file per la stampante ({{file}}.gcode)", { file: baseName(job.name) })}
+                  </button>
+                  <button className="btn btn-ghost" onClick={() => setShowGcode((v) => !v)}>
+                    {showGcode ? t("Nascondi G-code") : t("Mostra G-code (per esperti)")}
+                  </button>
+                </div>
+                {showGcode && <pre className="gcode">{gcode}</pre>}
+              </Step>
+            </div>,
+            slots.result,
+          )}
+          {createPortal(
+            <RunPanel
+              n={step + 2}
+              hideDownload
+              process="fdm"
+              machineId={job.machine_id}
+              jobId={job.id}
+              gcode={gcode}
+              filename={`${baseName(job.name)}.gcode`}
+              checklist={FDM_CHECKLIST.map((s) => t(s))}
+              handoffApp={
+                machine?.connection?.type === "handoff"
+                  ? String(machine.connection.app ?? t("lo slicer del produttore"))
+                  : undefined
+              }
+            />,
+            slots.run,
+          )}
+        </>
+      )}
+
+      {done && job && preview && !(slots?.result && slots.run) && (
         <div className="panel gen-print-result" ref={resultRef}>
           <div className="status-ok">{t("Preparazione completata: il file è pronto. Scaricalo o completa la checklist sotto per inviare alla stampante.")}</div>
           <button type="button" className="btn btn-primary gen-print-jump" onClick={() => goTo(runRef.current)}>

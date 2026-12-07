@@ -1164,3 +1164,4 @@
 .plate-merged-item { display: inline-flex; gap: 0.3rem; align-items: center; }
 .plate-fix-no { padding: 2px 2px 0; }
 .plate-fix-no summary { cursor: pointer; }
+.gen-print-file { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
