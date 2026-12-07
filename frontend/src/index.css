@@ -2295,22 +2295,24 @@ input[type="file"]::file-selector-button {
 }
 
 /* ---------- Schede con miniature (ToolTabs) ---------- */
+/* Niente barra che scorre (2026-12-07): i riquadri si stringono per stare
+   su una riga e, se lo schermo è stretto, vanno a capo. */
 .tool-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
   padding: 2px 2px 8px;
   margin: 0 0 14px;
-  scrollbar-width: thin;
 }
 
 .tool-tab {
-  flex: 0 0 auto;
+  flex: 1 1 88px;
+  max-width: 112px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  width: 112px;
   padding: 6px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -2416,11 +2418,6 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .gerber-import { margin: 8px 0; }
 .gerber-import > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .gerber-import[open] { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-
-.tool-tabs::-webkit-scrollbar { height: 6px; }
-.tool-tabs::-webkit-scrollbar-track { background: transparent; }
-.tool-tabs::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
-.tool-tabs { scrollbar-color: var(--border-strong) transparent; }
 
 /* Fotocamera sopra il piano del laser */
 .laser-cam > summary { cursor: pointer; }
