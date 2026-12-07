@@ -1,68 +1,79 @@
 import { useSyncExternalStore } from "react";
-import { api, type LaserSheetItemSpec } from "../../api/client";
+import { api, type CncSheetItemSpec, type LaserSheetItemSpec } from "../../api/client";
 
-// Foglio laser con oggetti diversi (2026-12-07), come il piatto FDM: le
-// idee aggiunte restano qui (e nel browser) finché non le togli. Foto e
-// disegni caricati stanno nel motore («blob:<hash>»), qui solo l'id.
+// Foglio laser e pannello CNC con oggetti diversi (2026-12-07), come il
+// piatto FDM: le idee aggiunte restano qui (e nel browser) finché non le
+// togli. Foto e disegni caricati stanno nel motore («blob:<hash>»), qui
+// solo l'id.
 
-export interface SheetEntry {
+export interface SheetEntry<S> {
   id: string;
   title: string;
   subtitle?: string;
   thumb?: string; // data URL piccola (96 px)
-  spec: LaserSheetItemSpec;
+  spec: S;
 }
 
-const KEY = "orcaforge.sheet.v1";
-let entries: SheetEntry[] = load();
-const listeners = new Set<() => void>();
+function makeStore<S extends object>(key: string) {
+  let entries: SheetEntry<S>[] = load();
+  const listeners = new Set<() => void>();
 
-function load(): SheetEntry[] {
-  try {
-    const v = JSON.parse(window.localStorage.getItem(KEY) || "[]");
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
+  function load(): SheetEntry<S>[] {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(key) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
   }
-}
 
-function save() {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(entries));
-  } catch {
-    // memoria del browser piena: resta solo finché l'app è aperta
+  function save() {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(entries));
+    } catch {
+      // memoria del browser piena: resta solo finché l'app è aperta
+    }
+    listeners.forEach((l) => l());
   }
-  listeners.forEach((l) => l());
-}
 
-export const sheetStore = {
-  add(e: Omit<SheetEntry, "id">) {
-    entries = [...entries, { ...e, id: Math.random().toString(36).slice(2, 10) }];
-    save();
-  },
-  update(id: string, spec: Partial<LaserSheetItemSpec>) {
-    entries = entries.map((e) => (e.id === id ? { ...e, spec: { ...e.spec, ...spec } } : e));
-    save();
-  },
-  remove(id: string) {
-    entries = entries.filter((e) => e.id !== id);
-    save();
-  },
-  clear() {
-    entries = [];
-    save();
-  },
-};
-
-export function useSheet(): SheetEntry[] {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
+  const store = {
+    add(e: Omit<SheetEntry<S>, "id">) {
+      entries = [...entries, { ...e, id: Math.random().toString(36).slice(2, 10) }];
+      save();
     },
-    () => entries,
-  );
+    update(id: string, spec: Partial<S>) {
+      entries = entries.map((e) => (e.id === id ? { ...e, spec: { ...e.spec, ...spec } } : e));
+      save();
+    },
+    remove(id: string) {
+      entries = entries.filter((e) => e.id !== id);
+      save();
+    },
+    clear() {
+      entries = [];
+      save();
+    },
+  };
+
+  function useEntries(): SheetEntry<S>[] {
+    return useSyncExternalStore(
+      (l) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+      () => entries,
+    );
+  }
+  return { store, useEntries };
 }
+
+const laser = makeStore<LaserSheetItemSpec>("orcaforge.sheet.v1");
+export const sheetStore = laser.store;
+export const useSheet = laser.useEntries;
+
+const cnc = makeStore<CncSheetItemSpec>("orcaforge.cncsheet.v1");
+export const cncSheetStore = cnc.store;
+export const useCncSheet = cnc.useEntries;
 
 /** Parametri con foto/disegni (base64 lunghi) spostati nel motore. */
 export async function storeBlobs(

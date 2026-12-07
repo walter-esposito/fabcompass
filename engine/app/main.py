@@ -2260,6 +2260,7 @@ class _BlobIn(BaseModel):
 
 
 @app.post("/api/laser/sheet/blob")
+@app.post("/api/cnc/sheet/blob")
 def laser_sheet_blob(body: _BlobIn) -> dict:
     """Foto o disegno (base64) di un oggetto del foglio: resta nel motore."""
     data = body.data.strip()
@@ -2415,6 +2416,171 @@ async def laser_sheet_job(body: LaserSheetJobIn) -> dict:
     _JOBS[job_id] = job
     _prune_jobs()
     return _job_payload(job, include_preview=True)
+
+
+# ------------------------------------------------ pannello CNC con più oggetti (2026-12-07)
+# Come il foglio laser: idee CNC diverse sullo stesso pannello (un materiale,
+# uno spessore, le stesse frese); un passo per fresa con tutti i pezzi.
+#   POST /api/cnc/sheet/blob     (lo stesso del laser: foto del rilievo)
+#   POST /api/cnc/sheet/preview  pannelli visti dall'alto, passi, avvisi
+#   POST /api/cnc/sheet/job      201 un job per passo (come le idee CNC)
+
+
+class CncSheetItemIn(BaseModel):
+    kind: str
+    params: Dict[str, Any] = {}
+    copies: int = 1
+    label: Optional[str] = None
+
+
+class CncSheetIn(BaseModel):
+    machine_id: str
+    material: str = "legno_duro"
+    tool_d: float = 3.175
+    v_angle: float = 60.0
+    flutes: int = 2
+    thickness: float = 6.0
+    items: List[CncSheetItemIn]
+    board_w: Optional[float] = None
+    board_h: Optional[float] = None
+    spacing: float = 2.0
+
+
+_CNC_SHEET_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+
+
+def _cnc_sheet_build(body: CncSheetIn):
+    from .services.cnc import sheet as cnc_sheet
+    machine = _cnc_machine(body.machine_id)
+    md = machine.model_dump()
+    if not 1 <= len(body.items) <= SHEET_MAX_ITEMS:
+        raise ValueError(f"Da 1 a {SHEET_MAX_ITEMS} oggetti sul pannello.")
+    for it in body.items:
+        if isinstance(it.copies, bool) or not 1 <= int(it.copies) <= 100:
+            raise ValueError("Copie: da 1 a 100.")
+    if sum(it.copies for it in body.items) > 200:
+        raise ValueError("Al massimo 200 pezzi in tutto.")
+    if not 0.3 <= body.tool_d <= 12.7:
+        raise ValueError("Diametro della fresa fra 0,3 e 12,7 mm.")
+    if not 1 <= body.thickness <= 60:
+        raise ValueError("Spessore del pannello fra 1 e 60 mm.")
+    if not 0 <= body.spacing <= 30:
+        raise ValueError("Distanza fra i pezzi: da 0 a 30 mm.")
+    bed = md.get("bed") or {}
+    bx, by = float(bed.get("x") or 300), float(bed.get("y") or 300)
+    bw, bh = float(body.board_w or bx), float(body.board_h or by)
+    if not (20 <= bw <= 3000 and 20 <= bh <= 3000):
+        raise ValueError("Misure del pannello non valide.")
+    if bw > bx + 0.5 or bh > by + 0.5:
+        raise ValueError(f"Il pannello ({bw:g} × {bh:g} mm) è più grande dell'area di lavoro della macchina "
+                         f"({bx:g} × {by:g} mm): usa misure più piccole.")
+    infos, built, notes = [], [], []
+    for i, it in enumerate(body.items):
+        key = json.dumps([it.kind, it.params, body.machine_id, body.material, body.tool_d, body.v_angle,
+                          body.flutes, body.thickness], sort_keys=True, default=str)
+        hit = _CNC_SHEET_CACHE.get(key)
+        if hit is None:
+            try:
+                hit = (cnc_sheet.build_piece(it.kind, _sheet_params(it.params), md, body.material,
+                                             body.tool_d, body.v_angle, body.flutes, body.thickness), None)
+            except ValueError as exc:
+                hit = (None, str(exc))
+            _CNC_SHEET_CACHE[key] = hit
+            while len(_CNC_SHEET_CACHE) > 40:
+                _CNC_SHEET_CACHE.popitem(last=False)
+        else:
+            _CNC_SHEET_CACHE.move_to_end(key)
+        res, err = hit
+        info = {"index": i, "name": it.label or it.kind, "size_mm": None, "error": err}
+        if res is not None:
+            w, h = res["pieces"][0]["stock"]
+            info["size_mm"] = [round(w, 1), round(h, 1)]
+            info["pieces"] = len(res["pieces"])
+            for n in res["notes"]:
+                if n not in notes:
+                    notes.append(n)
+            built.append((i, res))
+        infos.append(info)
+    out = cnc_sheet.build_sheets([(res, body.items[i].copies) for i, res in built], (bw, bh), md,
+                                 body.spacing)
+    for k in out["too_big"]:
+        i = built[k][0]
+        w, h = infos[i]["size_mm"]
+        infos[i]["error"] = (f"È più grande del pannello ({w:.0f} × {h:.0f} mm su {bw:.0f} × {bh:.0f} mm): "
+                             "rimpiccioliscilo o usa un pannello più grande.")
+    if out["left"] > 0:
+        notes.append(f"{out['left']} pezzi non entrano nemmeno in {len(out['sheets'])} pannelli: togline qualcuno.")
+    for sh in out["sheets"]:
+        sh["counts"] = {built[k][0]: n for k, n in sh["counts"].items()}
+    return machine, out, infos, notes, (bw, bh)
+
+
+def _cnc_sheet_summary(out: dict, infos: list, notes: list, board, thickness: float) -> dict:
+    steps = []
+    for si, sh in enumerate(out["sheets"]):
+        for s in sh["steps"]:
+            rec = s["rec"]
+            steps.append({"index": len(steps), "sheet": si,
+                          "title": f"Pannello {si + 1}" if len(out["sheets"]) > 1 else "",
+                          "tool": s["tool"], "tool_name": s["tool_name"], "what": s["what"],
+                          "est_time_min": round(s["est_time_min"], 1), "stock": list(s["stock"]),
+                          "rpm": rec["rpm"], "feed": rec["feed"], "stepdown": rec["stepdown"]})
+    return {"pngs": [base64.b64encode(sh["png"]).decode() for sh in out["sheets"]], "steps": steps,
+            "notes": notes, "thickness": thickness, "sheets": len(out["sheets"]),
+            "total_min": round(sum(s["est_time_min"] for s in steps), 1),
+            "board": list(board), "items": infos,
+            "sheet_items": [[{"index": i, "count": n} for i, n in sorted(sh["counts"].items())]
+                            for sh in out["sheets"]]}
+
+
+@app.post("/api/cnc/sheet/preview")
+async def cnc_sheet_preview(body: CncSheetIn) -> dict:
+    try:
+        _m, out, infos, notes, board = await asyncio.to_thread(_cnc_sheet_build, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _cnc_sheet_summary(out, infos, notes, board, body.thickness)
+
+
+@app.post("/api/cnc/sheet/job", status_code=201)
+async def cnc_sheet_job(body: CncSheetIn) -> dict:
+    try:
+        machine, out, infos, notes, board = await asyncio.to_thread(_cnc_sheet_build, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    bad = [inf for inf in infos if inf["error"]]
+    if bad:
+        raise HTTPException(status_code=422, detail="Prima sistema gli oggetti segnati in rosso: " + bad[0]["error"])
+    if not out["sheets"]:
+        raise HTTPException(status_code=422, detail="Nessun pezzo entra sul pannello.")
+    res = _cnc_sheet_summary(out, infos, notes, board, body.thickness)
+    base = f"pannello_{uuid.uuid4().hex[:4]}"
+    dest = DESIGNS_DIR / f"cncsheet_{base}.json"
+    dest.write_text(json.dumps(body.model_dump(exclude={"items"}) | {"items": [
+        {"kind": it.kind, "copies": it.copies, "label": it.label} for it in body.items]}, indent=2),
+        encoding="utf-8")
+    flat = [s for sh in out["sheets"] for s in sh["steps"]]
+    multi = len(flat) > 1
+    for i, s in enumerate(flat):
+        job_id = uuid.uuid4().hex[:8]
+        tool_tag = "V" if s["tool"] == "v" else f"fresa{body.tool_d:g}"
+        name = f"{base}_passo{i + 1}_{tool_tag}" if multi else f"{base}_{tool_tag}"
+        gcode_file = GCODE_DIR / f"{job_id}.nc"
+        await asyncio.to_thread(gcode_file.write_text, s["gcode"], "utf-8")
+        work, rapid, _pos = cnc_pipeline._preview_paths(s["moves"], "cnc", s["tool"])
+        w, h = s["stock"]
+        preview = {"unit": "mm", "machine_id": machine.id, "paths": work + rapid,
+                   "est_time_min": s["est_time_min"],
+                   "bounds": {"min_x": 0.0, "min_y": 0.0, "max_x": w, "max_y": h, "width": w, "height": h},
+                   "design_size": {"width": w, "height": h}, "warnings": notes}
+        job = Job(id=job_id, name=name, process=Process.CNC, design_file=str(dest),
+                  machine_id=machine.id, status=JobStatus.READY, created=_now(),
+                  gcode_path=str(gcode_file), preview=preview)
+        _JOBS[job_id] = job
+        res["steps"][i]["job_id"] = job_id
+        res["steps"][i]["name"] = name
+    _prune_jobs()
+    return res
 
 
 # ------------------------------------------------ incastro dei pezzi di un disegno (2026-11-21)

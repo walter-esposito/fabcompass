@@ -33,6 +33,7 @@ import ToolpathViewer from "./ToolpathViewer";
 import MachineControl from "./MachineControl";
 import FacingTab from "./FacingTab";
 import CncIdeas from "./CncIdeas";
+import CncSheetPanel from "./CncSheetPanel";
 import { useDeepLink } from "../../components/deepLink";
 import FeedsTab from "./FeedsTab";
 import { OP_INFO, recommend, toolsFor, type CncOp, type OpSettings } from "./recommend";
@@ -722,8 +723,8 @@ export default function CncPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Tab della pagina: flusso guidato (disegno 2D) o generatore basette PCB.
-  const [tab, setTab] = useState<"guida" | "idee" | "velocita" | "pcb" | "spianatura" | "macchina">("guida");
-  const idea = useDeepLink(["guida", "idee", "velocita", "pcb", "spianatura", "macchina"] as const, setTab);
+  const [tab, setTab] = useState<"guida" | "idee" | "pannello" | "velocita" | "pcb" | "spianatura" | "macchina">("guida");
+  const idea = useDeepLink(["guida", "idee", "pannello", "velocita", "pcb", "spianatura", "macchina"] as const, setTab);
   // Materiale scelto dalla guida Materiali ("Usalo nella CNC")
   const location = useLocation();
   const wantedMaterial = (location.state as { materialId?: string } | null)?.materialId;
@@ -904,6 +905,8 @@ export default function CncPage() {
           <p className="sub">
             {tab === "idee"
               ? t("Scritte con la fresa a V, portachiavi, sottobicchieri, taglieri, vassoi, scatole a incastro, puzzle e pannelli porta-attrezzi: scegli, personalizza e la CNC li fa.")
+              : tab === "pannello"
+              ? t("Metti insieme oggetti diversi sulla stessa tavola: OrcaForge li dispone da solo e prepara un file per fresa con tutti i pezzi.")
               : tab === "velocita"
               ? t("Giri, avanzamento e profondità delle passate per la tua fresa e il tuo materiale, con il perché.")
               : tab === "spianatura"
@@ -923,6 +926,7 @@ export default function CncPage() {
         items={[
           { id: "guida", label: "Dal tuo disegno", thumb: "tool-cnc-disegno" },
           { id: "idee", label: "Idee", thumb: "cnc-insegna" },
+          { id: "pannello", label: "Pannello con più oggetti", thumb: "cnc-pannello" },
           { id: "pcb", label: "PCB", thumb: "tool-pcb" },
           { id: "spianatura", label: "Spianatura", thumb: "tool-spianatura" },
           { id: "velocita", label: "Velocità", thumb: "cnc-velocita" },
@@ -936,6 +940,9 @@ export default function CncPage() {
       <div style={{ display: tab === "idee" ? "" : "none" }}>
         <CncIdeas key={idea ?? "idee"} initialKind={idea} machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
       </div>
+      {tab === "pannello" && (
+        <CncSheetPanel machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />
+      )}
       {tab === "velocita" && <FeedsTab machines={machines} machineId={machineId} setMachineId={setMachineId} />}
       <div style={{ display: tab === "spianatura" ? "" : "none" }}>
         <FacingTab machines={machines} machineId={machineId} setMachineId={setMachineId} onGoMachine={() => setTab("macchina")} />

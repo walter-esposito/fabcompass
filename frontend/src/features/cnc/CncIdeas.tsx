@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import {
   api,
   type CncFeedMaterial,
@@ -17,6 +18,8 @@ import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
+import { smallThumb } from "../fdm/plateStore";
+import { cncSheetStore, storeBlobs } from "../laser/sheetStore";
 import "../fdm/fdm.css";
 
 // Scheda CNC "Idee" (2026-11-21, engine services/cnc/ideas.py + cam.py +
@@ -76,6 +79,8 @@ export default function CncIdeas({
   const [jobBusy, setJobBusy] = useState(false);
   const [jobError, setJobError] = useState("");
   const [loadError, setLoadError] = useState("");
+  // «Aggiungi al pannello con più oggetti»: "" | "busy" | "done" | messaggio d'errore
+  const [sheetState, setSheetState] = useState("");
 
   const alive = useRef(true);
   useEffect(() => {
@@ -185,6 +190,29 @@ export default function CncIdeas({
       window.clearTimeout(h);
     };
   }, [request]);
+
+  useEffect(() => setSheetState(""), [request]);
+
+  // l'idea com'è adesso va nel pannello con più oggetti (scheda «Pannello»)
+  async function addToSheet() {
+    if (!request || !preview || !kind) return;
+    setSheetState("busy");
+    try {
+      const fileKeys = kind.fields.filter((f) => f.type === "image" || f.type === "file").map((f) => f.key);
+      const params = await storeBlobs(request.params, fileKeys);
+      const thumb = preview.pngs[0] ? await smallThumb(preview.pngs[0]) : undefined;
+      const textField = kind.fields.find((f) => f.type === "text" && String(values[f.key] ?? "").trim());
+      cncSheetStore.add({
+        title: kind.label,
+        subtitle: textField ? String(values[textField.key]) : undefined,
+        thumb,
+        spec: { kind: request.kind, params, copies: 1, label: kind.label },
+      });
+      if (alive.current) setSheetState("done");
+    } catch (e) {
+      if (alive.current) setSheetState(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   async function openStep(r: CncIdeaResult, i: number) {
     setStepIdx(i);
@@ -545,6 +573,30 @@ export default function CncIdeas({
                           {t(n)}
                         </div>
                       ))}
+                      <div className="sheet-add">
+                        <button
+                          className="btn btn-ghost"
+                          type="button"
+                          onClick={() => void addToSheet()}
+                          disabled={previewBusy || !!previewError || sheetState === "busy" || sheetState === "done"}
+                        >
+                          {sheetState === "done"
+                            ? t("Aggiunto al pannello ✓")
+                            : sheetState === "busy"
+                            ? t("Aggiungo…")
+                            : t("Aggiungi al pannello con più oggetti")}
+                        </button>
+                        {sheetState === "done" ? (
+                          <Link className="small" to="/cnc?tab=pannello">
+                            {t("Vai al pannello")}
+                          </Link>
+                        ) : (
+                          <span className="muted small">{t("Per fresare insieme cose diverse sullo stesso pannello.")}</span>
+                        )}
+                        {sheetState && sheetState !== "busy" && sheetState !== "done" && (
+                          <div className="status-err small">{sheetState}</div>
+                        )}
+                      </div>
                     </div>
                   ) : !previewError ? (
                     <div className="empty">

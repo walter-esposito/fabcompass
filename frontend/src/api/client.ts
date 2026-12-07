@@ -478,6 +478,11 @@ export const api = {
     http<FacingPreview>("/api/cnc/facing/preview", { method: "POST", body: JSON.stringify(p) }),
   // CNC: idee pronte, velocita' e avanzamenti (2026-11-21). Un passo = una
   // fresa = un file (fra un passo e l'altro: cambio fresa + zero Z).
+  // pannello CNC con più oggetti (2026-12-07)
+  cncSheetPreview: (r: CncSheetRequest) =>
+    http<CncSheetResult>("/api/cnc/sheet/preview", { method: "POST", body: JSON.stringify(r) }),
+  cncSheetJob: (r: CncSheetRequest) =>
+    http<CncSheetResult>("/api/cnc/sheet/job", { method: "POST", body: JSON.stringify(r) }),
   cncIdeaKinds: () => http<{ kinds: CncIdeaKind[] }>("/api/cnc/ideas/kinds"),
   cncIdeaPreview: (r: CncIdeaRequest) =>
     http<CncIdeaResult>("/api/cnc/ideas/preview", { method: "POST", body: JSON.stringify(r) }),
@@ -2190,6 +2195,31 @@ export interface CncIdeaResult {
   thickness: number;
   sheets: number;
   total_min: number;
+}
+
+export interface CncSheetItemSpec {
+  kind: string;
+  params: Record<string, string | number>;
+  copies: number;
+  label?: string;
+}
+
+export interface CncSheetRequest {
+  machine_id: string;
+  material: string;
+  tool_d: number;
+  v_angle: number;
+  thickness: number;
+  items: CncSheetItemSpec[];
+  board_w?: number;
+  board_h?: number;
+  spacing?: number;
+}
+
+export interface CncSheetResult extends CncIdeaResult {
+  board: [number, number];
+  items: { index: number; name: string; size_mm: [number, number] | null; error: string | null; pieces?: number }[];
+  sheet_items: { index: number; count: number }[][];
 }
 
 export interface CncFeedMaterial {
