@@ -2759,26 +2759,56 @@ def _split_bed(machine_id: str):
     return (float(g("x")), float(g("y")), float(g("z")))
 
 
+def _split_scale(scale: float) -> float:
+    # dimensione scelta dall'utente (2026-12-07): da 5% a 2000%
+    if not 0.05 <= scale <= 20:
+        raise HTTPException(status_code=422, detail="Scala fra 5% e 2000%.")
+    return scale
+
+
 @app.post("/api/fdm/split/check")
-async def fdm_split_check(file: UploadFile = File(...), machine_id: str = Form(...)) -> dict:
+async def fdm_split_check(file: UploadFile = File(...), machine_id: str = Form(...),
+                          scale: float = Form(1.0)) -> dict:
     """Il modello sta sul piatto? Se no, in quanti pezzi va diviso."""
     bed = _split_bed(machine_id)
+    scale = _split_scale(scale)
     data = await file.read()
     try:
         mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
     except fdm_split.SplitError as exc:
         return {"fits": None, "detail": str(exc)}
+    if scale != 1:
+        mesh.apply_scale(scale)
     return fdm_split.check(mesh, bed)
+
+
+@app.post("/api/fdm/scale")
+async def fdm_scale_model(file: UploadFile = File(...), scale: float = Form(...)) -> Response:
+    """Il modello ingrandito o rimpicciolito (STL binario), da stampare intero."""
+    scale = _split_scale(scale)
+    data = await file.read()
+    try:
+        mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+    except fdm_split.SplitError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    mesh.apply_scale(scale)
+    out = await asyncio.to_thread(mesh.export, file_type="stl")
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(file.filename or "modello").stem).strip("_") or "modello"
+    return Response(content=out, media_type="model/stl", headers={
+        "Content-Disposition": f'attachment; filename="{stem}_{round(scale * 100)}pct.stl"'})
 
 
 @app.post("/api/fdm/split")
 async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(...),
-                          pins: bool = Form(True)) -> dict:
+                          pins: bool = Form(True), scale: float = Form(1.0)) -> dict:
     """Divide il modello in pezzi che stanno sul piatto, con fori per i perni."""
     bed = _split_bed(machine_id)
+    scale = _split_scale(scale)
     data = await file.read()
     try:
         mesh = await asyncio.to_thread(fdm_split.load, data, file.filename or "model.stl")
+        if scale != 1:
+            mesh.apply_scale(scale)
         res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins)
     except fdm_split.SplitError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

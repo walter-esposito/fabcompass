@@ -5273,5 +5273,17 @@
   "Per fresare insieme cose diverse sullo stesso pannello.": "To mill different things together on the same board.",
   "Metti insieme oggetti diversi sulla stessa tavola: OrcaForge li dispone da solo e prepara un file per fresa con tutti i pezzi.": "Put different objects together on the same board: OrcaForge places them by itself and prepares one file per bit with every piece.",
   "Pannello con più oggetti": "Multi-object board",
-  "Metti insieme portachiavi, sottobicchieri, insegne e altre idee sulla stessa tavola: un file per fresa con tutti i pezzi.": "Put keychains, coasters, signs and other ideas together on the same board: one file per bit with every piece."
+  "Metti insieme portachiavi, sottobicchieri, insegne e altre idee sulla stessa tavola: un file per fresa con tutti i pezzi.": "Put keychains, coasters, signs and other ideas together on the same board: one file per bit with every piece.",
+  "Dimensione del pezzo": "Size of the piece",
+  "più grande del piatto: scegli come dividerlo": "bigger than the bed: choose how to split it",
+  "{{x}} × {{y}} × {{z}} mm · puoi ingrandirlo anche più del piatto: lo divido in pezzi": "{{x}} × {{y}} × {{z}} mm · you can enlarge it even beyond the bed: I'll split it into pieces",
+  "Lato più lungo (mm)": "Longest side (mm)",
+  "A questa misura: {{x}} × {{y}} × {{z}} mm (il piatto è {{bx}} × {{by}} × {{bz}} mm).": "At this size: {{x}} × {{y}} × {{z}} mm (the bed is {{bx}} × {{by}} × {{bz}} mm).",
+  "Sta sul piatto in un pezzo solo.": "It fits on the bed in one piece.",
+  "Servirebbero {{n}} pezzi: troppi (massimo {{max}}). Scegli una misura più piccola.": "It would take {{n}} pieces: too many (max {{max}}). Choose a smaller size.",
+  "Non sta sul piatto: lo divido in {{n}} pezzi con i fori per i perni che li tengono allineati quando li incolli.": "It doesn't fit on the bed: I'll split it into {{n}} pieces with holes for the pins that keep them aligned when you glue them.",
+  "Preparo il modello…": "Preparing the model…",
+  "Torna alla misura originale": "Back to the original size",
+  "Usa questa misura": "Use this size",
+  "In uso il modello al {{p}}%: continua con i passi.": "Using the model at {{p}}%: continue with the steps."
 }

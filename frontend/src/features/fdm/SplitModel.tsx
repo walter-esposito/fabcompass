@@ -2,15 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type SplitCheck, type SplitResult } from "../../api/client";
 
-// Modello piu' grande del piatto (2026-11-21): compare solo quando serve.
-// OrcaForge lo divide in pezzi che ci stanno, con i fori per i perni di
-// allineamento; ogni pezzo si stampa con il flusso normale.
+// Dimensione del pezzo e divisione (2026-11-21, misura scelta 2026-12-07):
+// il modello si può ingrandire o rimpicciolire; se diventa (o è già) più
+// grande del piatto, OrcaForge lo divide in pezzi che ci stanno, con i fori
+// per i perni di allineamento. Ogni pezzo si stampa con il flusso normale.
+
+const MARGIN = 10; // come services/fdm/split.py
+const MAX_PARTS = 12;
+const QUICK = [50, 100, 150, 200, 300];
 
 function b64File(b64: string, name: string): File {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new File([bytes], name, { type: "model/stl" });
+}
+
+function fmt(v: number): string {
+  return (Math.round(v * 10) / 10).toLocaleString();
 }
 
 export default function SplitModel({
@@ -23,32 +32,87 @@ export default function SplitModel({
   onPick: (f: File) => void;
 }) {
   const { t } = useTranslation();
-  const [check, setCheck] = useState<SplitCheck | null>(null);
+  // il file caricato dall'utente (non i pezzi o le versioni ingrandite fatte qui)
+  const [source, setSource] = useState<File | null>(null);
+  const [base, setBase] = useState<SplitCheck | null>(null);
+  const [pct, setPct] = useState(100);
+  const [longest, setLongest] = useState("");
   const [res, setRes] = useState<SplitResult | null>(null);
   const [picked, setPicked] = useState("");
+  const [applied, setApplied] = useState(100);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  // file prodotti qui: sceglierne uno non deve far sparire l'elenco
+  const [open, setOpen] = useState(false);
   const ours = useRef(new Set<File>());
 
   useEffect(() => {
-    if (!file || !machineId || ours.current.has(file)) return;
+    if (!file || ours.current.has(file)) return;
+    setSource(file);
+    setBase(null);
     setRes(null);
-    setCheck(null);
+    setPct(100);
+    setApplied(100);
+    setPicked("");
     setErr("");
-    if (!/\.(stl|obj|ply)$/i.test(file.name)) return;
-    api
-      .fdmSplitCheck(file, machineId)
-      .then(setCheck)
-      .catch(() => setCheck(null));
-  }, [file, machineId]);
+  }, [file]);
 
-  async function doSplit() {
-    if (!file) return;
+  useEffect(() => {
+    if (!source || !machineId || !/\.(stl|obj|ply)$/i.test(source.name)) return;
+    let cancelled = false;
+    api
+      .fdmSplitCheck(source, machineId)
+      .then((c) => {
+        if (cancelled) return;
+        setBase(c);
+        // più grande del piatto: il riquadro si apre da solo
+        setOpen(c.fits === false);
+      })
+      .catch(() => !cancelled && setBase(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [source, machineId]);
+
+  const k = pct / 100;
+  const size = base?.size?.map((v) => v * k) ?? null;
+  const bed = base?.bed ?? null;
+  useEffect(() => {
+    if (base?.size) setLongest(fmt(Math.max(...base.size) * k));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, pct]);
+
+  if (!source || !base?.size || !size || !bed) return null;
+
+  const fits = size.every((v, i) => v <= bed[i]);
+  const parts = size.reduce((n, v, i) => n * Math.max(1, Math.ceil((v - 1e-6) / Math.max(10, bed[i] - MARGIN))), 1);
+
+  function setScale(p: number) {
+    const v = Math.max(5, Math.min(2000, Math.round(p)));
+    setPct(v);
+    setRes(null);
+    setErr("");
+  }
+
+  function use(f: File, label: string) {
+    ours.current.add(f);
+    setPicked(label);
+    onPick(f);
+  }
+
+  async function applyScale() {
+    if (!source) return;
     setBusy(true);
     setErr("");
     try {
-      setRes(await api.fdmSplit(file, machineId));
+      if (pct === 100) {
+        setApplied(100);
+        use(source, "");
+        ours.current.delete(source);
+      } else {
+        const f = await api.fdmScale(source, k);
+        setApplied(pct);
+        use(f, f.name);
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -56,34 +120,94 @@ export default function SplitModel({
     }
   }
 
-  function pick(b64: string, name: string) {
-    const f = b64File(b64, name);
-    ours.current.add(f);
-    setPicked(name);
-    onPick(f);
+  async function doSplit() {
+    if (!source) return;
+    setBusy(true);
+    setErr("");
+    try {
+      setRes(await api.fdmSplit(source, machineId, k));
+      setApplied(pct);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  if (!res && (!check || check.fits !== false)) return null;
   return (
-    <div className="split-box">
-      {!res && check && (
-        <>
-          <strong>{t("Il modello è più grande del piatto")}</strong>
-          <p className="small">
-            {t("Misura {{x}} × {{y}} × {{z}} mm, il piatto {{bx}} × {{by}} × {{bz}} mm. Lo divido in {{n}} pezzi che ci stanno, con i fori per i perni che li tengono allineati quando li incolli.", {
-              x: check.size?.[0],
-              y: check.size?.[1],
-              z: check.size?.[2],
-              bx: check.bed?.[0],
-              by: check.bed?.[1],
-              bz: check.bed?.[2],
-              n: check.parts,
-            })}
-          </p>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doSplit()}>
-            {busy ? t("Divido il modello…") : t("Dividi in {{n}} pezzi", { n: check.parts })}
+    <details className={fits ? "split-box" : "split-box is-warn"} open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>
+        <strong>{t("Dimensione del pezzo")}</strong>{" "}
+        <span className="muted small">
+          {base.fits === false && pct === 100
+            ? t("più grande del piatto: scegli come dividerlo")
+            : t("{{x}} × {{y}} × {{z}} mm · puoi ingrandirlo anche più del piatto: lo divido in pezzi", {
+                x: fmt(size[0]),
+                y: fmt(size[1]),
+                z: fmt(size[2]),
+              })}
+        </span>
+      </summary>
+      <div className="split-scale">
+        <label>
+          {t("Scala (%)")}
+          <input type="number" min={5} max={2000} step={5} value={pct} onChange={(e) => setScale(Number(e.target.value) || 100)} />
+        </label>
+        <label>
+          {t("Lato più lungo (mm)")}
+          <input
+            type="number"
+            min={1}
+            value={longest}
+            onChange={(e) => setLongest(e.target.value)}
+            onBlur={() => {
+              const v = Number.parseFloat(longest.replace(",", "."));
+              if (v > 0 && base.size) setScale((v / Math.max(...base.size)) * 100);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+          />
+        </label>
+        <div className="seg">
+          {QUICK.map((q) => (
+            <button key={q} type="button" className={pct === q ? "active" : ""} onClick={() => setScale(q)}>
+              {q}%
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="small">
+        {t("A questa misura: {{x}} × {{y}} × {{z}} mm (il piatto è {{bx}} × {{by}} × {{bz}} mm).", {
+          x: fmt(size[0]),
+          y: fmt(size[1]),
+          z: fmt(size[2]),
+          bx: bed[0],
+          by: bed[1],
+          bz: bed[2],
+        })}{" "}
+        {fits
+          ? t("Sta sul piatto in un pezzo solo.")
+          : parts > MAX_PARTS
+          ? t("Servirebbero {{n}} pezzi: troppi (massimo {{max}}). Scegli una misura più piccola.", { n: parts, max: MAX_PARTS })
+          : t("Non sta sul piatto: lo divido in {{n}} pezzi con i fori per i perni che li tengono allineati quando li incolli.", { n: parts })}
+      </p>
+      {fits ? (
+        (pct !== applied || (pct !== 100 && !picked)) && (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void applyScale()}>
+            {busy ? t("Preparo il modello…") : pct === 100 ? t("Torna alla misura originale") : t("Usa questa misura")}
           </button>
-        </>
+        )
+      ) : (
+        parts <= MAX_PARTS &&
+        !res && (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doSplit()}>
+            {busy ? t("Divido il modello…") : t("Dividi in {{n}} pezzi", { n: parts })}
+          </button>
+        )
+      )}
+      {fits && picked && pct === applied && pct !== 100 && (
+        <div className="status-ok small">{t("In uso il modello al {{p}}%: continua con i passi.", { p: pct })}</div>
       )}
       {res && (
         <>
@@ -98,7 +222,7 @@ export default function SplitModel({
                   <strong>{p.name}</strong>
                   <span className="muted small"> · {p.size.join(" × ")} mm</span>
                 </span>
-                <button type="button" className="btn btn-ghost" onClick={() => pick(p.stl_b64, p.filename)}>
+                <button type="button" className="btn btn-ghost" onClick={() => use(b64File(p.stl_b64, p.filename), p.filename)}>
                   {picked === p.filename ? `✓ ${t("Scelto")}` : t("Stampa questo")}
                 </button>
               </li>
@@ -109,18 +233,24 @@ export default function SplitModel({
                   <strong>{t("Perni di allineamento")}</strong>
                   <span className="muted small"> · {t("{{n}} perni da 5 mm (+1 di scorta)", { n: res.pins })}</span>
                 </span>
-                <button type="button" className="btn btn-ghost" onClick={() => pick(res.pins_stl_b64!, res.pins_filename)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => use(b64File(res.pins_stl_b64!, res.pins_filename), res.pins_filename)}
+                >
                   {picked === res.pins_filename ? `✓ ${t("Scelto")}` : t("Stampa questo")}
                 </button>
               </li>
             )}
           </ul>
           {res.notes.map((n) => (
-            <div key={n} className="muted small">{t(n)}</div>
+            <div key={n} className="muted small">
+              {t(n)}
+            </div>
           ))}
         </>
       )}
       {err && <div className="status-err">{err}</div>}
-    </div>
+    </details>
   );
 }

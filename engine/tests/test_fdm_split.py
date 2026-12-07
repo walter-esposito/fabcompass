@@ -72,3 +72,22 @@ def test_api():
         small = _stl(trimesh.creation.box((20, 20, 20)))
         assert c.post("/api/fdm/split/check", files={"file": ("p.stl", small)},
                       data={"machine_id": "bambu_lab_a1_mini"}).json()["fits"] is True
+
+
+def test_api_scala_ingrandisci_e_dividi():
+    """Dimensione scelta dall'utente (2026-12-07): un pezzo piccolo
+    ingrandito che non sta più sul piatto si divide in pezzi."""
+    small = _stl(trimesh.creation.box((60, 40, 20)))
+    with TestClient(main.app) as c:
+        chk = c.post("/api/fdm/split/check", files={"file": ("p.stl", small)},
+                     data={"machine_id": "bambu_lab_a1_mini", "scale": "4"}).json()
+        assert chk["size"] == [240.0, 160.0, 80.0] and chk["fits"] is False and chk["parts"] == 2
+        r = c.post("/api/fdm/split", files={"file": ("p.stl", small)},
+                   data={"machine_id": "bambu_lab_a1_mini", "scale": "4"})
+        assert r.status_code == 200 and len(r.json()["parts"]) == 2
+        r = c.post("/api/fdm/scale", files={"file": ("pezzo è.stl", small)}, data={"scale": "1.5"})
+        assert r.status_code == 200
+        assert 'filename="pezzo_150pct.stl"' in r.headers["content-disposition"]
+        m = trimesh.load(io.BytesIO(r.content), file_type="stl")
+        assert np.allclose(m.extents, (90, 60, 30))
+        assert c.post("/api/fdm/scale", files={"file": ("p.stl", small)}, data={"scale": "50"}).status_code == 422

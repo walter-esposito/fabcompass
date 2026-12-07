@@ -908,21 +908,34 @@ export const api = {
     http<{ job_id: string; moves: number }>(`/api/cnc/jobs/${encodeURIComponent(jobId)}/autolevel`, { method: "POST" }),
 
   // Modello piu' grande del piatto: controllo e divisione in pezzi
-  fdmSplitCheck: async (file: File, machineId: string): Promise<SplitCheck> => {
+  fdmSplitCheck: async (file: File, machineId: string, scale = 1): Promise<SplitCheck> => {
     const form = new FormData();
     form.append("file", file);
     form.append("machine_id", machineId);
+    form.append("scale", String(scale));
     const res = await fetch(`${BASE}/api/fdm/split/check`, { method: "POST", body: form });
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as SplitCheck;
   },
-  fdmSplit: async (file: File, machineId: string): Promise<SplitResult> => {
+  fdmSplit: async (file: File, machineId: string, scale = 1): Promise<SplitResult> => {
     const form = new FormData();
     form.append("file", file);
     form.append("machine_id", machineId);
+    form.append("scale", String(scale));
     const res = await fetch(`${BASE}/api/fdm/split`, { method: "POST", body: form });
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as SplitResult;
+  },
+
+  // Modello ingrandito o rimpicciolito (STL), da stampare intero (2026-12-07)
+  fdmScale: async (file: File, scale: number): Promise<File> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("scale", String(scale));
+    const res = await fetch(`${BASE}/api/fdm/scale`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "modello.stl";
+    return new File([await res.blob()], name, { type: "model/stl" });
   },
 
   // Per quale stampante era preparato un progetto .3mf (null se non lo dice)
