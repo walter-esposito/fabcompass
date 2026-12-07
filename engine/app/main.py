@@ -299,6 +299,18 @@ def health() -> dict:
             "desktop": bool(getattr(sys, "frozen", False))}
 
 
+@app.get("/health/video")
+def health_video() -> dict:
+    """Il motore sa fare un MP4 H.264? (controllo della build: le DLL di
+    FFmpeg devono essere dentro l'installatore)."""
+    import tempfile
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "prova.mp4"
+        n = tl.write_mp4((Image.new("RGB", (64, 48), (i * 60, 0, 0)) for i in range(3)), out)
+        return {"ok": n == 3 and out.stat().st_size > 0, "frames": n}
+
+
 class OpenUrlIn(BaseModel):
     url: str
 
@@ -7473,18 +7485,22 @@ def printer_timelapse_stop(machine_id: str) -> dict:
 
 
 @app.get("/api/timelapse/{name}")
-def timelapse_file(name: str) -> Response:
-    p = tl.video_path(name)
+async def timelapse_file(name: str, download: bool = False) -> Response:
+    """Video MP4 H.264 (si apre con un doppio clic in Windows); i vecchi
+    WebP animati si convertono la prima volta. Range supportato (il
+    lettore va avanti e indietro)."""
+    p = await asyncio.to_thread(tl.video_path, name)
     if not p:
         raise HTTPException(status_code=404, detail="timelapse non trovato")
-    return Response(content=p.read_bytes(), media_type="image/webp")
+    return FileResponse(p, media_type="video/mp4", filename=f"{name}.mp4" if download else None,
+                        content_disposition_type="attachment" if download else "inline")
 
 
 @app.get("/api/timelapse/{name}/poster")
-def timelapse_poster(name: str) -> Response:
+async def timelapse_poster(name: str) -> Response:
     """Immagine ferma (l'ultimo fotogramma, la stampa finita): il video
-    animato parte solo quando lo si clicca."""
-    p = tl.poster_path(name)
+    parte solo quando lo si clicca."""
+    p = await asyncio.to_thread(tl.poster_path, name)
     if not p:
         raise HTTPException(status_code=404, detail="timelapse non trovato")
     return Response(content=p.read_bytes(), media_type="image/jpeg")

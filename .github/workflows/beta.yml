@@ -61,9 +61,12 @@ jobs:
             try { $r = Invoke-RestMethod http://127.0.0.1:8000/health; if ($r.ok) { $ok = $true; break } } catch {}
           }
           $page = (Invoke-WebRequest http://127.0.0.1:8000/fdm -UseBasicParsing).Content
+          $video = $null
+          try { $video = Invoke-RestMethod http://127.0.0.1:8000/health/video } catch {}
           Stop-Process -Id $p.Id -Force
           if (-not $ok) { throw "il motore non risponde su /health" }
           if ($page -notmatch '<div id="root">') { throw "il motore non serve la pagina" }
+          if (-not $video.ok) { throw "il motore non sa fare i video MP4 dei timelapse (PyAV/FFmpeg mancanti)" }
 
       - name: Installatore (Tauri, NSIS)
         working-directory: frontend

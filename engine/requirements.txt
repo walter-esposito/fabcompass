@@ -30,3 +30,6 @@ scipy>=1.11
 # libusb, LGPL-2.1, per Windows)
 pyusb>=1.2
 libusb-package>=1.0.26
+# Timelapse in MP4 H.264 (2026-12-07): PyAV (BSD-3-Clause) con FFmpeg e
+# x264 inclusi (GPL-2.0-or-later, DLL separate)
+av>=14

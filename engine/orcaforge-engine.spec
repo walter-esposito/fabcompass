@@ -8,7 +8,7 @@
 # scompattamento a ogni apertura). Tauri la mette nell'installatore.
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_delvewheel_libs_directory, collect_submodules
 
 HERE = Path(SPECPATH)
 UI = HERE.parent / "frontend" / "dist"
@@ -36,11 +36,13 @@ hiddenimports = collect_submodules("app") + [
 ]
 # librerie con file dati o librerie native proprie
 for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fullcontrol", "segno", "paho",
-            "usb", "libusb_package"):
+            "usb", "libusb_package", "av"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
     hiddenimports += h
+# PyAV (timelapse MP4): le DLL di FFmpeg stanno in site-packages/av.libs
+datas, binaries = collect_delvewheel_libs_directory("av", datas=datas, binaries=binaries)
 
 a = Analysis(
     [str(HERE / "orcaforge_engine.py")],

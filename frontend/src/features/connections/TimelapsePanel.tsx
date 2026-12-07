@@ -20,6 +20,14 @@ export default function TimelapsePanel({ machineId, onlyCurrent = false }: { mac
   const [mine, setMine] = useState<string | null>(null);
   // un video alla volta, e solo quando lo si clicca (prima partivano tutti)
   const [playing, setPlaying] = useState<string | null>(null);
+  // video grande sopra la pagina (Esc o clic fuori per chiudere)
+  const [big, setBig] = useState<string | null>(null);
+  useEffect(() => {
+    if (!big) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBig(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [big]);
 
   const load = useCallback(() => {
     api
@@ -83,33 +91,72 @@ export default function TimelapsePanel({ machineId, onlyCurrent = false }: { mac
       </div>
       {videos.length > 0 && (
         <div className="timelapse-list">
-          {videos.map((v) => (
-            <figure key={v.name}>
-              <button
-                type="button"
-                className="timelapse-play"
-                onClick={() => setPlaying((cur) => (cur === v.name ? null : v.name))}
-                aria-label={playing === v.name ? t("Ferma il timelapse") : t("Guarda il timelapse")}
-              >
-                <img
-                  src={`/api/timelapse/${encodeURIComponent(v.name)}${playing === v.name ? "" : "/poster"}`}
-                  alt={t("Timelapse")}
-                  loading="lazy"
-                />
-                {playing !== v.name && <span className="timelapse-icon" aria-hidden="true">▶</span>}
-              </button>
-              <figcaption className="small">
-                {v.created} · {t("{{n}} foto", { n: v.frames })} ·{" "}
-                <a href={`/api/timelapse/${encodeURIComponent(v.name)}`} download={`${v.name}.webp`}>
-                  {t("Scarica")}
-                </a>{" "}
-                ·{" "}
-                <button type="button" className="mat-link" onClick={() => void api.timelapseDelete(v.name).then(load)}>
-                  {t("Elimina")}
-                </button>
-              </figcaption>
-            </figure>
-          ))}
+          {videos.map((v) => {
+            const url = `/api/timelapse/${encodeURIComponent(v.name)}`;
+            return (
+              <figure key={v.name}>
+                {playing === v.name ? (
+                  // lettore vero: pausa, avanti e indietro, schermo intero
+                  <video src={url} poster={`${url}/poster`} controls autoPlay playsInline />
+                ) : (
+                  <button
+                    type="button"
+                    className="timelapse-play"
+                    onClick={() => setPlaying(v.name)}
+                    aria-label={t("Guarda il timelapse")}
+                  >
+                    <img src={`${url}/poster`} alt={t("Timelapse")} loading="lazy" />
+                    <span className="timelapse-icon" aria-hidden="true">
+                      ▶
+                    </span>
+                  </button>
+                )}
+                <figcaption className="small">
+                  {v.created} · {t("{{n}} foto", { n: v.frames })} ·{" "}
+                  <button
+                    type="button"
+                    className="mat-link"
+                    onClick={() => {
+                      setPlaying(null);
+                      setBig(v.name);
+                    }}
+                  >
+                    {t("Ingrandisci")}
+                  </button>{" "}
+                  ·{" "}
+                  <a href={`${url}?download=1`} download={`${v.name}.mp4`}>
+                    {t("Scarica (MP4)")}
+                  </a>{" "}
+                  ·{" "}
+                  <button type="button" className="mat-link" onClick={() => void api.timelapseDelete(v.name).then(load)}>
+                    {t("Elimina")}
+                  </button>
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      )}
+      {big && (
+        <div className="timelapse-big-back" onClick={() => setBig(null)}>
+          <div
+            className="timelapse-big"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("Timelapse")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button type="button" className="timelapse-big-close" onClick={() => setBig(null)} aria-label={t("Chiudi")}>
+              ✕
+            </button>
+            <video
+              src={`/api/timelapse/${encodeURIComponent(big)}`}
+              poster={`/api/timelapse/${encodeURIComponent(big)}/poster`}
+              controls
+              autoPlay
+              playsInline
+            />
+          </div>
         </div>
       )}
       {err && <div className="status-err">{err}</div>}

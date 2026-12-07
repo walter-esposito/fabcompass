@@ -158,6 +158,11 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   progetto [U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache-2.0)
   scaricati una volta dalle release di [rembg](https://github.com/danielgatis/rembg)
   (MIT) in `~/.orcaforge/models`: girano sul PC, la foto non viene inviata.
+- **Timelapse in video MP4:** [PyAV](https://github.com/PyAV-Org/PyAV) —
+  licenza BSD-3-Clause, con le librerie di [FFmpeg](https://ffmpeg.org) e
+  l'encoder H.264 [x264](https://www.videolan.org/developers/x264.html)
+  incluse come DLL separate (GPL-2.0-or-later, compatibile con l'AGPL-3.0 di
+  OrcaForge; sorgenti sui rispettivi siti e nel progetto PyAV).
 - **Laser galvo via USB:** [pyusb](https://github.com/pyusb/pyusb) — licenza
   BSD-3-Clause; [libusb-package](https://github.com/pyocd/libusb-package) —
   Apache-2.0, che contiene la libreria [libusb](https://libusb.info)
