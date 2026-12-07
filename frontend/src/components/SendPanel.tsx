@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import GrblLive from "./GrblLive";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
@@ -42,12 +43,57 @@ interface SendPanelProps {
   process: Process;
   machineId: string;
   jobId: string;
+  // Piatto (2026-12-07): bobine/timelapse/avvio e "durante la stampa"
+  // vanno in due passi a parte (n e n+1) nei contenitori indicati.
+  stages?: SendStages;
+}
+
+export interface SendStages {
+  start: HTMLElement | null;
+  live: HTMLElement | null;
+  n: number;
+}
+
+function StageBox({ n, title, help, children }: { n: number; title: string; help?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="panel guided-step">
+      <h3>
+        <span className="guided-n">{n}</span> {title}
+      </h3>
+      {help && <div className="guided-help">{help}</div>}
+      {children}
+    </div>
+  );
+}
+
+// Passi 7 e 8 prima dell'invio: si vede già cosa viene dopo.
+export function SendStagesWaiting({ stages }: { stages: SendStages }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {stages.start &&
+        createPortal(
+          <StageBox n={stages.n} title={t("Bobine, timelapse e avvio")}>
+            <div className="muted">{t("Invia il file alla stampante (passo {{n}}): poi qui scegli le bobine, il timelapse e avvii la stampa.", { n: stages.n - 1 })}</div>
+          </StageBox>,
+          stages.start,
+        )}
+      {stages.live &&
+        createPortal(
+          <StageBox n={stages.n + 1} title={t("Durante la stampa")}>
+            <div className="muted">{t("Dopo l'avvio qui vedi la fotocamera, il video timelapse e scali il filamento usato dalle bobine.")}</div>
+          </StageBox>,
+          stages.live,
+        )}
+    </>
+  );
 }
 
 export default function SendPanel({
   process,
   machineId,
   jobId,
+  stages,
 }: SendPanelProps) {
   const { t } = useTranslation();
   const [sending, setSending] = useState(false);
@@ -211,7 +257,85 @@ export default function SendPanel({
   const blocked =
     spools.length > 0 && assignmentProblems(fileFilaments, spools, assign, t).blocking.length > 0;
 
+  const split = process === "fdm" && stages ? stages : null;
+  const startPart = remoteName ? (
+    <>
+              {spools.length > 0 && fileFilaments.length > 0 && (
+                <SpoolMapping
+                  filaments={fileFilaments}
+                  spools={spools}
+                  assign={assign}
+                  onChange={setAssign}
+                  name={`spool-${jobId}`}
+                />
+              )}
+              <div className="send-row send-timelapse">
+                <span className="small">{t("Timelapse")}</span>
+                <div className="seg">
+                  {TL_CHOICES.map(([v, label]) => (
+                    <button key={v} type="button" className={timelapse === v ? "active" : ""} onClick={() => chooseTimelapse(v)}>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
+                <span className="muted small">
+                  {timelapse > 0
+                    ? t("OrcaForge scatta una foto ogni {{s}} s con la fotocamera della stampante e a fine stampa monta il video. Tieni OrcaForge aperto.", { s: timelapse })
+                    : t("Facoltativo: un video accelerato della stampa.")}
+                </span>
+              </div>
+              <div className="send-row">
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => void startPrint(remoteName)}
+                  disabled={starting || blocked}
+                >
+                  {starting ? t("Avvio…") : t("Avvia stampa")}
+                </button>
+                <span className="muted">{t("File sulla stampante: {{name}}", { name: remoteName })}</span>
+              </div>
+    </>
+  ) : null;
+  const msgsLive = (
+    <>
+          {startMsg && (
+            <div style={{ color: startMsg.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>
+              {startMsg.text}
+            </div>
+          )}
+          {process === "fdm" && startMsg?.ok && tlMsg && !tlMsg.ok && <div className="status-warn">{tlMsg.text}</div>}
+          {process === "fdm" && startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} onlyCurrent />}
+          {process === "fdm" && startMsg?.ok && (
+            <SpoolDeduct filaments={fileFilaments} printerStatus={printerStatus} />
+          )}
+    </>
+  );
+  const camera = (
+    <>
+      {process === "fdm" && (
+        <div
+          className="send-camera"
+          style={{
+            background: "var(--panel-2)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            padding: 10,
+          }}
+        >
+          {cameraOpen ? (
+            <CameraView machineId={machineId} name={machineId} onClose={() => setCameraOpen(false)} />
+          ) : (
+            <button className="btn btn-ghost" onClick={() => setCameraOpen(true)}>
+              {t("Mostra fotocamera")}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
+    <>
     <div className="panel">
       <h3>{t("Invio alla macchina")}</h3>
       {process === "fdm" && (
@@ -262,42 +386,11 @@ export default function SendPanel({
             </details>
           ) : null}
           {remoteName ? (
-            <>
-              {spools.length > 0 && fileFilaments.length > 0 && (
-                <SpoolMapping
-                  filaments={fileFilaments}
-                  spools={spools}
-                  assign={assign}
-                  onChange={setAssign}
-                  name={`spool-${jobId}`}
-                />
-              )}
-              <div className="send-row send-timelapse">
-                <span className="small">{t("Timelapse")}</span>
-                <div className="seg">
-                  {TL_CHOICES.map(([v, label]) => (
-                    <button key={v} type="button" className={timelapse === v ? "active" : ""} onClick={() => chooseTimelapse(v)}>
-                      {t(label)}
-                    </button>
-                  ))}
-                </div>
-                <span className="muted small">
-                  {timelapse > 0
-                    ? t("OrcaForge scatta una foto ogni {{s}} s con la fotocamera della stampante e a fine stampa monta il video. Tieni OrcaForge aperto.", { s: timelapse })
-                    : t("Facoltativo: un video accelerato della stampa.")}
-                </span>
-              </div>
-              <div className="send-row">
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => void startPrint(remoteName)}
-                  disabled={starting || blocked}
-                >
-                  {starting ? t("Avvio…") : t("Avvia stampa")}
-                </button>
-                <span className="muted">{t("File sulla stampante: {{name}}", { name: remoteName })}</span>
-              </div>
-            </>
+            split ? (
+              <div className="muted">{t("File caricato sulla stampante: continua al passo {{n}}.", { n: split.n })}</div>
+            ) : (
+              startPart
+            )
           ) : (
             <div>
               <div className="muted">{t("Invio eseguito. Non posso avviare la stampa da qui: verifica lo stato direttamente sulla stampante.")}</div>
@@ -307,37 +400,41 @@ export default function SendPanel({
               </details>
             </div>
           )}
-          {startMsg && (
-            <div style={{ color: startMsg.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>
-              {startMsg.text}
-            </div>
-          )}
-          {process === "fdm" && startMsg?.ok && tlMsg && !tlMsg.ok && <div className="status-warn">{tlMsg.text}</div>}
-          {process === "fdm" && startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} onlyCurrent />}
-          {process === "fdm" && startMsg?.ok && (
-            <SpoolDeduct filaments={fileFilaments} printerStatus={printerStatus} />
-          )}
+          {!split && msgsLive}
         </div>
       )}
-      {process === "fdm" && (
-        <div
-          className="send-camera"
-          style={{
-            background: "var(--panel-2)",
-            border: "1px solid var(--border)",
-            borderRadius: "var(--radius)",
-            padding: 10,
-          }}
-        >
-          {cameraOpen ? (
-            <CameraView machineId={machineId} name={machineId} onClose={() => setCameraOpen(false)} />
-          ) : (
-            <button className="btn btn-ghost" onClick={() => setCameraOpen(true)}>
-              {t("Mostra fotocamera")}
-            </button>
-          )}
-        </div>
-      )}
+      {!split && camera}
     </div>
+      {split?.start &&
+        createPortal(
+          <StageBox n={split.n} title={t("Bobine, timelapse e avvio")}>
+            {startPart ? (
+              <>
+                {startPart}
+                {startMsg && (
+                  <div style={{ color: startMsg.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>{startMsg.text}</div>
+                )}
+              </>
+            ) : (
+              <div className="muted">{t("Invia il file alla stampante (passo {{n}}): poi qui scegli le bobine, il timelapse e avvii la stampa.", { n: split.n - 1 })}</div>
+            )}
+          </StageBox>,
+          split.start,
+        )}
+      {split?.live &&
+        createPortal(
+          <StageBox
+            n={split.n + 1}
+            title={t("Durante la stampa")}
+            help={startMsg?.ok ? undefined : t("Dopo l'avvio qui vedi la fotocamera, il video timelapse e scali il filamento usato dalle bobine.")}
+          >
+            {startMsg?.ok && tlMsg && !tlMsg.ok && <div className="status-warn">{tlMsg.text}</div>}
+            {startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} onlyCurrent />}
+            {startMsg?.ok && <SpoolDeduct filaments={fileFilaments} printerStatus={printerStatus} />}
+            {camera}
+          </StageBox>,
+          split.live,
+        )}
+    </>
   );
 }

@@ -53,7 +53,7 @@ export default function GeneratorPrint({
   // pagina su due colonne (piatto, 2026-12-07): a preparazione finita il
   // risultato va in due passi a sé, «Anteprima e file» (result) e «Prima di
   // avviare la stampa» (run), nei punti della pagina scelti da chi lo usa
-  slots?: { result: HTMLElement | null; run: HTMLElement | null };
+  slots?: { result: HTMLElement | null; run: HTMLElement | null; start?: HTMLElement | null; live?: HTMLElement | null };
 }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -279,6 +279,7 @@ export default function GeneratorPrint({
             <RunPanel
               n={step + 2}
               hideDownload
+              stages={slots.start !== undefined ? { start: slots.start ?? null, live: slots.live ?? null, n: step + 3 } : undefined}
               process="fdm"
               machineId={job.machine_id}
               jobId={job.id}

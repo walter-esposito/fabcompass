@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { Process, SiteFileMeta } from "../types";
-import SendPanel from "./SendPanel";
+import SendPanel, { SendStagesWaiting, type SendStages } from "./SendPanel";
 import HandoffPanel from "./HandoffPanel";
 
 // File in arrivo da un'altra pagina (es. "Apri nella CNC" dalla Cerca):
@@ -216,6 +216,7 @@ export function RunPanel({
   handoffApp,
   n,
   hideDownload = false,
+  stages,
 }: {
   process: Process;
   machineId: string;
@@ -228,6 +229,8 @@ export function RunPanel({
   // numero del passo (default ✓) e Scarica già mostrato altrove (piatto, 2026-12-07)
   n?: number;
   hideDownload?: boolean;
+  // bobine/avvio e "durante la stampa" in due passi a parte (piatto)
+  stages?: SendStages;
 }) {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
@@ -256,12 +259,13 @@ export function RunPanel({
       {ready && handoffApp ? (
         <HandoffPanel jobId={jobId} app={handoffApp} />
       ) : ready ? (
-        <SendPanel process={process} machineId={machineId} jobId={jobId} />
+        <SendPanel process={process} machineId={machineId} jobId={jobId} stages={stages} />
       ) : (
         <div className="muted">{process === "fdm"
             ? t("Completa la checklist per inviare alla stampante.")
             : t("Completa la checklist per inviare alla macchina.")}</div>
       )}
+      {stages && !ready && !handoffApp && process === "fdm" && <SendStagesWaiting stages={stages} />}
     </div>
   );
 }

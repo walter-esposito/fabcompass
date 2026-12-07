@@ -5200,5 +5200,10 @@
   "Anteprima e file": "Preview and file",
   "Il file è pronto: controlla l'anteprima, poi scaricalo o invialo alla stampante (passo {{n}}).": "The file is ready: check the preview, then download it or send it to the printer (step {{n}}).",
   "Spunta tutte le voci per sbloccare l'invio alla stampante.": "Tick every item to unlock sending to the printer.",
-  "Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}}, nell'ordine qui sopra.": "{{n}}-colour print: load the filaments in slots 1 to {{n}}, in the order shown above."
+  "Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}}, nell'ordine qui sopra.": "{{n}}-colour print: load the filaments in slots 1 to {{n}}, in the order shown above.",
+  "Bobine, timelapse e avvio": "Spools, timelapse and start",
+  "Durante la stampa": "While printing",
+  "Invia il file alla stampante (passo {{n}}): poi qui scegli le bobine, il timelapse e avvii la stampa.": "Send the file to the printer (step {{n}}): then here you pick the spools and the timelapse, and start the print.",
+  "Dopo l'avvio qui vedi la fotocamera, il video timelapse e scali il filamento usato dalle bobine.": "Once started, here you see the camera and the timelapse video, and subtract the filament used from your spools.",
+  "File caricato sulla stampante: continua al passo {{n}}.": "File uploaded to the printer: continue to step {{n}}."
 }

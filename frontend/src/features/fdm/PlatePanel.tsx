@@ -30,9 +30,11 @@ export default function PlatePanel() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [plate, setPlate] = useState(0);
-  // dove vanno i passi 5 e 6 dopo «Prepara la stampa» (sotto il 3 e sotto il 4)
+  // dove vanno i passi 5-8 dopo «Prepara la stampa» (5 e 7 a sinistra, 6 e 8 a destra)
   const [resultSlot, setResultSlot] = useState<HTMLDivElement | null>(null);
   const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
+  const [startSlot, setStartSlot] = useState<HTMLDivElement | null>(null);
+  const [liveSlot, setLiveSlot] = useState<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -317,8 +319,9 @@ export default function PlatePanel() {
               )}
             </Step>
           )}
-          {/* passo 5: anteprima della stampa e file (dopo «Prepara la stampa») */}
+          {/* passi 5 e 7: anteprima e file, poi bobine/timelapse/avvio */}
           <div ref={setResultSlot} />
+          <div ref={setStartSlot} />
         </div>
 
         <div className="plate-col">
@@ -465,7 +468,7 @@ export default function PlatePanel() {
 
           {preview && cur && (
             <GeneratorPrint
-              slots={{ result: resultSlot, run: runSlot }}
+              slots={{ result: resultSlot, run: runSlot, start: startSlot, live: liveSlot }}
               key={`${specKey}#${plate}#${usePause}`}
               step={4}
               title={
@@ -494,8 +497,9 @@ export default function PlatePanel() {
               }
             />
           )}
-          {/* passo 6: controlli prima di avviare e invio */}
+          {/* passi 6 e 8: controlli e invio, poi durante la stampa */}
           <div ref={setRunSlot} />
+          <div ref={setLiveSlot} />
         </div>
       </div>
     </div>
