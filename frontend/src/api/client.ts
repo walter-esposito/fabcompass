@@ -1346,24 +1346,44 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.json();
   },
-  platePreview: (machineId: string, items: PlateItemSpec[]) =>
+  platePreview: (machineId: string, items: PlateItemSpec[], merge: Record<string, string> = {}) =>
     http<PlatePreview>("/api/fdm/plate/preview", {
       method: "POST",
-      body: JSON.stringify({ machine_id: machineId, items }),
+      body: JSON.stringify({ machine_id: machineId, items, merge }),
     }),
-  plateModel: async (machineId: string, items: PlateItemSpec[], plate: number): Promise<Blob> => {
+  plateModel: async (
+    machineId: string,
+    items: PlateItemSpec[],
+    plate: number,
+    merge: Record<string, string> = {},
+  ): Promise<Blob> => {
     const res = await fetch(`${BASE}/api/fdm/plate/model`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ machine_id: machineId, items, plate }),
+      body: JSON.stringify({ machine_id: machineId, items, plate, merge }),
     });
     if (!res.ok) throw new Error(await parseError(res));
     return res.blob();
   },
-  plateJob: (machineId: string, items: PlateItemSpec[], plate: number, filamentPreset?: string) =>
+  // colorChange: più colori che testine, l'utente ha scelto il cambio con pausa
+  plateJob: (
+    machineId: string,
+    items: PlateItemSpec[],
+    plate: number,
+    filamentPreset?: string,
+    merge: Record<string, string> = {},
+    colorChange = false,
+  ) =>
     http<FdmJob>("/api/fdm/plate/job", {
       method: "POST",
-      body: JSON.stringify({ machine_id: machineId, items, plate, filament_preset: filamentPreset }),
+      body: JSON.stringify({
+        machine_id: machineId,
+        items,
+        plate,
+        filament_preset: filamentPreset,
+        merge,
+        color_change: colorChange,
+      }),
     }),
   photoModel: async (p: PhotoParams): Promise<Blob> => {
     const res = await fetch(`${BASE}/api/fdm/photo/model`, {
@@ -2238,7 +2258,12 @@ export interface PlatePreview {
     colors: string[];
     notes: string[];
     error: string | null;
+    /** testine (o slot del cambio automatico) della stampante */
+    tools: number;
+    /** più colori che testine: il cambio filamento con pausa si può fare? */
+    pause: { possible: boolean; pauses: number; messages: string[]; why?: string } | null;
   }[];
+  tools: number;
   items: { name: string; size_mm: [number, number, number]; colors: string[] }[];
 }
 

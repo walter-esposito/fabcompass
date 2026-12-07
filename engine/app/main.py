@@ -5184,11 +5184,16 @@ class PlateItemIn(BaseModel):
 class PlateIn(BaseModel):
     machine_id: str
     items: List[PlateItemIn]
+    # colori uniti dall'utente (più colori che testine): "#da" -> "#a",
+    # anche a catena (a -> b, b -> c)
+    merge: Dict[str, str] = {}
 
 
 class PlateJobIn(PlateIn):
     plate: int = 0
     filament_preset: Optional[str] = None
+    # più colori che testine: l'utente ha scelto il cambio filamento con pausa
+    color_change: bool = False
 
 
 _PLATE_CACHE: "OrderedDict[str, Any]" = OrderedDict()
@@ -5236,6 +5241,11 @@ def _plate_build(body: PlateIn):
     if len(body.items) > PLATE_MAX_ITEMS:
         raise ValueError(f"Al massimo {PLATE_MAX_ITEMS} oggetti diversi per volta.")
     items = [_plate_item(s) for s in body.items]
+    to = _plate_merge_map(body.merge)
+    if to:
+        import dataclasses
+        items = [dataclasses.replace(it, parts=[(n, to.get(c.lower(), c.lower()), v, f) for n, c, v, f in it.parts])
+                 for it in items]
     for it in items:
         if it.bounds()[2] > bz:
             raise ValueError(f"«{it.name}» è alto {it.bounds()[2]:.0f} mm, la stampante arriva a "
@@ -5243,28 +5253,71 @@ def _plate_build(body: PlateIn):
     return items, fdm_plate.layout(items, (bx, by)), (bx, by)
 
 
-def _plate_3mf(items, placed, machine=None):
-    """3MF di un piatto: (dati, impostazioni, solo ponti, cambi colore, avvisi)."""
-    from .services.fdm import color_swaps, plate as fdm_plate
+def _plate_merge_map(merge: Dict[str, str]) -> Dict[str, str]:
+    """Colori uniti dall'utente, risolti a catena (a -> b -> c diventa a -> c)."""
+    ok = re.compile(r"#[0-9a-f]{6}")
+    m = {}
+    for a, b in (merge or {}).items():
+        a, b = str(a).lower(), str(b).lower()
+        if not ok.fullmatch(a) or not ok.fullmatch(b):
+            raise ValueError("Colore da unire non valido.")
+        if a != b:
+            m[a] = b
+    out = {}
+    for a in m:
+        b, seen = m[a], {a}
+        while b in m and b not in seen:
+            seen.add(b)
+            b = m[b]
+        if b != a:
+            out[a] = b
+    return out
+
+
+def _plate_tools(machine) -> int:
+    """Testine (o slot del cambio automatico) della stampante; 1 = nessun limite
+    da controllare (stampante a un colore o slicer non trovato)."""
+    info = _mixing_info(machine)
+    return int(info.get("tools") or 1) if info.get("available") else 1
+
+
+def _plate_color_plan(grp, pal, slots):
+    """Più colori che testine: cambio filamento con pausa possibile? Ritorna
+    (gruppi con le testine, colori delle testine, cambi) o ValueError col motivo."""
+    from .services.fdm import color_swaps
+    ranges = color_swaps.z_ranges([(m, verts) for _n, parts, _o in grp for _pn, m, verts, _t in parts])
+    try:
+        slot_of, sw = color_swaps.plan(ranges, slots)
+    except ValueError:
+        raise ValueError(
+            f"Il cambio filamento con pausa non si può fare: {len(pal)} colori partono dalla stessa "
+            f"altezza e la stampante ha {slots} testine. Unisci dei colori.") from None
+    msgs = color_swaps.swap_messages(sw, {c: pal[c] for c in ranges})
+    first: Dict[int, int] = {}
+    for c in sorted(ranges, key=lambda c: ranges[c][0]):
+        first.setdefault(slot_of[c], c)
+    grp = [(n, [(pn, slot_of.get(m, 0), v, t) for pn, m, v, t in parts], o) for n, parts, o in grp]
+    tool_colors = [pal[first[i]] for i in range(max(slot_of.values()) + 1)]
+    return grp, tool_colors, [{"z": s["z"], "slot": s["slot"], "message": msg} for s, msg in zip(sw, msgs)]
+
+
+def _plate_3mf(items, placed, machine=None, color_change: bool = False):
+    """3MF di un piatto: (dati, impostazioni, solo ponti, cambi colore, avvisi).
+    Più colori che testine: ValueError, a meno che l'utente abbia scelto il
+    cambio filamento con pausa (e sia possibile)."""
+    from .services.fdm import plate as fdm_plate
     used = [items[i] for i in sorted({p.item for p in placed})]
     settings, bridges, notes = fdm_plate.merged_settings(used)
     pal = fdm_plate.palette(used)
     grp = fdm_plate.groups(items, placed, pal)
     swaps: List[dict] = []
     if machine is not None and len(pal) > 1:
-        info = _mixing_info(machine)
-        slots = int(info.get("tools") or 1) if info.get("available") else 1
+        slots = _plate_tools(machine)
         if 2 <= slots < len(pal):
-            ranges = color_swaps.z_ranges(
-                [(m, verts) for _n, parts, _o in grp for _pn, m, verts, _t in parts])
-            slot_of, sw = color_swaps.plan(ranges, slots)
-            msgs = color_swaps.swap_messages(sw, {c: pal[c] for c in ranges})
-            first: Dict[int, int] = {}
-            for c in sorted(ranges, key=lambda c: ranges[c][0]):
-                first.setdefault(slot_of[c], c)
-            grp = [(n, [(pn, slot_of.get(m, 0), v, t) for pn, m, v, t in parts], o) for n, parts, o in grp]
-            pal = [pal[first[i]] for i in range(max(slot_of.values()) + 1)]
-            swaps = [{"z": s["z"], "slot": s["slot"], "message": msg} for s, msg in zip(sw, msgs)]
+            if not color_change:
+                raise ValueError(f"Questo piatto ha {len(pal)} colori e la stampante {slots} testine: "
+                                 "unisci dei colori oppure scegli il cambio filamento con pausa.")
+            grp, pal, swaps = _plate_color_plan(grp, pal, slots)
     data = color_export.write_3mf_plate(grp, {i: c for i, c in enumerate(pal)})
     return data, settings, bridges, swaps, notes
 
@@ -5298,6 +5351,8 @@ async def fdm_plate_preview(body: PlateIn) -> dict:
 
     def work():
         items, plates, bed = _plate_build(body)
+        machine = MACHINES.get(body.machine_id)
+        slots = _plate_tools(machine) if machine is not None else 1
         out = []
         for pl in plates:
             used = [items[i] for i in sorted({p.item for p in pl})]
@@ -5306,12 +5361,22 @@ async def fdm_plate_preview(body: PlateIn) -> dict:
                 err = None
             except ValueError as exc:
                 notes, err = [], str(exc)
+            pal = fdm_plate.palette(used)
+            # più colori che testine: si può fare con le pause? (l'utente sceglie)
+            pause = None
+            if 2 <= slots < len(pal):
+                try:
+                    _g, _c, sw = _plate_color_plan(fdm_plate.groups(items, pl, pal), pal, slots)
+                    pause = {"possible": True, "pauses": len(sw), "messages": [s["message"] for s in sw]}
+                except ValueError as exc:
+                    pause = {"possible": False, "pauses": 0, "messages": [], "why": str(exc)}
             out.append({"png_b64": base64.b64encode(fdm_plate.plate_png(items, pl, bed)).decode("ascii"),
                         "pieces": len(pl),
                         "items": [{"index": i, "count": sum(p.item == i for p in pl)}
                                   for i in sorted({p.item for p in pl})],
-                        "colors": fdm_plate.palette(used), "notes": notes, "error": err})
-        return {"bed": list(bed), "plates": out,
+                        "colors": pal, "notes": notes, "error": err,
+                        "tools": slots, "pause": pause})
+        return {"bed": list(bed), "plates": out, "tools": slots,
                 "items": [{"name": it.name, "size_mm": [round(x, 1) for x in it.bounds()],
                            "colors": fdm_plate.palette([it])} for it in items]}
 
@@ -5325,7 +5390,7 @@ def _plate_pick(body: PlateJobIn, machine=None):
     items, plates, _bed = _plate_build(body)
     if not 0 <= body.plate < len(plates):
         raise ValueError("Piatto inesistente: rifai l'anteprima.")
-    return _plate_3mf(items, plates[body.plate], machine)
+    return _plate_3mf(items, plates[body.plate], machine, body.color_change)
 
 
 @app.post("/api/fdm/plate/model")

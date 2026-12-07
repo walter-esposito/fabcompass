@@ -79,3 +79,54 @@ export function smallThumb(src: string, size = 96): Promise<string | undefined> 
     img.src = src.startsWith("data:") ? src : `data:image/png;base64,${src}`;
   });
 }
+
+// Colori uniti dall'utente (più colori che testine): "#da" -> "#a".
+const MERGE_KEY = "orcaforge.plate.merge.v1";
+let merges: Record<string, string> = loadMerges();
+const mergeListeners = new Set<() => void>();
+
+function loadMerges(): Record<string, string> {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(MERGE_KEY) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMerges() {
+  try {
+    window.localStorage.setItem(MERGE_KEY, JSON.stringify(merges));
+  } catch {
+    /* niente memoria del browser */
+  }
+  mergeListeners.forEach((l) => l());
+}
+
+export const mergeStore = {
+  add(from: string, to: string) {
+    if (from.toLowerCase() === to.toLowerCase()) return;
+    merges = { ...merges, [from.toLowerCase()]: to.toLowerCase() };
+    saveMerges();
+  },
+  remove(from: string) {
+    const next = { ...merges };
+    delete next[from.toLowerCase()];
+    merges = next;
+    saveMerges();
+  },
+  clear() {
+    merges = {};
+    saveMerges();
+  },
+};
+
+export function useMerges(): Record<string, string> {
+  return useSyncExternalStore(
+    (l) => {
+      mergeListeners.add(l);
+      return () => mergeListeners.delete(l);
+    },
+    () => merges,
+  );
+}

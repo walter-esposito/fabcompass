@@ -218,3 +218,50 @@ def test_api_troppi_colori_per_le_testine(client, monkeypatch, captured):
     # con due colori va
     body["items"][2]["color"] = "#ff0000"
     assert client.post("/api/fdm/plate/job", json={**body, "plate": 0}).status_code == 202
+
+
+def test_api_unisci_colori_anche_piu_volte(client, monkeypatch, captured):
+    """5 colori con 4 testine (U1): l'utente unisce due colori, anche a catena."""
+    monkeypatch.setattr(main, "_mixing_info", lambda machine: {"available": True, "tools": 2})
+    cols = ("#ff0000", "#00ff00", "#0000ff", "#ffff00")
+    ups = [_upload(client, 10 + i, 10, 5, f"q{i}.stl") for i in range(4)]
+    body = {"machine_id": "bambu_lab_a1_mini", "items": [
+        {"source": "file", "file_id": u["file_id"], "color": c} for u, c in zip(ups, cols)]}
+    pv = client.post("/api/fdm/plate/preview", json=body).json()
+    p0 = pv["plates"][0]
+    assert pv["tools"] == 2 and len(p0["colors"]) == 4
+    assert p0["pause"]["possible"] is False and "Unisci" in p0["pause"]["why"]
+    assert client.post("/api/fdm/plate/job", json={**body, "plate": 0}).status_code == 422
+    # verde -> rosso, poi giallo -> blu: 2 colori, va
+    body["merge"] = {"#00ff00": "#ff0000", "#FFFF00": "#0000ff"}
+    p0 = client.post("/api/fdm/plate/preview", json=body).json()["plates"][0]
+    assert p0["colors"] == ["#ff0000", "#0000ff"] and p0["pause"] is None
+    assert client.post("/api/fdm/plate/job", json={**body, "plate": 0}).status_code == 202
+    # a catena: blu -> verde, verde -> rosso = tutto rosso
+    body["merge"] = {"#00ff00": "#ff0000", "#0000ff": "#00ff00", "#ffff00": "#0000ff"}
+    assert client.post("/api/fdm/plate/preview", json=body).json()["plates"][0]["colors"] == ["#ff0000"]
+    body["merge"] = {"rosso": "#ff0000"}
+    assert client.post("/api/fdm/plate/preview", json=body).status_code == 422
+
+
+def test_cambio_filamento_con_pausa_se_i_colori_stanno_piu_in_alto(monkeypatch):
+    """Colori in più che partono più in alto (scritte sopra una base): con
+    la scelta «pausa» si fa, senza la scelta no."""
+    monkeypatch.setattr(main, "_mixing_info", lambda machine: {"available": True, "tools": 2})
+
+    def part(color, z0, z1, x=0.0):
+        m = trimesh.creation.box((10, 10, z1 - z0))
+        m.apply_translation((x, 0, (z0 + z1) / 2))
+        return ("p", color, np.asarray(m.vertices), np.asarray(m.faces))
+
+    a = P.Item("Targa", [part("#ff0000", 0, 2), part("#0000ff", 3, 5)])
+    b = P.Item("Base", [part("#00ff00", 0, 2)])
+    items = [a, b]
+    pl = P.layout(items, (180, 180))[0]
+    machine = main.MACHINES["bambu_lab_a1_mini"]
+    with pytest.raises(ValueError, match="cambio filamento"):
+        main._plate_3mf(items, pl, machine)
+    data, _s, _b, swaps, _n = main._plate_3mf(items, pl, machine, color_change=True)
+    assert len(swaps) == 1 and swaps[0]["z"] == 3 and swaps[0]["message"]
+    cfg = zipfile.ZipFile(io.BytesIO(data)).read("Metadata/model_settings.config").decode()
+    assert set(re.findall(r'key="extruder" value="(\d+)"', cfg)) == {"1", "2"}   # 2 testine nel file

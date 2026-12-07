@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { api, type PlatePreview } from "../../api/client";
 import { Step } from "../../components/Guided";
 import GeneratorPrint from "./GeneratorPrint";
-import { plateStore, usePlate } from "./plateStore";
+import PlateColors, { type ColorChoice } from "./PlateColors";
+import { plateStore, useMerges, usePlate } from "./plateStore";
 import type { FdmMachine } from "./types";
 
 // Piatto con oggetti diversi (2026-12-06): idee di OrcaForge e file
@@ -16,6 +17,9 @@ const MACHINE_KEY = "orcaforge.plate.machine";
 export default function PlatePanel() {
   const { t } = useTranslation();
   const entries = usePlate();
+  const merges = useMerges();
+  // più colori che testine: unire i colori (predefinito) o cambio con pausa
+  const [colorChoice, setColorChoice] = useState<ColorChoice>("merge");
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState(() => window.localStorage.getItem(MACHINE_KEY) || "");
   const [preview, setPreview] = useState<PlatePreview | null>(null);
@@ -51,7 +55,7 @@ export default function PlatePanel() {
   }, [machineId]);
 
   const specs = useMemo(() => entries.map((e) => e.spec), [entries]);
-  const specKey = useMemo(() => JSON.stringify([machineId, specs]), [machineId, specs]);
+  const specKey = useMemo(() => JSON.stringify([machineId, specs, merges]), [machineId, specs, merges]);
 
   // anteprima dei piatti: rifatta (con un attimo di attesa) a ogni modifica
   useEffect(() => {
@@ -64,7 +68,7 @@ export default function PlatePanel() {
     setLoading(true);
     const timer = window.setTimeout(() => {
       api
-        .platePreview(machineId, specs)
+        .platePreview(machineId, specs, merges)
         .then((p) => {
           if (cancelled || !alive.current) return;
           setPreview(p);
@@ -108,7 +112,7 @@ export default function PlatePanel() {
 
   async function download(i: number) {
     try {
-      const blob = await api.plateModel(machineId, specs, i);
+      const blob = await api.plateModel(machineId, specs, i, merges);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -122,6 +126,9 @@ export default function PlatePanel() {
 
   const machine = machines.find((m) => m.id === machineId);
   const cur = preview?.plates[plate];
+  // troppi colori: si stampa solo dopo aver unito o scelto la pausa (se possibile)
+  const usePause = !!cur?.pause && colorChoice === "pause" && cur.pause.possible;
+  const colorsOk = !cur?.pause || usePause;
   const total = entries.reduce((s, e) => s + e.spec.copies, 0);
 
   return (
@@ -275,6 +282,14 @@ export default function PlatePanel() {
                       </div>
                     ))}
                     {cur.error && <div className="hint-warn">{t(cur.error)}</div>}
+                    <PlateColors
+                      colors={cur.colors}
+                      tools={cur.tools}
+                      pause={cur.pause}
+                      choice={colorChoice}
+                      onChoice={setColorChoice}
+                      merges={merges}
+                    />
                     <div className="muted small">
                       {t("La posizione esatta dei pezzi la sceglie lo slicer, ma sul piatto stanno tutti: l'anteprima della stampa li mostra dove saranno davvero.")}
                     </div>
@@ -294,15 +309,21 @@ export default function PlatePanel() {
 
       {preview && cur && (
         <GeneratorPrint
-          key={`${specKey}#${plate}`}
+          key={`${specKey}#${plate}#${usePause}`}
           step={4}
           title={preview.plates.length > 1 ? t("Stampa il piatto {{i}}", { i: plate + 1 }) : t("Stampalo")}
-          ready={!loading && !cur.error}
-          notReadyHint={cur.error ? t("Prima sistema gli oggetti di questo piatto.") : t("Aspetta l'anteprima dei piatti.")}
-          colors={cur.colors.length > 1 ? cur.colors : null}
+          ready={!loading && !cur.error && colorsOk}
+          notReadyHint={
+            cur.error
+              ? t("Prima sistema gli oggetti di questo piatto.")
+              : !colorsOk
+                ? t("Prima unisci dei colori o scegli il cambio filamento con pausa (passo 3).")
+                : t("Aspetta l'anteprima dei piatti.")
+          }
+          colors={cur.colors.length > 1 && !cur.pause ? cur.colors : null}
           colorLabels={cur.colors.map((_c, i) => t("filamento {{n}}", { n: i + 1 }))}
           fixedMachineId={machineId}
-          createJob={(mid, fp) => api.plateJob(mid, specs, plate, fp)}
+          createJob={(mid, fp) => api.plateJob(mid, specs, plate, fp, merges, usePause)}
         />
       )}
     </div>
