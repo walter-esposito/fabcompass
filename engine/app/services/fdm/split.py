@@ -50,6 +50,12 @@ def load(data: bytes, filename: str) -> trimesh.Trimesh:
         raise SplitError("Il file non contiene un modello 3D.")
     m.merge_vertices()
     m.remove_unreferenced_vertices()
+    # facce girate al contrario (volume negativo): capita con alcuni
+    # esportatori; senza questo il taglio restituiva zero pezzi
+    if not m.is_winding_consistent:
+        trimesh.repair.fix_winding(m)
+    if m.is_watertight and m.volume < 0:
+        m.invert()
     return m
 
 
@@ -109,7 +115,7 @@ def _pin_points(section, inset: float) -> List[Tuple[float, float]]:
             second = mid if _inside(mid, polys) else far
             cand.append(second)
         pts.extend((float(x), float(y)) for x, y in cand)
-    return pts[:6]
+    return pts[:4]
 
 
 def _inside(p, polys) -> bool:
@@ -150,13 +156,26 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
         for ax in range(3):
             rx, ry, rz = _TO_Z[ax]
             rot = solid.rotate((rx, ry, rz))
+            others = [a for a in range(3) if a != ax]
             for c in cuts[ax]:
                 # coordinata del piano dopo la rotazione
                 probe = np.zeros(3)
                 probe[ax] = c
                 zc = _rotate_point(probe, (rx, ry, rz))[2]
                 sec = rot.slice(float(zc))
-                pts = _pin_points(sec, PIN_R + PIN_CLEAR + PIN_EDGE)
+                if sec.is_empty():
+                    continue  # il taglio passa nel vuoto (es. due oggetti staccati)
+                # perni per ogni coppia di pezzi che si toccano su questo piano:
+                # la sezione va divisa dagli altri tagli, altrimenti un perno
+                # al centro cade proprio sul taglio dell'altro asse (2026-12-07)
+                pts = []
+                for e0 in _cells(cuts[others[0]]):
+                    for e1 in _cells(cuts[others[1]]):
+                        cell = _cell_rect(ax, c, others, e0, e1, (rx, ry, rz))
+                        part = sec ^ cell
+                        if part.is_empty():
+                            continue
+                        pts.extend(_pin_points(part, PIN_R + PIN_CLEAR + PIN_EDGE))
                 if not pts:
                     notes.append("Un taglio è troppo sottile per i perni: lì i pezzi vanno solo incollati.")
                     continue
@@ -212,6 +231,30 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
         pin_stl = buf.getvalue()
     return {"grid": list(grid), "parts": parts, "pins": pin_count,
             "pins_stl": pin_stl, "notes": sorted(set(notes))}
+
+
+def _cells(cuts: List[float]) -> List[Tuple[float, float]]:
+    edges = [-1e4] + list(cuts) + [1e4]
+    return list(zip(edges[:-1], edges[1:]))
+
+
+def _cell_rect(ax: int, c: float, others: List[int], e0, e1, deg):
+    """Il rettangolo di una cella del piano di taglio, nelle coordinate
+    della sezione ruotata (u, v)."""
+    mf = _manifold()
+    corners = []
+    for a in e0:
+        for b in e1:
+            p = np.zeros(3)
+            p[ax] = c
+            p[others[0]] = a
+            p[others[1]] = b
+            corners.append(_rotate_point(p, deg)[:2])
+    corners = np.array(corners)
+    lo = corners.min(axis=0)
+    hi = corners.max(axis=0)
+    return mf.CrossSection.square((float(hi[0] - lo[0]), float(hi[1] - lo[1]))).translate(
+        (float(lo[0]), float(lo[1])))
 
 
 def _rot_matrix(deg: Tuple[float, float, float]) -> np.ndarray:

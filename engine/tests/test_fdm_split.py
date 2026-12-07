@@ -48,6 +48,40 @@ def test_thin_cut_has_no_pins():
     assert r["pins"] == 0 and r["notes"]
 
 
+def _hole_volume():
+    return np.pi * (S.PIN_R + S.PIN_CLEAR) ** 2 * (2 * S.PIN_DEPTH + 0.4)
+
+
+@pytest.mark.parametrize("mesh", [trimesh.creation.box((300, 300, 300)),
+                                  trimesh.creation.cylinder(150, 300, sections=96)])
+def test_griglia_2x2x2_perni_per_ogni_coppia(mesh):
+    # 2026-12-07: prima un solo perno per piano, proprio al centro dove
+    # passano gli altri tagli: fori spezzati in quattro e pezzi non chiusi
+    r = S.split(mesh, BED)
+    parts = [trimesh.load(io.BytesIO(p["stl"]), file_type="stl") for p in r["parts"]]
+    assert len(parts) == 8
+    assert all(p.is_watertight for p in parts)
+    # 3 piani x 4 coppie di pezzi, almeno un perno ciascuna
+    assert r["pins"] >= 12
+    removed = mesh.volume - sum(p.volume for p in parts)
+    # ogni foro sta intero nel materiale (nessuna sovrapposizione)
+    assert removed == pytest.approx(r["pins"] * _hole_volume(), rel=0.02)
+
+
+def test_facce_girate_al_contrario():
+    m = trimesh.creation.box((300, 60, 40))
+    m.invert()
+    r = S.split(S.load(_stl(m), "x.stl"), BED)
+    assert len(r["parts"]) == 2 and r["pins"] >= 1
+
+
+def test_oggetti_staccati_senza_avviso_inutile():
+    a = trimesh.creation.box((80, 80, 20)).apply_translation((-120, 0, 10))
+    b = trimesh.creation.box((80, 80, 20)).apply_translation((120, 0, 10))
+    r = S.split(trimesh.util.concatenate([a, b]), BED)
+    assert len(r["parts"]) == 2 and r["notes"] == []
+
+
 def test_errors():
     with pytest.raises(S.SplitError):
         S.split(trimesh.creation.box((50, 50, 50)), BED)
