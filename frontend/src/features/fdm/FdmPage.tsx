@@ -68,6 +68,12 @@ export default function FdmPage() {
   const [filamentPreset, setFilamentPreset] = useState("");
   // Colore misto / sfumatura (MixColor, OrcaSlicer 2.5)
   const [mix, setMix] = useState<MixSpec | null>(null);
+  // Scelte con cui e' stata preparata la stampa: se dopo si cambia colore
+  // misto, materiale, qualita' o supporti, la stampa pronta non vale piu'
+  // (prima restava quella vecchia e si inviava a un colore solo).
+  const settingsKey = (sup: { mode: SupportsMode; type: SupportType }) =>
+    JSON.stringify([machineId, sup.mode, sup.type, presets ? processPreset : "", presets ? filamentPreset : "", mix]);
+  const jobKey = useRef<string | null>(null);
   // Progetto .3mf preparato per una stampante (es. Kobra X): lo si dice,
   // perche' OrcaForge usa le impostazioni della stampante scelta qui.
   const [project, setProject] = useState<{ printer: string | null; machine_id: string | null } | null>(null);
@@ -165,6 +171,7 @@ export default function FdmPage() {
         mix,
       );
       if (!alive.current) return;
+      jobKey.current = settingsKey(sup);
       setJob(j);
       await poll(j.id, {
         onTimeout: () => setTimedOut(true),
@@ -217,6 +224,7 @@ export default function FdmPage() {
   }, [linkJob]);
 
   async function openJob(j: FdmJob) {
+    jobKey.current = null;
     setGoTo({ step: 3, seq: Date.now() });
     setError("");
     setTimedOut(false);
@@ -242,6 +250,19 @@ export default function FdmPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+
+  // scelte cambiate dopo la preparazione: la stampa pronta si scarta e,
+  // tornando all'ultimo passo, si prepara di nuovo da sola
+  const currentKey = settingsKey({ mode: supports, type: supportType });
+  useEffect(() => {
+    if (!file || !job || busy || jobKey.current === null || jobKey.current === currentKey) return;
+    jobKey.current = null;
+    setJob(null);
+    setPreview(null);
+    setGcode("");
+    setChecks(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentKey]);
 
   const machine = machines.find((m) => m.id === machineId);
   const jobError =
@@ -485,6 +506,9 @@ export default function FdmPage() {
             onFinal={() => {
               if (file && !job) void generate();
             }}
+            onEnterFinal={() => {
+              if (file && !job && !busy) void generate();
+            }}
             changeNote={t("Se torni a un passo e cambi qualcosa, poi premi «Prepara di nuovo la stampa».")}
             final={{
               title: t("Prepara e stampa"),
@@ -498,6 +522,11 @@ export default function FdmPage() {
               {busy ? t("Preparo la stampa… ({{s}} s)", { s: elapsed }) : job ? t("Prepara di nuovo la stampa") : t("Prepara la stampa")}
             </button>
             {!file && job ? <div className="muted">{t("Stampa già preparata: per rifarla carica di nuovo il modello (passo 1).")}</div> : null}
+            {!file && job && mix ? (
+              <div className="status-warn">
+                {t("Questa stampa era già pronta e non ha il colore misto o la sfumatura che hai scelto: stamperebbe un colore solo. Per usarli carica di nuovo il modello al passo 1 e prepara la stampa.")}
+              </div>
+            ) : null}
             {job && (
               <div className="fdm-status">
                 {job.status === "ready" ? (

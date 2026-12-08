@@ -5404,5 +5404,6 @@
   "Ferma la stampa": "Stop the print",
   "Hai mandato il file sbagliato o qualcosa non va? Ferma la stampa da qui o dallo schermo della stampante.": "Sent the wrong file or something looks wrong? Stop the print here or from the printer's screen.",
   "Colori caricati nelle testine (letti dalla stampante):": "Colours loaded in the toolheads (read from the printer):",
-  "Colori caricati nelle testine (di esempio: scegli quelli che hai caricato):": "Colours loaded in the toolheads (examples: pick the ones you loaded):"
+  "Colori caricati nelle testine (di esempio: scegli quelli che hai caricato):": "Colours loaded in the toolheads (examples: pick the ones you loaded):",
+  "Questa stampa era già pronta e non ha il colore misto o la sfumatura che hai scelto: stamperebbe un colore solo. Per usarli carica di nuovo il modello al passo 1 e prepara la stampa.": "This print was already prepared and does not have the colour mix or gradient you chose: it would print in a single colour. To use them, load the model again in step 1 and prepare the print."
 }

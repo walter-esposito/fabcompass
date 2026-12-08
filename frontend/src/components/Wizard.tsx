@@ -41,6 +41,7 @@ export default function Wizard({
   aside,
   finishLabel,
   onFinal,
+  onEnterFinal,
   changeNote,
   resetKey,
   goTo,
@@ -58,6 +59,8 @@ export default function Wizard({
   finishLabel?: string;
   /** chiamato la prima volta che si arriva all'ultimo passo (es. crea il 3D) */
   onFinal?: () => void;
+  /** chiamato ogni volta che si apre l'ultimo passo (anche tornandoci) */
+  onEnterFinal?: () => void;
   /** frase in cima all'ultimo passo */
   changeNote?: string;
   /** cambia (es. nuova idea): si riparte dal primo passo */
@@ -90,6 +93,8 @@ export default function Wizard({
     if (i === last && !reached) {
       setReached(true);
       onFinal?.();
+    } else if (i === last && cur !== last) {
+      onEnterFinal?.();
     }
     setCur(i);
     // il passo nuovo comincia in cima: se la pagina era scesa, risale
