@@ -35,7 +35,16 @@ import trimesh
 
 from ... import config
 
-TESTS = ("temperatura", "flusso", "pa", "retrazione")
+TESTS = ("temperatura", "flusso", "pa", "retrazione", "incastri")
+
+# Prova degli incastri (2026-12-08): tre blocchetti divisi in pezzi con lo
+# stesso codice della divisione (split.py), su un piatto solo. Per ogni
+# incastro l'utente dice se e' troppo stretto, giusto o troppo largo e la
+# correzione (mm) resta salvata per la stampante: la usano le divisioni dopo.
+# (passo in mm per ogni risposta, limiti della correzione)
+JOINT_STEP = {"pins": 0.05, "dovetail": 0.1, "inserts": 0.1}
+JOINT_LIMITS = {"pins": (-0.1, 0.35), "dovetail": (-0.15, 0.5), "inserts": (-0.3, 0.3)}
+_JOINTS_KEY = "_incastri"
 
 # intervalli per materiale (temperatura): (inizio, fine) in gradi, passo 5
 TEMP_RANGES = {
@@ -94,6 +103,8 @@ def spec(test: str, material: str = "PLA", bowden: bool = False) -> Dict[str, An
                   else [round(0.2 + 0.2 * i, 2) for i in range(10)])
         return {"test": test, "material": material, "bowden": bool(bowden), "values": values,
                 "unit": "mm", "seg_h": RETR_SEG_H, "base_h": BASE_H}
+    if test == "incastri":
+        return {"test": test, "material": material, "joints": list(JOINT_STEP), "unit": "mm"}
     raise CalibrationError(f"prova sconosciuta: {test}")
 
 
@@ -136,9 +147,67 @@ def build_model(sp: Dict[str, Any]) -> trimesh.Trimesh:
         parts.append(_box(0, 0, 0, 56, 10, BASE_H))
         parts.append(_box(1, 1, BASE_H, 9, 9, h))
         parts.append(_box(47, 1, BASE_H, 55, 9, h))
+    elif test == "incastri":
+        return joint_plate(sp.get("fit"))
     else:
         raise CalibrationError(f"prova sconosciuta: {test}")
     return _concat(parts)
+
+
+def _rounded_block(w: float, d: float, h: float, r: float = 3.0) -> trimesh.Trimesh:
+    """Blocchetto con gli spigoli verticali arrotondati."""
+    from .split import _manifold
+    mf = _manifold()
+    cs = (mf.CrossSection.square((w - 2 * r, d - 2 * r)).translate((r, r))
+          .offset(r, mf.JoinType.Round, circular_segments=32))
+    g = cs.extrude(h).to_mesh()
+    return trimesh.Trimesh(np.asarray(g.vert_properties)[:, :3], np.asarray(g.tri_verts))
+
+
+# (incastro, blocchetto l x p x h, piatto finto che obbliga il taglio)
+# Altezze diverse per riconoscerli: perni 16 mm, coda 2 file da 22, viti 24.
+JOINT_TESTS = (
+    ("pins", (60.0, 24.0, 16.0), (50.0, 200.0, 200.0)),
+    ("dovetail", (60.0, 30.0, 44.0), (45.0, 200.0, 35.0)),
+    ("inserts", (70.0, 24.0, 24.0), (50.0, 200.0, 200.0)),
+)
+PLATE_W = 150.0   # sta anche sul piatto da 180 mm dell'A1 mini
+PLATE_GAP = 6.0
+
+
+def joint_pieces(fit: Optional[Dict[str, float]] = None) -> List[Tuple[str, trimesh.Trimesh]]:
+    """I pezzi delle tre prove: (incastro, pezzo). I perni delle prove sono
+    in fondo (uno di scorta in tutto)."""
+    import io
+    from . import split as S
+    out: List[Tuple[str, trimesh.Trimesh]] = []
+    pins = 0
+    for joint, size, bed in JOINT_TESTS:
+        r = S.split(_rounded_block(*size), bed, pins=True, joint=joint, fit=fit)
+        for p in r["parts"]:
+            out.append((joint, trimesh.load(io.BytesIO(p["stl"]), file_type="stl")))
+        pins += int(r["pins"])
+    pin = trimesh.creation.cylinder(radius=S.PIN_R, height=2 * S.PIN_DEPTH - 1.0, sections=32)
+    for _ in range(pins + 1):
+        out.append(("perno", pin.copy()))
+    return out
+
+
+def joint_plate(fit: Optional[Dict[str, float]] = None) -> trimesh.Trimesh:
+    """Le tre prove su un piatto solo, in file da sinistra a destra."""
+    meshes = []
+    x = y = row_d = 0.0
+    for _, m in joint_pieces(fit):
+        m = m.copy()
+        m.apply_translation(-m.bounds[0])
+        w, d = m.extents[0], m.extents[1]
+        if x > 0 and x + w > PLATE_W:
+            x, y, row_d = 0.0, y + row_d + PLATE_GAP, 0.0
+        m.apply_translation((x, y, 0.0))
+        meshes.append(m)
+        x += w + PLATE_GAP
+        row_d = max(row_d, d)
+    return trimesh.util.concatenate(meshes)
 
 
 def model_stl(sp: Dict[str, Any]) -> bytes:
@@ -254,9 +323,11 @@ def flow_clusters(xs: List[float], n: int) -> List[Tuple[float, float]]:
 
 def postprocess(gcode_path: str, sp: Dict[str, Any], dialect: str) -> Dict[str, Any]:
     """Riscrive il G-code della prova (in place). Ritorna un riassunto."""
+    test = sp["test"]
+    if test == "incastri":
+        return {}  # stampa normale: cambiano le misure, non il G-code
     path = Path(gcode_path)
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    test = sp["test"]
     if test == "flusso":
         new, info = _rewrite_flow(lines, sp)
     else:
@@ -479,6 +550,47 @@ def reset(machine_id: str, filament: str) -> None:
         del data[machine_id][filament or ""]
         p = _store_path()
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def joint_fit(machine_id: str) -> Dict[str, float]:
+    """Correzioni degli incastri salvate per la stampante (mm, 0 = di serie)."""
+    saved = (load_all().get(_JOINTS_KEY) or {}).get(machine_id) or {}
+    return {k: float(saved.get(k) or 0.0) for k in JOINT_STEP}
+
+
+def joint_result(current: Dict[str, float], answers: Dict[str, int]) -> Dict[str, float]:
+    """answers: per incastro +1 = troppo stretto (piu' gioco), 0 = giusto,
+    -1 = troppo largo (meno gioco)."""
+    out = dict(current)
+    for k, a in answers.items():
+        if k not in JOINT_STEP:
+            raise CalibrationError(f"incastro sconosciuto: {k}")
+        a = int(a)
+        if a not in (-1, 0, 1):
+            raise CalibrationError("risposta: -1, 0 o 1")
+        lo, hi = JOINT_LIMITS[k]
+        out[k] = round(min(hi, max(lo, out.get(k, 0.0) + a * JOINT_STEP[k])), 3)
+    return out
+
+
+def save_joint_fit(machine_id: str, values: Dict[str, float]) -> Dict[str, Any]:
+    data = load_all()
+    cur = data.setdefault(_JOINTS_KEY, {}).setdefault(machine_id, {})
+    cur.update({k: float(values[k]) for k in JOINT_STEP if k in values})
+    cur["updated"] = time.strftime("%Y-%m-%d")
+    p = _store_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+    return dict(cur)
+
+
+def reset_joint_fit(machine_id: str) -> None:
+    data = load_all()
+    if machine_id in (data.get(_JOINTS_KEY) or {}):
+        del data[_JOINTS_KEY][machine_id]
+        _store_path().write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def filament_overrides(saved: Dict[str, Any]) -> Dict[str, Any]:

@@ -166,7 +166,26 @@ export interface TraceResult {
 }
 
 // Calibrazioni guidate FDM
-export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione";
+export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri";
+// correzioni della prova degli incastri (mm, 0 = misure di serie)
+export type JointKey = "pins" | "dovetail" | "inserts";
+export type JointFit = Record<JointKey, number>;
+// Kit card da montare (POST /api/fdm/kitcard/preview)
+export interface KitCardModel {
+  id: string;
+  title: string;
+  desc: string;
+  size: number[];
+}
+export interface KitCardPreview {
+  model: string;
+  title: string;
+  size: number[];
+  parts: { n: number; name: string; size: number[] }[];
+  steps: string[];
+  filename: string;
+  stl_b64: string;
+}
 export interface CalibValues {
   temperature?: number | null;
   flow_ratio?: number | null;
@@ -181,6 +200,7 @@ export interface CalibInfo {
   profile: CalibValues;
   saved: CalibValues;
   effective: CalibValues;
+  joints?: JointFit;
 }
 export interface CalibRequest {
   machine_id: string;
@@ -1022,12 +1042,30 @@ export const api = {
     ),
   calibSpec: (body: CalibRequest) =>
     http<CalibSpec>("/api/fdm/calibration/spec", { method: "POST", body: JSON.stringify(body) }),
+  kitcardModels: () => http<KitCardModel[]>("/api/fdm/kitcard/models"),
+  kitcardPreview: (model: string, scale: number) =>
+    http<KitCardPreview>("/api/fdm/kitcard/preview", { method: "POST", body: JSON.stringify({ model, scale }) }),
+  kitcardJob: (model: string, scale: number, machineId: string, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/kitcard/job", {
+      method: "POST",
+      body: JSON.stringify({ model, scale, machine_id: machineId, filament_preset: filamentPreset }),
+    }),
   calibJob: (body: CalibRequest) =>
     http<FdmJob>("/api/fdm/calibration/job", { method: "POST", body: JSON.stringify(body) }),
   calibSave: (body: CalibRequest & { choice: number }) =>
     http<{ saved: CalibValues; value: CalibValues }>("/api/fdm/calibration/save", {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  // risposta per incastro: 1 = troppo stretto, 0 = giusto, -1 = troppo largo
+  calibJoints: (machineId: string, answers: Partial<Record<JointKey, -1 | 0 | 1>>) =>
+    http<{ machine_id: string; joints: JointFit }>("/api/fdm/calibration/joints", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, answers }),
+    }),
+  calibJointsReset: (machineId: string) =>
+    http<{ ok: boolean; joints: JointFit }>(`/api/fdm/calibration/${encodeURIComponent(machineId)}/joints`, {
+      method: "DELETE",
     }),
   calibReset: (machineId: string, filament?: string) =>
     http<{ ok: boolean }>(

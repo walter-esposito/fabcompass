@@ -59,6 +59,7 @@ from .services.fdm import mixcolor
 from .services.fdm import calibration as fdm_calib
 from .services import trace as img_trace
 from .services.fdm import split as fdm_split
+from .services.fdm import kitcard as fdm_kitcard
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
 from .services.cnc import gerber_import
@@ -2830,7 +2831,9 @@ async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(.
         mesh = items[0]
         if scale != 1:
             fdm_split.scale_mesh(mesh, scale)
-        res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins, joint)
+        # correzioni della prova degli incastri (calibrazioni guidate)
+        fit = fdm_calib.joint_fit(machine_id)
+        res = await asyncio.to_thread(fdm_split.split, mesh, bed, pins, joint, fit)
     except fdm_split.SplitError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if name.lower().endswith(".3mf") and await asyncio.to_thread(fdm_split.is_multicolor_3mf, data):
@@ -2852,6 +2855,70 @@ async def fdm_split_model(file: UploadFile = File(...), machine_id: str = Form(.
         "pins_stl_b64": base64.b64encode(res["pins_stl"]).decode() if res["pins_stl"] else None,
         "pins_filename": f"{stem}_perni.stl",
     }
+
+
+# ------------------------------------------------ kit card da montare (2026-12-08)
+# Carta stampata in un colpo solo con i pezzi di un modello piatto pronto
+# (services/fdm/kitcard.py). preview: STL + pezzi numerati + istruzioni;
+# job: stesso contratto di POST /api/fdm/jobs.
+
+
+class _KitCardBody(BaseModel):
+    model: str
+    scale: float = 1.0
+    machine_id: Optional[str] = None
+    filament_preset: Optional[str] = None
+
+
+def _kitcard_build(body: _KitCardBody) -> dict:
+    # la carta e' la stessa dell'anteprima: pensata per un piatto da 180 mm
+    # (A1 mini), piu' piccola solo se la stampante e' piu' piccola
+    bed = (180.0, 180.0)
+    if body.machine_id:
+        b = _split_bed(body.machine_id)
+        bed = (min(b[0], 180.0), min(b[1], 180.0))
+    try:
+        return fdm_kitcard.build(body.model, body.scale, bed)
+    except fdm_kitcard.KitCardError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/fdm/kitcard/models")
+def fdm_kitcard_models() -> List[dict]:
+    """Modelli pronti da montare."""
+    return fdm_kitcard.models()
+
+
+@app.post("/api/fdm/kitcard/preview")
+async def fdm_kitcard_preview(body: _KitCardBody) -> dict:
+    r = await asyncio.to_thread(_kitcard_build, body)
+    return {"model": r["model"], "title": r["title"], "size": r["size"], "parts": r["parts"],
+            "steps": r["steps"], "filename": f"kit_card_{r['model']}.stl",
+            "stl_b64": base64.b64encode(r["stl"]).decode()}
+
+
+@app.post("/api/fdm/kitcard/job", status_code=202)
+async def fdm_kitcard_job(body: _KitCardBody) -> dict:
+    if not body.machine_id:
+        raise HTTPException(status_code=422, detail="machine_id mancante")
+    _split_bed(body.machine_id)   # 404 se non e' una stampante FDM
+    machine = MACHINES[body.machine_id]
+    r = await asyncio.to_thread(_kitcard_build, body)
+    overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    design_name = f"fdm_{job_id}_kit_card_{r['model']}.stl"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, r["stl"])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
 
 
 # ------------------------------------------------ da foto a linee (2026-11-21)
@@ -2921,7 +2988,8 @@ async def fdm_calibration_info(machine_id: str, filament_preset: Optional[str] =
     filament = _calib_filament(machine, filament_preset)
     cur = await asyncio.to_thread(_calib_current, machine, filament)
     return {"machine_id": machine_id, "filament": filament,
-            "dialect": machine.gcode_dialect, **cur}
+            "dialect": machine.gcode_dialect, **cur,
+            "joints": fdm_calib.joint_fit(machine_id)}
 
 
 class _CalibJobBody(BaseModel):
@@ -2947,6 +3015,8 @@ async def fdm_calibration_job(body: _CalibJobBody) -> dict:
     machine = _calib_machine(body.machine_id)
     try:
         sp = fdm_calib.spec(body.test, body.material, body.bowden)
+        if sp["test"] == "incastri":
+            sp["fit"] = fdm_calib.joint_fit(machine.id)
         stl = await asyncio.to_thread(fdm_calib.model_stl, sp)
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -2992,6 +3062,34 @@ async def fdm_calibration_save(body: _CalibSaveBody) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     saved = fdm_calib.save(machine.id, filament, values)
     return {"machine_id": machine.id, "filament": filament, "saved": saved, "value": values}
+
+
+class _CalibJointsBody(BaseModel):
+    machine_id: str
+    # per incastro (pins, dovetail, inserts): 1 = troppo stretto,
+    # 0 = giusto, -1 = troppo largo
+    answers: Dict[str, int]
+
+
+@app.post("/api/fdm/calibration/joints")
+def fdm_calibration_joints(body: _CalibJointsBody) -> dict:
+    """Risultato della prova degli incastri: corregge il gioco di perni,
+    coda di rondine e fori degli inserti per questa stampante."""
+    machine = _calib_machine(body.machine_id)
+    try:
+        values = fdm_calib.joint_result(fdm_calib.joint_fit(machine.id), body.answers)
+    except fdm_calib.CalibrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    fdm_calib.save_joint_fit(machine.id, values)
+    return {"machine_id": machine.id, "joints": values}
+
+
+@app.delete("/api/fdm/calibration/{machine_id}/joints")
+def fdm_calibration_joints_reset(machine_id: str) -> dict:
+    """Torna alle misure di serie degli incastri."""
+    machine = _calib_machine(machine_id)
+    fdm_calib.reset_joint_fit(machine.id)
+    return {"ok": True, "joints": fdm_calib.joint_fit(machine.id)}
 
 
 @app.delete("/api/fdm/calibration/{machine_id}")

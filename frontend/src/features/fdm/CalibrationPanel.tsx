@@ -7,6 +7,8 @@ import {
   type CalibSpec,
   type CalibTest,
   type CalibValues,
+  type JointFit,
+  type JointKey,
 } from "../../api/client";
 import { Step } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
@@ -23,7 +25,7 @@ interface TestInfo {
   title: string;
   why: string;
   look: string;
-  key: keyof CalibValues;
+  key?: keyof CalibValues;
   fmt: (v: number) => string;
 }
 
@@ -60,11 +62,48 @@ const TESTS: TestInfo[] = [
     key: "retraction_length",
     fmt: (v) => `${v.toFixed(1)} mm`,
   },
+  {
+    // prova degli incastri (2026-12-08): non dipende dal filamento ma dalla
+    // stampante; corregge il gioco usato quando si divide un modello
+    id: "incastri",
+    title: "Incastri",
+    why: "Quando un pezzo è più grande del piatto, OrcaForge lo divide e lo unisce con perni, coda di rondine o viti con inserti. Ogni stampante stampa i fori un po' più stretti o più larghi: con questa prova le misure si adattano alla tua.",
+    look: "Prova a montare ogni incastro e di' come entra.",
+    fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} mm`,
+  },
 ];
+
+const JOINTS: { key: JointKey; title: string; how: string }[] = [
+  {
+    key: "pins",
+    title: "Perni (blocchetti bassi, 16 mm)",
+    how: "Infila un perno nel foro di un blocchetto e unisci l'altro, senza colla. Giusto: entra spingendo con le dita e i pezzi non ballano.",
+  },
+  {
+    key: "dovetail",
+    title: "Coda di rondine (4 blocchetti da 22 mm)",
+    how: "Fai scendere dall'alto il pezzo con la scanalatura sulla coda dell'altro. Giusto: scorre spingendo, senza martello, e una volta su non ha gioco.",
+  },
+  {
+    key: "inserts",
+    title: "Inserto filettato (blocchetti alti, 24 mm)",
+    how: "Scalda l'inserto M3 con il saldatore e spingilo nel foro da 4 mm. Giusto: entra dritto e a filo, e la vite M3×30 lo stringe senza farlo girare.",
+  },
+];
+
+const ANSWERS: { v: -1 | 0 | 1; label: string }[] = [
+  { v: 1, label: "Troppo stretto" },
+  { v: 0, label: "Giusto" },
+  { v: -1, label: "Troppo largo" },
+];
+
+function jointsDone(j?: JointFit): boolean {
+  return !!j && Object.values(j).some((v) => v !== 0);
+}
 
 const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU"];
 
-export default function CalibrationPanel() {
+export default function CalibrationPanel({ initial }: { initial?: string } = {}) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
   const [machineId, setMachineId] = useState("");
@@ -74,7 +113,7 @@ export default function CalibrationPanel() {
   const [bowden, setBowden] = useState(false);
   const [info, setInfo] = useState<CalibInfo | null>(null);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<CalibTest>("temperatura");
+  const [open, setOpen] = useState<CalibTest>(() => (TESTS.some((x) => x.id === initial) ? (initial as CalibTest) : "temperatura"));
 
   useEffect(() => {
     api
@@ -175,8 +214,24 @@ export default function CalibrationPanel() {
       {info && (
         <div className="calib-summary">
           {TESTS.map((ts) => {
-            const saved = info.saved[ts.key];
-            const prof = info.profile[ts.key];
+            if (ts.id === "incastri") {
+              return (
+                <button
+                  key={ts.id}
+                  type="button"
+                  className={`calib-chip${open === ts.id ? " is-open" : ""}${jointsDone(info.joints) ? " is-done" : ""}`}
+                  onClick={() => setOpen(ts.id)}
+                >
+                  <span className="calib-chip-n">{TESTS.indexOf(ts) + 1}</span>
+                  <span>
+                    <strong>{t(ts.title)}</strong>
+                    <span className="small">{jointsDone(info.joints) ? `✓ ${t("adattati alla stampante")}` : t("misure di serie")}</span>
+                  </span>
+                </button>
+              );
+            }
+            const saved = ts.key ? info.saved[ts.key] : undefined;
+            const prof = ts.key ? info.profile[ts.key] : undefined;
             return (
               <button
                 key={ts.id}
@@ -216,7 +271,14 @@ export default function CalibrationPanel() {
   return (
     <div className="calib">
       {machineId && cur ? (
-        <CalibTestCard key={`${cur.id}-${machineId}-${filament}-${material}-${bowden}`} ts={cur} req={req} onSaved={reload} setup={setup} />
+        <CalibTestCard
+          key={`${cur.id}-${machineId}-${filament}-${material}-${bowden}`}
+          ts={cur}
+          req={req}
+          onSaved={reload}
+          setup={setup}
+          joints={info?.joints}
+        />
       ) : (
         <Step n={1} title={t("Stampante e filamento")}>
           {setup}
@@ -231,11 +293,13 @@ function CalibTestCard({
   req,
   onSaved,
   setup,
+  joints,
 }: {
   ts: TestInfo;
   req: Omit<CalibRequest, "test">;
   onSaved: () => void;
   setup: ReactNode;
+  joints?: JointFit;
 }) {
   const { t } = useTranslation();
   const [sp, setSp] = useState<CalibSpec | null>(null);
@@ -258,7 +322,7 @@ function CalibTestCard({
     setErr("");
     try {
       const r = await api.calibSave({ ...req, test: ts.id, choice: c });
-      const v = r.value[ts.key];
+      const v = ts.key ? r.value[ts.key] : undefined;
       setSaved(typeof v === "number" ? ts.fmt(v) : "");
       onSaved();
     } catch (e) {
@@ -278,6 +342,7 @@ function CalibTestCard({
           content: (
             <>
               <p>{t(ts.why)}</p>
+              {ts.id === "incastri" && <JointsIntro />}
               {sp && <CalibDrawing sp={sp} />}
             </>
           ),
@@ -299,9 +364,12 @@ function CalibTestCard({
           ),
         },
       ]}
-      finishLabel={t("L'ho stampata: scegli il migliore")}
+      finishLabel={ts.id === "incastri" ? t("L'ho stampata: prova gli incastri") : t("L'ho stampata: scegli il migliore")}
       changeNote={t("Puoi tornare a un passo per stampare di nuovo la prova o sceglierne un'altra.")}
-      final={{
+      final={ts.id === "incastri" ? {
+        title: t("Come entrano?"),
+        content: <JointsAnswer machineId={req.machine_id} joints={joints} onSaved={onSaved} />,
+      } : {
         title: t("Quale è venuto meglio?"),
         content: (
           <div className="panel guided-step">
@@ -358,9 +426,108 @@ function CalibTestCard({
   );
 }
 
+// Prova degli incastri: cosa serve e cosa c'è sul piatto.
+function JointsIntro() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p>{t("Sul piatto ci sono tre prove piccole, divise in pezzi con le stesse misure che OrcaForge usa per i modelli grandi:")}</p>
+      <ul>
+        <li>{t("2 blocchetti bassi (16 mm) con un foro: si uniscono con un perno.")}</li>
+        <li>{t("4 blocchetti da 22 mm, due file da due: la coda di rondine tiene i pezzi della stessa fila, i perni tengono una fila sopra l'altra.")}</li>
+        <li>{t("2 blocchetti alti (24 mm): un inserto filettato e una vite.")}</li>
+        <li>{t("4 perni da 5 mm (uno di scorta).")}</li>
+      </ul>
+      <p className="muted small">
+        {t("Per la terza prova servono una vite M3×30 a testa cilindrica, un inserto filettato M3 da inserire a caldo (diametro esterno circa 4,6 mm) e un saldatore. Se non li hai, prova solo perni e coda di rondine.")}
+      </p>
+    </>
+  );
+}
+
+function JointsAnswer({ machineId, joints, onSaved }: { machineId: string; joints?: JointFit; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const [ans, setAns] = useState<Partial<Record<JointKey, -1 | 0 | 1>>>({});
+  const [saved, setSaved] = useState<JointFit | null>(null);
+  const [err, setErr] = useState("");
+  const shown = saved ?? joints;
+
+  async function save() {
+    setErr("");
+    try {
+      const r = await api.calibJoints(machineId, ans);
+      setSaved(r.joints);
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+  async function reset() {
+    setErr("");
+    try {
+      const r = await api.calibJointsReset(machineId);
+      setSaved(r.joints);
+      setAns({});
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="panel guided-step">
+      <h3>
+        <span className="guided-n">4</span> {t("Come entrano?")}
+      </h3>
+      <p>{t("Monta ogni prova senza colla e scegli come entra. Le prove che non hai fatto lasciale vuote.")}</p>
+      {JOINTS.map((j) => (
+        <div key={j.key} className="calib-joint">
+          <strong>{t(j.title)}</strong>
+          <p className="muted small">{t(j.how)}</p>
+          <div className="calib-choices">
+            {ANSWERS.map((a) => (
+              <button
+                key={a.v}
+                type="button"
+                className={ans[j.key] === a.v ? "calib-choice is-on" : "calib-choice"}
+                onClick={() => setAns((cur) => ({ ...cur, [j.key]: a.v }))}
+              >
+                <strong>{t(a.label)}</strong>
+              </button>
+            ))}
+          </div>
+          {shown && shown[j.key] !== 0 && (
+            <span className="muted small">
+              {t("Correzione attuale: {{v}} di gioco", { v: `${shown[j.key] > 0 ? "+" : ""}${shown[j.key].toFixed(2)} mm` })}
+            </span>
+          )}
+        </div>
+      ))}
+      <div className="conn-actions">
+        <button type="button" className="btn btn-primary" disabled={Object.keys(ans).length === 0} onClick={() => void save()}>
+          {t("Salva")}
+        </button>
+        {jointsDone(shown) && (
+          <button type="button" className="btn btn-ghost" onClick={() => void reset()}>
+            {t("Torna alle misure di serie")}
+          </button>
+        )}
+      </div>
+      {saved && (
+        <div className="status-ok">
+          ✓ {t("Salvato. Da ora i modelli divisi per questa stampante usano le misure corrette.")}
+          {Object.values(ans).some((v) => v !== 0) && " " + t("Se un incastro non era giusto, stampa di nuovo la prova per controllare.")}
+        </div>
+      )}
+      {err && <div className="status-err">{err}</div>}
+    </div>
+  );
+}
+
 // Disegno della prova con i valori di ogni piano o blocco.
 function CalibDrawing({ sp }: { sp: CalibSpec }) {
   const { t } = useTranslation();
+  if (sp.test === "incastri") return null;
   if (sp.test === "flusso" && sp.values) {
     return (
       <svg className="calib-svg" viewBox="0 0 330 90" role="img" aria-label={t("Blocchi della prova del flusso")}>

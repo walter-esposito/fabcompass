@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import math
+import threading
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -430,9 +431,31 @@ DT_W1 = 10.0           # larghezza in punta
 DT_D = 5.0             # profondita'
 DT_CLEAR = 0.2         # gioco
 
+# Correzioni dalla prova degli incastri (calibration.py, test "incastri"):
+# mm aggiunti al gioco dei perni (sul raggio), della coda di rondine e al
+# raggio del foro dell'inserto. 0 = misure di serie.
+FIT_KEYS = ("pins", "dovetail", "inserts")
+_FIT = threading.local()
+
+
+def _ins_r() -> float:
+    return INS_R + float(getattr(_FIT, "inserts", 0.0))
+
 
 def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
-          pins: bool = True, joint: str = "pins") -> Dict[str, object]:
+          pins: bool = True, joint: str = "pins",
+          fit: Optional[Dict[str, float]] = None) -> Dict[str, object]:
+    """fit: correzioni della prova degli incastri (FIT_KEYS, mm)."""
+    fit = {k: float((fit or {}).get(k) or 0.0) for k in FIT_KEYS}
+    _FIT.inserts = fit["inserts"]
+    try:
+        return _split(mesh, bed, pins, joint, PIN_CLEAR + fit["pins"], DT_CLEAR + fit["dovetail"])
+    finally:
+        _FIT.inserts = 0.0
+
+
+def _split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
+           pins: bool, joint: str, pin_clear: float, dt_clear: float) -> Dict[str, object]:
     mf = _manifold()
     if joint not in JOINTS:
         raise SplitError("Modo di unire i pezzi sconosciuto.")
@@ -456,10 +479,10 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
     rails = []          # (cella A, cella B, ax, c, u, z0, z1)
     notes: List[str] = []
     if pins:
-        pin_inset = PIN_R + PIN_CLEAR + PIN_EDGE
+        pin_inset = PIN_R + pin_clear + PIN_EDGE
         for ax in range(3):
             use_dt = joint == "dovetail" and ax != 2
-            inset = DT_W1 / 2 + DT_CLEAR + 3.0 if use_dt else pin_inset
+            inset = DT_W1 / 2 + dt_clear + 3.0 if use_dt else pin_inset
             for ci, c in enumerate(cuts[ax]):
                 sites = _plane_sites(solid, ax, c, cuts, inset)
                 if sites is None:
@@ -487,7 +510,7 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
                             notes.append("Sui tagli orizzontali ho messo i perni: le viti sono sui tagli verticali.")
                         else:
                             fallback_pins += 1
-                    holes.append(_bar(ax, p, PIN_R + PIN_CLEAR, -PIN_DEPTH - 0.2, PIN_DEPTH + 0.2))
+                    holes.append(_bar(ax, p, PIN_R + pin_clear, -PIN_DEPTH - 0.2, PIN_DEPTH + 0.2))
                     pin_count += 1
     if fallback_pins:
         notes.append("Dove il pezzo è troppo spesso o troppo sottile per arrivare con il cacciavite ho messo un perno.")
@@ -498,7 +521,7 @@ def split(mesh: trimesh.Trimesh, bed: Tuple[float, float, float],
     for a_cell, b_cell, ax, c, u, z0, z1 in rails:
         poly = _trapezoid(ax, c, u)
         prism = mf.CrossSection([poly], mf.FillRule.NonZero).extrude(z1 - z0).translate((0, 0, z0))
-        hole = (mf.CrossSection([poly], mf.FillRule.NonZero).offset(DT_CLEAR, mf.JoinType.Miter)
+        hole = (mf.CrossSection([poly], mf.FillRule.NonZero).offset(dt_clear, mf.JoinType.Miter)
                 .extrude(z1 - z0 + 2).translate((0, 0, z0 - 1)))
         tenon = prism ^ solid
         if tenon.is_empty():
@@ -659,7 +682,7 @@ def _through_site(solid, ax: int, p):
 
 
 def _insert_hole(ax: int, p, side: int):
-    return _bar(ax, p, INS_R, *sorted((-side * 0.2, side * INS_DEPTH)))
+    return _bar(ax, p, _ins_r(), *sorted((-side * 0.2, side * INS_DEPTH)))
 
 
 def _pocket_site(solid, ax: int, p, floor: float = -1e4):
