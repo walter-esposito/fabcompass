@@ -684,3 +684,14 @@ def test_gcode_to_3mf_contiene_gcode_e_md5():
     z = zipfile.ZipFile(io.BytesIO(data))
     assert z.read("Metadata/plate_1.gcode") == b"G28\nG1 X1\n"
     assert z.read("Metadata/plate_1.gcode.md5").decode() == hashlib.md5(b"G28\nG1 X1\n").hexdigest().upper()
+
+
+def test_bambu_prepare_is_printing():
+    # nei primi minuti (riscaldamento) la stampa deve risultare avviata,
+    # altrimenti Pausa/Ferma restano spenti proprio quando servono
+    from app.services.connections.bambu_lan import _state_from
+
+    assert _state_from({"gcode_state": "PREPARE"})[0] == "printing"
+    assert _state_from({"gcode_state": "SLICING"})[0] == "printing"
+    assert _state_from({"gcode_state": "FAILED"})[0] == "error"
+    assert _state_from({"gcode_state": "RUNNING"}) == ("printing", None)

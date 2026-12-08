@@ -42,6 +42,35 @@ export default function MixColor({
     };
   }, [machineId]);
 
+  // Colori delle testine: quelli caricati davvero nella stampante scelta.
+  // Al cambio di stampante si riparte dai colori di esempio, poi si
+  // leggono i suoi (senza connessione restano gli esempi, modificabili).
+  const [fromPrinter, setFromPrinter] = useState(false);
+  useEffect(() => {
+    setColors(DEFAULT_COLORS);
+    setFromPrinter(false);
+    if (!machineId) return;
+    let alive = true;
+    api
+      .printerFilaments(machineId)
+      .then((r) => {
+        if (!alive) return;
+        const loaded = r.filaments
+          .filter((f) => !f.external && f.slot != null)
+          .sort((x, y) => (x.slot ?? 0) - (y.slot ?? 0))
+          .map((f) => (f.color && /^#[0-9a-f]{6}$/i.test(f.color) ? f.color.toUpperCase() : null));
+        if (!loaded.some((c) => c)) return;
+        setColors(DEFAULT_COLORS.map((d, i) => loaded[i] ?? d));
+        setFromPrinter(true);
+      })
+      .catch(() => {
+        /* stampante non collegata: restano i colori di esempio */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [machineId]);
+
   const tools = Math.min(4, Math.max(2, info?.tools ?? 2));
   const okFile = !fileName || /\.(stl|obj)$/i.test(fileName);
   const usable = !!info?.available && okFile;
@@ -115,7 +144,11 @@ export default function MixColor({
           {mode !== "off" && (
             <>
               <div className="mix-tools">
-                <span className="small">{t("Colori caricati nelle testine:")}</span>
+                <span className="small">
+                  {fromPrinter
+                    ? t("Colori caricati nelle testine (letti dalla stampante):")
+                    : t("Colori caricati nelle testine (di esempio: scegli quelli che hai caricato):")}
+                </span>
                 {colors.slice(0, tools).map((c, i) => (
                   <label key={i} className="mix-tool">
                     <span className="small">{t("Testina {{n}}", { n: i + 1 })}</span>

@@ -54,6 +54,76 @@ export interface SendStages {
   n: number;
 }
 
+// Pausa / Riprendi / Ferma subito dopo l'avvio: chi ha mandato il file
+// sbagliato deve poter fermare la stampa da qui, senza cercare la
+// pagina delle connessioni. "Ferma" resta attivo anche finche' la
+// stampante non riporta ancora "in stampa" (riscaldamento).
+function PrintControls({ machineId, status }: { machineId: string; status: PrinterStatus | null }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<"pause" | "resume" | "cancel" | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const st = status?.state ?? null;
+  const stopped = st === "cancelling" || (msg?.ok === true && busy === null && st !== "printing" && st !== "paused");
+
+  async function run(kind: "pause" | "resume" | "cancel") {
+    if (busy) return;
+    if (
+      kind === "cancel" &&
+      !window.confirm(t("Fermare la stampa?\n\nLa stampa viene annullata e non si può riprendere: la testina si alza e i riscaldatori si spengono."))
+    )
+      return;
+    setBusy(kind);
+    setMsg(null);
+    try {
+      if (kind === "pause") await api.printerPause(machineId);
+      else if (kind === "resume") await api.printerResume(machineId);
+      else await api.printerCancel(machineId);
+      if (alive.current)
+        setMsg({
+          ok: true,
+          text:
+            kind === "cancel"
+              ? t("Stampa fermata. Togli dal piatto quello che è stato stampato prima di avviarne un'altra.")
+              : kind === "pause"
+                ? t("Stampa in pausa.")
+                : t("Stampa ripresa."),
+        });
+    } catch (e) {
+      if (alive.current) setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  }
+
+  return (
+    <div className="send-row print-controls" style={{ flexWrap: "wrap", marginTop: 8 }}>
+      {st === "paused" ? (
+        <button className="btn btn-secondary" disabled={busy !== null} onClick={() => void run("resume")}>
+          {busy === "resume" ? t("Riprendi…") : t("Riprendi")}
+        </button>
+      ) : (
+        <button className="btn btn-secondary" disabled={busy !== null || st !== "printing"} onClick={() => void run("pause")}>
+          {busy === "pause" ? t("Pausa…") : t("Pausa")}
+        </button>
+      )}
+      <button className="btn btn-danger" disabled={busy !== null || stopped} onClick={() => void run("cancel")}>
+        {busy === "cancel" ? t("Fermo…") : t("Ferma la stampa")}
+      </button>
+      <span className="muted small">
+        {t("Hai mandato il file sbagliato o qualcosa non va? Ferma la stampa da qui o dallo schermo della stampante.")}
+      </span>
+      {msg && <div style={{ width: "100%", color: msg.ok ? "var(--ok)" : "var(--err)" }}>{msg.text}</div>}
+    </div>
+  );
+}
+
 function StageBox({ n, title, help, children }: { n: number; title: string; help?: ReactNode; children?: ReactNode }) {
   return (
     <div className="panel guided-step">
@@ -303,6 +373,7 @@ export default function SendPanel({
               {startMsg.text}
             </div>
           )}
+          {process === "fdm" && startMsg?.ok && <PrintControls machineId={machineId} status={printerStatus} />}
           {process === "fdm" && startMsg?.ok && tlMsg && !tlMsg.ok && <div className="status-warn">{tlMsg.text}</div>}
           {process === "fdm" && startMsg?.ok && tlMsg?.ok && <TimelapsePanel machineId={machineId} onlyCurrent />}
           {process === "fdm" && startMsg?.ok && (
@@ -414,6 +485,7 @@ export default function SendPanel({
                 {startMsg && (
                   <div style={{ color: startMsg.ok ? "var(--ok)" : "var(--err)", marginTop: 8 }}>{startMsg.text}</div>
                 )}
+                {startMsg?.ok && <PrintControls machineId={machineId} status={printerStatus} />}
               </>
             ) : (
               <div className="muted">{t("Invia il file alla stampante (passo {{n}}): poi qui scegli le bobine, il timelapse e avvii la stampa.", { n: split.n - 1 })}</div>

@@ -85,6 +85,10 @@ _STATE_MAP = {
     "IDLE_": "idle",
     "RUNNING": "printing",
     "PRINTING": "printing",
+    # avvio: riscaldamento, livellamento, preparazione del file. Per chi
+    # usa OrcaForge e' gia' "in stampa": deve poterla fermare subito.
+    "PREPARE": "printing",
+    "SLICING": "printing",
     "PAUSED": "paused",
     "PAUSE": "paused",
     "STOP": "cancelling",
@@ -94,6 +98,7 @@ _STATE_MAP = {
     "FINISHED": "idle",
     "COMPLETE": "idle",
     "ERROR": "error",
+    "FAILED": "error",
 }
 _STATE_NUM = {0: "idle", 1: "printing", 2: "paused", 3: "cancelling", 4: "error"}
 
@@ -141,6 +146,8 @@ def _state_from(print_payload: Dict[str, Any]):
             return "idle", f"stato non riconosciuto: {raw}"
         if key in ("FINISH", "FINISHED", "COMPLETE"):
             return state, "stampa completata"
+        if key in ("PREPARE", "SLICING"):
+            return state, "preparazione (riscaldamento e livellamento)"
         if key == "ERROR":
             return state, "errore di stampa"
         return state, None

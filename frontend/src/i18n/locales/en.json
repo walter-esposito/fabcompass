@@ -5395,5 +5395,14 @@
   "ruota": "wheel",
   "asse": "axle",
   "corpo": "body",
-  "zampe": "legs"
+  "zampe": "legs",
+  "Fermare la stampa?\n\nLa stampa viene annullata e non si può riprendere: la testina si alza e i riscaldatori si spengono.": "Stop the print?\n\nThe print is cancelled and cannot be resumed: the toolhead lifts and the heaters switch off.",
+  "Stampa fermata. Togli dal piatto quello che è stato stampato prima di avviarne un'altra.": "Print stopped. Remove whatever was printed from the bed before starting another one.",
+  "Stampa in pausa.": "Print paused.",
+  "Stampa ripresa.": "Print resumed.",
+  "Fermo…": "Stopping…",
+  "Ferma la stampa": "Stop the print",
+  "Hai mandato il file sbagliato o qualcosa non va? Ferma la stampa da qui o dallo schermo della stampante.": "Sent the wrong file or something looks wrong? Stop the print here or from the printer's screen.",
+  "Colori caricati nelle testine (letti dalla stampante):": "Colours loaded in the toolheads (read from the printer):",
+  "Colori caricati nelle testine (di esempio: scegli quelli che hai caricato):": "Colours loaded in the toolheads (examples: pick the ones you loaded):"
 }
