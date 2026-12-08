@@ -32,6 +32,9 @@ from typing import Any, Dict, List, Optional, Tuple
 # ereditano da qui (es. "Generic PLA @base").
 _SHARED_VENDORS = ("OrcaFilamentLibrary",)
 _KINDS = ("machine", "process", "filament")
+# chiavi di un modello "include" che non passano al preset che lo include
+_META_KEYS = frozenset(("type", "name", "from", "instantiation", "inherits",
+                        "include", "setting_id"))
 
 
 class PresetError(Exception):
@@ -93,8 +96,20 @@ def flatten(root: Path, vendor: str, kind: str, name: str) -> Dict[str, Any]:
         cur = d.get("inherits") or None
     out: Dict[str, Any] = {}
     for d in reversed(chain):
+        # OrcaSlicer 2.5: parte delle impostazioni sta in modelli a parte
+        # ("include"; es. lo start G-code ufficiale dell'A1 mini in
+        # "... template machine_start_gcode"). Valgono sopra i genitori
+        # e sotto le chiavi del preset stesso. Senza, l'A1 mini usciva
+        # con lo start G-code generico (linea a Y200 su un piatto da 180)
+        # e i colori dipinti dei progetti sparivano.
+        for inc in d.get("include") or []:
+            t = idx.get((kind, str(inc)))
+            if t is None:
+                raise PresetError(f"modello {kind} non trovato in OrcaSlicer: {inc}")
+            out.update({k: v for k, v in t.items() if k not in _META_KEYS})
         out.update(d)
     out.pop("inherits", None)
+    out.pop("include", None)
     return out
 
 

@@ -30,7 +30,7 @@ const JOINTS: { id: Joint; label: string; desc: string }[] = [
   {
     id: "dovetail",
     label: "Coda di rondine",
-    desc: "I pezzi si incastrano facendoli scorrere dall'alto e tengono anche senza colla. Ideale per scatole, pannelli e insegne.",
+    desc: "I pezzi si incastrano facendoli scorrere dall'alto e tengono anche senza colla. Ideale per scatole, pannelli e insegne. Se il modello è più alto del piatto, tra una fila e l'altra ci sono i perni con la colla.",
   },
 ];
 
@@ -360,13 +360,24 @@ function JoinGuide({ res, material }: { res: SplitResult; material: string }) {
     steps.push("Per una giunta definitiva metti anche un po' di colla sulle facce prima di stringere.");
   } else if (joint === "dovetail" && res.dovetails) {
     steps.push("Prova l'incastro a secco: fai scendere un pezzo dall'alto sull'altro, i tenoni scorrono nelle scanalature. Se è duro, passa la carta vetrata sui tenoni.");
-    steps.push("Senza colla si può smontare; con un filo di colla sulle facce diventa definitivo.");
+    if (res.pins) {
+      steps.push(
+        "Monta una fila alla volta partendo dal basso: ogni pezzo scende dall'alto lungo la coda di rondine del vicino e, sotto, sui perni della fila di sotto.",
+      );
+      steps.push(
+        "La coda di rondine tiene i pezzi della stessa fila, non le file tra loro: fra una fila e l'altra ci sono solo i perni, quindi lì metti sempre la colla.",
+      );
+    } else {
+      steps.push("Senza colla si può smontare; con un filo di colla sulle facce diventa definitivo.");
+    }
   }
   if (res.pins) {
     steps.push(
       joint === "pins"
         ? "Prova i perni a secco, senza colla: devono entrare a mano. Se sono stretti, passa la carta vetrata sul perno."
-        : "Dove ci sono i fori per i perni (tagli orizzontali): unisci prima i pezzi dello stesso strato, poi metti uno strato sull'altro con i perni e la colla.",
+        : joint === "dovetail"
+          ? "Prima di appoggiare la fila successiva infila i perni nei fori in cima alla fila di sotto, con la colla."
+          : "Dove ci sono i fori per i perni (tagli orizzontali): unisci prima i pezzi dello stesso strato, poi metti uno strato sull'altro con i perni e la colla.",
     );
   }
   if (joint === "pins" || res.pins) {

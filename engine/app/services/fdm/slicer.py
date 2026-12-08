@@ -77,7 +77,72 @@ _EXIT_CODE_MESSAGES = {
     -10: "il modello (o una prime tower embedded nel file) non sta nel bed: verifica le dimensioni e le impostazioni embedded del 3mf",
     -14: "impossibile caricare il file di input (formato non supportato)",
     -17: "profilo di processo non compatibile con la macchina",
+    -18: "il progetto contiene impostazioni non valide per questa versione di OrcaSlicer",
+    -24: "il progetto e' stato salvato con una versione piu' recente dello slicer",
+    -100: "il primo strato e' vuoto: il pezzo non poggia sul piatto con una faccia piatta. Attiva i supporti o giralo su un lato piatto",
 }
+
+
+# "raft_first_layer_expansion: -1 not in range [0, 3.40282e+38]" (exit -18)
+_OUT_OF_RANGE = re.compile(
+    r"^\s*([A-Za-z0-9_]+): (\S+) not in range \[([-+0-9.eE]+), ([-+0-9.eE]+)\]", re.M)
+
+
+def _clamp_value(v: str, lo: float, hi: float) -> str:
+    try:
+        x = float(v)
+    except ValueError:
+        return v
+    if lo <= x <= hi:
+        return v
+    return _g(min(max(x, lo), hi))
+
+
+def fix_3mf_ranges(src: Union[str, Path], dst: Union[str, Path], log: str) -> bool:
+    """Copia il .3mf in dst riportando dentro i limiti le impostazioni che
+    OrcaSlicer rifiuta (righe "chiave: v not in range [lo, hi]" del log),
+    sia nelle impostazioni del progetto sia in quelle dei singoli oggetti.
+    False se nel log non c'e' niente da sistemare o il file non si apre."""
+    import zipfile
+    bad = {m.group(1): (float(m.group(3)), float(m.group(4)))
+           for m in _OUT_OF_RANGE.finditer(log)}
+    if not bad:
+        return False
+    try:
+        zin = zipfile.ZipFile(src)
+    except (OSError, zipfile.BadZipFile):
+        return False
+    changed = False
+    with zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename.lower().endswith(".config"):
+                text = data.decode("utf-8", errors="replace")
+                new = text
+                if info.filename.lower().endswith("project_settings.config"):
+                    try:
+                        cfg = json.loads(text)
+                    except ValueError:
+                        cfg = None
+                    if isinstance(cfg, dict):
+                        for k, (lo, hi) in bad.items():
+                            v = cfg.get(k)
+                            if isinstance(v, list):
+                                cfg[k] = [_clamp_value(str(x), lo, hi) for x in v]
+                            elif v is not None:
+                                cfg[k] = _clamp_value(str(v), lo, hi)
+                        new = json.dumps(cfg, ensure_ascii=False, indent=4)
+                else:
+                    for k, (lo, hi) in bad.items():
+                        new = re.sub(
+                            r'(key="%s"\s+value=")([^"]*)(")' % re.escape(k),
+                            lambda m: m.group(1) + _clamp_value(m.group(2), lo, hi) + m.group(3),
+                            new)
+                if new != text:
+                    changed = True
+                    data = new.encode("utf-8")
+            zout.writestr(info, data)
+    return changed
 
 
 def _signed_return_code(rc: int) -> int:
@@ -778,21 +843,61 @@ def run_slicer(
     if str(input_path) in args and not any(a.startswith("--allow-rotations") for a in args):
         i = args.index("--arrange") if "--arrange" in args else args.index(str(input_path))
         args[i:i] = ["--allow-rotations=0"]
-    cmd = [exe] + args
+    def _call(cmd_args: List[str]) -> "subprocess.CompletedProcess[str]":
+        try:
+            # utf-8 con sostituzione: i nomi dei progetti (es. "Norée") nel
+            # log non devono far cadere la lettura dell'output (cp1252).
+            return subprocess.run(
+                [exe] + cmd_args,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=t,
+                cwd=str(work_dir),
+                shell=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise FdmSlicerError(
+                f"OrcaSlicer in timeout dopo {t:g} s (timeout nel profilo macchina, slicer.timeout)."
+            ) from exc
 
-    try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=t,
-            cwd=str(work_dir),
-            shell=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise FdmSlicerError(
-            f"OrcaSlicer in timeout dopo {t:g} s (timeout nel profilo macchina, slicer.timeout)."
-        ) from exc
+    proc = _call(args)
+    # Si riprova una volta per ciascun problema noto, soprattutto dei
+    # progetti .3mf scaricati (MakerWorld, Printables), sistemando una
+    # copia del file o le impostazioni.
+    is_3mf = Path(input_path).suffix.lower() == ".3mf"
+    support_mode = (process_overrides or {}).get("supports")
+    for _ in range(3):
+        rc = _signed_return_code(proc.returncode)
+        out = (proc.stdout or "") + (proc.stderr or "")
+        if (rc == -100 and "empty first layer" in out and support_mode != "off"
+                and str(p_preset.get("enable_support")) != "1"):
+            # il pezzo poggia su una punta o una curva (es. Benchy a
+            # fette in piedi): senza supporti il primo strato e' vuoto.
+            # Con i supporti scelti "automatici" li si accende.
+            p_preset["enable_support"] = "1"
+            p_preset["support_type"] = "tree(auto)"
+            process_json.write_text(json.dumps(p_preset, ensure_ascii=False, indent=2),
+                                    encoding="utf-8")
+        elif not is_3mf:
+            break
+        elif (rc == -24 and str(input_path) in args
+              and "--allow-newer-file=1" not in args):
+            # salvato con un Bambu Studio/OrcaSlicer piu' recente
+            i = args.index(str(input_path))
+            args[i:i] = ["--allow-newer-file=1"]
+        elif rc == -18 and _OUT_OF_RANGE.search(out) and str(input_path) in args:
+            # impostazione fuori dai limiti di questa versione (es.
+            # raft_first_layer_expansion -1 = "automatico" in Bambu)
+            fixed = work_dir / ("fixed_" + Path(input_path).name)
+            if not fix_3mf_ranges(input_path, fixed, out):
+                break
+            args[args.index(str(input_path))] = str(fixed)
+            input_path = fixed
+        else:
+            break
+        proc = _call(args)
 
     stdout_tail = _tail(proc.stdout)
     stderr_tail = _tail(proc.stderr)
