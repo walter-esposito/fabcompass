@@ -48,6 +48,7 @@ export default function BrickArtGenerator() {
   const [width, setWidth] = useState(24);
   const [nColors, setNColors] = useState(4);
   const [subject, setSubject] = useState(false);
+  const [close, setClose] = useState(true);
   const [layers, setLayers] = useState(4);
   const [fit, setFit] = useState("normale");
   const [myColors, setMyColors] = useState(false);
@@ -99,6 +100,7 @@ export default function BrickArtGenerator() {
           width,
           nColors,
           subject,
+          close: !subject && close,
           layers,
           fit,
           colors: colorKey ? colorKey.split(",") : [],
@@ -117,7 +119,7 @@ export default function BrickArtGenerator() {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [file, machineId, mode, width, nColors, subject, layers, fit, colorKey]);
+  }, [file, machineId, mode, width, nColors, subject, close, layers, fit, colorKey]);
 
   const hexOf = (c: number) => preview?.colors[c] ?? "#888888";
   const nameOf = (c: number) => {
@@ -242,6 +244,12 @@ export default function BrickArtGenerator() {
                 <input type="checkbox" checked={subject} onChange={(e) => setSubject(e.target.checked)} />{" "}
                 {t("Solo il soggetto (tolgo lo sfondo)")}
               </label>
+              {!subject && (
+                <label className="small">
+                  <input type="checkbox" checked={close} onChange={(e) => setClose(e.target.checked)} />{" "}
+                  {t("Avvicina al soggetto (più bottoncini per il viso, meno per lo sfondo)")}
+                </label>
+              )}
               <label className="small">
                 <input type="checkbox" checked={myColors} onChange={(e) => setMyColors(e.target.checked)} />{" "}
                 {t("Uso i colori dei miei filamenti")}
@@ -282,14 +290,14 @@ export default function BrickArtGenerator() {
                 <label>
                   {t("Quanti colori")}
                   <select value={nColors} onChange={(e) => setNColors(Number(e.target.value))}>
-                    {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                    {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
                       <option key={n} value={n}>
                         {n}
                       </option>
                     ))}
                   </select>
                   <span className="muted small">
-                    {t("Per un ritratto ne servono 7: sfondo, pelle, capelli, bocca, vestiti e accessori hanno ognuno il suo colore.")}
+                    {t("Per un ritratto ne servono da 7 a 10: sfondo, pelle, capelli, bocca, vestiti e accessori hanno ognuno il suo colore. Due colori simili puoi stamparli con lo stesso filamento.")}
                   </span>
                 </label>
               )}

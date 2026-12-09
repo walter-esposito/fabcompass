@@ -211,6 +211,7 @@ export interface BrickArtOptions {
   width: number;
   nColors: number;
   subject: boolean;
+  close: boolean;
   layers: number;
   fit: string;
   colors: string[];
@@ -1056,6 +1057,7 @@ export const api = {
     form.append("width", String(o.width));
     form.append("n_colors", String(o.nColors));
     form.append("subject", String(o.subject));
+    form.append("close", String(o.close));
     form.append("layers", String(o.layers));
     form.append("fit", o.fit);
     form.append("colors", o.colors.join(","));

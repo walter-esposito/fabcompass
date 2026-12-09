@@ -5536,6 +5536,7 @@
   "Larghezza (bottoncini)": "Width (studs)",
   "{{w}} bottoncini (circa {{cm}} cm)": "{{w}} studs (about {{cm}} cm)",
   "Solo il soggetto (tolgo lo sfondo)": "Subject only (remove the background)",
+  "Avvicina al soggetto (più bottoncini per il viso, meno per lo sfondo)": "Zoom in on the subject (more studs for the face, fewer for the background)",
   "Uso i colori dei miei filamenti": "Use the colors of my filaments",
   "Togli il colore": "Remove the color",
   "+ colore": "+ color",
@@ -5611,5 +5612,5 @@
   "Sto disegnando il fumetto…": "Drawing the cartoon…",
   "Trasformala in fumetto": "Turn it into a cartoon",
   "L'IA sta ridisegnando la foto a fumetto…": "The AI is redrawing the photo as a cartoon…",
-  "Per un ritratto ne servono 7: sfondo, pelle, capelli, bocca, vestiti e accessori hanno ognuno il suo colore.": "A portrait needs 7: background, skin, hair, mouth, clothes and accessories each get their own colour."
+  "Per un ritratto ne servono da 7 a 10: sfondo, pelle, capelli, bocca, vestiti e accessori hanno ognuno il suo colore. Due colori simili puoi stamparli con lo stesso filamento.": "A portrait needs 7 to 10: background, skin, hair, mouth, clothes and accessories each get their own colour. Two similar colours can be printed with the same filament."
 }

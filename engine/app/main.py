@@ -3044,7 +3044,7 @@ async def fdm_brickart_preview(file: UploadFile = File(...), machine_id: str = F
                                mode: str = Form("mosaico"), width: int = Form(24),
                                n_colors: int = Form(4), subject: bool = Form(False),
                                layers: int = Form(4), fit: str = Form("normale"),
-                               colors: str = Form("")) -> dict:
+                               colors: str = Form(""), close: bool = Form(False)) -> dict:
     """colors: facoltativo, i colori dei filamenti separati da virgola (#rrggbb)."""
     bed = _split_bed(machine_id)
     data = await file.read()
@@ -3053,7 +3053,7 @@ async def fdm_brickart_preview(file: UploadFile = File(...), machine_id: str = F
     cols = [c.strip() for c in colors.split(",") if re.fullmatch(r"#[0-9A-Fa-f]{6}", c.strip())]
     try:
         res = await asyncio.to_thread(fdm_brickart.build, data, mode, width, n_colors, subject, layers,
-                                      cols or None, fit, (bed[0], bed[1]))
+                                      cols or None, fit, (bed[0], bed[1]), True, close)
     except fdm_brickart.BrickArtError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rid = uuid.uuid4().hex[:10]

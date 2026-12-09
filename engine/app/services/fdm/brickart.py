@@ -39,6 +39,7 @@ RUNS = (8, 6, 4, 3, 2, 1)      # lunghezze delle piastrine 1xN
 MIN_W, MAX_W = 8, 48           # bottoncini in larghezza
 MAX_H = 64
 MAX_LAYERS = 8                 # strati del rilievo sopra la base
+MAX_COLORS = 12                # colori al massimo (poi si possono unire)
 PX = 8                         # pixel per bottoncino per la foto «a fumetto»
 PLATE_H = B.HEIGHTS["piastrina"]
 DENSITY = 1.24                 # g/cm3 (PLA)
@@ -52,8 +53,8 @@ class BrickArtError(ValueError):
 
 # ------------------------------------------------------------ dalla foto alla griglia
 
-def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optional[List[str]]
-          ) -> Tuple[np.ndarray, np.ndarray, Image.Image, List[str]]:
+def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optional[List[str]],
+          close: bool = False) -> Tuple[np.ndarray, np.ndarray, Image.Image, List[str]]:
     """(indice colore per cella o -1 se vuota, palette RGB, foto usata, note)."""
     notes: List[str] = []
     try:
@@ -71,6 +72,20 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     else:
         rgb = cutout.rgb_on_white(im) if cutout.has_alpha(im) else im.convert("RGB")
         mask = np.ones((rgb.height, rgb.width), bool)
+    fg0 = _subject(data, rgb.size) if not subject else None
+    if fg0 is not None and close:
+        # Avvicina al soggetto (2026-12-09): con lo sfondo intero il viso
+        # occupava meta' della larghezza, cioe' la meta' dei bottoncini, e
+        # perdeva dettaglio; si tiene un bordo di sfondo attorno al soggetto.
+        ys, xs = np.nonzero(fg0)
+        m = int(0.06 * max(xs.max() - xs.min(), ys.max() - ys.min()))
+        x0, x1 = max(0, xs.min() - m), min(rgb.width, xs.max() + 1 + m)
+        y0, y1 = max(0, ys.min() - m), min(rgb.height, ys.max() + 1 + m)
+        if (x1 - x0) * (y1 - y0) < 0.9 * rgb.width * rgb.height:
+            rgb = rgb.crop((int(x0), int(y0), int(x1), int(y1)))
+            mask = mask[y0:y1, x0:x1]
+            fg0 = fg0[y0:y1, x0:x1]
+            notes.append("Ho avvicinato l'inquadratura al soggetto: più bottoncini per il viso, meno per lo sfondo.")
     w = int(min(MAX_W, max(MIN_W, width)))
     h = int(max(1, round(w * rgb.height / max(1, rgb.width))))
     if h > MAX_H:
@@ -90,7 +105,7 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     # sfocato, meta' della foto, si prendeva quasi tutti i colori e il viso
     # si rovinava): il contrasto si misura sul soggetto, lo sfondo si semplifica a poche zone piatte e nella scelta
     # dei colori pesa un quarto.
-    fg = _subject(data, rgb.size) if not subject else None
+    fg = fg0
     if fg is not None:
         fg = np.asarray(Image.fromarray(fg.astype(np.uint8) * 255).resize((hw, hh), Image.BILINEAR)) > 127
         soft = np.asarray(work.filter(ImageFilter.MedianFilter(5)), np.float32)
@@ -116,7 +131,7 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
             if len(back) > keep:
                 back = back[np.random.default_rng(0).choice(len(back), keep, replace=False)]
             sample = np.concatenate([big[bm & fg], back])
-        pal = _palette(sample, int(min(8, max(2, n_colors))))
+        pal = _palette(sample, int(min(MAX_COLORS, max(2, n_colors))))
     lab_px = rgb_to_lab(big.reshape(-1, 3))
     lab_pal = rgb_to_lab(pal)
     lbl = np.empty(len(lab_px), np.uint8)
@@ -395,12 +410,13 @@ def _piece_volume(length: int) -> float:
 
 def build(data: bytes, mode: str = "mosaico", width: int = 24, n_colors: int = 4, subject: bool = False,
           layers: int = 4, colors: Optional[List[str]] = None, fit: str = "normale",
-          bed: Tuple[float, float] = (180.0, 180.0), with_plates: bool = True) -> Dict[str, object]:
+          bed: Tuple[float, float] = (180.0, 180.0), with_plates: bool = True,
+          close: bool = False) -> Dict[str, object]:
     if mode not in ("mosaico", "rilievo"):
         raise BrickArtError("Modo sconosciuto: «mosaico» o «rilievo».")
     if fit not in B.FIT:
         raise BrickArtError("Incastro sconosciuto.")
-    cells, pal, rgb, notes = _grid(data, width, n_colors, subject, colors)
+    cells, pal, rgb, notes = _grid(data, width, n_colors, subject, colors, close)
     hexes = [h.upper() for h in cutout.hex_colors(pal)]
     levels = None
     if mode == "rilievo":
