@@ -17,8 +17,8 @@ import BusyIndicator from "../../components/BusyIndicator";
 // rilievi; "sagoma" per il soggetto intero. "Mettila di fronte" solo per
 // l'oggetto 3D.
 
-type Mode = "frontale" | "testo" | "pupazzetto";
-export type AssistStyle = "oggetto" | "sagoma" | "disegno" | "foto" | "pupazzetto";
+type Mode = "frontale" | "testo" | "pupazzetto" | "fumetto";
+export type AssistStyle = "oggetto" | "sagoma" | "disegno" | "foto" | "pupazzetto" | "fumetto";
 
 // Pupazzetto da foto (2026-12-01): com'è la persona, a pulsanti. Senza
 // questi dettagli il modello perde la persona (provato: un uomo diventato
@@ -78,6 +78,12 @@ const STYLE_TEXT: Record<AssistStyle, { hint: string; placeholder: string; wait:
     placeholder: "es. un cane che sorride, primo piano",
     wait: "Attendi: quando è pronta, l'immagine prende il posto della foto.",
   },
+  // Mattoncini da una foto (2026-12-09): la foto a colori pieni e bordi netti
+  fumetto: {
+    hint: "La stessa foto ridisegnata a colori pieni e bordi netti: ogni bottoncino cade su un colore pulito.",
+    placeholder: "",
+    wait: "Quando è pronta, la foto a fumetto prende il posto della tua e il set si rifà da solo.",
+  },
   pupazzetto: {
     hint: "Altri dettagli da tenere, se servono (facoltativo)",
     placeholder: "es. cappello rosso, orecchini, maglia a righe",
@@ -109,6 +115,7 @@ export default function ImageAssist({
   const txt = STYLE_TEXT[style];
   const front = style === "oggetto";
   const figure = style === "pupazzetto";
+  const toon = style === "fumetto";
   const [fig, setFig] = useState<Record<string, string>>({ barba: "no", occhiali: "no" });
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
@@ -124,7 +131,7 @@ export default function ImageAssist({
     setErr("");
     setBusy(mode);
     onBusy?.(true);
-    const source = mode === "frontale" || mode === "pupazzetto" ? original ?? value : undefined;
+    const source = mode === "frontale" || mode === "pupazzetto" || mode === "fumetto" ? original ?? value : undefined;
     try {
       const r = await api.imageGen({
         mode,
@@ -163,7 +170,9 @@ export default function ImageAssist({
   return (
     <details className="image-assist" open={figure || undefined}>
       <summary>
-        {figure
+        {toon
+          ? t("Trasformala in fumetto con l'IA, per colori più netti (facoltativo)")
+          : figure
           ? t("Trasforma la foto in un pupazzetto con l'IA")
           : front
           ? t("Aiutati con l'IA: mettila di fronte o creala da una descrizione (facoltativo)")
@@ -214,7 +223,20 @@ export default function ImageAssist({
               ))}
             </div>
           )}
-          {!figure && (
+          {toon && (
+            <div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!(original ?? value) || busy !== null}
+                onClick={() => void run("fumetto", 42)}
+              >
+                {busy === "fumetto" ? t("Sto disegnando il fumetto…") : t("Trasformala in fumetto")}
+              </button>{" "}
+              <span className="muted small">{!(original ?? value) ? t("Prima carica la foto qui sopra.") : t(txt.hint)}</span>
+            </div>
+          )}
+          {!figure && !toon && (
           <label>
             {front ? t("Oppure descrivi cosa vuoi stampare") : t("Descrivi l'immagine che ti serve")}
             <input
@@ -238,8 +260,8 @@ export default function ImageAssist({
               />
             </label>
           )}
-          {!figure && <div className="muted small">{t(txt.hint)}</div>}
-          <div>
+          {!figure && !toon && <div className="muted small">{t(txt.hint)}</div>}
+          {!toon && <div>
             {figure ? (
               <>
                 <button
@@ -266,7 +288,7 @@ export default function ImageAssist({
                 {busy === "testo" ? t("Sto creando l'immagine…") : t("Crea l'immagine")}
               </button>
             )}
-          </div>
+          </div>}
           {busy && (
             <BusyIndicator
               label={
@@ -274,6 +296,8 @@ export default function ImageAssist({
                   ? t("L'IA sta girando la foto…")
                   : busy === "pupazzetto"
                   ? t("L'IA sta disegnando il pupazzetto…")
+                  : busy === "fumetto"
+                  ? t("L'IA sta ridisegnando la foto a fumetto…")
                   : t("L'IA sta creando l'immagine…")
               }
               expectedS={lastSecs()}

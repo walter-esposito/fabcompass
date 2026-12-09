@@ -5,6 +5,7 @@ import Wizard from "../../components/Wizard";
 import BusyIndicator from "../../components/BusyIndicator";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
+import ImageAssist from "./ImageAssist";
 import type { FdmMachine } from "./types";
 
 // Mattoncini da una foto (2026-12-09): la foto diventa un set di piastrine da
@@ -40,6 +41,9 @@ export default function BrickArtGenerator() {
   const [machineId, setMachineId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [photoUrl, setPhotoUrl] = useState("");
+  // la foto in base64 per l'aiuto con l'IA («Trasformala in fumetto»)
+  const [photoB64, setPhotoB64] = useState("");
+  const [uploads, setUploads] = useState(0);
   const [mode, setMode] = useState<"mosaico" | "rilievo">("mosaico");
   const [width, setWidth] = useState(24);
   const [nColors, setNColors] = useState(4);
@@ -163,9 +167,34 @@ export default function BrickArtGenerator() {
               </label>
               <label>
                 {t("Foto o disegno")}
-                <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setFile(f);
+                    setPhotoB64("");
+                    setUploads((n) => n + 1);
+                    if (f) {
+                      const r = new FileReader();
+                      r.onload = () => setPhotoB64(String(r.result).split(",")[1] ?? "");
+                      r.readAsDataURL(f);
+                    }
+                  }}
+                />
               </label>
               {photoUrl && <img className="brick-photo" src={photoUrl} alt={t("La foto scelta")} />}
+              <ImageAssist
+                key={uploads}
+                style="fumetto"
+                value={photoB64}
+                onChange={(b64) => {
+                  setPhotoB64(b64);
+                  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+                  const type = b64.startsWith("/9j/") ? "image/jpeg" : "image/png";
+                  setFile(new File([bin], type === "image/jpeg" ? "foto.jpg" : "foto.png", { type }));
+                }}
+              />
               <p className="muted small">
                 {t("Vengono meglio i soggetti semplici e ben illuminati: un logo, un personaggio, un animale, un'icona. Pochi bottoncini di larghezza vogliono dire pochi dettagli.")}
               </p>

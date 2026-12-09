@@ -242,6 +242,23 @@ def figurine(photo: bytes, details: Optional[dict] = None, seed: int = 42) -> by
     return generate(FIGURINE_PROMPT.format(extra=figurine_details(details)), ref=photo, seed=seed)
 
 
+# Foto «a fumetto» per i mattoncini (2026-12-09, idea dell'utente): la stessa
+# foto ridisegnata a zone di colore piatte e bordi netti, cosi' ogni
+# bottoncino cade su un colore pieno. Si nominano gli accessori colorati
+# perche' il modello piccolo tende a spegnerli (le cuffie arancioni).
+CARTOON_PROMPT = (
+    "Redraw the reference image as a clean flat cartoon illustration with the same composition, framing "
+    "and subject: same face, same expression, same hairstyle, same clothes and accessories. Large areas of "
+    "solid flat color, bold clean dark outlines, no gradients, no texture, no photo noise, at most two tones "
+    "per area. Keep the original colors but make them clear and vivid; every colored object (clothes, "
+    "headphones, glasses, hats, toys) keeps its own distinct color. Simple plain background in one soft color.")
+
+
+def cartoon(photo: bytes, seed: int = 42) -> bytes:
+    """La foto ridisegnata a fumetto (colori pieni, bordi netti)."""
+    return generate(CARTOON_PROMPT, ref=photo, seed=seed)
+
+
 def timed(fn, *args, **kw):
     t = time.time()
     png = fn(*args, **kw)

@@ -29,7 +29,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import trimesh
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageFilter
 
 from . import bricks3d as B
 from . import cutout
@@ -85,10 +85,8 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     # bottoncino prende il colore che ha piu' pixel nella sua zona.
     hw, hh = w * PX, h * PX
     work = rgb.resize((hw, hh), Image.LANCZOS)
-    work = ImageOps.autocontrast(work, cutoff=0.5)
-    work = ImageEnhance.Color(work).enhance(1.1)
     work = work.filter(ImageFilter.MedianFilter(5))
-    big = np.asarray(work, np.float32)
+    big = _stretch(_balance(np.asarray(work, np.float32)))
     bm = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((hw, hh), Image.BILINEAR)) > 127
     cover = bm.reshape(h, PX, w, PX).mean(axis=(1, 3))
     m = cover >= 0.5
@@ -132,6 +130,25 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     return out, pal[used], rgb, notes
 
 
+def _balance(a: np.ndarray, amount: float = 0.6) -> np.ndarray:
+    """Toglie in parte la dominante di colore (webcam e luci calde): porta la
+    media dei tre canali verso il grigio, al 60% per non spegnere la foto."""
+    m = a.reshape(-1, 3).mean(0)
+    g = float(m.mean())
+    return (a * (1 + amount * (g / np.maximum(m, 1.0) - 1))).clip(0, 255)
+
+
+def _stretch(a: np.ndarray) -> np.ndarray:
+    """Contrasto sulla sola luminosità, uguale sui tre canali: l'autocontrast
+    canale per canale spostava la tinta (uno sfondo grigio-verde diventava
+    turchese, 2026-12-09)."""
+    lum = a @ np.array([0.299, 0.587, 0.114], np.float32)
+    lo, hi = np.percentile(lum, [0.5, 99.5])
+    if hi - lo < 1:
+        return a
+    return ((a - lo) * (255.0 / (hi - lo))).clip(0, 255)
+
+
 def _palette(a: np.ndarray, k: int, min_share: float = 0.004) -> np.ndarray:
     """k colori della foto, dal più chiaro al più scuro. Parte dai colori più
     lontani fra loro (pesati per quanto ce n'è), non dai quantili: così un
@@ -143,8 +160,12 @@ def _palette(a: np.ndarray, k: int, min_share: float = 0.004) -> np.ndarray:
     mean = np.zeros((len(uniq), 3))
     np.add.at(mean, inv, a)
     mean /= cnt[:, None]
+    # i colori vivi (cuffie arancioni) contano piu' dei grigi dello sfondo:
+    # su un ritratto lo sfondo sfocato si prendeva quasi tutti i colori
+    sat = (mean.max(1) - mean.min(1)) / 255.0
+    boost = 1.0 + 4.0 * sat
     keep = cnt >= max(1, min_share * len(a))
-    cand, wt = (mean[keep], cnt[keep].astype(float)) if keep.sum() >= k else (mean, cnt.astype(float))
+    cand, wt = (mean[keep], (cnt * boost)[keep]) if keep.sum() >= k else (mean, cnt * boost)
     c = [cand[wt.argmax()]]
     while len(c) < min(k, len(cand)):
         d = np.min(((cand[:, None] - np.array(c)[None]) ** 2).sum(-1), 1)
@@ -155,7 +176,8 @@ def _palette(a: np.ndarray, k: int, min_share: float = 0.004) -> np.ndarray:
         for j in range(len(c)):
             sel = lab == j
             if sel.any():
-                c[j] = (mean[sel] * cnt[sel, None]).sum(0) / cnt[sel].sum()
+                ww = cnt[sel] * boost[sel]
+                c[j] = (mean[sel] * ww[:, None]).sum(0) / ww.sum()
     return c[np.argsort(-(c @ np.array([0.299, 0.587, 0.114])))].astype(np.float32)
 
 

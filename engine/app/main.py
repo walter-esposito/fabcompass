@@ -5756,7 +5756,8 @@ def optional_model_remove(model_id: str) -> dict:
 
 
 class ImageGenRequest(BaseModel):
-    # "frontale": la foto rimessa di fronte; "testo": immagine da una descrizione
+    # "frontale": la foto rimessa di fronte; "testo": immagine da una descrizione;
+    # "pupazzetto"; "fumetto": la foto a colori pieni (mattoncini)
     mode: str
     image: Optional[str] = None      # base64 (PNG/JPEG) per "frontale"
     prompt: Optional[str] = None     # descrizione per "testo"
@@ -5782,6 +5783,10 @@ def fdm_imagegen(body: ImageGenRequest) -> dict:
                 raise ValueError("Carica prima la foto della persona.")
             png, secs = imagegen.timed(imagegen.figurine, _b64.b64decode(body.image), body.details,
                                        seed=body.seed)
+        elif body.mode == "fumetto":
+            if not body.image:
+                raise ValueError("Carica prima una foto.")
+            png, secs = imagegen.timed(imagegen.cartoon, _b64.b64decode(body.image), seed=body.seed)
         elif body.mode == "testo":
             png, secs = imagegen.timed(imagegen.from_text, body.prompt or "", seed=body.seed,
                                        style=body.style)
