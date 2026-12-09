@@ -345,7 +345,7 @@ def start_upload(machine, mid: str, name: str, data: bytes) -> dict:
 # --- Avvio dalla memoria (2026-11-23, services/cnc/makera_play) -----------
 # La macchina SI MUOVE: l'interfaccia chiede prima le conferme di sicurezza.
 
-_KNOWN: dict = {}  # (mid, percorso) -> analisi dei file mandati da OrcaForge
+_KNOWN: dict = {}  # (mid, percorso) -> analisi dei file mandati da FabCompass
 
 
 def start_play(machine, mid: str, rel: str) -> dict:

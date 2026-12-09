@@ -168,7 +168,7 @@ def model_thumb(slug: str) -> Image.Image:
     import httpx
     kind = K.clothes_index()[slug]["kind"]
     url = f"https://models.vinish.dev/{VINISH_FOLDER[kind]}/{slug}.webp"
-    r = httpx.get(url, timeout=30, headers={"User-Agent": "OrcaForge"})
+    r = httpx.get(url, timeout=30, headers={"User-Agent": "FabCompass"})
     r.raise_for_status()
     im = Image.open(io.BytesIO(r.content)).convert("RGBA")
     if slug == "flannel-shirt":

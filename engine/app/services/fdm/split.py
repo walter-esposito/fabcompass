@@ -83,7 +83,7 @@ def _clean(m: trimesh.Trimesh) -> trimesh.Trimesh:
 
 # ------------------------------------------------ progetti .3mf (2026-12-07)
 # I 3MF scaricati (MakerWorld ecc.) non sono "compilati": contengono i
-# modelli 3D con colori e impostazioni, e OrcaForge li prepara ogni volta.
+# modelli 3D con colori e impostazioni, e FabCompass li prepara ogni volta.
 # Per cambiarne la misura si scala la trasformazione di ogni oggetto nella
 # build, cosi' colori dipinti, parti e impostazioni restano com'erano.
 

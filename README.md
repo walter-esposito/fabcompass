@@ -1,10 +1,13 @@
-# OrcaForge
+# FabCompass
 
 **Stampa 3D, CNC e laser in un solo programma, guidato passo passo. Gratis, per sempre.**
 
-OrcaForge è pensato per chi ha una stampante 3D, una piccola CNC o un laser
+> Fino alla 0.3.0-beta si chiamava **OrcaForge**: è lo stesso progetto con un nome nuovo.
+> Le impostazioni, le calibrazioni e i lavori già salvati restano dove sono.
+
+FabCompass è pensato per chi ha una stampante 3D, una piccola CNC o un laser
 e vuole *fare delle cose*, non studiare cinque programmi diversi. Scegli
-cosa vuoi ottenere, rispondi a poche domande e OrcaForge prepara il file e
+cosa vuoi ottenere, rispondi a poche domande e FabCompass prepara il file e
 lo manda alla macchina. Chi arriva dalla stampa 3D trova la CNC spiegata con
 le stesse parole, e viceversa.
 
@@ -60,10 +63,10 @@ I modelli usati e le loro licenze sono elencati più sotto, in
 
 ## Macchine compatibili
 
-OrcaForge prepara il file per **qualsiasi stampante FDM**. Quello che può fare
+FabCompass prepara il file per **qualsiasi stampante FDM**. Quello che può fare
 dopo dipende dalla stampante:
 
-| Collegamento | Esempi | Cosa fa OrcaForge |
+| Collegamento | Esempi | Cosa fa FabCompass |
 |---|---|---|
 | Klipper / Moonraker | Snapmaker U1, Voron, Qidi, Sovol SV08, Creality K1/K2 (root) | Controllo completo |
 | Bambu Lab in LAN | A1, A1 mini, P1S, X1C, H2D | Controllo completo |
@@ -87,7 +90,7 @@ Ultima verifica completa: 6 dicembre 2026.
 | Bambu Lab A1 mini | Stampe complete |
 | Makera Z1 Pro (CNC) | Collegamento, stato, movimento degli assi, luce, soffio d'aria sul pezzo, ionizzatore, ventola della macchina, elenco dei file, fotocamera. **Una lavorazione completa non è ancora stata fatta.** |
 | Makera Carvera e Carvera Air (CNC e modulo laser) | **Mai provate su una macchina vera.** Ogni comando (modello, corsa degli assi, luce, aspiratore, aria compressa, ventola, cambio utensile, sonda, memoria) è controllato sul firmware ufficiale di Makera e su un simulatore. |
-| Laser galvo con scheda JCZ/EZCAD2 (ComMarker B4 e laser UV/verdi) e foto nel cristallo K9 | **Nessun lavoro laser vero.** Collegamento diretto via USB senza EZCAD: protocollo, luce rossa, punti e asse Z provati solo sul simulatore della scheda. Sul B4 (fibra 1064 nm) OrcaForge usa solo la luce rossa; dentro il cristallo servono laser verdi o UV. |
+| Laser galvo con scheda JCZ/EZCAD2 (ComMarker B4 e laser UV/verdi) e foto nel cristallo K9 | **Nessun lavoro laser vero.** Collegamento diretto via USB senza EZCAD: protocollo, luce rossa, punti e asse Z provati solo sul simulatore della scheda. Sul B4 (fibra 1064 nm) FabCompass usa solo la luce rossa; dentro il cristallo servono laser verdi o UV. |
 
 **Prove automatiche (senza macchine)**
 
@@ -123,6 +126,10 @@ Ultima verifica completa: 6 dicembre 2026.
   ma nessun pezzo è ancora stato stampato e montato: il gioco degli
   incastri (0,15 mm per lato) va confermato con una stampa vera. Le
   macchie di colore dipinte su superfici curve non si dividono ancora.
+- **Mattoncini da una foto:** la foto diventa un set di piastrine da
+  costruzione con istruzioni strato per strato e piatti per colore, ma
+  nessuna piastrina è ancora stata stampata: l'incastro con i mattoncini
+  veri va confermato con una stampa di prova.
 
 ## Installazione
 
@@ -130,18 +137,18 @@ Scarica l'installatore per Windows dalla pagina
 [Releases](../../releases) e avvialo. Al primo avvio una breve guida
 controlla che sul PC ci sia tutto (OrcaSlicer per la stampa 3D).
 
-Durante la beta OrcaForge è disponibile solo per **Windows**. Le versioni
+Durante la beta FabCompass è disponibile solo per **Windows**. Le versioni
 per **macOS** e **Linux** arriveranno appena si esce dalla beta.
 
 ## Gratis, per sempre
 
-OrcaForge è e resterà gratuito, senza pubblicità e senza link di
+FabCompass è e resterà gratuito, senza pubblicità e senza link di
 affiliazione nel programma. È software libero: puoi leggerne il codice,
 modificarlo e ridistribuirlo secondo la licenza.
 
 ### Come sostenere il progetto
 
-Non serve spendere niente. Se OrcaForge ti è utile:
+Non serve spendere niente. Se FabCompass ti è utile:
 
 - **iscriviti al canale YouTube [Walter Maker Labs](https://www.youtube.com/@waltermakerlabs)**:
   lì provo le macchine che uso davvero, con misure, errori e risultati reali;
@@ -152,7 +159,7 @@ Non serve spendere niente. Se OrcaForge ti è utile:
 Se vuoi contribuire attivamente e far progredire il progetto più
 velocemente, **[abbonati al canale](https://www.youtube.com/@waltermakerlabs/join)**
 (abbonamento facoltativo, a pagamento). L'abbonamento non dà niente in più
-nel programma: OrcaForge resta uguale e gratuito per tutti.
+nel programma: FabCompass resta uguale e gratuito per tutti.
 
 ## Per sviluppatori
 
@@ -179,7 +186,7 @@ Test del motore: `python -m pytest tests` dentro `engine/`.
 
 ## Progetti di terze parti
 
-OrcaForge esiste grazie a molti progetti aperti. Grazie a tutti i loro
+FabCompass esiste grazie a molti progetti aperti. Grazie a tutti i loro
 autori. Qui l'elenco in breve; licenze, versioni e dettagli d'uso sono in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
@@ -192,7 +199,7 @@ autori. Qui l'elenco in breve; licenze, versioni e dettagli d'uso sono in
 | [OpenSCAD](https://openscad.org) | Modelli .scad con misure modificabili (si installa a parte) | GPL-2.0+ |
 | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | Esegue sul PC i modelli che disegnano le immagini | MIT |
 
-**Stampanti e servizi con cui OrcaForge parla in rete**
+**Stampanti e servizi con cui FabCompass parla in rete**
 
 | Progetto | A cosa serve | Licenza |
 |---|---|---|
@@ -251,10 +258,10 @@ autori. Qui l'elenco in breve; licenze, versioni e dettagli d'uso sono in
 
 ## Licenza
 
-OrcaForge è software libero rilasciato con licenza **GNU AGPL-3.0** (vedi
+FabCompass è software libero rilasciato con licenza **GNU AGPL-3.0** (vedi
 [LICENSE](LICENSE)). Copyright © 2026 Walter Esposito.
 
-OrcaForge **non incorpora** il codice di OrcaSlicer, Spoolman o degli altri
+FabCompass **non incorpora** il codice di OrcaSlicer, Spoolman o degli altri
 strumenti: li usa "a distanza", OrcaSlicer come **programma esterno** (riga di
 comando), Spoolman e le stampanti via **REST/HTTP**. Restano quindi programmi
 separati, ciascuno con la propria licenza; non c'è linking né codice copiato.

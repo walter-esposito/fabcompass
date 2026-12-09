@@ -85,7 +85,7 @@ export default function ImportPage() {
       })
       .catch(() => {
         if (!alive.current) return;
-        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
+        setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova."));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -183,7 +183,7 @@ export default function ImportPage() {
           <div className="overline">{t("Risorse")}</div>
           <h1>{t("Importa progetto")}</h1>
           <p className="sub">
-            {t("Importa un progetto (es. da Makerables) con file, istruzioni e allegati: OrcaForge lo prepara per la macchina scelta, ti mostra l'anteprima 3D e da qui puoi provare l'invio o mandarlo davvero alla macchina.")}
+            {t("Importa un progetto (es. da Makerables) con file, istruzioni e allegati: FabCompass lo prepara per la macchina scelta, ti mostra l'anteprima 3D e da qui puoi provare l'invio o mandarlo davvero alla macchina.")}
           </p>
         </div>
       </header>

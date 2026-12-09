@@ -160,7 +160,7 @@ def mesh_to_binary_stl(meshes: Sequence[Mesh]) -> bytes:
     nrm = np.where(ln > 0, nrm / np.where(ln > 0, ln, 1), 0).astype(np.float32)
     rec = np.zeros(len(tri), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
     rec["n"], rec["v"] = nrm, tri
-    return b"OrcaForge foto".ljust(80, b" ") + np.uint32(len(tri)).tobytes() + rec.tobytes()
+    return b"FabCompass foto".ljust(80, b" ") + np.uint32(len(tri)).tobytes() + rec.tobytes()
 
 
 def _bounds(meshes: Sequence[Mesh]) -> Tuple[float, float, float]:

@@ -59,7 +59,7 @@ class GrblLaserPost:
         lines.append("G21")            # mm
         lines.append("G90")            # coordinate assolute
         lines.append("G17")            # piano XY
-        lines.append(f"; OrcaForge - Grbl laser: S = potenza % x {int(self.s_max)}/100 ($30={int(self.s_max)}): controlla $30 con $$")
+        lines.append(f"; FabCompass - Grbl laser: S = potenza % x {int(self.s_max)}/100 ($30={int(self.s_max)}): controlla $30 con $$")
         for mv in moves:
             if mv.comment:
                 lines.append(f"; {mv.comment}")
@@ -129,7 +129,7 @@ class MakeraLaserPost:
         lines.append("G21")            # mm
         lines.append("G90")            # coordinate assolute
         lines.append("G17")            # piano XY
-        lines.append("; OrcaForge - Makera laser: S = potenza % 0-100")
+        lines.append("; FabCompass - Makera laser: S = potenza % 0-100")
         lines.append("M321")           # ENTRA in laser mode (offset G92.5 Z0 working surface)
         from ..cnc.makera_post import comment  # righe <= 63 caratteri (firmware Z1)
         for mv in moves:

@@ -116,7 +116,7 @@ export default function LaserPage() {
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
       .catch(() =>
-        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")),
+        setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")),
       );
     api.tools().then((tl) => setTools(tl.filter((x) => x.type === "laser"))).catch(() => undefined);
     api
@@ -230,7 +230,7 @@ export default function LaserPage() {
               : tab === "idee"
               ? t("Portachiavi, targhette, sottobicchieri, segnalibri, scritte piene e i tuoi disegni: con copie e incastro sul foglio.")
               : tab === "foglio"
-              ? t("Metti insieme oggetti diversi (idee, foto e i tuoi disegni) sullo stesso foglio: OrcaForge li incastra da solo per usare meno materiale.")
+              ? t("Metti insieme oggetti diversi (idee, foto e i tuoi disegni) sullo stesso foglio: FabCompass li incastra da solo per usare meno materiale.")
               : tab === "prova"
               ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
               : tab === "cristallo"
@@ -524,7 +524,7 @@ export default function LaserPage() {
                 <div className="status-err">
                   {error}
                   <div className="small">
-                    {t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}
+                    {t("Se l'errore si ripete, riavvia FabCompass e riprova.")}
                   </div>
                 </div>
               )}

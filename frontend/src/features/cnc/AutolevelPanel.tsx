@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api, type HeightMapInfo } from "../../api/client";
 
 // Mappa del piano (2026-11-21): per i PCB. La sonda tocca la basetta su una
-// griglia, poi OrcaForge corregge la Z del lavoro. Serve la sonda (pinza a
+// griglia, poi FabCompass corregge la Z del lavoro. Serve la sonda (pinza a
 // coccodrillo sulla fresa + piastrina o filo sulla basetta).
 
 export default function AutolevelPanel({

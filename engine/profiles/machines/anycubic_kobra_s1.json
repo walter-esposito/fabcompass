@@ -41,5 +41,5 @@
   },
   "file_extension": ".gcode",
   "limits": {},
-  "notes": "Volume e profili dal profilo ufficiale OrcaSlicer 'Anycubic Kobra S1 0.4 nozzle' (250x250x250, letto 2026-11-02). Controllo da OrcaForge con Rinkhals (Moonraker, porta 7125): firmware S1 2.7.0.9 / 2.7.2.7 testati dal progetto Rinkhals. Da verificare su macchina reale."
+  "notes": "Volume e profili dal profilo ufficiale OrcaSlicer 'Anycubic Kobra S1 0.4 nozzle' (250x250x250, letto 2026-11-02). Controllo da FabCompass con Rinkhals (Moonraker, porta 7125): firmware S1 2.7.0.9 / 2.7.2.7 testati dal progetto Rinkhals. Da verificare su macchina reale."
 }

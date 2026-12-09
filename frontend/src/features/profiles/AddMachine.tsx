@@ -131,7 +131,7 @@ function Added({ machine, onMore }: { machine: MachineProfile; onMore: () => voi
         )}
         {suggested && (
           <li>
-            {t("Se è già accesa e nella tua rete Wi-Fi, cercala qui sotto: OrcaForge trova l'indirizzo da solo.")}
+            {t("Se è già accesa e nella tua rete Wi-Fi, cercala qui sotto: FabCompass trova l'indirizzo da solo.")}
             <NetworkScan focus={machine.id} compact />
           </li>
         )}
@@ -314,7 +314,7 @@ function PrinterCatalog({
             </label>
           )}
           {variant.multi_extruder && (
-            <div className="hint-warn small">{t("Stampante a più testine: OrcaForge la usa con i profili ufficiali, ma i progetti a più colori vanno controllati bene nell'anteprima.")}</div>
+            <div className="hint-warn small">{t("Stampante a più testine: FabCompass la usa con i profili ufficiali, ma i progetti a più colori vanno controllati bene nell'anteprima.")}</div>
           )}
           <div className="conn-actions">
             {variant.added ? (
@@ -326,7 +326,7 @@ function PrinterCatalog({
             )}
           </div>
           <p className="muted small">
-            {t("Le stampanti incluse in OrcaForge (Snapmaker U1, Bambu Lab A1 Mini, Anycubic Kobra) sono state provate davvero; quelle del catalogo usano gli stessi profili ufficiali di OrcaSlicer ma non le abbiamo provate una per una: fai una prova piccola la prima volta.")}
+            {t("Le stampanti incluse in FabCompass (Snapmaker U1, Bambu Lab A1 Mini, Anycubic Kobra) sono state provate davvero; quelle del catalogo usano gli stessi profili ufficiali di OrcaSlicer ma non le abbiamo provate una per una: fai una prova piccola la prima volta.")}
           </p>
         </div>
       )}

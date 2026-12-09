@@ -50,7 +50,7 @@ export default function ColorSplitGenerator() {
         setMachines(fdm);
         setMachineId((cur) => cur || fdm[0]?.id || "");
       })
-      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
+      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -167,7 +167,7 @@ export default function ColorSplitGenerator() {
       steps={[
         {
           title: t("Il modello a colori"),
-          help: t("Carica un modello a più colori: OrcaForge lo divide in un pezzo per colore. Ogni pezzo si stampa con un filamento solo, senza cambi colore e senza spreco di plastica, anche su una stampante a un colore. Poi i pezzi si incastrano."),
+          help: t("Carica un modello a più colori: FabCompass lo divide in un pezzo per colore. Ogni pezzo si stampa con un filamento solo, senza cambi colore e senza spreco di plastica, anche su una stampante a un colore. Poi i pezzi si incastrano."),
           content: (
             <>
               <label>
@@ -245,7 +245,7 @@ export default function ColorSplitGenerator() {
         },
         {
           title: t("I pezzi"),
-          help: t("Un pezzo (o un gruppo di pezzi) per colore. Le sedi e i denti per montarli li ha già fatti OrcaForge, con un piccolo gioco perché entrino senza forzare."),
+          help: t("Un pezzo (o un gruppo di pezzi) per colore. Le sedi e i denti per montarli li ha già fatti FabCompass, con un piccolo gioco perché entrino senza forzare."),
           content: preview ? (
             <>
               <ul className="cs-colors">
@@ -310,7 +310,7 @@ export default function ColorSplitGenerator() {
               <p className="muted small">
                 {t("Il gioco giusto dipende dalla stampante: con la")}{" "}
                 <Link to="/fdm?tab=calibra&idea=incastri">{t("Prova degli incastri")}</Link>{" "}
-                {t("OrcaForge lo regola sulla tua.")}
+                {t("FabCompass lo regola sulla tua.")}
               </p>
             </>
           ) : (

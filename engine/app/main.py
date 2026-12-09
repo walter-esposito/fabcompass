@@ -1,4 +1,4 @@
-"""OrcaForge Engine - API REST (MVP: CNC; fase 2: laser).
+"""FabCompass Engine - API REST (MVP: CNC; fase 2: laser).
 
 Esecuzione:  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 """
@@ -57,6 +57,7 @@ from .services.fdm import presets as fdm_presets
 from .services.fdm import catalog as fdm_catalog
 from .services.fdm import mixcolor
 from .services.fdm import calibration as fdm_calib
+from .services.fdm import brickart as fdm_brickart
 from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.fdm import kitcard as fdm_kitcard
@@ -227,7 +228,7 @@ async def _lifespan(_app: FastAPI):
         _JOBS.flush()
 
 
-app = FastAPI(title="OrcaForge Engine", version="0.0.1", lifespan=_lifespan)
+app = FastAPI(title="FabCompass Engine", version="0.0.1", lifespan=_lifespan)
 
 # cristallo K9 e laser galvo JCZ via USB (2026-12-06)
 from .routes_galvo import router as _galvo_router  # noqa: E402
@@ -321,8 +322,8 @@ class OpenUrlIn(BaseModel):
 def open_url(body: OpenUrlIn, request: Request) -> dict:
     """Programma installato (beta, 2026-12-01): i link esterni (scaricare
     OrcaSlicer, YouTube...) si aprono nel browser di sistema, non in una
-    finestrella dentro OrcaForge. Solo http/https e solo dalla pagina di
-    OrcaForge stessa."""
+    finestrella dentro FabCompass. Solo http/https e solo dalla pagina di
+    FabCompass stessa."""
     origin = request.headers.get("origin") or ""
     if origin and not re.match(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
         raise HTTPException(status_code=403, detail="origine non ammessa")
@@ -631,7 +632,7 @@ class CncUploadJobIn(BaseModel):
 
 @app.post("/api/cnc/machines/{machine_id}/files/upload-job")
 def cnc_files_upload_job(machine_id: str, body: CncUploadJobIn) -> dict:
-    """Manda il G-code di un lavoro OrcaForge (CNC o laser) alla Z1."""
+    """Manda il G-code di un lavoro FabCompass (CNC o laser) alla Z1."""
     job = _JOBS.get(body.job_id)
     if not job or not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="G-code del lavoro non disponibile")
@@ -1711,7 +1712,7 @@ def laser_ideas_svg(body: LaserIdeaIn) -> Response:
     machine = _laser_machine(body.machine_id)
     try:
         prog, _placed, _sheet = _laser_idea_program(body, machine)
-        svg = laser_raster.program_svg(prog, f"OrcaForge - {body.kind}")
+        svg = laser_raster.program_svg(prog, f"FabCompass - {body.kind}")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     name = re.sub(r"[^a-z0-9_-]+", "_", body.kind.lower()) or "laser"
@@ -3006,7 +3007,7 @@ async def fdm_colorsplit_job(body: _ColorSplitJobBody) -> dict:
     _split_bed(body.machine_id)   # 404 se non e' una stampante FDM
     cached = _CSPLIT_CACHE.get(body.id)
     if cached is None:
-        raise HTTPException(status_code=410, detail="La divisione non c'è più (OrcaForge è stato riavviato): "
+        raise HTTPException(status_code=410, detail="La divisione non c'è più (FabCompass è stato riavviato): "
                                                     "torna al passo dei pezzi e rifalla.")
     col = next((c for c in cached["res"]["colors"] if c["ext"] == body.ext), None)
     if col is None or not 0 <= body.plate < len(col["plates"]):
@@ -3016,6 +3017,104 @@ async def fdm_colorsplit_job(body: _ColorSplitJobBody) -> dict:
     job_id = uuid.uuid4().hex[:8]
     suffix = "" if len(col["plates"]) == 1 else f"_{body.plate + 1}"
     design_name = f"fdm_{job_id}_{cached['stem']}_{col['name'].replace(' ', '_')}{suffix}.stl"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, col["plates"][body.plate])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# ------------------------------------------------ mattoncini da una foto (2026-12-09)
+# La foto diventa un set di piastrine da costruzione (services/fdm/brickart.py):
+# anteprima con istruzioni strato per strato, poi un piatto per volta per
+# colore (stesso contratto di POST /api/fdm/jobs).
+
+_BRICK_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+
+
+@app.post("/api/fdm/brickart/preview")
+async def fdm_brickart_preview(file: UploadFile = File(...), machine_id: str = Form(...),
+                               mode: str = Form("mosaico"), width: int = Form(24),
+                               n_colors: int = Form(4), subject: bool = Form(False),
+                               layers: int = Form(4), fit: str = Form("normale"),
+                               colors: str = Form("")) -> dict:
+    """colors: facoltativo, i colori dei filamenti separati da virgola (#rrggbb)."""
+    bed = _split_bed(machine_id)
+    data = await file.read()
+    if len(data) > 30 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Foto troppo grande (al massimo 30 MB).")
+    cols = [c.strip() for c in colors.split(",") if re.fullmatch(r"#[0-9A-Fa-f]{6}", c.strip())]
+    try:
+        res = await asyncio.to_thread(fdm_brickart.build, data, mode, width, n_colors, subject, layers,
+                                      cols or None, fit, (bed[0], bed[1]))
+    except fdm_brickart.BrickArtError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rid = uuid.uuid4().hex[:10]
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(file.filename or "foto").stem)[:40] or "foto"
+    _BRICK_CACHE[rid] = {"res": res, "stem": stem}
+    while len(_BRICK_CACHE) > 4:
+        _BRICK_CACHE.popitem(last=False)
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    return {
+        "id": rid, "mode": res["mode"], "studs": res["studs"], "layers": res["layers"], "size": res["size"],
+        "colors": res["colors"], "base_color": res["base_color"], "pieces": res["pieces"], "notes": res["notes"],
+        "steps": [{"layer": st["layer"], "count": st["count"], "parts": st["parts"],
+                   "map_png_b64": b64(st["map_png"])} for st in res["steps"]],
+        "preview": [{"layer": pv["layer"], "color": pv["color"], "stl_b64": b64(pv["stl"])} for pv in res["preview"]],
+        "parts": [{"color": c["color"], "hex": c["hex"], "name": c["name"], "parts": c["parts"],
+                   "pieces": c["pieces"], "grams": c["grams"],
+                   "plates": [{"filename": f"{stem}_mattoncini_{c['name'].replace(' ', '_')}"
+                                           f"{'' if len(c['plates']) == 1 else '_' + str(i + 1)}.stl",
+                               "size": c["plate_sizes"][i]} for i in range(len(c["plates"]))]}
+                  for c in res["parts"]],
+    }
+
+
+def _brick_plate(rid: str, color: int, plate: int):
+    cached = _BRICK_CACHE.get(rid)
+    if cached is None:
+        raise HTTPException(status_code=410, detail="Il set non c'è più (FabCompass è stato riavviato): "
+                                                    "torna al primo passo e rifallo.")
+    col = next((c for c in cached["res"]["parts"] if c["color"] == color), None)
+    if col is None or not 0 <= plate < len(col["plates"]):
+        raise HTTPException(status_code=404, detail="Piatto non trovato.")
+    return cached, col
+
+
+@app.get("/api/fdm/brickart/{rid}/plate/{color}/{plate}")
+async def fdm_brickart_plate(rid: str, color: int, plate: int) -> Response:
+    cached, col = _brick_plate(rid, color, plate)
+    suffix = "" if len(col["plates"]) == 1 else f"_{plate + 1}"
+    name = f"{cached['stem']}_mattoncini_{col['name'].replace(' ', '_')}{suffix}.stl"
+    return Response(content=col["plates"][plate], media_type="model/stl",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class _BrickJobBody(BaseModel):
+    id: str
+    color: int
+    plate: int = 0
+    machine_id: str
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/brickart/job", status_code=202)
+async def fdm_brickart_job(body: _BrickJobBody) -> dict:
+    """Prepara un piatto (un colore) del set `id`."""
+    _split_bed(body.machine_id)
+    cached, col = _brick_plate(body.id, body.color, body.plate)
+    machine = MACHINES[body.machine_id]
+    overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    suffix = "" if len(col["plates"]) == 1 else f"_{body.plate + 1}"
+    design_name = f"fdm_{job_id}_{cached['stem']}_mattoncini_{col['name'].replace(' ', '_')}{suffix}.stl"
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_bytes, col["plates"][body.plate])
@@ -3291,7 +3390,7 @@ def add_my_machine(body: _MineBody) -> dict:
 
 @app.delete("/api/my-machines/{machine_id}")
 def remove_my_machine(machine_id: str) -> dict:
-    """Toglie dalle mie macchine (il profilo di serie resta in OrcaForge)."""
+    """Toglie dalle mie macchine (il profilo di serie resta in FabCompass)."""
     _mine_payload()
     my_machines.remove(machine_id)
     return _mine_payload()
@@ -3352,7 +3451,7 @@ async def delete_user_machine(machine_id: str) -> dict:
     if machine_id not in MACHINES:
         raise HTTPException(status_code=404, detail="machine not found")
     if machine_id in _BUILTIN_MACHINES:
-        raise HTTPException(status_code=409, detail="le macchine incluse in OrcaForge non si possono togliere")
+        raise HTTPException(status_code=409, detail="le macchine incluse in FabCompass non si possono togliere")
     MACHINES.pop(machine_id, None)
     try:
         (_config.USER_MACHINES_DIR / f"{machine_id}.json").unlink()
@@ -3472,7 +3571,7 @@ def fdm_mixing_preview(body: _MixPreviewBody) -> dict:
 # Progetto .3mf preparato per una stampante (feedback 2026-11-23: un .3mf
 # della Kobra X aperto con la U1 scelta). Lo slicing usa SEMPRE i profili
 # della stampante scelta: qui si dice per quale stampante era il file e a
-# quale stampante di OrcaForge corrisponde, cosi' l'interfaccia lo spiega.
+# quale stampante di FabCompass corrisponde, cosi' l'interfaccia lo spiega.
 def _match_fdm_machine(info: Dict[str, str]) -> Optional[str]:
     pid = info.get("printer_settings_id", "").lower()
     model = info.get("printer_model", "").lower()
@@ -3667,7 +3766,7 @@ def _generator_3mf(body, objs: list, colors: dict, extra: Optional[list] = None)
     if _check_face_down(body):
         objs = _flip_face_down(objs)
     objs = list(objs) + list(extra or [])
-    return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
+    return color_export.write_3mf(objs, colors, assembly_name="FabCompass",
                                   copies=_check_copies(body))
 
 
@@ -4867,9 +4966,9 @@ def _launch(cmd: List[str]) -> None:
 
 
 # --- «Disegna un pezzo con Claude Code» (2026-11-29) ------------------------
-# OrcaForge prepara Documenti/OrcaForge/Pezzi su misura con un CLAUDE.md
+# FabCompass prepara Documenti/FabCompass/Pezzi su misura con un CLAUDE.md
 # scritto dai dati veri delle stampanti; Claude Code (dell'utente) disegna in
-# OpenSCAD e fa preparare la stampa a OrcaForge (POST /api/fdm/jobs). Vedi
+# OpenSCAD e fa preparare la stampa a FabCompass (POST /api/fdm/jobs). Vedi
 # services/claude_workspace.py.
 
 
@@ -4920,8 +5019,8 @@ async def claude_workspace_create(body: ClaudeWorkspaceIn, request: Request) -> 
     return {**out, "openscad": openscad.find()}
 
 
-# --- Claude Code dentro OrcaForge (2026-11-29) -----------------------------
-# Chat «Descrivi il pezzo»: OrcaForge avvia Claude Code dell'utente senza
+# --- Claude Code dentro FabCompass (2026-11-29) -----------------------------
+# Chat «Descrivi il pezzo»: FabCompass avvia Claude Code dell'utente senza
 # finestra nella cartella «Pezzi su misura» (services/claude_runner.py).
 
 
@@ -5168,9 +5267,9 @@ def claude_workspace_open() -> dict:
 
 @app.post("/api/fdm/jobs/{job_id}/handoff")
 async def fdm_handoff(job_id: str, action: str = Query(..., pattern="^(slicer|folder)$")) -> dict:
-    """Stampanti senza invio da OrcaForge (es. Kobra X: in LAN parla solo
+    """Stampanti senza invio da FabCompass (es. Kobra X: in LAN parla solo
     con lo slicer del produttore). Il G-code viene copiato in
-    Documenti/OrcaForge con un nome leggibile, poi:
+    Documenti/FabCompass con un nome leggibile, poi:
     - action=slicer: si apre nello slicer del produttore (Anycubic Slicer
       Next), da cui si invia alla stampante in LAN;
     - action=folder: si apre la cartella col file selezionato, per
@@ -5432,7 +5531,7 @@ def _photo_3mf(body: PhotoParamsIn, p, r: dict) -> bytes:
             for i, (v, f) in enumerate(r["meshes"])]
     if body.mode == "litofania":
         return color_export.write_3mf(objs, {0: _hex_color_norm(body.litho_color)},
-                                      assembly_name="OrcaForge")
+                                      assembly_name="FabCompass")
     if body.mode in ("mosaico", "cmy"):
         # parte 0 = lastra / base bianca, le altre = un colore ciascuna
         # (dentro la lastra o sopra la base): i pezzi vuoti si saltano
@@ -5441,16 +5540,16 @@ def _photo_3mf(body: PhotoParamsIn, p, r: dict) -> bytes:
         objs = [(names[i], i, v.tolist(), f.tolist())
                 for i, (v, f) in enumerate(r["meshes"]) if len(f)]
         return color_export.write_3mf(objs, {i: c for i, c in enumerate(p.colors)},
-                                      assembly_name="OrcaForge")
+                                      assembly_name="FabCompass")
     if body.mode == "colori":
         # parte 1 bianco (lastra), 2-4 ciano/magenta/giallo dentro la lastra
         names = ("bianco", "ciano", "magenta", "giallo")
         objs = [(names[i], i, v.tolist(), f.tolist())
                 for i, (v, f) in enumerate(r["meshes"]) if len(f)]
         return color_export.write_3mf(objs, {i: c for i, c in enumerate(p.colors)},
-                                      assembly_name="OrcaForge")
+                                      assembly_name="FabCompass")
     colors = {i: c for i, c in enumerate(p.colors)}
-    return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
+    return color_export.write_3mf(objs, colors, assembly_name="FabCompass",
                                   layer_changes=r["changes"],
                                   manual_change=body.manual_change)
 
@@ -5613,7 +5712,7 @@ def _retro_3mf(body: RetroIn, model: "signs3d.Model") -> bytes:
         colors = {i: c for i, c in enumerate(model.colors)}
     else:
         colors = {0: model.colors[0]}
-    return color_export.write_3mf(objs, colors, assembly_name="OrcaForge",
+    return color_export.write_3mf(objs, colors, assembly_name="FabCompass",
                                   copies=_check_copies(body))
 
 
@@ -5786,7 +5885,7 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
 
 
 # --------------------------------------------------------------------------
-# Piatto con oggetti diversi (fdm/plate.py, 2026-12-06): idee di OrcaForge
+# Piatto con oggetti diversi (fdm/plate.py, 2026-12-06): idee di FabCompass
 # e file STL/3MF dell'utente, disposti da soli sul piatto della stampante;
 # quello che non ci sta va su un altro piatto.
 #   POST /api/fdm/plate/upload  -> salva un file (id = hash), misure
@@ -6091,7 +6190,7 @@ async def fdm_photo_palette(body: PhotoPaletteIn) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not body.spoolman:
         return out
-    # bobine di OrcaForge (2026-11-22; Spoolman, se collegato, sincronizzato prima)
+    # bobine di FabCompass (2026-11-22; Spoolman, se collegato, sincronizzato prima)
     await spools_svc.sync()
     spools = [s for s in spools_svc.list_spools() if s.get("color")]
     if not spools:
@@ -6815,7 +6914,7 @@ async def test_credential(name: str, body: _CredentialBody) -> dict:
 
 # ---------------------------------------------------------------------------
 # Spoolman (gestore bobine open-source): l'utente indica l'URL del proprio
-# server; OrcaForge legge l'inventario e scala il filamento usato. API senza
+# server; FabCompass legge l'inventario e scala il filamento usato. API senza
 # autenticazione (services/spoolman.py), errori mappati (mai HTTP 500).
 # ---------------------------------------------------------------------------
 
@@ -6864,7 +6963,7 @@ class _SpoolCreateBody(BaseModel):
 @app.post("/api/spoolman/spools")
 async def create_spool(body: _SpoolCreateBody) -> dict:
     """Crea una bobina su Spoolman da pochi campi (materiale, peso, colore,
-    fornitore): OrcaForge crea per te fornitore+filamento+bobina."""
+    fornitore): FabCompass crea per te fornitore+filamento+bobina."""
     url = spoolman_svc.get_url()
     if not url:
         raise HTTPException(status_code=409, detail="Spoolman non configurato")
@@ -6927,7 +7026,7 @@ async def set_spool_td(spool_id: int, body: _SpoolTdBody) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Bobine di filamento (2026-11-22): gestite da OrcaForge (services/spools.py),
+# Bobine di filamento (2026-11-22): gestite da FabCompass (services/spools.py),
 # Spoolman facoltativo (sincronizzato se collegato). Errori 404/422/502.
 
 
@@ -6941,7 +7040,7 @@ def _spool_out(s: dict) -> dict:
 
 @app.get("/api/spools")
 async def spools_list(sync: bool = True, archived: bool = False) -> dict:
-    """Bobine di OrcaForge; con sync (default) e Spoolman collegato, prima
+    """Bobine di FabCompass; con sync (default) e Spoolman collegato, prima
     le allinea a Spoolman. spoolman = stato della sincronizzazione."""
     status = await spools_svc.sync() if sync else {"configured": bool(spoolman_svc.get_url())}
     return {"spools": [_spool_out(s) for s in spools_svc.list_spools(include_archived=archived)],
@@ -6999,7 +7098,7 @@ async def delete_spool_local(spool_id: str) -> dict:
 @app.get("/api/spools/slots/{machine_id}")
 async def spool_slots(machine_id: str) -> dict:
     """Cosa c'e' caricato nella stampante (AMS, testine U1...) e, per ogni
-    slot, la bobina di OrcaForge piu' probabile."""
+    slot, la bobina di FabCompass piu' probabile."""
     r = await printer_filaments(machine_id)
     return {"machine_id": machine_id,
             "slots": spools_svc.match_slots(r["filaments"], spools_svc.list_spools())}
@@ -7044,7 +7143,7 @@ def delete_inventory_item(category: str, item_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Accademia: file di prova generati da OrcaForge per le lezioni guidate.
+# Accademia: file di prova generati da FabCompass per le lezioni guidate.
 # ---------------------------------------------------------------------------
 
 
@@ -7511,9 +7610,9 @@ _CONN_NOT_CONFIGURED_DETAIL = "non configurata per il controllo di rete"
 
 
 def _handoff_detail(conn: dict) -> str:
-    """Stampanti senza accesso da OrcaForge (connection.type=handoff)."""
+    """Stampanti senza accesso da FabCompass (connection.type=handoff)."""
     app_name = conn.get("app") or "lo slicer del produttore"
-    return (f"si invia da {app_name} (LAN) o con chiavetta USB: OrcaForge "
+    return (f"si invia da {app_name} (LAN) o con chiavetta USB: FabCompass "
             "prepara il file e lo apre per te")
 def _image_type(data: bytes) -> str:
     """Tipo dell'immagine della fotocamera (PrusaLink restituisce PNG)."""
@@ -7681,7 +7780,7 @@ def list_connections() -> dict:
                 "port": port,
                 "uuid": conn_uuid,
                 "detail": detail,
-                # requisito per il controllo da OrcaForge (es. "rinkhals")
+                # requisito per il controllo da FabCompass (es. "rinkhals")
                 "requires": conn.get("requires"),
             }
         )
@@ -7801,7 +7900,7 @@ def get_network_info() -> dict:
 async def discover_printers(seconds: float = 4.0, wide: bool = False) -> dict:
     """Cerca le stampanti nella rete di casa (annunci Bambu e Makera + prova
     delle porte Moonraker/Bambu/PrusaLink/OctoPrint) e le abbina alle
-    macchine di OrcaForge: linked = gia' collegata a quell'IP, best = la
+    macchine di FabCompass: linked = gia' collegata a quell'IP, best = la
     macchina piu' simile al modello annunciato, catalog_query = cosa
     cercare nel catalogo se non c'e' ancora. wide = anche le altre reti
     del PC (schede virtuali, seconda scheda)."""
@@ -8287,7 +8386,7 @@ async def printer_camera_stream(machine_id: str, camera: Optional[str] = None) -
     )
 
 
-# --- La pagina di OrcaForge servita dal motore (beta con installatore) -----
+# --- La pagina di FabCompass servita dal motore (beta con installatore) -----
 # Nella versione installata non c'e' Vite: il motore serve anche la pagina
 # (frontend/dist, cartella in ORCAFORGE_UI_DIR) dallo stesso indirizzo delle
 # API, cosi' non servono CORS ne' un secondo server. Tutto cio' che non e'

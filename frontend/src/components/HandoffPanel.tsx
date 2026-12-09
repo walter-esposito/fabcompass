@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../api/client";
 
-// Stampanti che OrcaForge non può comandare direttamente (Kobra X: in LAN
+// Stampanti che FabCompass non può comandare direttamente (Kobra X: in LAN
 // accetta solo lo slicer Anycubic, nessuna interfaccia per altri programmi).
 // Il file è già affettato col profilo ufficiale: qui si sceglie come
 // portarlo alla stampante, passo passo.
@@ -67,7 +67,7 @@ export default function HandoffPanel({ jobId, app }: { jobId: string; app: strin
           <li>
             <Trans
               i18nKey="handoff.lan3"
-              defaults="Premi qui sotto: OrcaForge apre il file già pronto in {{app}}, direttamente nell'<em>Anteprima</em> (non serve rifare lo slicing)."
+              defaults="Premi qui sotto: FabCompass apre il file già pronto in {{app}}, direttamente nell'<em>Anteprima</em> (non serve rifare lo slicing)."
               values={{ app }}
               components={{ em: <em /> }}
             />
@@ -94,7 +94,7 @@ export default function HandoffPanel({ jobId, app }: { jobId: string; app: strin
         <ol className="guide-steps">
           <li>{t("Inserisci una chiavetta USB nel PC (formattata FAT32, come quasi tutte).")}</li>
           <li>
-            {t("Premi qui sotto: OrcaForge salva il file e apre la cartella con il file già selezionato.")}
+            {t("Premi qui sotto: FabCompass salva il file e apre la cartella con il file già selezionato.")}
             <div className="conn-actions">
               <button
                 className="btn btn-secondary"

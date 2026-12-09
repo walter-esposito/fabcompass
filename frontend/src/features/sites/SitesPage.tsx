@@ -180,7 +180,7 @@ export default function SitesPage() {
       .catch(() => {
         if (!alive.current) return;
         setMachinesError(
-          t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."),
+          t("Il motore di calcolo non risponde: riavvia FabCompass e riprova."),
         );
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -539,7 +539,7 @@ export default function SitesPage() {
                 {(e.kind === "blocked" || e.kind === "rate_limited") && BROWSER_SEARCH[e.source] && (
                   <span className="muted sites-warn-help">
                     {e.kind === "blocked"
-                      ? t(" Non dipende da OrcaForge né dalla chiave: il sito considera sospetta la rete da cui sei collegato (capita con reti aziendali, pubbliche o dati mobili). Da casa di solito funziona.")
+                      ? t(" Non dipende da FabCompass né dalla chiave: il sito considera sospetta la rete da cui sei collegato (capita con reti aziendali, pubbliche o dati mobili). Da casa di solito funziona.")
                       : t(" Il sito accetta poche ricerche automatiche alla volta.")}{" "}
                     {t("Intanto puoi")}{" "}
                     <a href={BROWSER_SEARCH[e.source](lastQuery || query)} target="_blank" rel="noopener noreferrer">
@@ -961,7 +961,7 @@ export default function SitesPage() {
       {/* ---------------- PORTALI ASSISTITI ---------------- */}
       <h2 className="sites-assisted-title">{t("Altri portali: li apri nel browser")}</h2>
       <p className="muted small sites-assisted-sub">
-        {t("Questi siti non permettono la ricerca automatica: cerchi e scarichi tu dal browser, poi OrcaForge prepara il file per la tua macchina.")}
+        {t("Questi siti non permettono la ricerca automatica: cerchi e scarichi tu dal browser, poi FabCompass prepara il file per la tua macchina.")}
       </p>
       <div className="sites-assisted">
       <MakerablesPanel />

@@ -43,7 +43,7 @@ class GrblPost:
         lines.append("G90")            # coordinate assolute
         lines.append("G94")            # feed per minuto
         lines.append("G17")            # piano XY
-        lines.append("; OrcaForge (scaffold) - verificare limiti macchina prima dell'uso")
+        lines.append("; FabCompass (scaffold) - verificare limiti macchina prima dell'uso")
         for mv in moves:
             if mv.comment:
                 lines.append(f"; {mv.comment}")

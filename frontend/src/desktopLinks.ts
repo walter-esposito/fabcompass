@@ -1,4 +1,4 @@
-// Programma installato (beta, 2026-12-01): nella finestra di OrcaForge i link
+// Programma installato (beta, 2026-12-01): nella finestra di FabCompass i link
 // esterni si aprirebbero in una finestrella senza barra dell'indirizzo; qui
 // li mandiamo al browser di sistema (POST /api/open-url). Nel browser
 // normale (sviluppo) non cambia niente: il motore dice "desktop" solo se e'

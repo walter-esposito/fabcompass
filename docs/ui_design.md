@@ -1,4 +1,4 @@
-# OrcaForge — Design system UI (v2)
+# FabCompass — Design system UI (v2)
 
 Tema **dark industriale**: neutralli blu-grigio profondi con accento arancio caldo.
 Tutta la UI (shell + 12 pagine + componenti condivisi) è restilizzata su questo

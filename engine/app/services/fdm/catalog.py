@@ -1,10 +1,10 @@
-"""Catalogo stampanti di OrcaSlicer -> profili macchina OrcaForge.
+"""Catalogo stampanti di OrcaSlicer -> profili macchina FabCompass.
 
 OrcaSlicer installa i preset ufficiali di ~60 produttori (resources/
 profiles/<Vendor>/machine/*.json, ~780 stampanti con ugello): area di
 stampa, ugello, firmware, procedura di avvio, qualita' e filamenti
 compatibili. Qui li si elenca (catalogo) e da uno si crea un profilo
-OrcaForge che usa i preset di sistema (slicer.system, vedi presets.py):
+FabCompass che usa i preset di sistema (slicer.system, vedi presets.py):
 l'utente sceglie marca -> modello -> ugello e la stampante e' subito
 pronta, senza scrivere JSON.
 
@@ -26,7 +26,7 @@ from . import presets
 # sigle o nomi tecnici).
 _VENDOR_NAMES = {"BBL": "Bambu Lab", "Custom": "Generica (Klipper / Marlin / RRF)"}
 
-# Firmware OrcaSlicer -> dialetto OrcaForge (solo informativo: il G-code
+# Firmware OrcaSlicer -> dialetto FabCompass (solo informativo: il G-code
 # lo scrive OrcaSlicer con la procedura del produttore).
 _FLAVOR = {"klipper": "klipper", "marlin": "marlin", "marlin2": "marlin",
            "reprapfirmware": "reprap", "repetier": "repetier"}
@@ -172,7 +172,7 @@ def _pick(options: List[str], wanted: Any, prefer: List[str]) -> Optional[str]:
 
 
 def make_profile(root: Path, vendor: str, preset: str) -> Dict[str, Any]:
-    """Profilo OrcaForge (dict di MachineProfile) per il preset scelto."""
+    """Profilo FabCompass (dict di MachineProfile) per il preset scelto."""
     idx = _machines(str(root)).get(vendor)
     if not idx or preset not in idx or idx[preset].get("type") != "machine":
         raise CatalogError(f"stampante non trovata nel catalogo di OrcaSlicer: {vendor} / {preset}")
@@ -224,7 +224,7 @@ def make_profile(root: Path, vendor: str, preset: str) -> Dict[str, Any]:
         "catalog": {"source": "orcaslicer", "vendor": vendor, "preset": preset},
         "notes": (f"Aggiunta dal catalogo di OrcaSlicer ({brand} · {preset}): area, ugello, "
                   "procedura di avvio, qualità e filamenti sono quelli ufficiali del produttore "
-                  "inclusi in OrcaSlicer. Non provata su questa macchina da OrcaForge."),
+                  "inclusi in OrcaSlicer. Non provata su questa macchina da FabCompass."),
     }
 
 

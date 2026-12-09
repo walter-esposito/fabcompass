@@ -52,8 +52,8 @@ def test_output_header():
     assert isinstance(gcode, str)
     # estrusione relativa (M83) o assoluta (M82) presente
     assert "M83" in gcode or "M82" in gcode
-    # commento OrcaForge presente
-    assert "OrcaForge gcode nativo (FullControl)" in gcode
+    # commento FabCompass presente
+    assert "FabCompass gcode nativo (FullControl)" in gcode
     # hotend: M104 (set) e/o M109 (attesa) con la temperatura richiesta
     m_hotend = [l for l in gcode.splitlines()
                 if l.startswith(("M104", "M109"))]

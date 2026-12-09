@@ -1,5 +1,5 @@
 """«Disegna un pezzo con Claude Code» (2026-11-29): CLAUDE.md con i dati
-veri delle stampanti e la preparazione della stampa affidata a OrcaForge."""
+veri delle stampanti e la preparazione della stampa affidata a FabCompass."""
 
 from fastapi.testclient import TestClient
 

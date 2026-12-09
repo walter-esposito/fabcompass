@@ -1,0 +1,128 @@
+"""Mattoncini da una foto (services/fdm/brickart.py, 2026-12-09)."""
+
+import io
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+from app.services.fdm import brickart as BA
+
+
+def _photo(w=400, h=300) -> bytes:
+    im = Image.new("RGB", (w, h), (40, 110, 200))
+    d = ImageDraw.Draw(im)
+    d.ellipse([100, 50, 300, 250], fill=(240, 200, 30))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _cover(pieces, z, shape):
+    """Quante volte ogni cella dello strato z e' coperta da un pezzo."""
+    cov = np.zeros(shape, int)
+    col = np.full(shape, -1)
+    for p in pieces:
+        if p["z"] != z:
+            continue
+        for k in range(p["len"]):
+            x, y = (p["x"] + k, p["y"]) if p["dir"] == "x" else (p["x"], p["y"] + k)
+            cov[y, x] += 1
+            col[y, x] = p["color"]
+    return cov, col
+
+
+def test_ogni_cella_ha_un_pezzo_solo_e_del_suo_colore():
+    cells = np.array([[0, 0, 1, 1, 1, -1],
+                      [0, 0, 0, 1, -1, -1],
+                      [2, 2, 2, 2, 2, 2]])
+    pieces = BA.plan(cells, None, base_color=2)
+    assert {p["len"] for p in pieces} <= set(BA.RUNS)
+    base, base_col = _cover(pieces, 0, cells.shape)
+    top, top_col = _cover(pieces, 1, cells.shape)
+    assert (base == (cells >= 0)).all() and (top == (cells >= 0)).all()
+    assert (base_col[cells >= 0] == 2).all()
+    assert (top_col[cells >= 0] == cells[cells >= 0]).all()
+    # base per colonne, foto per righe: si incrociano e tengono il set unito
+    assert {p["dir"] for p in pieces if p["z"] == 0} == {"y"}
+    assert {p["dir"] for p in pieces if p["z"] == 1} == {"x"}
+
+
+def test_misure_delle_piastrine_e_giunte_sfalsate():
+    assert BA._split_run(13, False) == [8, 4, 1]
+    assert BA._split_run(13, True) == [1, 4, 8]
+    cells = np.zeros((2, 13), int)
+    pieces = [p for p in BA.plan(cells, None, 0) if p["z"] == 1]
+    joints = [{p["x"] for p in pieces if p["y"] == r} for r in (0, 1)]
+    assert joints[0] != joints[1]
+
+
+def test_rilievo_strati_alternati_e_pieni_sotto():
+    cells = np.zeros((4, 4), int)
+    levels = np.array([[1, 1, 1, 1], [1, 3, 3, 1], [1, 3, 2, 1], [1, 1, 1, 1]])
+    pieces = BA.plan(cells, levels, 0)
+    assert max(p["z"] for p in pieces) == 3
+    for z in (1, 2, 3):
+        cov, _c = _cover(pieces, z, cells.shape)
+        assert (cov == (levels >= z)).all()
+        assert {p["dir"] for p in pieces if p["z"] == z} == {"x" if z % 2 else "y"}
+
+
+def test_mosaico_da_una_foto():
+    r = BA.build(_photo(), mode="mosaico", width=20, n_colors=2, bed=(180, 180))
+    assert r["studs"] == [20, 15] and r["layers"] == 2
+    assert len(r["colors"]) == 2 and r["pieces"] > 30
+    assert [s["layer"] for s in r["steps"]] == [0, 1]
+    assert r["steps"][1]["map_png"][:4] == b"\x89PNG"
+    assert sum(c["pieces"] for c in r["parts"]) == r["pieces"]
+    assert all(c["plates"] and c["grams"] > 0 for c in r["parts"])
+    assert r["size"][0] == pytest.approx(160.0)
+
+
+def test_colori_scelti_e_foto_rovinata():
+    r = BA.build(_photo(), width=12, colors=["#FFFFFF", "#F0C820", "#2060C0"], with_plates=False)
+    assert "#F0C820" in r["colors"] and "#2060C0" in r["colors"]
+    assert "#FFFFFF" not in r["colors"]         # colore che non serve: tolto
+    with pytest.raises(BA.BrickArtError):
+        BA.build(b"non sono una foto")
+    with pytest.raises(BA.BrickArtError):
+        BA.build(_photo(), mode="statua")
+
+
+def test_api_anteprima_piatto_e_lavoro():
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    with TestClient(main.app) as client:
+        r = client.post("/api/fdm/brickart/preview",
+                        data={"machine_id": "bambu_lab_a1_mini", "width": "16", "n_colors": "2"},
+                        files={"file": ("sole.png", _photo(), "image/png")})
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["steps"][0]["map_png_b64"] and j["preview"]
+        c = j["parts"][0]
+        assert c["plates"][0]["filename"].startswith("sole_mattoncini_")
+        r = client.get(f"/api/fdm/brickart/{j['id']}/plate/{c['color']}/0")
+        assert r.status_code == 200 and len(r.content) > 1000
+        assert client.get(f"/api/fdm/brickart/{j['id']}/plate/{c['color']}/99").status_code == 404
+        assert client.post("/api/fdm/brickart/job", json={"id": "zzz", "color": 0,
+                                                          "machine_id": "bambu_lab_a1_mini"}).status_code == 410
+        assert client.post("/api/fdm/brickart/preview", data={"machine_id": "nope"},
+                           files={"file": ("x.png", _photo(), "image/png")}).status_code == 404
+        r = client.post("/api/fdm/brickart/preview", data={"machine_id": "bambu_lab_a1_mini", "mode": "statua"},
+                        files={"file": ("x.png", _photo(), "image/png")})
+        assert r.status_code == 422
+
+
+def test_un_dettaglio_nero_piccolo_resta_nero():
+    im = Image.new("RGB", (400, 300), (240, 240, 235))
+    d = ImageDraw.Draw(im)
+    d.ellipse([110, 40, 290, 260], fill=(220, 40, 40))
+    d.rectangle([170, 110, 230, 190], fill=(30, 30, 30))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    cells, pal, _rgb, _n = BA._grid(buf.getvalue(), 24, 3, False, None)
+    assert len(pal) == 3
+    assert min(pal.sum(1)) < 200  # c'e' il nero
+    assert (cells == int(np.argmin(pal.sum(1)))).sum() >= 4

@@ -4,7 +4,7 @@ Quattro prove, nell'ordine consigliato da OrcaSlicer (temperatura, flusso,
 pressure advance, retrazione). La CLI di OrcaSlicer non genera le stampe
 di prova (si fanno dal menu dell'app), quindi:
 
-1. OrcaForge crea il modello di prova (STL di soli parallelepipedi che si
+1. FabCompass crea il modello di prova (STL di soli parallelepipedi che si
    toccano, niente booleane: torre a segmenti, blocchi, torre cava,
    colonnine);
 2. lo affetta con il profilo normale della stampante;
@@ -269,14 +269,14 @@ def _fmt(v: float) -> str:
 
 def _pa_cmd(dialect: str, value: float) -> str:
     if dialect == "klipper":
-        return f"SET_PRESSURE_ADVANCE ADVANCE={value:.4f} ; OrcaForge prova PA"
-    return f"M900 K{value:.4f} ; OrcaForge prova PA"
+        return f"SET_PRESSURE_ADVANCE ADVANCE={value:.4f} ; FabCompass prova PA"
+    return f"M900 K{value:.4f} ; FabCompass prova PA"
 
 
 def _retr_cmd(dialect: str, length: float) -> str:
     if dialect == "klipper":
-        return f"SET_RETRACTION RETRACT_LENGTH={length:.2f} ; OrcaForge prova retrazione"
-    return f"M207 S{length:.2f} ; OrcaForge prova retrazione"
+        return f"SET_RETRACTION RETRACT_LENGTH={length:.2f} ; FabCompass prova retrazione"
+    return f"M207 S{length:.2f} ; FabCompass prova retrazione"
 
 
 def segment_index(z: float, base_h: float, seg_h: float, n: int) -> int:
@@ -356,7 +356,7 @@ def _insert_per_height(lines: List[str], sp: Dict[str, Any], dialect: str) -> Tu
                 i = segment_index(z, sp["base_h"], sp["seg_h"], len(sp["values"]))
                 val = sp["values"][i]
                 if val != current:
-                    out.append(f"M104 S{val} ; OrcaForge prova temperatura")
+                    out.append(f"M104 S{val} ; FabCompass prova temperatura")
                     current = val
                     changes += 1
             elif test == "pa":
@@ -376,7 +376,7 @@ def _insert_per_height(lines: List[str], sp: Dict[str, Any], dialect: str) -> Tu
                     if firmware_retract:
                         out.append(_retr_cmd(dialect, val))
                     else:
-                        out.append(f"; OrcaForge prova retrazione {val:.2f} mm")
+                        out.append(f"; FabCompass prova retrazione {val:.2f} mm")
             continue
         if test == "retrazione" and not firmware_retract:
             up = line.upper()

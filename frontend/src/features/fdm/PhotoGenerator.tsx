@@ -242,7 +242,7 @@ export default function PhotoGenerator({ initialKind }: { initialKind?: string }
       const reason = bad[0].reason instanceof Error ? bad[0].reason.message : String(bad[0].reason);
       setTdSaveMsg({
         ok: false,
-        text: t("Salvato in OrcaForge, ma non sulle bobine: {{e}}", { e: reason }),
+        text: t("Salvato in FabCompass, ma non sulle bobine: {{e}}", { e: reason }),
       });
     }
   }

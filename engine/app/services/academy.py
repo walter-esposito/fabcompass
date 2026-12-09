@@ -1,6 +1,6 @@
 """File di prova dell'Accademia (percorsi per imparare CNC, laser, stampa 3D).
 
-Piccoli progetti generati da OrcaForge stesso (nessuna licenza di terzi):
+Piccoli progetti generati da FabCompass stesso (nessuna licenza di terzi):
 - SVG in millimetri (width/height in mm + viewBox 1:1) per CNC e laser:
   ogni forma e' un <path> chiuso, i cerchi sono due archi;
 - STL ASCII per la stampa 3D: unione di parallelepipedi che si toccano

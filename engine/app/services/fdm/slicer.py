@@ -190,7 +190,7 @@ def _nozzle(machine) -> Dict[str, Any]:
 
 def _name(machine) -> str:
     n = _field(machine, "name", None)
-    return str(n) if n else "OrcaForge FDM"
+    return str(n) if n else "FabCompass FDM"
 
 
 def _machine_preset_name(machine) -> str:
@@ -203,7 +203,7 @@ def _machine_preset_name(machine) -> str:
     (src/OrcaSlicer.cpp, check di compatibilita' process/printer dopo
     --load-settings).
     """
-    return f"{_name(machine)} (OrcaForge)"
+    return f"{_name(machine)} (FabCompass)"
 
 
 def _g(v: float) -> str:
@@ -376,7 +376,7 @@ def _apply_process_set(preset: Dict[str, Any],
     layer_height 0.12, sparse_infill_density 100%): process_overrides
     ["process_set"] = {chiave OrcaSlicer: valore stringa}.
 
-    Prima delle impostazioni del job mette quelle di serie di OrcaForge
+    Prima delle impostazioni del job mette quelle di serie di FabCompass
     (PROCESS_DEFAULTS), che il job può sempre cambiare."""
     preset.update(PROCESS_DEFAULTS)
     for k, v in ((process_overrides or {}).get("process_set") or {}).items():
@@ -570,8 +570,8 @@ def convert_binary_stl_to_ascii(src: Union[str, Path],
 
 
 def is_orcaforge_3mf(path: Union[str, Path]) -> bool:
-    """True se il .3mf e' stato scritto da OrcaForge (metadata
-    Application = OrcaForge nel modello principale): i generatori lo
+    """True se il .3mf e' stato scritto da FabCompass (metadata
+    Application = FabCompass nel modello principale): i generatori lo
     centrano sull'origine, quindi va disposto sul piatto dallo slicer."""
     import zipfile
 
@@ -584,7 +584,7 @@ def is_orcaforge_3mf(path: Union[str, Path]) -> bool:
     except (OSError, KeyError, zipfile.BadZipFile):
         return False
     return bool(re.search(
-        r'<metadata name="Application">\s*OrcaForge', head))
+        r'<metadata name="Application">\s*FabCompass', head))
 
 
 def project_filaments(path: Union[str, Path]) -> List[Dict[str, str]]:
@@ -623,7 +623,7 @@ def project_printer(src) -> Dict[str, str]:
     """Stampante e profilo per cui e' stato preparato un progetto .3mf
     (OrcaSlicer / Bambu Studio / Anycubic Slicer Next / Snapmaker Orca),
     da Metadata/project_settings.config. {} se il file non li dichiara
-    (STL, 3MF di OrcaForge o di altri programmi). src: percorso o file
+    (STL, 3MF di FabCompass o di altri programmi). src: percorso o file
     aperto (seekable), letto senza caricarlo tutto in memoria."""
     import zipfile
 
@@ -828,7 +828,7 @@ def run_slicer(
     # Modelli singoli (STL/OBJ/PLY): al centro del piatto. OrcaSlicer lo fa
     # da solo, Anycubic Slicer Next no (il cubo finiva nell'angolo 0,0).
     # I progetti .3mf restano dove li ha messi l'utente; quelli generati da
-    # OrcaForge (portachiavi/QR/biglietto a colori) sono centrati
+    # FabCompass (portachiavi/QR/biglietto a colori) sono centrati
     # sull'origine e senza arrange finirebbero mezzi fuori dal piatto
     # ("Nothing to be sliced" sulla Kobra X).
     if (Path(input_path).suffix.lower() != ".3mf"

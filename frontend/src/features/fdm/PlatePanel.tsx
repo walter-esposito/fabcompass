@@ -8,8 +8,8 @@ import PlateColors, { type ColorChoice } from "./PlateColors";
 import { plateStore, useMerges, usePlate } from "./plateStore";
 import type { FdmMachine } from "./types";
 
-// Piatto con oggetti diversi (2026-12-06): idee di OrcaForge e file
-// STL/3MF/OBJ messi insieme; OrcaForge li dispone da solo in base al
+// Piatto con oggetti diversi (2026-12-06): idee di FabCompass e file
+// STL/3MF/OBJ messi insieme; FabCompass li dispone da solo in base al
 // piatto della stampante e quello che non ci sta va su un altro piatto.
 
 const MACHINE_KEY = "orcaforge.plate.machine";
@@ -60,7 +60,7 @@ export default function PlatePanel() {
           alive.current &&
           setPreviewError(
             t(
-              "Il motore di calcolo non risponde: riavvia OrcaForge e riprova.",
+              "Il motore di calcolo non risponde: riavvia FabCompass e riprova.",
             ),
           ),
       );
@@ -188,7 +188,7 @@ export default function PlatePanel() {
             </div>
             <div className="muted small">
               {t(
-                "OrcaForge dispone gli oggetti da solo in base a questo piatto: quello che non ci sta va su un secondo piatto, mai fuori o tolto.",
+                "FabCompass dispone gli oggetti da solo in base a questo piatto: quello che non ci sta va su un secondo piatto, mai fuori o tolto.",
               )}
             </div>
           </Step>
@@ -329,7 +329,7 @@ export default function PlatePanel() {
             n={2}
             title={t("Gli oggetti del piatto")}
             help={t(
-              "Aggiungi idee di OrcaForge (con il pulsante «Aggiungi al piatto» sotto l'anteprima) o i tuoi file 3D. Per ognuno scegli quante copie.",
+              "Aggiungi idee di FabCompass (con il pulsante «Aggiungi al piatto» sotto l'anteprima) o i tuoi file 3D. Per ognuno scegli quante copie.",
             )}
           >
             <div className="plate-actions">

@@ -4,12 +4,12 @@ import { api, type ClaudeArea, type ClaudeRun } from "../../api/client";
 import type { FdmMachine } from "./types";
 
 // «Descrivi il pezzo e lo disegna Claude» (2026-11-29, richiesta dell'utente:
-// chi non è esperto non deve aprire un terminale). OrcaForge avvia Claude
+// chi non è esperto non deve aprire un terminale). FabCompass avvia Claude
 // Code dell'utente in sottofondo nella cartella «Pezzi su misura»
 // (engine services/claude_runner.py): qui si vedono i passi, la foto del
 // pezzo, le domande di Claude (si risponde nella stessa chat) e alla fine
 // «Vedi l'anteprima e stampa» o «Cambia le misure» nel file OpenSCAD.
-// 2026-11-30: anche Laser e CNC (area): Claude disegna in 2D, OrcaForge
+// 2026-11-30: anche Laser e CNC (area): Claude disegna in 2D, FabCompass
 // unisce taglio (rosso) e incisione (blu) e «Usa questo disegno» lo porta
 // al passo 1 della pagina. Claude non comanda mai la macchina.
 
@@ -31,9 +31,9 @@ const EXAMPLES: Record<ClaudeArea, string[]> = {
   ],
 };
 const INTRO: Record<ClaudeArea, string> = {
-  fdm: "Scrivi cosa ti serve, con le misure che conosci e a cosa serve. Claude lo disegna, lo controlla e OrcaForge prepara la stampa: non serve uscire da qui.",
-  laser: "Scrivi cosa vuoi tagliare o incidere, con le misure e il materiale. Claude fa il disegno, OrcaForge lo controlla (rosso = taglio, blu = incisione) e lo usi qui con un clic.",
-  cnc: "Scrivi il pezzo da fresare, con le misure, il materiale e lo spessore. Claude fa il disegno, OrcaForge lo controlla (rosso = ritaglio, blu = incisione) e lo usi qui con un clic.",
+  fdm: "Scrivi cosa ti serve, con le misure che conosci e a cosa serve. Claude lo disegna, lo controlla e FabCompass prepara la stampa: non serve uscire da qui.",
+  laser: "Scrivi cosa vuoi tagliare o incidere, con le misure e il materiale. Claude fa il disegno, FabCompass lo controlla (rosso = taglio, blu = incisione) e lo usi qui con un clic.",
+  cnc: "Scrivi il pezzo da fresare, con le misure, il materiale e lo spessore. Claude fa il disegno, FabCompass lo controlla (rosso = ritaglio, blu = incisione) e lo usi qui con un clic.",
 };
 const FOOTER: Record<ClaudeArea, string> = {
   fdm: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Pezzi su misura» e non manda mai in stampa: la stampa la avvii tu.",
@@ -259,12 +259,12 @@ export default function ClaudeChat({
             <div className="status-err small">{job.error ?? t("La preparazione non è riuscita.")}</div>
           ) : (
             <div className="muted small">
-              <span className="busy-spin busy-spin-sm" aria-hidden="true" /> {t("OrcaForge sta preparando la stampa…")}
+              <span className="busy-spin busy-spin-sm" aria-hidden="true" /> {t("FabCompass sta preparando la stampa…")}
             </div>
           )}
           {scad && !running && onScad && (
             <button type="button" className="btn btn-secondary" onClick={() => void openScad(scad)}>
-              {t("Cambia le misure in OrcaForge")}
+              {t("Cambia le misure in FabCompass")}
             </button>
           )}
         </div>

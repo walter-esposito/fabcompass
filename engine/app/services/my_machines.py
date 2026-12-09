@@ -1,6 +1,6 @@
 """Le macchine dell'utente (pagina Profili → «Le tue macchine»).
 
-OrcaForge conosce molti profili di serie (Kobra, Genmitsu, Mecpow…), ma
+FabCompass conosce molti profili di serie (Kobra, Genmitsu, Mecpow…), ma
 l'utente vuole vedere solo le sue: quelle aggiunte, quelle collegate e
 quelle scelte (2026-12-02). File: config.MY_MACHINES_PATH = {"ids": [...]}.
 Se il file non c'è ancora, chi chiama passa l'elenco iniziale (aggiunte +

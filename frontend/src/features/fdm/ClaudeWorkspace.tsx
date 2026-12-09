@@ -5,11 +5,11 @@ import type { FdmMachine } from "./types";
 import ClaudeChat from "./ClaudeChat";
 
 // «Non hai il modello? Fallo disegnare a Claude Code» (2026-11-29, idea dal
-// video di Thehandymandad: Claude Code + OpenSCAD + CLAUDE.md). OrcaForge
+// video di Thehandymandad: Claude Code + OpenSCAD + CLAUDE.md). FabCompass
 // prepara la cartella con il CLAUDE.md scritto dai dati veri delle
-// stampanti; Claude disegna, controlla e fa preparare la stampa a OrcaForge,
+// stampanti; Claude disegna, controlla e fa preparare la stampa a FabCompass,
 // che la mostra con anteprima e checklist (link /fdm?job=...). Nessuna IA
-// dentro OrcaForge: Claude Code è dell'utente, OpenSCAD è gratuito.
+// dentro FabCompass: Claude Code è dell'utente, OpenSCAD è gratuito.
 
 const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU"];
 const EXAMPLE =
@@ -108,7 +108,7 @@ export default function ClaudeWorkspace({
       <details className="claude-expert">
         <summary>{t("Per esperti: le stampanti nel CLAUDE.md e Claude Code dal terminale")}</summary>
       <div className="muted small">
-        {t("Scrivi a Claude cosa ti serve: lo disegna in OpenSCAD con le misure modificabili, lo controlla, e OrcaForge prepara la stampa con il profilo della tua stampante. Niente CAD da imparare.")}
+        {t("Scrivi a Claude cosa ti serve: lo disegna in OpenSCAD con le misure modificabili, lo controlla, e FabCompass prepara la stampa con il profilo della tua stampante. Niente CAD da imparare.")}
       </div>
 
       <ol className="claude-ws-steps">
@@ -189,9 +189,9 @@ export default function ClaudeWorkspace({
           </div>
         </li>
         <li>
-          <strong>{t("Stampa da OrcaForge")}</strong>
+          <strong>{t("Stampa da FabCompass")}</strong>
           <div className="muted small">
-            {t("Quando il pezzo è pronto Claude fa preparare la stampa a OrcaForge e ti dà un link: aprilo e trovi anteprima, grammi, costo e checklist. La stampa la avvii tu: Claude non la manda mai da solo. La trovi anche in «Stampe recenti».")}
+            {t("Quando il pezzo è pronto Claude fa preparare la stampa a FabCompass e ti dà un link: aprilo e trovi anteprima, grammi, costo e checklist. La stampa la avvii tu: Claude non la manda mai da solo. La trovi anche in «Stampe recenti».")}
           </div>
         </li>
       </ol>

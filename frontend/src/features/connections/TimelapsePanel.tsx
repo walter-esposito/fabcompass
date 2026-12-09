@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api, type TimelapseInfo } from "../../api/client";
 
 // Timelapse (2026-11-21): una foto ogni N secondi mentre la stampante
-// stampa; a fine stampa OrcaForge monta l'animazione. Si puo' avviare
+// stampa; a fine stampa FabCompass monta l'animazione. Si puo' avviare
 // anche prima della stampa: aspetta che parta.
 
 const INTERVALS = [10, 20, 60];
@@ -87,7 +87,7 @@ export default function TimelapsePanel({ machineId, onlyCurrent = false }: { mac
       )}
       {rec?.error && <div className="muted small">{rec.error}</div>}
       <div className="muted small">
-        {t("Avvialo anche prima di stampare: parte da solo con la stampa e si ferma alla fine. Tieni OrcaForge aperto.")}
+        {t("Avvialo anche prima di stampare: parte da solo con la stampa e si ferma alla fine. Tieni FabCompass aperto.")}
       </div>
       {videos.length > 0 && (
         <div className="timelapse-list">

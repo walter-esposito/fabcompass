@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-USER_AGENT = "OrcaForge/0.1 (https://github.com/walter-esposito/orcaforge; single-user desktop app)"
+USER_AGENT = "FabCompass/0.1 (https://github.com/walter-esposito/fabcompass; single-user desktop app)"
 # 429 (troppe richieste) NON si ritenta subito: riprovare dopo mezzo secondo
 # allunga il blocco; la pausa la gestisce search.py (Retry-After).
 RETRY_STATUS = {500, 502, 503, 504}

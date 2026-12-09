@@ -324,7 +324,7 @@ G1 X4
 
 def test_find_slicer_missing(monkeypatch, tmp_path):
     monkeypatch.delenv("ORCASLICER_PATH", raising=False)
-    machine = _machine(slicer={"executable": "OrcaForge-Slicer-NonEsistente",
+    machine = _machine(slicer={"executable": "FabCompass-Slicer-NonEsistente",
                                "env": "ORCASLICER_PATH",
                                "search_paths": [str(tmp_path / "nessuno")]})
     assert find_slicer(machine) is None
@@ -351,7 +351,7 @@ def test_find_slicer_env_points_to_exe(monkeypatch, tmp_path):
 def test_run_slicer_missing_raises(monkeypatch, tmp_path):
     """Slicer assente -> FdmSlicerError col messaggio standard (mai 500)."""
     monkeypatch.delenv("ORCASLICER_PATH", raising=False)
-    machine = _machine(slicer={"executable": "OrcaForge-Slicer-NonEsistente",
+    machine = _machine(slicer={"executable": "FabCompass-Slicer-NonEsistente",
                                "search_paths": [str(tmp_path)]})
     with pytest.raises(FdmSlicerError, match="OrcaSlicer non trovato"):
         run_slicer(machine, tmp_path / "x.stl", tmp_path / "job")
@@ -528,7 +528,7 @@ def _cube_stl_binary(tmp_path, name="cube_bin.stl"):
     """Cubo 10x10x10 in STL BINARY (stessa geometria del cubo ASCII):
     80-byte header + uint32 LE n_facets + 12 facet da 50 byte (normal
     3*float32 + 3 vertici 3*float32 + attribute uint16)."""
-    header = b"OrcaForge: STL binary di test".ljust(80, b"\x00")
+    header = b"FabCompass: STL binary di test".ljust(80, b"\x00")
     facets = bytearray()
     for a, b, c in _CUBE_FACES:
         facets += struct.pack("<3f", 0.0, 0.0, 0.0)  # normal (test)

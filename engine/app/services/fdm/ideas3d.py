@@ -1,6 +1,6 @@
 """Idee da stampare (2026-11-20): sagoma dalla foto, formine per biscotti,
 timbri, portafoto, vasi e portapenne, scatole con coperchio, medagliette
-per animali, lampada litofania. Codice originale di OrcaForge.
+per animali, lampada litofania. Codice originale di FabCompass.
 
 Usano il motore di signs3d (tela a pixel, extrude chiuso, prism) e si
 registrano nelle sue tabelle KINDS/BUILDERS: l'API e l'interfaccia sono

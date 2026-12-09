@@ -66,7 +66,7 @@ class MakeraPost:
         lines.append("G21")            # mm (default)
         lines.append("G90")            # coordinate assolute (default)
         lines.append("G17")            # piano XY
-        lines.append(comment("OrcaForge - Makera (Smoothieware)"))
+        lines.append(comment("FabCompass - Makera (Smoothieware)"))
         if self.air_assist:
             lines.append(self.air_on)
         for mv in moves:

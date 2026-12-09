@@ -1,4 +1,4 @@
-"""Sessione TCP sul protocollo Makera Z1 (OrcaForge fase 1, modulo CNC).
+"""Sessione TCP sul protocollo Makera Z1 (FabCompass fase 1, modulo CNC).
 
 MakeraLink: connessione TCP (default host:2222, timeout 8 s), handshake
 "model" (riga 0x90 "model = ..."), comandi testuali (frame 0xA2) con

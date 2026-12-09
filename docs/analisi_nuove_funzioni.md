@@ -1,9 +1,9 @@
 # Nuove funzioni per CNC, laser e stampa 3D: analisi (2026-11-21)
 
 Ricerca sul web delle funzioni che i programmi più usati (aperti e
-commerciali) offrono e che OrcaForge non ha ancora. Per ognuna sono
+commerciali) offrono e che FabCompass non ha ancora. Per ognuna sono
 indicati il progetto di riferimento, la sua licenza e la compatibilità con
-la licenza di OrcaForge.
+la licenza di FabCompass.
 
 ## Stato dei lavori («fai tutto», dal 2026-11-21)
 
@@ -29,7 +29,7 @@ la licenza di OrcaForge.
 | L4 | Fotocamera sul laser | **fatto** (pannello «Fotocamera sopra il piano» nei risultati laser: webcam del browser, calibrazione 4 clic, trascina e sposta; niente stampa-e-taglia con segni) |
 | C7 | Quarto asse | **fatto** (pannello «Quarto asse» nel risultato della CNC guidata; serve un controller a 4 assi, da provare su macchina vera) |
 
-## Regole di licenza (OrcaForge resta AGPL-3.0 e gratuito)
+## Regole di licenza (FabCompass resta AGPL-3.0 e gratuito)
 
 | Licenza del componente | Si può usare il codice? | Nota |
 |---|---|---|
@@ -38,13 +38,13 @@ la licenza di OrcaForge.
 | GPL-3.0 (o "GPL-2.0 o successiva") | sì | la sezione 13 di GPL-3 e AGPL-3 permette di combinarle |
 | AGPL-3.0 | sì | stessa licenza |
 | **GPL-2.0 "solo"** | **no** (solo le idee, codice scritto da noi) | non ha il passaggio a GPL-3 |
-| "Gratis solo per uso non commerciale" o "sotto 1 milione di fatturato" | **no** | non è software libero: OrcaForge deve restare libero per tutti |
+| "Gratis solo per uso non commerciale" o "sotto 1 milione di fatturato" | **no** | non è software libero: FabCompass deve restare libero per tutti |
 | Software proprietario (LightBurn, Vectric, Bambu Studio…) | **no** | si possono prendere solo le idee, non codice, testi o grafica |
 
 Come già fatto con OrcaSlicer, un programma esterno lanciato come processo
 separato mantiene la propria licenza. Va comunque scritto nei crediti.
 
-Ricordare anche la sezione 13 della AGPL: OrcaForge si usa via browser,
+Ricordare anche la sezione 13 della AGPL: FabCompass si usa via browser,
 quindi chi lo usa in rete deve poter scaricare il sorgente. Conviene un
 link al codice nella pagina «Informazioni».
 
@@ -58,10 +58,10 @@ codice si legge il file LICENSE del repository.
 
 | # | Funzione | Per chi | Riferimento (licenza) | Compatibile | Sforzo |
 |---|---|---|---|---|---|
-| C1 | **Mappa del piano (autolevel) per PCB e incisioni**: la sonda tocca il pezzo su una griglia e OrcaForge corregge la Z del G-code. Sulle basette bastano pochi centesimi di differenza per rovinare le piste. | chi fa PCB (scheda PCB già presente) | bCNC AutoLevel (GPL-2.0 secondo siti terzi) | **solo l'idea**, codice nostro (G38.2 di Grbl) | medio |
+| C1 | **Mappa del piano (autolevel) per PCB e incisioni**: la sonda tocca il pezzo su una griglia e FabCompass corregge la Z del G-code. Sulle basette bastano pochi centesimi di differenza per rovinare le piste. | chi fa PCB (scheda PCB già presente) | bCNC AutoLevel (GPL-2.0 secondo siti terzi) | **solo l'idea**, codice nostro (G38.2 di Grbl) | medio |
 | C2 | **Simulazione del pezzo finito**: anteprima 3D del materiale dopo la fresatura, con avvisi su dove la fresa entra troppo o non arriva. | tutti, soprattutto i principianti | CAMotics (GPL-2.0 o successiva) | sì; meglio però una simulazione semplice nostra a "mappa di altezze" con numpy, senza dipendenze C++ | medio |
 | C3 | **Rilievo 3D**: fresare in legno un modello STL o una foto come bassorilievo (insegne, litofanie in legno). | chi ha già fatto i primi pezzi | OpenCAMLib (LGPL-2.1, Python, percorsi "waterline" e "drop cutter") | sì | alto |
-| C4 | **V-carve a profondità variabile** (larghezza della linea data dalla profondità) e intarsi a V. | scritte e insegne belle | F-Engrave (GPL-3.0) | sì | medio (prima verificare cosa fa già la fresa a V di OrcaForge) |
+| C4 | **V-carve a profondità variabile** (larghezza della linea data dalla profondità) e intarsi a V. | scritte e insegne belle | F-Engrave (GPL-3.0) | sì | medio (prima verificare cosa fa già la fresa a V di FabCompass) |
 | C5 | **Sgrossatura adattiva**: la fresa lavora con carico costante, più sicura sulle CNC leggere come 3018 e Z1. | chi svuota tasche grandi | FreeCAD CAM Adaptive (LGPL) | sì | alto |
 | C6 | **PCB da file Gerber** (EasyEDA, Eagle, qualsiasi programma), oltre a KiCad. | chi disegna con altri programmi | pcb2gcode (GPL-3.0, da verificare), FlatCAM (MIT secondo siti terzi) | sì | medio |
 | C7 | **Quarto asse / rotativo** per pezzi cilindrici. | avanzati | idea generica | codice nostro | alto, e serve l'hardware |
@@ -80,10 +80,10 @@ codice si legge il file LICENSE del repository.
 
 | # | Funzione | Per chi | Riferimento (licenza) | Compatibile | Sforzo |
 |---|---|---|---|---|---|
-| F1 | **Calibrazioni guidate**: torre delle temperature, flusso, pressure advance, retrazione. OrcaForge genera la stampa di prova, l'utente sceglie il campione migliore e il valore va nel profilo del filamento. La CLI di OrcaSlicer non genera le prove (si fanno dal menu dell'app), quindi le generiamo noi. | tutti dopo le prime stampe | OrcaSlicer calibrazioni (AGPL-3.0, idea e procedure); FullControl (GPL-3.0, **già una dipendenza**) | sì | medio |
+| F1 | **Calibrazioni guidate**: torre delle temperature, flusso, pressure advance, retrazione. FabCompass genera la stampa di prova, l'utente sceglie il campione migliore e il valore va nel profilo del filamento. La CLI di OrcaSlicer non genera le prove (si fanno dal menu dell'app), quindi le generiamo noi. | tutti dopo le prime stampe | OrcaSlicer calibrazioni (AGPL-3.0, idea e procedure); FullControl (GPL-3.0, **già una dipendenza**) | sì | medio |
 | F2 | **Dividere un modello troppo grande** per il piatto (es. A1 mini) in parti con incastri o perni. | chi ha stampanti piccole | trimesh (MIT, già presente), manifold3d (Apache-2.0, da verificare il pacchetto Python). **MeshLib no**: è gratis solo per uso non commerciale | sì | medio |
 | F3 | **Controllo errori con la fotocamera** ("spaghetti"): avvisa o mette in pausa se la stampa si stacca. Il modello gira sul PC, nessuna immagine esce di casa. | tutti quelli con la fotocamera (U1, Bambu) | Obico (AGPL-3.0, stessa licenza; modello eseguibile in locale); PrintGuard (licenza da verificare) | Obico sì | alto |
-| F4 | **Timelapse** della stampa con le foto della fotocamera già lette da OrcaForge. | per divertimento e condivisione | moonraker-timelapse (GPL-3.0, plugin lato stampante), ffmpeg | sì | basso-medio |
+| F4 | **Timelapse** della stampa con le foto della fotocamera già lette da FabCompass. | per divertimento e condivisione | moonraker-timelapse (GPL-3.0, plugin lato stampante), ffmpeg | sì | basso-medio |
 | F5 | **Coda di stampa** e più stampanti insieme (un mini "print farm"). | chi ha più stampanti | idea generica | codice nostro | medio |
 | F6 | **Costo della stampa**: grammi dallo slicer per il prezzo della bobina presa dal Magazzino o da Spoolman (Spoolman è MIT e già integrato). Da verificare se c'è già in parte. | tutti | Spoolman (MIT) | sì | basso |
 | F7 | **Oggetti parametrici "veri"** (raccordi, smussi, filetti) per scatole, ganci e staffe su misura. | chi vuole pezzi utili | build123d (Apache-2.0, basato su Open CASCADE); OpenSCAD (GPL-2.0 o successiva) come programma esterno | sì (dipendenza pesante) | alto |

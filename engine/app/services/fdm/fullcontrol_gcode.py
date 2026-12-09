@@ -1,6 +1,6 @@
 """Generatore G-code FDM nativo per forme semplici (cubo e cilindro).
 
-Modulo OrcaForge 100% originale che orchestra la libreria terza
+Modulo FabCompass 100% originale che orchestra la libreria terza
 FullControl (import fullcontrol as fc) come generatore G-code nativo:
 nessun OrcaSlicer, nessun processo esterno. La sequenza e' una lista
 piana di punti toolpath (fc.Point) mista a stati (Printer, Extruder,
@@ -8,7 +8,7 @@ Hotend, Buildplate, GcodeComment, ManualGcode), trasformata in G-code
 con fc.transform(steps, "gcode", GcodeControls(...), show_tips=False).
 
 Struttura del file generato:
-- header: commento OrcaForge, Printer (velocita'), Hotend (attesa),
+- header: commento FabCompass, Printer (velocita'), Hotend (attesa),
   Buildplate (attesa), Extruder (estrusione relativa, travel G0);
 - uno strato alla volta (z = layer, 2*layer, ... fino a <= z):
   contorno (rectangleXY per il cubo, circleXY per il cilindro) +
@@ -142,7 +142,7 @@ def _inizio(p: GenParams, ox: float, oy: float) -> str:
     """Avvio sicuro: homing prima di muoversi, poi temperature e linea di
     spurgo 4 mm davanti al pezzo (solo col piatto noto)."""
     righe = [
-        "; OrcaForge: avvio",
+        "; FabCompass: avvio",
         "G90 ; coordinate assolute",
         "M83 ; estrusione relativa",
         "M140 S{:g} ; piatto".format(p.bed),
@@ -173,7 +173,7 @@ def _fine(p: GenParams) -> str:
     if p.bed_z:
         alza = max(0.0, min(10.0, p.bed_z - p.z - 1.0))
     return "\n".join([
-        "; OrcaForge: fine",
+        "; FabCompass: fine",
         "M104 S0 ; ugello spento",
         "M140 S0 ; piatto spento",
         "M106 S0 ; ventola spenta",
@@ -304,7 +304,7 @@ def build_gcode(p: GenParams) -> str:
     ox, oy = origine(p)
     steps: list = []
     # --- header: avvio sicuro (homing prima di muoversi) ---
-    steps.append(fc.GcodeComment(text="OrcaForge gcode nativo (FullControl)"))
+    steps.append(fc.GcodeComment(text="FabCompass gcode nativo (FullControl)"))
     steps.append(fc.ManualGcode(text=_inizio(p, ox, oy)))
     steps.append(fc.Printer(print_speed=p.print_speed,
                              travel_speed=p.travel_speed))

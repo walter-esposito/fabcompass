@@ -4,7 +4,7 @@ import { api, type SplitCheck, type SplitResult } from "../../api/client";
 
 // Dimensione del pezzo e divisione (2026-11-21, misura scelta 2026-12-07):
 // il modello si può ingrandire o rimpicciolire; se diventa (o è già) più
-// grande del piatto, OrcaForge lo divide in pezzi che ci stanno, con i fori
+// grande del piatto, FabCompass lo divide in pezzi che ci stanno, con i fori
 // per i perni di allineamento. Ogni pezzo si stampa con il flusso normale.
 // Progetti .3mf (MakerWorld ecc., 2026-12-07): la misura cambia dentro il
 // progetto (colori e impostazioni restano); si divide solo con un oggetto.

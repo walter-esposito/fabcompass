@@ -69,7 +69,7 @@ export default function BoxGenerator() {
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
       .catch(() =>
-        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")),
+        setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -375,7 +375,7 @@ export default function BoxGenerator() {
               <div className="status-err">
                 {jobError}
                 <div className="small">
-                  {t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}
+                  {t("Se l'errore si ripete, riavvia FabCompass e riprova.")}
                 </div>
               </div>
             )}

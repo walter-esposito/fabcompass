@@ -224,7 +224,7 @@ export function RunPanel({
   gcode: string;
   filename: string;
   checklist: string[];
-  // stampante senza invio da OrcaForge: nome dello slicer del produttore
+  // stampante senza invio da FabCompass: nome dello slicer del produttore
   handoffApp?: string;
   // numero del passo (default ✓) e Scarica già mostrato altrove (piatto, 2026-12-07)
   n?: number;

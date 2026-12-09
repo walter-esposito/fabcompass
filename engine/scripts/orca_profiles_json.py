@@ -2,7 +2,7 @@
 
 Da OrcaSlicer 2.5 i profili di sistema sono impacchettati in
 resources/profiles/<Vendor>.opc (formato binario, PR 14217) e i file JSON
-non ci sono piu'. OrcaForge legge i JSON per appiattire i preset
+non ci sono piu'. FabCompass legge i JSON per appiattire i preset
 (services/fdm/presets.py) e per il catalogo stampanti: questo script li
 prende dal repository ufficiale di OrcaSlicer, allo STESSO tag della
 versione installata, e li copia accanto ai .opc senza sovrascrivere nulla

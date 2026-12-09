@@ -6,13 +6,13 @@ fotogrammi JPEG binari (640x480, ~20 al secondo, verificato su Z1 Pro).
 Non esiste un messaggio di stop: si chiude il WebSocket. La porta 2222
 (movimenti) non viene toccata.
 
-La Z1 serve probabilmente UN solo spettatore (mentre OrcaForge la guarda,
+La Z1 serve probabilmente UN solo spettatore (mentre FabCompass la guarda,
 la vista di Makera Studio puo' fermarsi): qui c'e' UN collegamento per
 macchina condiviso da tutte le finestre, aperto al primo spettatore e
 chiuso IDLE_CLOSE_S secondi dopo l'ultimo.
 
 Protocollo ricavato da ha-makera-z1 (Kannix2005, licenza MIT): solo l'idea
-(URL e messaggio), codice scritto da OrcaForge.
+(URL e messaggio), codice scritto da FabCompass.
 """
 
 from __future__ import annotations

@@ -214,7 +214,7 @@ def test_connections_list_shape(client):
             "detail",
             "requires",
         }
-    # Kobra X: nessun accesso da OrcaForge -> handoff (slicer Anycubic / USB)
+    # Kobra X: nessun accesso da FabCompass -> handoff (slicer Anycubic / USB)
     k = conns[KOBRA]
     assert k["type"] == "handoff"
     assert k["configured"] is False

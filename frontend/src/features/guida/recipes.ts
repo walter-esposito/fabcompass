@@ -1,7 +1,7 @@
 import type { Process } from "../../types";
 
 // "Cosa vuoi realizzare?" (Guida, 2026-11-21): schede progetto passo passo
-// per le funzioni pronte di OrcaForge. Ogni scheda porta dritta al
+// per le funzioni pronte di FabCompass. Ogni scheda porta dritta al
 // generatore giusto (link con ?tab= e ?idea=).
 
 export interface Recipe {
@@ -49,7 +49,7 @@ export const RECIPES: Recipe[] = [
     steps: [
       "Scrivi fino a 4 righe; scegli le icone (telefono, email, sito…).",
       "Aggiungi il QR del tuo sito se vuoi.",
-      "Se non ci sta, OrcaForge riduce da solo carattere e QR: guarda la nota in anteprima.",
+      "Se non ci sta, FabCompass riduce da solo carattere e QR: guarda la nota in anteprima.",
       "Prepara la stampa e invia.",
     ],
     tip: "File grandi (biglietti) si caricano in qualche secondo via Wi-Fi: è normale.",
@@ -191,7 +191,7 @@ export const RECIPES: Recipe[] = [
       "Carica la foto: l'anteprima ora usa i tuoi filamenti veri.",
       "Prepara la stampa.",
     ],
-    tip: "La prova si fa una volta per ogni bobina: OrcaForge ricorda i valori.",
+    tip: "La prova si fa una volta per ogni bobina: FabCompass ricorda i valori.",
     to: "/fdm?tab=foto&idea=cmy",
   },
   {
@@ -430,7 +430,7 @@ export const RECIPES: Recipe[] = [
       "Fai i passi nell'ordine (V, poi fresa piatta).",
       "Finitura: carteggia e tratta con olio per alimenti.",
     ],
-    tip: "Controlla che la misura stia nel piano della tua CNC: OrcaForge te lo dice prima.",
+    tip: "Controlla che la misura stia nel piano della tua CNC: FabCompass te lo dice prima.",
     to: "/cnc?tab=idee&idea=tagliere",
   },
   {
@@ -459,7 +459,7 @@ export const RECIPES: Recipe[] = [
     needs: ["Compensato 6 mm o più (misura lo spessore!)", "Fresa piatta più stretta dello spessore"],
     steps: [
       "Scrivi le misure e lo spessore VERO del pannello.",
-      "Se i pannelli non stanno sul piano, OrcaForge fa più fogli.",
+      "Se i pannelli non stanno sul piano, FabCompass fa più fogli.",
       "Taglia ogni foglio; stacca i ponticelli.",
       "Le tacche negli angoli interni fanno entrare gli incastri fino in fondo.",
     ],
@@ -480,7 +480,7 @@ export const RECIPES: Recipe[] = [
       "Fissa il pannello con il biadesivo su TUTTA la superficie.",
       "Taglia, stacca i pezzi e passa una mano di vernice trasparente.",
     ],
-    tip: "Con la fresa da 1 mm i pezzi devono essere almeno 10 mm: OrcaForge lo controlla.",
+    tip: "Con la fresa da 1 mm i pezzi devono essere almeno 10 mm: FabCompass lo controlla.",
     to: "/cnc?tab=idee&idea=puzzle",
   },
   {
@@ -512,7 +512,7 @@ export const GOLDEN_RULES: { process: Process; title: string; to: string; rules:
       "Piatto pulito (niente dita sopra): è la causa n. 1 dei pezzi che si staccano.",
       "Guarda il primo strato: se non si attacca, ferma e ricomincia.",
       "A più colori, ogni colore va sulla testina o bobina giusta: controlla prima di partire.",
-      "Il pezzo sta dritto e appoggiato: OrcaForge non lo gira più da solo.",
+      "Il pezzo sta dritto e appoggiato: FabCompass non lo gira più da solo.",
     ],
   },
   {

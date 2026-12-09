@@ -178,6 +178,44 @@ export interface ColorSplitPreview {
   assembled: { ext: number; hex: string; stl_b64: string; exploded_b64: string }[];
 }
 
+// Mattoncini da una foto (2026-12-09)
+export interface BrickPart {
+  color: number;
+  len: number;
+  count: number;
+}
+export interface BrickArtPreview {
+  id: string;
+  mode: "mosaico" | "rilievo";
+  studs: number[];
+  layers: number;
+  size: number[];
+  colors: string[];
+  base_color: number;
+  pieces: number;
+  notes: string[];
+  steps: { layer: number; count: number; parts: BrickPart[]; map_png_b64: string }[];
+  preview: { layer: number; color: number; stl_b64: string }[];
+  parts: {
+    color: number;
+    hex: string;
+    name: string;
+    parts: { len: number; count: number }[];
+    pieces: number;
+    grams: number;
+    plates: { filename: string; size: number[] }[];
+  }[];
+}
+export interface BrickArtOptions {
+  mode: "mosaico" | "rilievo";
+  width: number;
+  nColors: number;
+  subject: boolean;
+  layers: number;
+  fit: string;
+  colors: string[];
+}
+
 // Da foto a linee
 export interface TraceRequest {
   image_b64: string;
@@ -304,7 +342,7 @@ export interface Z1Play {
   faults?: string[];
   error?: string | null;
   overdue?: boolean;
-  /** true: file mandato da OrcaForge, controllato prima di partire */
+  /** true: file mandato da FabCompass, controllato prima di partire */
   checked?: boolean;
 }
 
@@ -832,7 +870,7 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return { blob: await res.blob(), seconds: Number(res.headers.get("x-render-seconds") || 0) };
   },
-  // Claude Code dentro OrcaForge: chat «Descrivi il pezzo» (2026-11-29)
+  // Claude Code dentro FabCompass: chat «Descrivi il pezzo» (2026-11-29)
   setup: () => http<SetupStatus>("/api/setup"),
   claudeStatus: () =>
     http<{ claude: string | null; logged_in: boolean; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
@@ -1007,6 +1045,30 @@ export const api = {
     http<FdmJob>("/api/fdm/colorsplit/job", {
       method: "POST",
       body: JSON.stringify({ id, ext, plate, machine_id: machineId, filament_preset: filamentPreset }),
+    }),
+
+  // Mattoncini da una foto (2026-12-09): istruzioni strato per strato e piatti per colore
+  brickartPreview: async (file: File, machineId: string, o: BrickArtOptions): Promise<BrickArtPreview> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("machine_id", machineId);
+    form.append("mode", o.mode);
+    form.append("width", String(o.width));
+    form.append("n_colors", String(o.nColors));
+    form.append("subject", String(o.subject));
+    form.append("layers", String(o.layers));
+    form.append("fit", o.fit);
+    form.append("colors", o.colors.join(","));
+    const res = await fetch(`${BASE}/api/fdm/brickart/preview`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as BrickArtPreview;
+  },
+  brickartPlateUrl: (id: string, color: number, plate: number) =>
+    `${BASE}/api/fdm/brickart/${encodeURIComponent(id)}/plate/${color}/${plate}`,
+  brickartJob: (id: string, color: number, plate: number, machineId: string, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/brickart/job", {
+      method: "POST",
+      body: JSON.stringify({ id, color, plate, machine_id: machineId, filament_preset: filamentPreset }),
     }),
 
   // Modello ingrandito o rimpicciolito (STL), da stampare intero (2026-12-07)
@@ -1353,7 +1415,7 @@ export const api = {
       filaments: { index: number; type: string; color: string | null; preset: string; grams: number; used: boolean }[];
     }>(`/api/fdm/jobs/${encodeURIComponent(jobId)}/filaments`),
 
-  // Stampanti senza invio da OrcaForge (Kobra X): copia in Documenti/OrcaForge
+  // Stampanti senza invio da FabCompass (Kobra X): copia in Documenti/FabCompass
   // e apre lo slicer del produttore (slicer) o la cartella (folder, per la USB).
   fdmHandoff: (jobId: string, action: "slicer" | "folder") =>
     http<{ path: string; file: string; folder: string; app: string | null }>(
@@ -1669,7 +1731,7 @@ export const api = {
       { method: "POST", body: JSON.stringify({ grams }) },
     ),
 
-  // Bobine gestite da OrcaForge (2026-11-22), Spoolman facoltativo.
+  // Bobine gestite da FabCompass (2026-11-22), Spoolman facoltativo.
   spools: (sync = true, archived = false) =>
     http<{ spools: FilamentSpool[]; spoolman: SpoolmanSync }>(
       `/api/spools?sync=${sync}&archived=${archived}`,
@@ -2170,7 +2232,7 @@ export type Spool = {
   td?: number | null;
 };
 
-// Bobina gestita da OrcaForge (collegata a Spoolman se spoolman_id).
+// Bobina gestita da FabCompass (collegata a Spoolman se spoolman_id).
 export type FilamentSpool = {
   id: string;
   name: string | null;
@@ -2578,7 +2640,7 @@ export interface ScadInfo {
   openscad_url: string;
 }
 
-// Claude Code dentro OrcaForge: un giro di lavoro (una richiesta o risposta)
+// Claude Code dentro FabCompass: un giro di lavoro (una richiesta o risposta)
 // area: stampa 3D, oppure disegni 2D per laser e CNC (2026-11-30)
 // Guida al primo avvio: cosa c'e' su questo PC (GET /api/setup)
 export type SetupStatus = {

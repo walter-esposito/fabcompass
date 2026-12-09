@@ -48,7 +48,7 @@ def apply(gcode: str, k: float) -> Tuple[str, Dict[str, float]]:
     """Scala le Y (assolute o relative) e spezza gli archi."""
     from ..cnc.autolevel import _arc_points
 
-    out: List[str] = ["; OrcaForge: lavoro per il rullo rotativo (Y = giro dell'oggetto)"]
+    out: List[str] = ["; FabCompass: lavoro per il rullo rotativo (Y = giro dell'oggetto)"]
     x = y = 0.0
     absolute = True
     motion = "G0"
@@ -98,7 +98,7 @@ def turn_test(mm_per_rotation: float, feed: float = 1500.0) -> str:
     """Un giro completo, laser spento: segna l'oggetto con un pennarello e
     controlla che il segno torni allo stesso punto."""
     return "\n".join([
-        "; OrcaForge: prova di un giro del rotativo (laser spento)",
+        "; FabCompass: prova di un giro del rotativo (laser spento)",
         "G21", "G91",
         f"G1 Y{_fmt(mm_per_rotation)} F{feed:.0f} S0",
         "G90", "M5", "",
@@ -107,7 +107,7 @@ def turn_test(mm_per_rotation: float, feed: float = 1500.0) -> str:
 
 def offset(gcode: str, dx: float, dy: float) -> str:
     """Sposta il lavoro di (dx, dy) mm: solo le X/Y assolute (G90)."""
-    out: List[str] = [f"; OrcaForge: lavoro spostato di X{dx:+.2f} Y{dy:+.2f} mm"]
+    out: List[str] = [f"; FabCompass: lavoro spostato di X{dx:+.2f} Y{dy:+.2f} mm"]
     absolute = True
     for raw in gcode.splitlines():
         code = raw.split(";")[0]

@@ -1,4 +1,4 @@
-"""Claude Code dentro OrcaForge (2026-11-29): l'uscita stream-json diventa
+"""Claude Code dentro FabCompass (2026-11-29): l'uscita stream-json diventa
 passi leggibili, il lavoro di stampa preparato viene riconosciuto, i
 permessi restano stretti. Claude Code vero non serve: il processo e' finto."""
 
@@ -78,7 +78,7 @@ def test_passi_leggibili_e_lavoro_riconosciuto(fake):
     assert ("step", "OpenSCAD crea il pezzo 3D") in texts
     assert ("step", "Fa una foto del pezzo") in texts
     assert ("step", "Guarda la foto del pezzo per controllarlo") in texts
-    assert ("step", "Chiede a OrcaForge di preparare la stampa") in texts
+    assert ("step", "Chiede a FabCompass di preparare la stampa") in texts
     assert ("text", "Pronto! Ho scelto 0.20 Standard.") in texts       # il segnale non si mostra
     cmd = FakeProc.seen["cmd"]
     assert cmd[1] == "-p" and "--resume" not in cmd and FakeProc.seen["prompt"] == "Fammi una vite M8"

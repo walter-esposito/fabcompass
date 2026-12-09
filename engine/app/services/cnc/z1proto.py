@@ -1,5 +1,5 @@
 """Protocollo Makera Z1: framing binario, classificazione righe e parsing
-status/model (OrcaForge fase 1, modulo CNC).
+status/model (FabCompass fase 1, modulo CNC).
 
 Implementazione clean-room della codec del firmware Makera (nessun codice
 copiato). Reference concettuale: openspindle/openspindle

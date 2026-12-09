@@ -183,7 +183,7 @@ Flusso consigliato:
    arrotondati opzionali), fori passanti come pad su `Edge.Cuts` con drill,
    tracce sul layer scelto (`F.Cu` o `B.Cu`).
 2. Salva il progetto -> file `.kicad_pcb`.
-3. Importa in OrcaForge: frontend (tab "PCB" -> zona "Importa da file
+3. Importa in FabCompass: frontend (tab "PCB" -> zona "Importa da file
    KiCad": file `.kicad_pcb` + select layer) oppure API; l'import e'
    automatico al cambio file, precompila il form (misure, fori, tracce) e
    mostra subito l'anteprima; il form resta modificabile.

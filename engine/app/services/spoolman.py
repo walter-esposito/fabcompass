@@ -21,7 +21,7 @@ Endpoint usati (verificati sull'OpenAPI ufficiale):
       quelli che ci sono e si uniscono.
 
 La config (URL) sta in config.SPOOLMAN_CONFIG_PATH; i dati delle bobine
-restano su Spoolman, OrcaForge li legge e aggiorna soltanto.
+restano su Spoolman, FabCompass li legge e aggiorna soltanto.
 """
 
 from __future__ import annotations

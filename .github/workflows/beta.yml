@@ -1,4 +1,4 @@
-# Installatore Windows di OrcaForge (beta, 2026-11-30).
+# Installatore Windows di FabCompass (beta, 2026-11-30).
 # Parte a mano (Actions → «Installatore beta» → Run workflow) o con un tag
 # v0.1.0-beta…: in quel caso crea anche una release in BOZZA da controllare
 # prima di pubblicarla. Stessi passi di scripts/build-beta.ps1.
@@ -74,7 +74,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OrcaForge-setup
+          name: FabCompass-setup
           path: frontend/src-tauri/target/release/bundle/nsis/*.exe
 
       - name: Release in bozza (solo con un tag)

@@ -123,7 +123,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
       .catch(() => {
-        if (alive.current) setLoadError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
+        if (alive.current) setLoadError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova."));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

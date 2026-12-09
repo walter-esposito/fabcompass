@@ -60,7 +60,7 @@ def test_is_orcaforge_3mf(tmp_path):
     f = tmp_path / "a.3mf"
     f.write_bytes(color_export.write_3mf(
         [("x", 0, [(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)])],
-        {0: "#ffffff"}, assembly_name="OrcaForge"))
+        {0: "#ffffff"}, assembly_name="FabCompass"))
     assert slicer.is_orcaforge_3mf(f)
     g = tmp_path / "b.stl"
     g.write_text("solid x\nendsolid x\n")
@@ -261,6 +261,6 @@ def test_copie_a_un_colore_diventano_3mf():
     name, data = main_mod._generator_design(
         body, p, coaster3d.build_coaster_stl(p), coaster3d.build_coaster_split,
         "fdm_x_portachiavi.stl")
-    assert name.endswith(".3mf") and slicer.is_orcaforge_3mf  # 3MF OrcaForge
+    assert name.endswith(".3mf") and slicer.is_orcaforge_3mf  # 3MF FabCompass
     z = zipfile.ZipFile(io.BytesIO(data))
     assert z.read("3D/3dmodel.model").decode().count("<item ") == 3

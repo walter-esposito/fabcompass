@@ -58,7 +58,7 @@ INTERNAL_SNAPSHOT_NAME = "orcaforge_live.jpg"
 INTERNAL_MIN_INTERVAL_S = 1.1
 INTERNAL_SNAPSHOT_TIMEOUT_S = 6.0
 
-# Stati print_stats di Klipper -> stato OrcaForge.
+# Stati print_stats di Klipper -> stato FabCompass.
 _STATE_MAP = {
     "standby": "idle",
     "heating": "idle",

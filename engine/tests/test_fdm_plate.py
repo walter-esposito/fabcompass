@@ -1,4 +1,4 @@
-"""Piatto con oggetti diversi (2026-12-06): idee di OrcaForge e file
+"""Piatto con oggetti diversi (2026-12-06): idee di FabCompass e file
 STL/3MF dell'utente disposti da soli sul piatto, quello che non ci sta su
 un altro piatto, colori uniti, un job per piatto."""
 

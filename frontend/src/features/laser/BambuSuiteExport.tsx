@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 // «Per Bambu Suite e MakerWorld» (2026-11-27, richiesta dell'utente: caricare
 // i lavori laser su MakerWorld, sezione Laser e taglio, che vuole il .lac di
-// Bambu Suite). OrcaForge non scrive il .lac (formato non pubblico, nessuno
+// Bambu Suite). FabCompass non scrive il .lac (formato non pubblico, nessuno
 // ha mai verificato un .lac scritto da fuori): scarica un SVG in mm con i
 // colori che Bambu Suite usa per le lavorazioni (engine
 // laser/raster.program_svg); il .lac lo salva Bambu Suite. Solo link al

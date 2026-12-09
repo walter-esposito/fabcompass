@@ -1,13 +1,13 @@
-"""Claude Code dentro OrcaForge (2026-11-29, richiesta dell'utente: chi non
+"""Claude Code dentro FabCompass (2026-11-29, richiesta dell'utente: chi non
 è esperto non deve aprire un terminale).
 
-OrcaForge avvia Claude Code dell'utente in modalità non interattiva
+FabCompass avvia Claude Code dell'utente in modalità non interattiva
 (`claude -p`, uscita stream-json) nella cartella «Pezzi su misura», dove
-c'è il CLAUDE.md scritto da OrcaForge, e trasforma quello che fa in passi
+c'è il CLAUDE.md scritto da FabCompass, e trasforma quello che fa in passi
 leggibili. Le domande di Claude si rispondono nella stessa chat
 (`--resume <sessione>`). Permessi stretti: scrivere file nella cartella,
-OpenSCAD, e curl solo verso le API di preparazione di OrcaForge. Usa
-l'abbonamento Claude dell'utente: dentro OrcaForge non c'è nessuna IA.
+OpenSCAD, e curl solo verso le API di preparazione di FabCompass. Usa
+l'abbonamento Claude dell'utente: dentro FabCompass non c'è nessuna IA.
 """
 
 from __future__ import annotations
@@ -36,25 +36,25 @@ DRAW_JSON = re.compile(r'"drawing"\s*:\s*"([^"]+\.svg)"')
 AREAS = ("fdm", "laser", "cnc")
 
 SYSTEM_EXTRA = (
-    "Stai lavorando dentro OrcaForge per una persona che non è esperta di 3D: scrivi messaggi brevi, "
+    "Stai lavorando dentro FabCompass per una persona che non è esperta di 3D: scrivi messaggi brevi, "
     "in italiano semplice, senza gergo. Segui il CLAUDE.md di questa cartella. Se ti manca una misura "
     "importante chiedila e fermati (la persona risponde nella stessa chat). Quando la stampa è pronta "
-    "in OrcaForge scrivi, su una riga da sola, ORCAFORGE_JOB=<id del lavoro>. Non aprire programmi "
+    "in FabCompass scrivi, su una riga da sola, ORCAFORGE_JOB=<id del lavoro>. Non aprire programmi "
     "con finestre e non mandare mai in stampa. Non dire alla persona di aprire indirizzi web o file: "
-    "OrcaForge le mostra da solo i pulsanti per vedere l'anteprima della stampa e per cambiare le misure. "
-    "Dentro OrcaForge NON serve controllare lo stato della stampa: appena OrcaForge ti ha risposto con "
-    "l'id del lavoro scrivi ORCAFORGE_JOB=<id> e hai finito, OrcaForge segue da solo la preparazione e "
+    "FabCompass le mostra da solo i pulsanti per vedere l'anteprima della stampa e per cambiare le misure. "
+    "Dentro FabCompass NON serve controllare lo stato della stampa: appena FabCompass ti ha risposto con "
+    "l'id del lavoro scrivi ORCAFORGE_JOB=<id> e hai finito, FabCompass segue da solo la preparazione e "
     "mostra l'anteprima. Usa comandi semplici, uno alla volta, con percorsi relativi a questa cartella "
     "(niente cicli for, niente cd con altri comandi)."
 )
 
 SYSTEM_FLAT = (
-    "Stai lavorando dentro OrcaForge per una persona che non è esperta di {what}: scrivi messaggi brevi, "
+    "Stai lavorando dentro FabCompass per una persona che non è esperta di {what}: scrivi messaggi brevi, "
     "in italiano semplice, senza gergo. Segui il CLAUDE.md di questa cartella: il disegno è 2D in "
     "OpenSCAD, con le linee da tagliare separate da quelle da incidere, e lo fai unire e controllare da "
-    "OrcaForge con /api/claude/drawing. Se ti manca una misura importante chiedila e fermati (la persona "
+    "FabCompass con /api/claude/drawing. Se ti manca una misura importante chiedila e fermati (la persona "
     "risponde nella stessa chat). Quando il disegno è giusto scrivi, su una riga da sola, "
-    "ORCAFORGE_DRAWING=<percorso del .svg unito> e hai finito: OrcaForge mostra da solo il pulsante per "
+    "ORCAFORGE_DRAWING=<percorso del .svg unito> e hai finito: FabCompass mostra da solo il pulsante per "
     "usarlo. Non comandare mai la macchina, non aprire programmi con finestre e non dire alla persona di "
     "aprire indirizzi web o file. Usa comandi semplici, uno alla volta, con percorsi relativi a questa "
     "cartella (niente cicli for, niente cd con altri comandi)."
@@ -125,7 +125,7 @@ def _friendly(name: str, inp: dict) -> Optional[str]:
     if name == "Bash":
         c = str(inp.get("command", ""))
         if "/api/claude/drawing" in c:
-            return "OrcaForge controlla il disegno come lo vedrà la macchina"
+            return "FabCompass controlla il disegno come lo vedrà la macchina"
         if "openscad" in c and ".svg" in c:
             return "OpenSCAD crea il disegno 2D"
         if "openscad" in c and ".png" in c:
@@ -133,7 +133,7 @@ def _friendly(name: str, inp: dict) -> Optional[str]:
         if "openscad" in c and ".stl" in c:
             return "OpenSCAD crea il pezzo 3D"
         if "curl" in c and "-F" in c:
-            return "Chiede a OrcaForge di preparare la stampa"
+            return "Chiede a FabCompass di preparare la stampa"
         if "curl" in c and "/api/fdm/jobs/" in c:
             return "Aspetta che la stampa sia pronta"
         return None

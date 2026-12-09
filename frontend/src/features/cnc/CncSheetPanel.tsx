@@ -70,7 +70,7 @@ export default function CncSheetPanel({
         setMaterials(m.materials);
         setMaterial((cur) => (m.materials.some((x) => x.id === cur) ? cur : m.materials[0]?.id ?? ""));
       })
-      .catch(() => alive.current && setPreviewError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
+      .catch(() => alive.current && setPreviewError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -261,7 +261,7 @@ export default function CncSheetPanel({
               </label>
             </details>
             <div className="muted small">
-              {t("Lo spessore vale per tutti gli oggetti: i ritagli arrivano in fondo al pannello. OrcaForge dispone i pezzi da solo: quello che non ci sta va su un secondo pannello.")}
+              {t("Lo spessore vale per tutti gli oggetti: i ritagli arrivano in fondo al pannello. FabCompass dispone i pezzi da solo: quello che non ci sta va su un secondo pannello.")}
             </div>
           </Step>
 

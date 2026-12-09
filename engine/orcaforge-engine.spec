@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Motore di OrcaForge come programma a se' (beta, 2026-11-30).
+# Motore di FabCompass come programma a se' (beta, 2026-11-30).
 #
 #   cd frontend && npm run build          (la pagina: frontend/dist)
 #   cd engine && .venv\Scripts\python -m PyInstaller orcaforge-engine.spec --noconfirm
@@ -60,7 +60,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="orcaforge-engine",
-    console=False,          # nessuna finestra nera: lo avvia la finestra di OrcaForge
+    console=False,          # nessuna finestra nera: lo avvia la finestra di FabCompass
     icon=str(HERE.parent / "frontend" / "src-tauri" / "icons" / "icon.ico"),
     upx=False,
 )

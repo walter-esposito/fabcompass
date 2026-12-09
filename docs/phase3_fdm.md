@@ -5,7 +5,7 @@ come CLI esterna da `engine/app/services/fdm/` — componente separato per
 rispetto del copyleft.
 
 ## Obiettivo fase 3
-Portare l'FDM nel flusso unificato OrcaForge: import 3D
+Portare l'FDM nel flusso unificato FabCompass: import 3D
 (.3mf/.stl/.obj/.ply) → slicing **OrcaSlicer CLI** → G-code Marlin/RepRap +
 preview 3D layer per layer nella pagina FDM.
 
@@ -18,7 +18,7 @@ Confidenza **ALTA** (letto dal sorgente, non da wiki/README).
 
     orca-slicer [OPTIONS] [file.3mf/file.stl ...]
 
-- `--datadir <dir>` — data directory per i settaggi (OrcaForge la isola per
+- `--datadir <dir>` — data directory per i settaggi (FabCompass la isola per
   job, vuota);
 - `--load-settings "machine.json;process.json"` — preset caricati in
   sequenza, separati da `;`. I preset **standalone** (tipo `"machine"`/

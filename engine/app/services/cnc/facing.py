@@ -1,7 +1,7 @@
 """Spianatura (facing) CNC: porta un pezzo grezzo o il piano di sacrificio
 a uno spessore preciso, senza CAM.
 
-Codice originale OrcaForge. Idee (non codice) da face-to-thickness di
+Codice originale FabCompass. Idee (non codice) da face-to-thickness di
 blackveilprecision/z1-macros (MIT) e da nilsan/cnc-facing (MPL-2.0):
 - passate di profondita' UGUALI, nessuna piu' profonda di pass_depth (una
   passata finale sottilissima "sfrega" invece di tagliare);
@@ -10,7 +10,7 @@ blackveilprecision/z1-macros (MIT) e da nilsan/cnc-facing (MPL-2.0):
 - il centro fresa passa su entrambi i bordi Y: tutta la faccia e' spianata;
 - passo laterale minore del diametro, altrimenti restano creste.
 
-Sistema di riferimento (come gli altri lavori OrcaForge "dal basso a
+Sistema di riferimento (come gli altri lavori FabCompass "dal basso a
 sinistra"): X0 Y0 = angolo anteriore sinistro del pezzo, Z0 = faccia
 SUPERIORE del pezzo (si azzera Z toccando la superficie). La fresa scende
 fino a Z = -(spessore attuale - spessore finale).
@@ -93,7 +93,7 @@ def build_moves(p: FacingParams) -> Tuple[List[Move], Dict]:
     mv: List[Move] = [
         Move(comment=f"Spianatura {p.width:g}x{p.length:g} mm"),
         # la fresa da montare (la legge il lavoro guidato, come per le Idee)
-        Move(comment=f"OrcaForge - fresa piatta da {p.tool_dia:g} mm"),
+        Move(comment=f"FabCompass - fresa piatta da {p.tool_dia:g} mm"),
         Move(comment=f"{p.stock_height:g} -> {p.final_height:g} mm, {len(zs)} passate"),
         Move(comment="Z0 = superficie del pezzo, X0Y0 = angolo ant. sx"),
         Move(g="G0", z=p.safe_z),

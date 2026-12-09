@@ -34,7 +34,7 @@ def wrap(gcode: str, diameter: float) -> Tuple[str, Dict[str, float]]:
     if not 3 <= diameter <= 300:
         raise WrapError("diametro fuori misura (3..300 mm)")
     k = 360.0 / (math.pi * diameter)
-    out: List[str] = ["; OrcaForge: lavoro per il quarto asse (Y del disegno -> A in gradi)",
+    out: List[str] = ["; FabCompass: lavoro per il quarto asse (Y del disegno -> A in gradi)",
                       "G0 Y0 ; la fresa resta sopra l'asse di rotazione"]
     x = y = 0.0
     motion = "G0"

@@ -7,7 +7,7 @@ import { ConfigForm } from "./ConnectionsPanel";
 
 // "Cerca stampanti in rete" (2026-11-21): GET /api/network/discover trova
 // le stampanti accese nella rete di casa (annunci Bambu e Makera, porte
-// Moonraker/PrusaLink/OctoPrint) e le abbina alle macchine di OrcaForge.
+// Moonraker/PrusaLink/OctoPrint) e le abbina alle macchine di FabCompass.
 // Klipper e Makera si collegano con un clic; Bambu, PrusaLink e OctoPrint
 // aprono il form già compilato (IP, numero di serie) e chiedono solo il
 // codice o la password, che la rete non può dare.
@@ -54,7 +54,7 @@ export default function NetworkScan({
     <div className={compact ? "net-scan net-scan-compact" : "panel net-scan"}>
       {!compact && <h3>{t("Cerca le stampanti in rete")}</h3>}
       <p className="muted small">
-        {t("Accendi la stampante e collegala alla stessa rete Wi-Fi del PC: OrcaForge la trova da solo, senza scrivere l'indirizzo IP.")}
+        {t("Accendi la stampante e collegala alla stessa rete Wi-Fi del PC: FabCompass la trova da solo, senza scrivere l'indirizzo IP.")}
       </p>
       <div className="conn-actions">
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void scan()}>
@@ -181,7 +181,7 @@ function DeviceRow({
       ) : dev.candidates.length === 0 ? (
         <div className="conn-actions">
           <span className="small">
-            {t("Questa stampante non è ancora in OrcaForge: aggiungila dal catalogo, poi ricerca.")}
+            {t("Questa stampante non è ancora in FabCompass: aggiungila dal catalogo, poi ricerca.")}
           </span>
           <button
             type="button"

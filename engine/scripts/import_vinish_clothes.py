@@ -16,7 +16,7 @@ materiali "..._In" sono la fodera interna), in metri, Y in alto, davanti +Z,
 col COLORE di ogni punto (texture e materiali: quadri, righe, suole, lacci;
 2026-12-03): basta per montarlo sul pupazzetto (che lo rende solido) e
 dipingerlo come il modello.
-Licenza: CC BY 4.0, credito di ogni file in clothes/CREDITS.json; OrcaForge
+Licenza: CC BY 4.0, credito di ogni file in clothes/CREDITS.json; FabCompass
 li modifica (adattati al corpo del pupazzetto, maniche tolte, resi solidi).
 """
 

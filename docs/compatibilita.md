@@ -1,6 +1,6 @@
 # Compatibilità macchine (stampa 3D, CNC, laser)
 
-OrcaForge prepara il file (slicing con OrcaSlicer, o con lo slicer del
+FabCompass prepara il file (slicing con OrcaSlicer, o con lo slicer del
 produttore quando il profilo ufficiale esiste solo lì) per qualsiasi
 stampante FDM. Quanto può fare **dopo** (inviare, avviare, seguire la
 stampa) dipende da cosa permette la stampante.
@@ -9,7 +9,7 @@ Regola del progetto: solo interfacce **ufficiali o aperte**. Niente chiavi o
 certificati estratti dai programmi dei produttori, niente aggiramento delle
 protezioni.
 
-| Stampanti | Collegamento | Livello | Cosa fa OrcaForge |
+| Stampanti | Collegamento | Livello | Cosa fa FabCompass |
 |---|---|---|---|
 | Snapmaker U1, Qidi, Voron, RatRig, Sovol SV08, Elegoo Neptune 4, Creality K1/K2 (con root) | Klipper / Moonraker | Controllo completo | Invio, avvio, pausa, stato, fotocamere. U1: scelta testine, fotocamera interna. **Verificato su U1.** |
 | Bambu Lab A1, A1 mini, P1S, P1P, X1C, H2D | Bambu LAN (solo LAN + modalità sviluppatore) | Controllo completo | Invio, avvio con bobine AMS, pausa, stato, fotocamera. **Verificato su A1 mini.** |
@@ -21,7 +21,7 @@ protezioni.
 
 ## CNC
 
-| Macchine | Collegamento | Livello | Cosa fa OrcaForge |
+| Macchine | Collegamento | Livello | Cosa fa FabCompass |
 |---|---|---|---|
 | CNC Grbl (Genmitsu 3018 e simili) | G-code Grbl, USB seriale | G-code + invio USB base | Percorsi utensile e G-code Grbl; invio USB di base con prova a vuoto, oppure Candle / UGS / chiavetta. Invio non ancora provato su macchina reale. |
 | Makera Z1 Pro / Carvera | G-code Smoothieware (post Makera) | G-code + invio USB base | G-code formato Makera; invio con Makera Controller (Wi-Fi) o chiavetta. |
@@ -29,7 +29,7 @@ protezioni.
 
 ## Laser
 
-| Macchine | Collegamento | Livello | Cosa fa OrcaForge |
+| Macchine | Collegamento | Livello | Cosa fa FabCompass |
 |---|---|---|---|
 | Laser a diodo Grbl (Mecpow X5 Pro, Ortur, Sculpfun, Atomstack, Two Trees, Neje) | G-code Grbl laser, USB seriale | G-code + invio USB base | Taglio/incisione con potenza e velocità dai profili materiale; invio USB di base, oppure LaserGRBL / LightBurn / scheda TF. Invio non ancora provato su macchina reale. |
 | Makera Z1 Pro modulo laser | G-code laser Makera | G-code + invio USB base | G-code formato modulo laser Makera; invio con Makera Controller o chiavetta. |
@@ -41,7 +41,7 @@ protezioni.
 
 - **Stampanti 3D**: catalogo dei profili ufficiali inclusi in OrcaSlicer
   (`resources/profiles/<Vendor>/machine`): 788 varianti (modello + ugello)
-  di 56 marche. Si cerca per marca/modello, si sceglie l'ugello e OrcaForge
+  di 56 marche. Si cerca per marca/modello, si sceglie l'ugello e FabCompass
   scrive `~/.orcaforge/machines/orca_<vendor>_<preset>.json` con
   `slicer.system` (processo e filamento predefiniti del produttore, se
   compatibili). 785 varianti su 788 hanno qualità e filamento compatibili

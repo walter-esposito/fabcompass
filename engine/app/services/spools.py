@@ -1,10 +1,10 @@
-"""Bobine di filamento gestite da OrcaForge (2026-11-22).
+"""Bobine di filamento gestite da FabCompass (2026-11-22).
 
 Le bobine stanno sul PC dell'utente (config.SPOOLS_PATH), senza server da
-installare. Spoolman e' FACOLTATIVO: se e' collegato, OrcaForge
+installare. Spoolman e' FACOLTATIVO: se e' collegato, FabCompass
 - importa le bobine di Spoolman e le tiene aggiornate (Spoolman comanda
   sulle bobine collegate, campo spoolman_id);
-- crea su Spoolman le bobine nuove aggiunte da OrcaForge;
+- crea su Spoolman le bobine nuove aggiunte da FabCompass;
 - scala i grammi anche su Spoolman.
 Se Spoolman non risponde, le bobine locali restano utilizzabili; si
 blocca solo lo scalare i grammi di una bobina collegata (per non perdere
@@ -201,7 +201,7 @@ _FROM_SM = ("name", "material", "color", "vendor", "remaining_g", "location",
 
 def merge_spoolman(sm_spools: List[Dict[str, Any]]) -> Dict[str, int]:
     """Porta le bobine di Spoolman (normalizzate, archiviate comprese) fra
-    quelle di OrcaForge: aggiorna le collegate, aggiunge le nuove attive,
+    quelle di FabCompass: aggiorna le collegate, aggiunge le nuove attive,
     archivia le collegate sparite da Spoolman."""
     added = updated = 0
     with _LOCK:
@@ -254,7 +254,7 @@ async def sync() -> Dict[str, Any]:
 
 async def add(fields: Dict[str, Any]) -> Dict[str, Any]:
     """Nuova bobina. Con Spoolman collegato (e to_spoolman non False) la
-    crea anche li'; se Spoolman non risponde la salva solo in OrcaForge
+    crea anche li'; se Spoolman non risponde la salva solo in FabCompass
     e lo dice in `warning`."""
     url = spoolman_svc.get_url()
     warning = None
@@ -270,7 +270,7 @@ async def add(fields: Dict[str, Any]) -> Dict[str, Any]:
             if fields.get("price_eur") and sm_id is not None:
                 await spoolman_svc.SpoolmanClient(url).patch(sm_id, price=float(fields["price_eur"]))
         except spoolman_svc.SpoolmanError as exc:
-            warning = f"Salvata solo in OrcaForge: {exc}"
+            warning = f"Salvata solo in FabCompass: {exc}"
         except (TypeError, ValueError):
             pass  # dati non validi: li segnala add_local
     spool = add_local(fields, spoolman_id=sm_id)
@@ -322,7 +322,7 @@ async def set_td(spool_id: str, td: float) -> Dict[str, Any]:
         try:
             await spoolman_svc.SpoolmanClient(url).set_td(sm_id, td)
         except spoolman_svc.SpoolmanError:
-            pass  # il TD resta comunque in OrcaForge
+            pass  # il TD resta comunque in FabCompass
     return update_local(spool_id, {"td": td})
 
 

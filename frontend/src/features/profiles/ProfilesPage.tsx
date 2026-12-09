@@ -30,7 +30,7 @@ const GROUPS: { id: Proc; title: string; what: string; to: string; open: string;
   {
     id: "cnc",
     title: "CNC",
-    what: "Fresi e incidi legno, plastica e alluminio: OrcaForge calcola i percorsi della punta.",
+    what: "Fresi e incidi legno, plastica e alluminio: FabCompass calcola i percorsi della punta.",
     to: "/cnc",
     open: "Vai alla CNC",
     add: "Aggiungi una CNC",
@@ -90,7 +90,7 @@ export default function ProfilesPage() {
         setError(
           e instanceof Error
             ? e.message
-            : t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."),
+            : t("Il motore di calcolo non risponde: riavvia FabCompass e riprova."),
         ),
       );
   }, [t]);
@@ -142,7 +142,7 @@ export default function ProfilesPage() {
       <Step
         n={1}
         title={t("Le tue macchine")}
-        help={t("«Collegata in rete»: OrcaForge le manda il lavoro e la segue da solo. Le altre funzionano lo stesso: prepari il file e lo porti con la chiavetta o con il cavo.")}
+        help={t("«Collegata in rete»: FabCompass le manda il lavoro e la segue da solo. Le altre funzionano lo stesso: prepari il file e lo porti con la chiavetta o con il cavo.")}
       >
         {mine === null && <div className="muted">{t("Caricamento…")}</div>}
         {mine !== null &&
@@ -234,14 +234,14 @@ export default function ProfilesPage() {
         <span className="guided-n">2</span> {t("Collegala in rete")}
       </h2>
       <p className="muted prof-step-help">
-        {t("Accendi la macchina sulla stessa rete Wi-Fi del PC e premi «Cerca stampanti in rete»: OrcaForge la trova da sola. La Makera Z1 si collega anche dalla pagina CNC.")}
+        {t("Accendi la macchina sulla stessa rete Wi-Fi del PC e premi «Cerca stampanti in rete»: FabCompass la trova da sola. La Makera Z1 si collega anche dalla pagina CNC.")}
       </p>
       <ConnectionsPanel only={mine ?? []} />
 
       <details className="panel prof-expert">
         <summary>
           <strong>{t("Utensili e materiali (CNC e laser)")}</strong>{" "}
-          <span className="muted small">{t("Le punte e i materiali che OrcaForge usa per calcolare velocità e potenze. Non serve toccarli.")}</span>
+          <span className="muted small">{t("Le punte e i materiali che FabCompass usa per calcolare velocità e potenze. Non serve toccarli.")}</span>
         </summary>
         <div className="grid3">
           <div>
@@ -409,7 +409,7 @@ function AddWizard({
           ) : (
             <>
               <p className="muted">
-                {t("Accendila nella stessa rete Wi-Fi del PC e cercala: OrcaForge trova l'indirizzo da solo. Puoi farlo anche dopo, al passo 2 di questa pagina.")}
+                {t("Accendila nella stessa rete Wi-Fi del PC e cercala: FabCompass trova l'indirizzo da solo. Puoi farlo anche dopo, al passo 2 di questa pagina.")}
               </p>
               <NetworkScan focus={picked.id} compact />
             </>

@@ -44,7 +44,7 @@ export default function WatchPanel({ machineId }: { machineId: string }) {
       {!model?.ready ? (
         <>
           <p className="small">
-            {t("OrcaForge può guardare la stampa con la fotocamera e avvisarti se vede «spaghetti» o un pezzo staccato. Usa la rete neurale del progetto libero Obico, che gira su questo PC: le foto non escono di casa.")}
+            {t("FabCompass può guardare la stampa con la fotocamera e avvisarti se vede «spaghetti» o un pezzo staccato. Usa la rete neurale del progetto libero Obico, che gira su questo PC: le foto non escono di casa.")}
           </p>
           {model?.running ? (
             <div className="muted small">
@@ -96,7 +96,7 @@ export default function WatchPanel({ machineId }: { machineId: string }) {
         </div>
       )}
       <div className="muted small">
-        {t("È un aiuto, non una garanzia: non lasciare la stampante da sola per ore. Tieni OrcaForge aperto.")}
+        {t("È un aiuto, non una garanzia: non lasciare la stampante da sola per ore. Tieni FabCompass aperto.")}
       </div>
       {err && <div className="status-err">{err}</div>}
     </div>

@@ -228,7 +228,7 @@ def preview_png(job: CrystalJob, view: str = "front", max_px: int = 700) -> byte
 def to_ply(job: CrystalJob) -> bytes:
     """Nuvola di punti PLY binaria (mm, z = profondità dentro il vetro):
     la leggono i programmi delle macchine per cristalli."""
-    head = ("ply\nformat binary_little_endian 1.0\ncomment OrcaForge - cristallo, z = profondita' nel vetro (mm)\n"
+    head = ("ply\nformat binary_little_endian 1.0\ncomment FabCompass - cristallo, z = profondita' nel vetro (mm)\n"
             f"element vertex {job.count}\nproperty float x\nproperty float y\nproperty float z\nend_header\n")
     return head.encode("ascii") + job.points.astype("<f4").tobytes()
 

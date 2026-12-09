@@ -79,7 +79,7 @@ export default function GuidedJob({
 
   const sel = jobs.find((j) => j.id === jobId);
   // frese scritte nel G-code dalle Idee e dalla Spianatura (commento
-  // "; OrcaForge - fresa piatta da 3.175 mm" / "fresa a V 60°") o nel nome
+  // "; FabCompass - fresa piatta da 3.175 mm" / "fresa a V 60°") o nel nome
   const [codeTools, setCodeTools] = useState<Tool[]>([]);
   useEffect(() => {
     setCodeTools([]);
@@ -336,7 +336,7 @@ export default function GuidedJob({
       steps={[
         {
           title: t("Il lavoro e la fresa"),
-          help: t("Scegli il lavoro preparato in OrcaForge: ti dico quanto deve essere grande il pezzo e quale fresa montare."),
+          help: t("Scegli il lavoro preparato in FabCompass: ti dico quanto deve essere grande il pezzo e quale fresa montare."),
           canNext: !!sel && oneTool,
           blockedHint: !sel ? t("Prepara prima un lavoro (Idee, Spianatura, PCB o un tuo disegno).") : t("Per ora la guida fa lavori con una fresa sola."),
           content: (

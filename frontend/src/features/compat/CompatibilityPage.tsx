@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import type { ConnectionInfo } from "../../types";
 import "./compat.css";
 
-// Compatibilità stampanti: cosa può fare OrcaForge con ogni famiglia di
+// Compatibilità stampanti: cosa può fare FabCompass con ogni famiglia di
 // macchine e perché. Stessi contenuti di docs/compatibilita.md (tenerli
 // allineati). In alto le macchine configurate dall'utente con lo stato reale.
 
@@ -67,7 +67,7 @@ const LASER_ROWS: Row[] = [
     printers: "xTool, Glowforge e laser con software proprietario",
     protocol: "nessuna interfaccia aperta (Glowforge: solo cloud)",
     level: "handoff",
-    what: "Esporta SVG/DXF da OrcaForge e aprili nel programma del produttore (xTool Creative Space, ecc.).",
+    what: "Esporta SVG/DXF da FabCompass e aprili nel programma del produttore (xTool Creative Space, ecc.).",
   },
 ];
 
@@ -140,7 +140,7 @@ export default function CompatibilityPage() {
           <div className="overline">{t("Sistema")}</div>
           <h1>{t("Compatibilità macchine")}</h1>
           <p className="sub">
-            {t("OrcaForge prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare dopo — inviare, avviare, seguire la stampa — dipende da cosa permette la stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei produttori.")}
+            {t("FabCompass prepara il file (slicing) per qualsiasi stampante FDM. Quanto può fare dopo — inviare, avviare, seguire la stampa — dipende da cosa permette la stampante: usiamo solo interfacce ufficiali o aperte, senza aggirare le protezioni dei produttori.")}
           </p>
         </div>
       </header>
@@ -173,7 +173,7 @@ export default function CompatibilityPage() {
               <th>{t("Stampanti")}</th>
               <th>{t("Collegamento")}</th>
               <th>{t("Livello")}</th>
-              <th>{t("Cosa puoi fare da OrcaForge")}</th>
+              <th>{t("Cosa puoi fare da FabCompass")}</th>
             </tr>
           </thead>
           <tbody>
@@ -203,7 +203,7 @@ export default function CompatibilityPage() {
       <div className="panel">
         <h3>{t("Perché alcune stampanti sono limitate?")}</h3>
         <p>
-          {t("Alcuni produttori permettono di comandare la stampante solo dal loro programma o dal loro cloud. Esistono metodi non ufficiali che si spacciano per il programma del produttore usando chiavi estratte: OrcaForge non li usa, perché aggirano le protezioni e possono smettere di funzionare a ogni aggiornamento. Dove esiste un firmware aperto installabile dall'utente (es. Rinkhals per Anycubic) lo indichiamo.")}
+          {t("Alcuni produttori permettono di comandare la stampante solo dal loro programma o dal loro cloud. Esistono metodi non ufficiali che si spacciano per il programma del produttore usando chiavi estratte: FabCompass non li usa, perché aggirano le protezioni e possono smettere di funzionare a ogni aggiornamento. Dove esiste un firmware aperto installabile dall'utente (es. Rinkhals per Anycubic) lo indichiamo.")}
         </p>
         <p className="muted">
           {t("Hai una stampante con un'interfaccia aperta non ancora supportata? I collegamenti sono moduli separati (engine/app/services/connections): contributi benvenuti.")}
@@ -223,7 +223,7 @@ function CompatTable({ rows, first }: { rows: Row[]; first: string }) {
             <th>{first}</th>
             <th>{t("Collegamento")}</th>
             <th>{t("Livello")}</th>
-            <th>{t("Cosa puoi fare da OrcaForge")}</th>
+            <th>{t("Cosa puoi fare da FabCompass")}</th>
           </tr>
         </thead>
         <tbody>

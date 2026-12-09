@@ -51,7 +51,7 @@ class PlayError(RuntimeError):
     salvo dove il messaggio dice che e' stata fermata)."""
 
 
-# -- analisi del programma (solo per i file mandati da OrcaForge) ------------
+# -- analisi del programma (solo per i file mandati da FabCompass) ------------
 
 def analyze(data: bytes) -> dict:
     """Cambio utensile e mandrino nel programma, nell'ordine in cui arrivano."""

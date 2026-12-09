@@ -5,7 +5,7 @@ import type { SiteResult } from "../../types";
 
 // Libreria vinish.dev (2026-12-02, richiesta dell'utente): ~7.800 modelli
 // 3D gratuiti in 650 categorie, licenza CC BY 4.0 (basta il credito, che
-// OrcaForge mette da solo nel lavoro). Si sfoglia per categoria o si filtra
+// FabCompass mette da solo nel lavoro). Si sfoglia per categoria o si filtra
 // per nome; un modello si apre nel pannello a destra come gli altri
 // risultati: «Scarica e carica» lo converte in un 3MF a colori (4 filamenti).
 
@@ -58,7 +58,7 @@ export default function VinishLibrary({
         <div>
           <h3>{t("Libreria vinish.dev")}</h3>
           <div className="muted small">
-            {t("Migliaia di modelli 3D gratuiti, divisi in categorie. Licenza CC BY 4.0: il credito all'autore lo aggiunge OrcaForge al lavoro. Si scaricano già divisi in 4 colori.")}{" "}
+            {t("Migliaia di modelli 3D gratuiti, divisi in categorie. Licenza CC BY 4.0: il credito all'autore lo aggiunge FabCompass al lavoro. Si scaricano già divisi in 4 colori.")}{" "}
             <a href="https://vinish.dev/free-3d-models/categories" target="_blank" rel="noopener noreferrer">
               vinish.dev
             </a>

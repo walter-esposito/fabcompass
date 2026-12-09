@@ -113,12 +113,12 @@ def test_3mf_cambi_filamento_e_colori():
     v = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)]
     t = [(0, 2, 1), (0, 1, 3), (1, 2, 3), (0, 3, 2)]
     cols = {0: "#111111", 1: "#ffffff"}
-    z = _zip(color_export.write_3mf([("foto", 0, v, t)], cols, assembly_name="OrcaForge",
+    z = _zip(color_export.write_3mf([("foto", 0, v, t)], cols, assembly_name="FabCompass",
                                     layer_changes=[(0.8, 2)]))
     xml = z.read("Metadata/custom_gcode_per_layer.xml").decode()
     assert 'top_z="0.8" type="2" extruder="2"' in xml and "MultiAsSingle" in xml
     assert "#FFFFFF" in z.read("Metadata/project_settings.config").decode()
-    z = _zip(color_export.write_3mf([("foto", 0, v, t)], cols, assembly_name="OrcaForge",
+    z = _zip(color_export.write_3mf([("foto", 0, v, t)], cols, assembly_name="FabCompass",
                                     layer_changes=[(0.8, 2)], manual_change=True))
     xml = z.read("Metadata/custom_gcode_per_layer.xml").decode()
     assert 'type="1"' in xml and "SingleExtruder" in xml

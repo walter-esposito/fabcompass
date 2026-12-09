@@ -296,9 +296,9 @@ function LessonCard({
           incoming: {
             file,
             meta: {
-              source: "Accademia OrcaForge",
+              source: "Accademia FabCompass",
               title: t("Lezione: {{title}}", { title: t(lesson.title) }),
-              license: t("file di prova OrcaForge, uso libero"),
+              license: t("file di prova FabCompass, uso libero"),
             },
           },
         },

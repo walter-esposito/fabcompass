@@ -1,6 +1,6 @@
 # Ricerca filamenti sul sito waltermakerlabs.it (analisi, 2026-11-22)
 
-Regola: i link di affiliazione stanno **solo sul sito**, mai dentro OrcaForge.
+Regola: i link di affiliazione stanno **solo sul sito**, mai dentro FabCompass.
 L'app ha soltanto la pagina "Il progetto" (`/il-progetto`) con i link al canale
 YouTube e alla pagina `/sconti/` del sito.
 
@@ -9,7 +9,7 @@ YouTube e alla pagina `/sconti/` del sito.
   Recensioni, Problemi, YouTube, English. Footer: Chi sono, Sconti e codici, Privacy.
 - `/sconti/` è organizzata **per marca** (Anycubic, Snapmaker, Makera, Flashforge,
   Creality, R3D per i filamenti), ognuna con codici e sottopagina "Come funziona".
-- Da correggere: `/chi-sono/` parla di app "con licenza GPL 3.0", ma OrcaForge è
+- Da correggere: `/chi-sono/` parla di app "con licenza GPL 3.0", ma FabCompass è
   **AGPL-3.0**.
 
 ## Pagina proposta: `/sconti/filamenti/`

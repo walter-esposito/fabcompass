@@ -8,7 +8,7 @@ import { keywords, linkWithText, siblings, understand, type Match } from "./inte
 import type { ToolEntry } from "./tools";
 import "./guida.css";
 
-// "Cosa vuoi fare?" (2026-11-21): scrivi l'idea con parole tue, OrcaForge
+// "Cosa vuoi fare?" (2026-11-21): scrivi l'idea con parole tue, FabCompass
 // consiglia lo strumento giusto (con la miniatura), la stessa idea con le
 // altre macchine e la lezione da fare prima. Niente AI, niente internet.
 

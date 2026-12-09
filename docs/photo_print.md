@@ -16,7 +16,7 @@ Analisi del 2026-11-15 e stato di avanzamento. Scheda **Stampa 3D → Foto**
 
 **Fase 5 (2026-11-21).** OrcaSlicer 2.5.0 (novembre 2026) ha portato il «color
 mixing» nella versione ufficiale (PR 15347, da BambuStudio/FullSpectrum),
-anche da riga di comando. OrcaForge lo usa in `fdm/mixcolor.py`: il modello
+anche da riga di comando. FabCompass lo usa in `fdm/mixcolor.py`: il modello
 (STL/OBJ) diventa un 3MF con il pezzo su uno slot filamento **virtuale**
 (`filament_is_mixed`, `filament_mixed_components` "1,2",
 `filament_mixed_sublayer_ratios`, `filament_mixed_gradient` +
@@ -131,9 +131,9 @@ legge le bobine da Spoolman, se collegato nella pagina Magazzino:
 
 Limiti noti:
 
-- Spoolman non sa quale bobina è montata in quale slot: OrcaForge propone,
+- Spoolman non sa quale bobina è montata in quale slot: FabCompass propone,
   l'utente carica.
-- Spoolman non ha un campo nativo per la trasparenza (TD): OrcaForge crea
+- Spoolman non ha un campo nativo per la trasparenza (TD): FabCompass crea
   il campo aggiuntivo del filamento `td` (float, mm) la prima volta che
   salva un valore (2026-11-21). La stampa di prova CMY lo scrive sulle
   bobine scelte con «Proponi le bobine da Spoolman» + «Usa questi colori»;

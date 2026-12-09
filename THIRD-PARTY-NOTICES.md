@@ -1,8 +1,8 @@
 # Crediti e licenze di terze parti
 
-OrcaForge è rilasciato con licenza **AGPL-3.0** (vedi [LICENSE](LICENSE)).
+FabCompass è rilasciato con licenza **AGPL-3.0** (vedi [LICENSE](LICENSE)).
 
-OrcaForge **non include né ridistribuisce** il codice dei progetti elencati qui
+FabCompass **non include né ridistribuisce** il codice dei progetti elencati qui
 sotto: li usa "a distanza" come programmi separati — OrcaSlicer (o Anycubic
 Slicer Next) viene invocato come eseguibile esterno via riga di comando;
 Spoolman, Moonraker, PrusaLink, OctoPrint e le stampanti vengono contattati via
@@ -14,19 +14,19 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 
 ## Strumenti di slicing e modellazione (invocati come programma esterno)
 
-| Progetto | Uso in OrcaForge | Licenza |
+| Progetto | Uso in FabCompass | Licenza |
 | --- | --- | --- |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) | Motore di slicing FDM (CLI) | AGPL-3.0 |
 | Anycubic Slicer Next | Slicing per stampanti Anycubic chiuse (fork di OrcaSlicer) | AGPL-3.0 |
 | [OpenSCAD](https://openscad.org) | Crea l'STL dai file .scad con le misure modificabili (installato a parte dall'utente, non incluso) | GPL-2.0 o successiva |
 
-> I profili macchina in `engine/profiles/` sono scritti da OrcaForge e si
+> I profili macchina in `engine/profiles/` sono scritti da FabCompass e si
 > limitano a **richiamare per nome** i preset forniti dallo slicer installato;
 > non contengono preset copiati da OrcaSlicer.
 
 ## Controllo stampanti e firmware (contattati via rete)
 
-| Progetto | Uso in OrcaForge | Licenza |
+| Progetto | Uso in FabCompass | Licenza |
 | --- | --- | --- |
 | [Spoolman](https://github.com/Donkie/Spoolman) | Gestione bobine (REST API) | MIT |
 | [Rinkhals](https://github.com/rinkhals-community/Rinkhals) | Firmware open per Anycubic Kobra 3/S1 (abilita Moonraker) | MIT |
@@ -36,7 +36,7 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 
 ## Riferimenti concettuali
 
-| Progetto | Uso in OrcaForge | Licenza |
+| Progetto | Uso in FabCompass | Licenza |
 | --- | --- | --- |
 | [OpenSpindle](https://github.com/openspindle/openspindle) | reference concettuale per framing/protocollo Makera Z1 (z1proto.py, makera_link.py, makera_files.py, makera_play.py, z1_sim.py) | MIT |
 | [makera-z1-pendant](https://github.com/jimmyvegas29/makera-z1-pendant) | reference concettuale per il controllo manuale della Z1 (jog a passi con limiti di corsa, G10 L20 con annulla, G53 G0 Z-2, luce/aspirazione, comandi di shell senza "ok", annunci UDP 3333): makera_link.py, machine.py, MachineControl.tsx. Nessun codice copiato | MIT |
@@ -46,16 +46,16 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 | [OrcaSlicer — guida alle calibrazioni](https://www.orcaslicer.com/wiki/guides/calibration_guide) | ordine e intervalli delle prove di calibrazione (fdm/calibration.py). Nessun codice copiato | AGPL-3.0 |
 | [3d-card](https://github.com/drkostas/3d-card) di Kostas Georgiou (drkostas) | idee per le kit card (attacchi bassi nel piano del telaio, numeri sulla cornice, controllo che ogni pezzo si stacchi intero): fdm/kitcard.py. Nessun codice copiato, modelli originali | MIT |
 | [Potrace](https://potrace.sourceforge.net/) e "Center Line Trace" di LightBurn | idee per la vettorizzazione da foto (services/trace.py: contorno e linea centrale). Nessun codice copiato | GPL-2.0+ / proprietario |
-| [LEGO.scad](https://github.com/cfinke/LEGO.scad) di Christopher Finke | misure e giochi dei mattoncini a incastro (passo 8 mm, giochi 0,1 e 0,03 mm, tubi e perni sotto): fdm/bricks3d.py, senza codice copiato. Il file LEGO.scad (commit d717ca8) e il catalogo dei suoi esempi sono inclusi in engine/app/services/fdm/lego_scad/ con la licenza originale (LICENSE) e una sola riga modificata (tolleranza di 0,25 mm sui bottoncini dei pezzi tondi 2x2, segnata «OrcaForge» nel file): li usa «Pezzi a incastro dal catalogo» (fdm/bricks_catalog.py) tramite OpenSCAD. LEGO è un marchio del LEGO Group; OrcaForge non è affiliato | MIT |
+| [LEGO.scad](https://github.com/cfinke/LEGO.scad) di Christopher Finke | misure e giochi dei mattoncini a incastro (passo 8 mm, giochi 0,1 e 0,03 mm, tubi e perni sotto): fdm/bricks3d.py, senza codice copiato. Il file LEGO.scad (commit d717ca8) e il catalogo dei suoi esempi sono inclusi in engine/app/services/fdm/lego_scad/ con la licenza originale (LICENSE) e una sola riga modificata (tolleranza di 0,25 mm sui bottoncini dei pezzi tondi 2x2, segnata «FabCompass» nel file): li usa «Pezzi a incastro dal catalogo» (fdm/bricks_catalog.py) tramite OpenSCAD. LEGO è un marchio del LEGO Group; FabCompass non è affiliato | MIT |
 | [MakeraZ1Firmware](https://github.com/MakeraInc/MakeraZ1Firmware) | sorgente consultato per verificare il comportamento del firmware (SimpleShell, SpindleControl, Robot, config Z1 Pro). Nessun codice copiato | GPL-3.0 |
 | [CarveraFirmware](https://github.com/MakeraInc/CarveraFirmware) (v1.0.9) | sorgente consultato per i comandi di Carvera e Carvera Air (SimpleShell, Kernel, Player, ATCHandler, Laser, config.default e config2.default): cnc/makera_models.py. Nessun codice copiato | GPL-3.0 |
-| [MeerK40t](https://github.com/meerk40t/meerk40t), driver balormk (Copyright (c) 2021 meerk40t) | protocollo delle schede galvo JCZ/BJJCZ LMC (EZCAD2): codici dei comandi, pacchetti da 12 byte e da 0xC00, sequenza di avvio, bit della porta per la luce rossa, file di correzione .cor. laser/galvo/jcz.py riscrive da capo questa parte; aggiunti i blocchi di sicurezza di OrcaForge | MIT |
+| [MeerK40t](https://github.com/meerk40t/meerk40t), driver balormk (Copyright (c) 2021 meerk40t) | protocollo delle schede galvo JCZ/BJJCZ LMC (EZCAD2): codici dei comandi, pacchetti da 12 byte e da 0xC00, sequenza di avvio, bit della porta per la luce rossa, file di correzione .cor. laser/galvo/jcz.py riscrive da capo questa parte; aggiunti i blocchi di sicurezza di FabCompass | MIT |
 
 ## Modelli 3D di terzi (inclusi nel programma)
 
 Acconciature da [vinish.dev](https://vinish.dev/free-3d-models/hairstyles), licenza Creative Commons Attribution 4.0. Crediti originali: `engine/app/services/fdm/hair/CREDITS.json`; script di importazione: `engine/scripts/import_vinish_hair.py`.
 
-| Modello | Uso in OrcaForge | Licenza |
+| Modello | Uso in FabCompass | Licenza |
 | --- | --- | --- |
 | "Bob Cut Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/bob-cut.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | "Buzz Cut Hairstyle" by vinish.dev | capelli del pupazzetto a kit (`engine/app/services/fdm/hair/buzz-cut.npz`): modificato, solo i capelli, adattati alla testa del pupazzetto e resi solidi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
@@ -163,7 +163,7 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   licenza BSD-3-Clause, con le librerie di [FFmpeg](https://ffmpeg.org) e
   l'encoder H.264 [x264](https://www.videolan.org/developers/x264.html)
   incluse come DLL separate (GPL-2.0-or-later, compatibile con l'AGPL-3.0 di
-  OrcaForge; sorgenti sui rispettivi siti e nel progetto PyAV).
+  FabCompass; sorgenti sui rispettivi siti e nel progetto PyAV).
 - **Laser galvo via USB:** [pyusb](https://github.com/pyusb/pyusb) — licenza
   BSD-3-Clause; [libusb-package](https://github.com/pyocd/libusb-package) —
   Apache-2.0, che contiene la libreria [libusb](https://libusb.info)
@@ -218,7 +218,7 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   python-multipart — Apache-2.0.
 - **Calcolo (griglie, distanze, filtri):** NumPy, SciPy — licenza BSD-3-Clause;
   trimesh e svgpathtools — MIT; segno — BSD; FullControl — GPL-3.0
-  (compatibile con la AGPL-3.0 di OrcaForge).
+  (compatibile con la AGPL-3.0 di FabCompass).
 - **Installatore Windows:** il motore è impacchettato con
   [PyInstaller](https://pyinstaller.org) (GPL-2.0 con eccezione per i
   programmi impacchettati, che restano sotto la loro licenza); l'installatore

@@ -126,7 +126,7 @@ export default function BumpGenerator() {
           content: (
             <>
               <p className="muted">
-                {t("Carica un modello STL o OBJ e scegli la texture: OrcaForge aggiunge il rilievo sulla superficie e ti dà la nuova STL da scaricare.")}
+                {t("Carica un modello STL o OBJ e scegli la texture: FabCompass aggiunge il rilievo sulla superficie e ti dà la nuova STL da scaricare.")}
               </p>
               <label>
                 {t("Modello (STL ASCII/binario o OBJ)")}
@@ -222,7 +222,7 @@ export default function BumpGenerator() {
               {error && (
                 <div className="status-err">
                   {error}
-                  <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
+                  <div className="small">{t("Se l'errore si ripete, riavvia FabCompass e riprova.")}</div>
                 </div>
               )}
               {preview ? (

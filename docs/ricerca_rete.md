@@ -22,7 +22,7 @@ nessuna credenziale, e niente esce dalla rete locale.
 
 ## Abbinamento
 
-- **Già collegata:** una macchina di OrcaForge usa già quell'IP.
+- **Già collegata:** una macchina di FabCompass usa già quell'IP.
 - **Proposta:** la macchina compatibile col modello più simile. Per esempio
   una A1 non viene scambiata per una A1 mini.
 - **Modello non presente:** «Aggiungila dal catalogo» apre il catalogo già

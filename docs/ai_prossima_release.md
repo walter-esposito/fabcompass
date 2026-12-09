@@ -57,7 +57,7 @@ I dati su modelli, licenze, requisiti e prezzi sono quelli noti a metà
 - **Ordine predefinito:** Ollama se è acceso sul PC; altrimenti Claude o
   ChatGPT se c'è una chiave; altrimenti niente AI.
 - **Ollama, guidato:**
-  - OrcaForge rileva Ollama su `localhost:11434`;
+  - FabCompass rileva Ollama su `localhost:11434`;
   - se manca, mostra i passi per installarlo;
   - il modello si scarica con «Scarica il modello consigliato», con barra
     di avanzamento;

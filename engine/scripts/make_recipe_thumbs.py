@@ -1,6 +1,6 @@
 """Miniature delle schede "Cosa vuoi realizzare?" della Guida (2026-11-21).
 
-Le immagini sono fatte dai generatori di OrcaForge stessi (niente foto di
+Le immagini sono fatte dai generatori di FabCompass stessi (niente foto di
 terzi): stampa 3D = render 3D dei pezzi a colori, laser e CNC = anteprima
 del lavoro sul legno. Le "foto" di partenza (gatto, paesaggio, attrezzi)
 sono disegni fatti qui.

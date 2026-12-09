@@ -9,7 +9,7 @@ dei filamenti. Senza, lo slicing usa valori generici non adatti.
 I preset sono a catena ("inherits": nome del genitore): qui vengono
 risolti e appiattiti in un unico dict, da passare alla CLI con
 --load-settings / --load-filaments. La macchina usa questa modalita' se il
-suo profilo OrcaForge ha:
+suo profilo FabCompass ha:
 
     "slicer": {"system": {"vendor": "BBL",
                           "machine": "Bambu Lab A1 mini 0.4 nozzle",
@@ -231,7 +231,7 @@ def build_system_presets(
     # Piatto montato di serie: senza indicazione la CLI usa "Cool Plate"
     # (35 C, o 0 C se il vendor non lo definisce: U1 con un STL usciva con
     # M140 S0). Le stampanti supportate montano PEI texturizzato; il
-    # profilo OrcaForge puo' indicarne un altro con slicer.system.bed_type.
+    # profilo FabCompass puo' indicarne un altro con slicer.system.bed_type.
     p["curr_bed_type"] = str(system.get("bed_type") or DEFAULT_BED_TYPE)
     _fill_textured_plate(f)
     _drop_border_exclusion(m)

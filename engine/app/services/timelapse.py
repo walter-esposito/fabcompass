@@ -1,6 +1,6 @@
 """Timelapse delle stampe con la fotocamera della stampante (2026-11-21).
 
-OrcaForge legge gia' le foto della fotocamera (Snapmaker U1, Bambu,
+FabCompass legge gia' le foto della fotocamera (Snapmaker U1, Bambu,
 webcam di Moonraker). Il registratore scatta una foto ogni N secondi
 mentre la stampante stampa; quando la stampa finisce (o l'utente ferma)
 le foto diventano un video MP4 H.264 (PyAV, FFmpeg incluso: niente

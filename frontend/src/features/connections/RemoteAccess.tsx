@@ -99,7 +99,7 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
           <p>
             <Trans
               i18nKey="remote.intro"
-              defaults="Le stampanti si comandano solo dalla <b>rete di casa</b>. Da fuori casa serve una <b>VPN</b>: un collegamento protetto che fa sembrare il tuo PC a casa. Così OrcaForge funziona ovunque come in LAN: invio, avvio, stato e fotocamere."
+              defaults="Le stampanti si comandano solo dalla <b>rete di casa</b>. Da fuori casa serve una <b>VPN</b>: un collegamento protetto che fa sembrare il tuo PC a casa. Così FabCompass funziona ovunque come in LAN: invio, avvio, stato e fotocamere."
               components={{ b: <strong /> }}
             />
           </p>
@@ -180,14 +180,14 @@ export function RemoteAccessGuide({ connections }: { connections: ConnectionInfo
               <li>
                 <Trans
                   i18nKey="remote.ts5"
-                  defaults="Sul <b>PC che porti fuori casa</b> (quello con OrcaForge) installa Tailscale ed entra con lo <b>stesso account</b>. Su Windows, Mac e telefono le reti condivise si usano in automatico."
+                  defaults="Sul <b>PC che porti fuori casa</b> (quello con FabCompass) installa Tailscale ed entra con lo <b>stesso account</b>. Su Windows, Mac e telefono le reti condivise si usano in automatico."
                   components={{ b: <strong /> }}
                 />
               </li>
               <li>
                 <Trans
                   i18nKey="remote.ts6"
-                  defaults="Fuori casa: accendi Tailscale e premi <em>Verifica</em> qui sotto. Gli indirizzi delle stampanti restano gli stessi, non devi cambiare niente in OrcaForge."
+                  defaults="Fuori casa: accendi Tailscale e premi <em>Verifica</em> qui sotto. Gli indirizzi delle stampanti restano gli stessi, non devi cambiare niente in FabCompass."
                   components={{ em: <em /> }}
                 />
               </li>

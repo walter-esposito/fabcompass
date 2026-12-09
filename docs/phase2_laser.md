@@ -5,7 +5,7 @@ Aggiornato: 2026-10-31. Flotta target: **Mecpow X5 Pro** (laser, in consegna),
 (dialetto M321..M325, implementato 2026-10-31).
 
 ## Obiettivo fase 2
-Portare il laser nel flusso unificato OrcaForge: import 2D (DXF/SVG) →
+Portare il laser nel flusso unificato FabCompass: import 2D (DXF/SVG) →
 operazioni laser (`engrave_2d`, `profile`) → G-code dialetto **Grbl laser**
 (LightBurn) o **Makera laser** (M321..M325, Smoothieware) → preview 3D + pannello G-code nella pagina Laser.
 La Mecpow X5 Pro è la macchina laser di riferimento (dialetto Grbl laser);

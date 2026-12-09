@@ -16,7 +16,7 @@ file vettoriali SVG/DXF, formato supportato sia da CNC che da LASER.
 
 Obiettivo: portare modelli 3D e file laser vettoriali (SVG/DXF) da sei
 sorgenti pubbliche (Snapmaker Space, MakerOnline, Thingiverse, SVGRepo,
-Wikimedia Commons, MakerWorld) dentro OrcaForge usando le **API pubbliche
+Wikimedia Commons, MakerWorld) dentro FabCompass usando le **API pubbliche
 ufficiali** (nessuno scraping; Snapmaker e Thingiverse espone download
 pubblici, MakerOnline e MakerWorld richiedono token solo per il download
 firmato dei file grezzi, SVGRepo e' no-auth single-file).
@@ -273,7 +273,7 @@ svgrepo, wikimedia, makerworld), `base.py` con `fetch_json`/`fetch_raw`/
   mappare alla prossima occorrenza (causa non identificata: il 3MF e'
   scaricabile e valido in API, ma la CLI rifiuta il load/slice).
 - **Job in memoria**: retention MAX_JOBS=50 + prune al startup (stesso
-  contratto di tutti i job OrcaForge); i file restano in
+  contratto di tutti i job FabCompass); i file restano in
   `~/.orcaforge/designs/imp_<job_id>/`.
 - **Licenze**: campi dichiarati dall'API (Snapmaker copyright / MakerOnline
   codici); verificare sempre la licenza reale sulla pagina progetto prima di

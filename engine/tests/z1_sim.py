@@ -1,4 +1,4 @@
-"""Simulatore Z1 in Python (test-double) - OrcaForge fase 1, protocollo Makera.
+"""Simulatore Z1 in Python (test-double) - FabCompass fase 1, protocollo Makera.
 
 Server TCP (127.0.0.1, porta effimera) con thread acceptor (1 client alla
 volta; un secondo client -> destroy) che implementa il sottoinsieme

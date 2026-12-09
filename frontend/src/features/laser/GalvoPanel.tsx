@@ -92,7 +92,7 @@ export default function GalvoPanel({
       {!st?.connected && drv && drv.present && drv.ok === false && (
         <div className="status-warn">
           <div>
-            {t("Ho trovato la scheda del laser, ma ha il driver di EZCAD ({{d}}): OrcaForge parla con la scheda solo con il driver WinUSB. Si cambia una volta, così:", {
+            {t("Ho trovato la scheda del laser, ma ha il driver di EZCAD ({{d}}): FabCompass parla con la scheda solo con il driver WinUSB. Si cambia una volta, così:", {
               d: drv.driver ?? "?",
             })}
           </div>
@@ -109,7 +109,7 @@ export default function GalvoPanel({
               <li>{t("Apri Gestione dispositivi di Windows, tasto destro sulla scheda del laser → Disinstalla dispositivo, e spunta «Tenta di rimuovere il driver».")}</li>
               <li>{t("Scollega e ricollega il cavo USB: Windows rimette il driver di EZCAD. Se non lo fa, installalo dalla cartella «Driver» di EZCAD.")}</li>
             </ol>
-            <div className="muted small">{t("Mentre c'è il driver WinUSB, EZCAD non vede il laser; con il driver di EZCAD, OrcaForge non lo vede.")}</div>
+            <div className="muted small">{t("Mentre c'è il driver WinUSB, EZCAD non vede il laser; con il driver di EZCAD, FabCompass non lo vede.")}</div>
           </details>
         </div>
       )}

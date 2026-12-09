@@ -10,8 +10,8 @@ import { api, type CncMachineStatus } from "../../api/client";
 //   stato |T:attivo,lunghezza,richiesto|, utensile 0 = sonda cablata (laser),
 //   9999 o >= 999990 = sonda 3D, -1 = pinza vuota durante il cambio; stato
 //   "Tool" = la macchina aspetta il cambio utensile (Continua = M490.2,
-//   gia' in OrcaForge come «tool-confirm»).
-// Qui OrcaForge mostra e spiega; la tastatura la fa la macchina (Makera
+//   gia' in FabCompass come «tool-confirm»).
+// Qui FabCompass mostra e spiega; la tastatura la fa la macchina (Makera
 // Studio / app Makera, o i lavori che la chiedono). Nessun movimento nuovo.
 
 export function toolName(n: number | undefined, t: (s: string, o?: Record<string, unknown>) => string): string {
@@ -119,7 +119,7 @@ export default function Z1Probe({
       <details>
         <summary>{t("Come la vedi dal software")}</summary>
         <ul>
-          <li>{t("Qui in OrcaForge: la riga «Ora nel mandrino c'è» si aggiorna da sola e dice se c'è la sonda (utensile 0), la sonda 3D o una fresa. Durante il cambio utensile compare il riquadro giallo con «Montato, continua».")}</li>
+          <li>{t("Qui in FabCompass: la riga «Ora nel mandrino c'è» si aggiorna da sola e dice se c'è la sonda (utensile 0), la sonda 3D o una fresa. Durante il cambio utensile compare il riquadro giallo con «Montato, continua».")}</li>
           <li>{t("In Makera Studio (scheda «Control») o nell'app Makera (pagina «Device»): quando serve la sonda compare la richiesta di cambio utensile con «Continua»; la tastatura parte dopo la conferma.")}</li>
           <li>{t("Sulla macchina: la luce di stato sul coperchio del mandrino cambia colore in «attesa utensile» e mostra con i segmenti il numero dell'utensile durante il cambio.")}</li>
         </ul>

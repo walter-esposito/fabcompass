@@ -15,7 +15,7 @@ import Wizard from "../../components/Wizard";
 import GeneratorPrint from "./GeneratorPrint";
 import type { FdmMachine } from "./types";
 
-// Calibrazioni guidate (2026-11-21): quattro prove in ordine. OrcaForge
+// Calibrazioni guidate (2026-11-21): quattro prove in ordine. FabCompass
 // prepara la stampa di prova, l'utente sceglie il pezzo venuto meglio e il
 // valore resta salvato per quella stampante e quel filamento: tutte le
 // stampe dopo lo usano da sole.
@@ -67,7 +67,7 @@ const TESTS: TestInfo[] = [
     // stampante; corregge il gioco usato quando si divide un modello
     id: "incastri",
     title: "Incastri",
-    why: "Quando un pezzo è più grande del piatto, OrcaForge lo divide e lo unisce con perni, coda di rondine o viti con inserti. Ogni stampante stampa i fori un po' più stretti o più larghi: con questa prova le misure si adattano alla tua.",
+    why: "Quando un pezzo è più grande del piatto, FabCompass lo divide e lo unisce con perni, coda di rondine o viti con inserti. Ogni stampante stampa i fori un po' più stretti o più larghi: con questa prova le misure si adattano alla tua.",
     look: "Prova a montare ogni incastro e di' come entra.",
     fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} mm`,
   },
@@ -171,7 +171,7 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
   const setup = (
     <>
       <p className="muted small">
-        {t("Calibra una volta per ogni filamento nuovo: i valori trovati restano salvati e OrcaForge li usa da solo in tutte le stampe dopo.")}
+        {t("Calibra una volta per ogni filamento nuovo: i valori trovati restano salvati e FabCompass li usa da solo in tutte le stampe dopo.")}
       </p>
       {machines.length === 0 && !err && (
         <div className="muted">{t("Servono le stampanti con il profilo ufficiale di OrcaSlicer: aggiungi la tua dal catalogo in Profili.")}</div>
@@ -431,7 +431,7 @@ function JointsIntro() {
   const { t } = useTranslation();
   return (
     <>
-      <p>{t("Sul piatto ci sono tre prove piccole, divise in pezzi con le stesse misure che OrcaForge usa per i modelli grandi:")}</p>
+      <p>{t("Sul piatto ci sono tre prove piccole, divise in pezzi con le stesse misure che FabCompass usa per i modelli grandi:")}</p>
       <ul>
         <li>{t("2 blocchetti bassi (16 mm) con un foro: si uniscono con un perno.")}</li>
         <li>{t("4 blocchetti da 22 mm, due file da due: la coda di rondine tiene i pezzi della stessa fila, i perni tengono una fila sopra l'altra.")}</li>

@@ -4,7 +4,7 @@ import { api, type FilamentSpool, type PrinterSlot, type SpoolmanSync } from "..
 import type { ConnectionInfo } from "../../types";
 import "./inventory.css";
 
-// Bobine di filamento (2026-11-22): gestite da OrcaForge, sul PC, senza
+// Bobine di filamento (2026-11-22): gestite da FabCompass, sul PC, senza
 // server da installare. Spoolman è facoltativo: se collegato, le bobine si
 // sincronizzano (l'engine fa tutto: services/spools.py). Qui: elenco
 // raggruppato, aggiungi/modifica/pesa/scala, cosa c'è nelle stampanti.
@@ -50,7 +50,7 @@ export default function SpoolsSection() {
   return (
     <>
       <p className="muted">
-        {t("Le tue bobine di filamento: quanto ne resta, quanto costano, dove sono. A fine stampa OrcaForge scala i grammi usati; il costo di ogni stampa usa il prezzo vero della bobina.")}
+        {t("Le tue bobine di filamento: quanto ne resta, quanto costano, dove sono. A fine stampa FabCompass scala i grammi usati; il costo di ogni stampa usa il prezzo vero della bobina.")}
       </p>
 
       <div className="panel">
@@ -525,7 +525,7 @@ function LoadedSlots({ onAdd }: { onAdd: (p: Prefill) => void }) {
   return (
     <div className="panel">
       <h4 className="spools-title">{t("Cosa c'è nelle stampanti")}</h4>
-      <p className="muted small">{t("OrcaForge legge le bobine caricate (AMS, testine) e le riconosce fra le tue: così sa da quale scalare i grammi.")}</p>
+      <p className="muted small">{t("FabCompass legge le bobine caricate (AMS, testine) e le riconosce fra le tue: così sa da quale scalare i grammi.")}</p>
       {printers.map((p) => (
         <div key={p.machine_id} className="slot-printer">
           <div className="conn-actions">
@@ -590,7 +590,7 @@ function SpoolmanConfig({ offline, onChanged }: { offline: boolean; onChanged: (
       setUrl(r.url);
       setConfigured(Boolean(r.url));
       if (remove) {
-        setResult({ ok: true, text: t("Spoolman scollegato: le bobine restano in OrcaForge.") });
+        setResult({ ok: true, text: t("Spoolman scollegato: le bobine restano in FabCompass.") });
       } else if (r.ok) {
         setEditing(false);
         setResult({ ok: true, text: t("Collegato a Spoolman {{version}}: importo le sue bobine.", { version: r.version ?? "" }) });
@@ -610,7 +610,7 @@ function SpoolmanConfig({ offline, onChanged }: { offline: boolean; onChanged: (
       <p className="muted small">
         <Trans
           i18nKey="spools.smIntro"
-          defaults="Non serve per usare le bobine. Se usi già <b>Spoolman</b> (un programma open-source separato, spesso con Klipper), collegalo: OrcaForge importa le sue bobine e scala i grammi anche lì. Si installa con Docker: <c>github.com/Donkie/Spoolman</c>."
+          defaults="Non serve per usare le bobine. Se usi già <b>Spoolman</b> (un programma open-source separato, spesso con Klipper), collegalo: FabCompass importa le sue bobine e scala i grammi anche lì. Si installa con Docker: <c>github.com/Donkie/Spoolman</c>."
           components={{ b: <strong />, c: <code /> }}
         />
       </p>

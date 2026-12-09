@@ -5,7 +5,7 @@ import Wizard from "../../components/Wizard";
 
 // Primi movimenti guidati con la Z1 (2026-11-25, richiesta dell'utente: chi
 // non ha mai usato una CNC fa i primi movimenti accompagnato). Passi:
-// controlli prima di muovere, la luce (prova che OrcaForge parla con la
+// controlli prima di muovere, la luce (prova che FabCompass parla con la
 // macchina), alza la fresa, X e Y a passi grandi e lenti, Z giu' solo nella
 // parte alta della corsa, ritorno all'origine. Usa gli stessi comandi della
 // scheda (jog limitato alla corsa, G53 Z-2, home): niente di nuovo sulla
@@ -108,7 +108,7 @@ export default function FirstMoves({
         },
         {
           title: t("La luce"),
-          help: t("Il primo comando non muove niente: accendi e spegni la luce di lavoro. Se la luce risponde, OrcaForge sta parlando con la tua Z1."),
+          help: t("Il primo comando non muove niente: accendi e spegni la luce di lavoro. Se la luce risponde, FabCompass sta parlando con la tua Z1."),
           canNext: lightTried,
           blockedHint: t("Prova prima la luce."),
           content: (

@@ -17,7 +17,7 @@ Si lavora SOLO dentro /sd/gcodes (mai config.txt o altri file di sistema).
 
 Protocollo dal concetto di openspindle/openspindle
 (src/machine/firmware/makera/transfer.ts, licenza MIT); elenco e comandi
-verificati sulla Z1 Pro. Codice scritto da OrcaForge.
+verificati sulla Z1 Pro. Codice scritto da FabCompass.
 """
 
 from __future__ import annotations

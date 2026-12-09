@@ -179,7 +179,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
     const ours = folder === "" && e.name.toLowerCase().startsWith("orcaforge");
     const msg = ours
       ? t("Eliminare «{{name}}» dalla memoria della macchina?", { name: e.name })
-      : t("«{{name}}» non è stato mandato da OrcaForge: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?", { name: e.name });
+      : t("«{{name}}» non è stato mandato da FabCompass: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?", { name: e.name });
     if (!window.confirm(msg)) return;
     setError("");
     setNotice("");
@@ -233,7 +233,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
             </label>
           ))}
           <div className="muted small">
-            {t("Prima di partire OrcaForge controlla che la macchina sia ferma, abbia fatto l'homing e abbia il mandrino spento. Se il file l'ha mandato OrcaForge, controlla anche l'utensile.")}
+            {t("Prima di partire FabCompass controlla che la macchina sia ferma, abbia fatto l'homing e abbia il mandrino spento. Se il file l'ha mandato FabCompass, controlla anche l'utensile.")}
           </div>
           <div className="z1-files-actions">
             <button className="btn btn-primary" disabled={playBusy || checks.some((c) => !c)} onClick={() => void startPlay()}>
@@ -323,7 +323,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
               {jobs.length > 0 && (
                 <>
                   <label>
-                    {t("Lavoro preparato in OrcaForge")}
+                    {t("Lavoro preparato in FabCompass")}
                     <select value={jobId} onChange={(e) => setJobId(e.target.value)} disabled={sending}>
                       {jobs.map((j) => (
                         <option key={j.id} value={j.id}>
@@ -367,7 +367,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
             {transfer?.phase === "error" && <div className="status-err">{t("Invio non riuscito: {{e}}", { e: transfer.error ?? "" })}</div>}
             {notice !== "" && <div className="status-ok">{notice}</div>}
             <div className="muted small">
-              {t("Dopo l'invio OrcaForge rilegge tutto il file dalla macchina e lo confronta con l'originale: se una sola lettera è diversa, te lo dice. Circa 30 secondi per ogni MB.")}
+              {t("Dopo l'invio FabCompass rilegge tutto il file dalla macchina e lo confronta con l'originale: se una sola lettera è diversa, te lo dice. Circa 30 secondi per ogni MB.")}
             </div>
           </div>
 

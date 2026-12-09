@@ -57,11 +57,11 @@ const MO_BOOKMARKLET = `(() => {
   };
   const best = [...new Set(found)].sort((a, b) => exp(b) - exp(a))[0];
   if (!best) {
-    alert("Token non trovato: controlla di aver fatto l'accesso a MakerOnline. Se continua, usa i passi con F12 indicati in OrcaForge.");
+    alert("Token non trovato: controlla di aver fatto l'accesso a MakerOnline. Se continua, usa i passi con F12 indicati in FabCompass.");
     return;
   }
-  const ok = () => alert("Token copiato! Torna in OrcaForge, Account portali, e premi Incolla e verifica.");
-  navigator.clipboard.writeText(best).then(ok, () => prompt("Copia questo token (Ctrl+C) e incollalo in OrcaForge:", best));
+  const ok = () => alert("Token copiato! Torna in FabCompass, Account portali, e premi Incolla e verifica.");
+  navigator.clipboard.writeText(best).then(ok, () => prompt("Copia questo token (Ctrl+C) e incollalo in FabCompass:", best));
 })();`;
 
 function Bookmarklet() {
@@ -117,7 +117,7 @@ const PORTALS: PortalGuide[] = [
     steps: [
       { k: "acct.tv1", d: "Accedi a thingiverse.com con il tuo account (o registrati, è gratis)." },
       { k: "acct.tv2", d: "Apri la pagina per sviluppatori (pulsante qui sotto) e scegli <s>Create an App</s> (crea un'app)." },
-      { k: "acct.tv3", d: "Dai un nome qualsiasi (es. \"OrcaForge personale\"), una breve descrizione e accetta le condizioni d'uso." },
+      { k: "acct.tv3", d: "Dai un nome qualsiasi (es. \"FabCompass personale\"), una breve descrizione e accetta le condizioni d'uso." },
       { k: "acct.tv4", d: "Nella pagina dell'app copia l'<s>App Token</s>. Attenzione: non il Client ID e non il Client Secret." },
       { k: "acct.tv5b", d: "Incollalo nel campo qui sotto e premi <s>Verifica e salva</s>." },
     ],
@@ -139,7 +139,7 @@ const PORTALS: PortalGuide[] = [
     ],
     note: {
       k: "acct.moNote",
-      d: "MakerOnline non offre chiavi per sviluppatori e il login non si può automatizzare (è protetto da captcha): questo è il token della tua sessione. È personale (non condividerlo) e <s>scade</s>: OrcaForge ti avvisa qualche giorno prima.<details><summary>Il preferito dice \"Token non trovato\"? Metodo manuale</summary><ol><li>Su makeronline.com premi <s>F12</s> e scegli la scheda <s>Rete</s> (Network).</li><li>Apri un modello e premi <s>Scarica</s>: compare la richiesta <c>get-download-url</c>.</li><li>Cliccala e in <s>Intestazioni richiesta</s> copia il testo dopo <c>Authorization: Bearer </c>, poi incollalo qui sotto.</li></ol></details>",
+      d: "MakerOnline non offre chiavi per sviluppatori e il login non si può automatizzare (è protetto da captcha): questo è il token della tua sessione. È personale (non condividerlo) e <s>scade</s>: FabCompass ti avvisa qualche giorno prima.<details><summary>Il preferito dice \"Token non trovato\"? Metodo manuale</summary><ol><li>Su makeronline.com premi <s>F12</s> e scegli la scheda <s>Rete</s> (Network).</li><li>Apri un modello e premi <s>Scarica</s>: compare la richiesta <c>get-download-url</c>.</li><li>Cliccala e in <s>Intestazioni richiesta</s> copia il testo dopo <c>Authorization: Bearer </c>, poi incollalo qui sotto.</li></ol></details>",
     },
     noteComponents: { details: <details />, summary: <summary />, ol: <ol />, li: <li /> },
     placeholder: "token MakerOnline (senza la parola Bearer)",
@@ -200,7 +200,7 @@ export default function AccountPage() {
           <p className="overline">{t("Sistema")}</p>
           <h1>{t("Account portali")}</h1>
           <p className="sub">
-            {t("Facoltativo: serve solo per scaricare i file direttamente da Cerca. Senza, puoi sempre scaricarli dal sito e aprirli in OrcaForge.")}
+            {t("Facoltativo: serve solo per scaricare i file direttamente da Cerca. Senza, puoi sempre scaricarli dal sito e aprirli in FabCompass.")}
           </p>
         </div>
       </div>

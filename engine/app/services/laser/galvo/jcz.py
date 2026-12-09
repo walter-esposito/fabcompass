@@ -3,7 +3,7 @@
 Protocollo dal driver "balormk" di MeerK40t (licenza MIT, Copyright (c)
 2021 meerk40t; vedi THIRD-PARTY-NOTICES): codici dei comandi, formato dei
 pacchetti, sequenza di avvio e bit delle porte. Il codice qui e' scritto
-da capo, in piu' ci sono i blocchi di sicurezza di OrcaForge.
+da capo, in piu' ci sono i blocchi di sicurezza di FabCompass.
 
 Formato:
 - USB VID 0x9588 PID 0x9899, scrittura sull'endpoint 0x02, lettura 0x88;

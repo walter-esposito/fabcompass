@@ -128,7 +128,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-dot" aria-hidden="true" />
-          OrcaForge
+          FabCompass
         </div>
         <IntentModal />
         <nav className="nav">

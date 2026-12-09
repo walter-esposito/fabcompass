@@ -56,7 +56,7 @@ def test_stl_al_centro_3mf_dove_sta(monkeypatch, tmp_path, name, arrange):
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main_mod, "GCODE_DIR", tmp_path / "gcode")
     monkeypatch.setattr(main_mod, "DESIGNS_DIR", tmp_path / "designs")
-    monkeypatch.setattr(main_mod, "EXPORT_DIR", tmp_path / "Documents" / "OrcaForge")
+    monkeypatch.setattr(main_mod, "EXPORT_DIR", tmp_path / "Documents" / "FabCompass")
     (tmp_path / "gcode").mkdir()
     (tmp_path / "designs").mkdir()
     gcode = tmp_path / "gcode" / "plate_1.gcode"
@@ -97,7 +97,7 @@ def test_apri_in_anycubic_slicer_next(client, tmp_path):
     body = r.json()
     assert body["app"] == "Anycubic Slicer Next"
     assert body["file"] == f"cubo_{job['id']}.gcode"
-    assert (tmp_path / "Documents" / "OrcaForge" / body["file"]).read_text() == "G28\n"
+    assert (tmp_path / "Documents" / "FabCompass" / body["file"]).read_text() == "G28\n"
     assert client.launched == [[str(client.exe), body["path"]]]
 
 

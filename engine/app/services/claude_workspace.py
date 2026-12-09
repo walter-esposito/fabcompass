@@ -2,11 +2,11 @@
 
 Idea dal video «Come far progettare a Claude Code i pezzi da stampare in
 3D» (Thehandymandad): Claude Code + OpenSCAD + un file CLAUDE.md con la
-«carta d'identita'» della stampante. Qui OrcaForge prepara la cartella e
+«carta d'identita'» della stampante. Qui FabCompass prepara la cartella e
 scrive il CLAUDE.md con i dati VERI delle stampanti dell'utente (piatto,
 ugello, qualita' disponibili) e, invece di aprire lo slicer, fa preparare
-la stampa a OrcaForge (POST /api/fdm/jobs): l'utente la ritrova con
-anteprima, grammi e checklist. Nessuna IA dentro OrcaForge: Claude Code e'
+la stampa a FabCompass (POST /api/fdm/jobs): l'utente la ritrova con
+anteprima, grammi e checklist. Nessuna IA dentro FabCompass: Claude Code e'
 dell'utente (serve un abbonamento Claude a pagamento), OpenSCAD e' gratuito.
 """
 
@@ -16,7 +16,7 @@ import datetime as _dt
 from pathlib import Path
 from typing import List, Optional
 
-MARKER = "<!-- scritto da OrcaForge: rigeneralo da OrcaForge se cambi stampanti -->"
+MARKER = "<!-- scritto da FabCompass: rigeneralo da FabCompass se cambi stampanti -->"
 FOLDER = "Pezzi su misura"
 FILE = "CLAUDE.md"
 
@@ -72,7 +72,7 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
         "# CLAUDE.md — la carta d'identità delle mie stampanti 3D",
         "",
         MARKER,
-        f"Scritto da OrcaForge il {today}. Se cambi stampanti, rigeneralo da OrcaForge",
+        f"Scritto da FabCompass il {today}. Se cambi stampanti, rigeneralo da FabCompass",
         "(Stampa 3D → Stampa un modello → «Non hai il modello? Fallo disegnare a Claude Code»).",
         "",
         "## Le mie stampanti",
@@ -80,7 +80,7 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
     for m in machines:
         bed = m.get("bed") or {}
         noz = (m.get("nozzle") or {}).get("diameter", 0.4)
-        L.append(f"- **{m.get('name')}** (in OrcaForge: `{m['id']}`): piatto {_fmt(bed.get('x'))} × "
+        L.append(f"- **{m.get('name')}** (in FabCompass: `{m['id']}`): piatto {_fmt(bed.get('x'))} × "
                  f"{_fmt(bed.get('y'))} × {_fmt(bed.get('z'))} mm, ugello {_fmt(noz)} mm")
         q = _quality_lines(presets.get(m["id"]) or [])
         if q:
@@ -90,18 +90,18 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
         f"- Materiale che uso di solito: {material}.",
         "",
         "## I programmi sul mio computer",
-        (f"- OpenSCAD: chiamalo semplicemente `openscad` (quando lavori da OrcaForge è già nel PATH); "
+        (f"- OpenSCAD: chiamalo semplicemente `openscad` (quando lavori da FabCompass è già nel PATH); "
          f"se il comando non c'è, il percorso completo è `{openscad}`" if openscad else
          "- OpenSCAD: NON ancora installato. Dimmi di scaricarlo da https://openscad.org/downloads.html "
          "(gratuito) e fermati finché non l'ho installato."),
-        f"- OrcaForge (prepara la stampa, ha già i profili delle mie stampanti): motore su `{engine_url}`.",
-        "- Non serve aprire altri slicer: la stampa la prepara OrcaForge.",
+        f"- FabCompass (prepara la stampa, ha già i profili delle mie stampanti): motore su `{engine_url}`.",
+        "- Non serve aprire altri slicer: la stampa la prepara FabCompass.",
         "",
         "## Come lavori",
         "- Tutte le misure sono in millimetri.",
         "- I pezzi si fanno sempre in OpenSCAD, con tutte le misure scritte come variabili in cima al file, "
         "con un nome chiaro (larghezza, profondita, altezza, spessore_pareti…), così si possono cambiare in un "
-        "secondo. Metti un commento accanto a ogni variabile che dice cos'è: OrcaForge lo mostra come etichetta.",
+        "secondo. Metti un commento accanto a ogni variabile che dice cos'è: FabCompass lo mostra come etichetta.",
         "- Ogni pezzo in una sua sottocartella con un nome chiaro (per esempio `vite-m8/vite-m8.scad`).",
         "- Se mi servono incastri o pezzi che entrano in qualcosa, lascia 0,2 mm di gioco per lato, salvo che ti "
         "dica diversamente.",
@@ -115,11 +115,11 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
         "pezzo.scad`. Se qualcosa non torna, correggilo.",
         "3. Controlla che il file sia chiuso, senza buchi, e che le misure siano quelle che ti ho dato.",
         "",
-        "## La stampa (la prepara OrcaForge)",
+        "## La stampa (la prepara FabCompass)",
         "Scegli tu le impostazioni in base a cosa deve fare il pezzo: qualità (`process_preset`, fra quelle "
         "sopra) e supporti (`supports`: `auto`, `on` o `off`). Dimmi in una riga cosa hai scelto e perché.",
         "",
-        "Poi fai preparare la stampa a OrcaForge (deve essere aperto):",
+        "Poi fai preparare la stampa a FabCompass (deve essere aperto):",
         "```",
         f'curl -s -F "file=@pezzo.stl" -F "machine_id={first}" "{engine_url}/api/fdm/jobs?supports=auto&process_preset=NOME%20QUALITA"',
         "```",
@@ -130,16 +130,16 @@ def build(machines: List[dict], presets: dict, engine_url: str, ui_url: str,
         f"Quando è pronto dimmi di aprire **{ui_url}/fdm?job=ID**: lì vedo l'anteprima, i grammi, il costo e la "
         "checklist, e la mando io alla stampante.",
         "",
-        "**Non mandare mai in stampa da solo**: non usare gli indirizzi `/send`, `/queue` o simili di OrcaForge. "
+        "**Non mandare mai in stampa da solo**: non usare gli indirizzi `/send`, `/queue` o simili di FabCompass. "
         "Solo `/api/fdm/jobs` per preparare.",
         "",
         "## Pezzi per il laser o la CNC",
         "Se ti chiedo un pezzo da tagliare o incidere (laser o CNC), fallo 2D in OpenSCAD e salva l'SVG in mm: "
-        "`openscad -o pezzo.svg pezzo.scad`. Poi dimmi di aprirlo in OrcaForge: Laser → «Dal tuo disegno», "
+        "`openscad -o pezzo.svg pezzo.scad`. Poi dimmi di aprirlo in FabCompass: Laser → «Dal tuo disegno», "
         "oppure CNC.",
         "",
         "## Misure da cambiare dopo",
-        "Il file `.scad` lo posso aprire anche io in OrcaForge (Stampa un modello): mi mostra le variabili in "
+        "Il file `.scad` lo posso aprire anche io in FabCompass (Stampa un modello): mi mostra le variabili in "
         "cima al file come caselle e posso cambiarle senza richiedertelo.",
     ]
     return "\n".join(L) + "\n"
@@ -154,7 +154,7 @@ def build_flat(area: str, machines: List[dict], engine_url: str, openscad: Optio
         f"# CLAUDE.md — i miei disegni per il {what}",
         "",
         MARKER,
-        f"Scritto da OrcaForge il {today}: lo riscrive da solo ogni volta che chiedi un disegno da OrcaForge.",
+        f"Scritto da FabCompass il {today}: lo riscrive da solo ogni volta che chiedi un disegno da FabCompass.",
         "",
         "## Le mie macchine",
     ]
@@ -166,11 +166,11 @@ def build_flat(area: str, machines: List[dict], engine_url: str, openscad: Optio
     L += [
         "",
         "## I programmi sul mio computer",
-        (f"- OpenSCAD: chiamalo semplicemente `openscad` (quando lavori da OrcaForge è già nel PATH); "
+        (f"- OpenSCAD: chiamalo semplicemente `openscad` (quando lavori da FabCompass è già nel PATH); "
          f"se il comando non c'è, il percorso completo è `{openscad}`" if openscad else
          "- OpenSCAD: NON ancora installato. Dimmi di scaricarlo da https://openscad.org/downloads.html "
          "(gratuito) e fermati finché non l'ho installato."),
-        f"- OrcaForge: motore su `{engine_url}`. È OrcaForge che poi prepara il lavoro per la macchina.",
+        f"- FabCompass: motore su `{engine_url}`. È FabCompass che poi prepara il lavoro per la macchina.",
         "",
         "## Come lavori",
         "- Tutte le misure sono in millimetri. Il disegno è **2D** (square, circle, polygon, text, offset…): "
@@ -196,7 +196,7 @@ def build_flat(area: str, machines: List[dict], engine_url: str, openscad: Optio
             "- Il laser brucia circa 0,15 mm di materiale: per gli incastri (scatole, pezzi da infilare) metti "
             "una variabile `gioco = 0.1` e chiedimi lo spessore del materiale.",
             "- Scritte da incidere alte almeno 4 mm; linee sottili almeno 0,5 mm se devono restare in piedi.",
-            "- Per le scatole con incastri a dita OrcaForge ha già un generatore (Laser → Idee → Scatola): "
+            "- Per le scatole con incastri a dita FabCompass ha già un generatore (Laser → Idee → Scatola): "
             "se mi serve solo una scatola, dimmelo.",
         ]
     else:
@@ -214,7 +214,7 @@ def build_flat(area: str, machines: List[dict], engine_url: str, openscad: Optio
         "## Prima di dirmi che è pronto",
         "1. Esporta le due parti (salta quella che non c'è):",
         "   `openscad -D parte=1 -o taglio.svg pezzo.scad` e `openscad -D parte=2 -o incisione.svg pezzo.scad`",
-        "2. Fai unire e controllare il disegno a OrcaForge (le parti sono relative a questa cartella):",
+        "2. Fai unire e controllare il disegno a FabCompass (le parti sono relative a questa cartella):",
         "```",
         f'curl -s "{engine_url}/api/claude/drawing?area={area}&out=nome/nome.svg&cut=nome/taglio.svg&engrave=nome/incisione.svg"',
         "```",
@@ -223,9 +223,9 @@ def build_flat(area: str, machines: List[dict], engine_url: str, openscad: Optio
         "qualcosa non torna; leggi gli avvisi.",
         "3. Quando è giusto, scrivi su una riga da sola `ORCAFORGE_DRAWING=nome/nome.svg`.",
         "",
-        "Potenza, velocità, profondità e la fresa li sceglie la persona in OrcaForge nei passi successivi: "
+        "Potenza, velocità, profondità e la fresa li sceglie la persona in FabCompass nei passi successivi: "
         "tu puoi solo consigliarli in una riga. **Non comandare mai la macchina** e non usare altri indirizzi "
-        "di OrcaForge oltre a `/api/claude/drawing`.",
+        "di FabCompass oltre a `/api/claude/drawing`.",
     ]
     return "\n".join(L) + "\n"
 

@@ -138,7 +138,7 @@ def _fmt(v: float) -> str:
 def apply(gcode: str, hmap: HeightMap, seg: float = SEG_MM) -> Tuple[str, int]:
     """G-code corretto: ogni G0/G1/G2/G3 in coordinate assolute riceve
     z + altezza(x, y); i tratti lunghi e gli archi vengono spezzati."""
-    out: List[str] = ["; OrcaForge: G-code corretto con la mappa del piano"]
+    out: List[str] = ["; FabCompass: G-code corretto con la mappa del piano"]
     x = y = z = 0.0
     absolute = True
     motion = "G0"

@@ -130,7 +130,7 @@ export default function GcodegenGenerator() {
     <Wizard
       header={
         <p className="muted">
-          {t("Scegli la forma e le misure: OrcaForge crea direttamente il file per la stampante (G-code), senza passare dallo slicer. Scaricalo e, per inviarlo alla stampante, aprilo dalla pagina Importa.")}
+          {t("Scegli la forma e le misure: FabCompass crea direttamente il file per la stampante (G-code), senza passare dallo slicer. Scaricalo e, per inviarlo alla stampante, aprilo dalla pagina Importa.")}
         </p>
       }
       steps={[
@@ -251,7 +251,7 @@ export default function GcodegenGenerator() {
               {error && (
                 <div className="status-err">
                   {error}
-                  <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
+                  <div className="small">{t("Se l'errore si ripete, riavvia FabCompass e riprova.")}</div>
                 </div>
               )}
             </div>
@@ -285,7 +285,7 @@ export default function GcodegenGenerator() {
               {error && (
                 <div className="status-err">
                   {error}
-                  <div className="small">{t("Se l'errore si ripete, riavvia OrcaForge e riprova.")}</div>
+                  <div className="small">{t("Se l'errore si ripete, riavvia FabCompass e riprova.")}</div>
                 </div>
               )}
             </div>

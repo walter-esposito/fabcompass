@@ -1,4 +1,4 @@
-# OrcaForge — Architettura
+# FabCompass — Architettura
 
 Obiettivo: un'unica app che, partendo da un design, produce il file di lavoro per
 **FDM**, **CNC** e **laser** con il minor numero di passaggi possibili, e lo invia

@@ -4,6 +4,7 @@ import ToolTabs from "../../components/ToolTabs";
 import CalibrationPanel from "./CalibrationPanel";
 import KitCardGenerator from "./KitCardGenerator";
 import ColorSplitGenerator from "./ColorSplitGenerator";
+import BrickArtGenerator from "./BrickArtGenerator";
 import SplitModel from "./SplitModel";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
@@ -46,8 +47,8 @@ export default function FdmPage() {
   // file OpenSCAD scelto: le sue misure si cambiano prima di stampare
   const [scadFile, setScadFile] = useState<File | null>(null);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra" | "kit" | "percolore">("stampa");
-  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra", "kit", "percolore"] as const, setTab);
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra" | "kit" | "percolore" | "mattoncini">("stampa");
+  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra", "kit", "percolore", "mattoncini"] as const, setTab);
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -76,7 +77,7 @@ export default function FdmPage() {
     JSON.stringify([machineId, sup.mode, sup.type, presets ? processPreset : "", presets ? filamentPreset : "", mix]);
   const jobKey = useRef<string | null>(null);
   // Progetto .3mf preparato per una stampante (es. Kobra X): lo si dice,
-  // perche' OrcaForge usa le impostazioni della stampante scelta qui.
+  // perche' FabCompass usa le impostazioni della stampante scelta qui.
   const [project, setProject] = useState<{ printer: string | null; machine_id: string | null } | null>(null);
   useEffect(() => {
     setProject(null);
@@ -123,7 +124,7 @@ export default function FdmPage() {
       })
       .catch(() => {
         if (!alive.current) return;
-        setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova."));
+        setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova."));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -282,8 +283,10 @@ export default function FdmPage() {
               ? t("Un modellino da montare stampato in un colpo solo: i pezzi escono attaccati a una cornice, li stacchi e li incastri senza colla.")
               : tab === "percolore"
               ? t("Un modello a più colori diviso in un pezzo per colore: ogni pezzo si stampa con un filamento solo, senza cambi colore, e poi si monta a incastro.")
+              : tab === "mattoncini"
+              ? t("Da una foto a un set di piastrine da costruzione: istruzioni strato per strato e i pezzi da stampare, un colore alla volta.")
               : tab === "piatto"
-              ? t("Metti insieme oggetti diversi (idee di OrcaForge e i tuoi file 3D) in una sola stampa: OrcaForge li dispone da solo sul piatto della stampante.")
+              ? t("Metti insieme oggetti diversi (idee di FabCompass e i tuoi file 3D) in una sola stampa: FabCompass li dispone da solo sul piatto della stampante.")
               : tab === "foto"
               ? t("Trasforma una foto in una litofania da guardare in controluce, in un mosaico a colori o in una foto a colori stampata a strati.")
               : tab === "texture"
@@ -300,7 +303,7 @@ export default function FdmPage() {
                   ? t("Trova temperatura, flusso, pressure advance e retrazione giusti per il tuo filamento, e adatta gli incastri alla tua stampante, con piccole stampe di prova: i valori restano salvati.")
               : tab === "colori"
                   ? t("Cerca colori di filamento reali (nome, marca, tonalità) e confronta la tinta prima di stampare.")
-                  : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e OrcaForge prepara il file pronto per la stampa.")}
+                  : t("Stampa un oggetto 3D: carica il modello, scegli la stampante e FabCompass prepara il file pronto per la stampa.")}
           </p>
         </div>
       </div>
@@ -314,6 +317,7 @@ export default function FdmPage() {
           { id: "piatto", label: "Piatto con più oggetti", thumb: "fdm-piatto" },
           { id: "kit", label: "Kit card da montare", thumb: "tool-kitcard" },
           { id: "percolore", label: "Un colore per pezzo", thumb: "tool-colorsplit" },
+          { id: "mattoncini", label: "Mattoncini da una foto", thumb: "tool-mattoncini" },
           { id: "foto", label: "Foto", thumb: "fdm-foto-litofania" },
           { id: "coaster", label: "Portachiavi", thumb: "fdm-portachiavi" },
           { id: "qr", label: "QR 3D", thumb: "tool-qr" },
@@ -325,7 +329,7 @@ export default function FdmPage() {
         ]}
       />
 
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "mattoncini" ? <BrickArtGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
         <>
           {/* Passi in alto, uno alla volta (2026-11-25): modello, stampante,
               supporti; poi prepara e stampa. */}
@@ -437,7 +441,7 @@ export default function FdmPage() {
             {project?.printer && project.machine_id !== machineId && (
               <div className="hint-warn fdm-project-printer">
                 <div>
-                  {t("Questo progetto era stato preparato per «{{printer}}». OrcaForge lo prepara per la stampante scelta qui sopra ({{name}}), con le sue impostazioni: quelle salvate nel progetto non vengono usate.", {
+                  {t("Questo progetto era stato preparato per «{{printer}}». FabCompass lo prepara per la stampante scelta qui sopra ({{name}}), con le sue impostazioni: quelle salvate nel progetto non vengono usate.", {
                     printer: project.printer,
                     name: machine?.name ?? "",
                   })}

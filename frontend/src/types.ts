@@ -308,7 +308,7 @@ export interface ConnectionInfo {
   // processo della macchina (fdm / cnc / laser)
   process?: "fdm" | "cnc" | "laser";
   configured: boolean;
-  // requisito per il controllo da OrcaForge (es. "rinkhals" per Kobra 3/S1)
+  // requisito per il controllo da FabCompass (es. "rinkhals" per Kobra 3/S1)
   requires?: string | null;
   host?: string | null;
   // Contratto 2026-11-01: port solo con type moonraker e uuid solo con

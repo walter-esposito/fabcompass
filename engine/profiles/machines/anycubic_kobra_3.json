@@ -41,5 +41,5 @@
   },
   "file_extension": ".gcode",
   "limits": {},
-  "notes": "Volume e profili dal profilo ufficiale OrcaSlicer 'Anycubic Kobra 3 0.4 nozzle' (255x255x260, letto 2026-11-02). Controllo da OrcaForge con Rinkhals (Moonraker, porta 7125): firmware Kobra 3 2.4.5 / 2.4.6.7 testati dal progetto Rinkhals. Da verificare su macchina reale."
+  "notes": "Volume e profili dal profilo ufficiale OrcaSlicer 'Anycubic Kobra 3 0.4 nozzle' (255x255x260, letto 2026-11-02). Controllo da FabCompass con Rinkhals (Moonraker, porta 7125): firmware Kobra 3 2.4.5 / 2.4.6.7 testati dal progetto Rinkhals. Da verificare su macchina reale."
 }

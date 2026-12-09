@@ -936,7 +936,7 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
         if paint.get("any"):
             raise ColorSplitError(
                 "I colori di questo modello sono dipinti su superfici curve (o in zone troppo sottili): "
-                "per ora OrcaForge trasforma in pezzi solo i colori dipinti sulle facce piatte.")
+                "per ora FabCompass trasforma in pezzi solo i colori dipinti sulle facce piatte.")
         raise ColorSplitError("Il modello ha un colore solo: non c'è niente da dividere.")
     if len(solids) > MAX_COLORS:
         raise ColorSplitError(f"Il modello ha {len(solids)} colori: al massimo {MAX_COLORS}.")

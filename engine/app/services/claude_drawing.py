@@ -1,7 +1,7 @@
-"""Disegni per laser e CNC fatti da Claude dentro OrcaForge (2026-11-30).
+"""Disegni per laser e CNC fatti da Claude dentro FabCompass (2026-11-30).
 
 Claude disegna in OpenSCAD 2D ed esporta due SVG: le linee da tagliare e
-quelle da incidere (OpenSCAD esporta un colore solo). Qui OrcaForge li
+quelle da incidere (OpenSCAD esporta un colore solo). Qui FabCompass li
 unisce in un solo SVG in millimetri con i colori che Laser e CNC capiscono
 (rosso = taglio, blu = incisione, vedi cnc/pipeline._role_from_rgb) e fa
 una foto del disegno COME LO VEDRA' LA MACCHINA, che Claude guarda per
@@ -117,7 +117,7 @@ def make(base: Path, out: str, cut: Optional[str] = None, engrave: Optional[str]
     target.write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.3f}mm" height="{h:.3f}mm" '
-        f'viewBox="0 0 {w:.3f} {h:.3f}">\n<!-- OrcaForge: rosso = taglio, blu = incisione -->\n'
+        f'viewBox="0 0 {w:.3f} {h:.3f}">\n<!-- FabCompass: rosso = taglio, blu = incisione -->\n'
         + "\n".join(body) + "\n</svg>\n", encoding="utf-8")
     png = target.with_suffix(".png")
     _png(shapes, w, h, png)

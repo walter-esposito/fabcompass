@@ -77,7 +77,7 @@ _CMD_RESUME = "resume"     # print.resume
 _CMD_STOP = "stop"         # print.stop -> annulla la stampa
 _CMD_START = "gcode_file"  # print.gcode_file; param = nome file remoto
 
-# Stato "print" del topic report -> stato OrcaForge. X1: gcode_state
+# Stato "print" del topic report -> stato FabCompass. X1: gcode_state
 # IDLE/RUNNING/PAUSED/FINISH/STOP; mapping difensivo anche per codici
 # numerici e per i nomi alternativi dei campi.
 _STATE_MAP = {
@@ -86,7 +86,7 @@ _STATE_MAP = {
     "RUNNING": "printing",
     "PRINTING": "printing",
     # avvio: riscaldamento, livellamento, preparazione del file. Per chi
-    # usa OrcaForge e' gia' "in stampa": deve poterla fermare subito.
+    # usa FabCompass e' gia' "in stampa": deve poterla fermare subito.
     "PREPARE": "printing",
     "SLICING": "printing",
     "PAUSED": "paused",
@@ -130,7 +130,7 @@ def normalize_report(payload: Dict[str, Any]) -> PrinterStatus:
 
 
 def _state_from(print_payload: Dict[str, Any]):
-    """(stato OrcaForge, detail) dal campo stato del report."""
+    """(stato FabCompass, detail) dal campo stato del report."""
     raw = None
     for key in ("gcode_state", "v_gcode_states", "print_state"):
         value = print_payload.get(key)

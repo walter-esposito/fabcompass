@@ -1,7 +1,7 @@
 """OpenSCAD come programma esterno (2026-11-29).
 
-OpenSCAD (GPL-2.0 o successiva, gratuito) non e' incluso in OrcaForge: si
-installa a parte e OrcaForge lo usa da riga di comando, come OrcaSlicer.
+OpenSCAD (GPL-2.0 o successiva, gratuito) non e' incluso in FabCompass: si
+installa a parte e FabCompass lo usa da riga di comando, come OrcaSlicer.
 Serve a "Disegna un pezzo con Claude Code" (Claude lo usa per fare l'STL) e
 ad aprire i file .scad con le misure modificabili.
 """
@@ -49,7 +49,7 @@ def find() -> Optional[str]:
 
 # ------------------------------------------------ misure modificabili
 # Convenzione del Customizer di OpenSCAD (la usano i modelli
-# «personalizzabili» di Printables/Thingiverse e il CLAUDE.md di OrcaForge):
+# «personalizzabili» di Printables/Thingiverse e il CLAUDE.md di FabCompass):
 #   /* [Gruppo] */                  -> gruppo di caselle
 #   // descrizione                  -> riga sopra: etichetta
 #   larghezza = 40; // [10:1:200]   -> numero con min:passo:max (o min:max)

@@ -1,5 +1,5 @@
 """Progetto .3mf preparato per un'altra stampante (2026-11-23): l'engine
-dice per quale stampante era il file e a quale stampante di OrcaForge
+dice per quale stampante era il file e a quale stampante di FabCompass
 corrisponde. Lo slicing usa sempre i profili della stampante scelta."""
 
 import io

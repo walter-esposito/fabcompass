@@ -34,7 +34,7 @@ QUEUE_PATH = DATA_DIR / "queue.json"
 MODELS_DIR = Path(os.environ.get("ORCAFORGE_MODELS_DIR", DATA_DIR / "models"))
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del
 # produttore): cartella visibile all'utente in Documenti.
-EXPORT_DIR = Path.home() / "Documents" / "OrcaForge"
+EXPORT_DIR = Path.home() / "Documents" / "FabCompass"
 
 # Connessioni stampanti (overlay sul profilo, wave 6-2): file JSON
 # {machine_id: {type, host, port?, uuid?, access_code?}}.
@@ -52,7 +52,7 @@ SPOOLMAN_CONFIG_PATH = Path.home() / ".orcaforge" / "spoolman.json"
 # (services/inventory.py).
 INVENTORY_PATH = Path.home() / ".orcaforge" / "inventory.json"
 
-# Bobine di filamento gestite da OrcaForge (2026-11-22, services/spools.py):
+# Bobine di filamento gestite da FabCompass (2026-11-22, services/spools.py):
 # {"spools": [...]}. Spoolman e' facoltativo: se collegato le bobine si
 # sincronizzano (campo spoolman_id).
 SPOOLS_PATH = Path.home() / ".orcaforge" / "spools.json"

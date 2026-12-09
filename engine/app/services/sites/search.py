@@ -118,7 +118,7 @@ class _Paused(Exception):
 def _error_entry(name: str, exc: BaseException) -> dict:
     if isinstance(exc, _Paused):
         return {"source": name, "kind": exc.kind, "retry_at": int(exc.until),
-                "error": f"{exc} — OrcaForge lo lascia in pausa e riprova da solo "
+                "error": f"{exc} — FabCompass lo lascia in pausa e riprova da solo "
                          f"dalle {_hhmm(exc.until)}"}
     return {"source": name, "kind": _kind(exc), "error": str(exc)}
 

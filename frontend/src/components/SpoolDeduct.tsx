@@ -5,7 +5,7 @@ import { api, type FilamentSpool } from "../api/client";
 import type { PrinterStatus } from "../types";
 import type { FileFilament } from "../features/fdm/SpoolMapping";
 
-// Scala il filamento usato dalle bobine (di OrcaForge; se una bobina è
+// Scala il filamento usato dalle bobine (di FabCompass; se una bobina è
 // collegata a Spoolman, l'engine scala anche lì). È SEMPRE un passo
 // CONFERMATO (mai automatico): quando la stampa finisce compare l'avviso,
 // tu controlli i grammi (modificabili, perché una stampa potrebbe essersi
@@ -119,7 +119,7 @@ export default function SpoolDeduct({
       <p className="muted small">
         <Trans
           i18nKey="deduct.none"
-          defaults="Vuoi sapere quanto filamento ti resta? Aggiungi le tue bobine nel <mag>Magazzino</mag>: a fine stampa OrcaForge scala i grammi."
+          defaults="Vuoi sapere quanto filamento ti resta? Aggiungi le tue bobine nel <mag>Magazzino</mag>: a fine stampa FabCompass scala i grammi."
           components={{ mag: <Link to="/magazzino" /> }}
         />
       </p>

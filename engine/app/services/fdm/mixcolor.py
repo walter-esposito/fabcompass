@@ -14,7 +14,7 @@ con l'altezza. Lo slot si descrive nella configurazione del progetto 3MF
     filament_mixed_gradient_range   ["","","0.10,0.90"] (primo componente)
     filament_mixed_gradient_curve / _per_part
 
-e la CLI vuole un profilo filamento anche per lo slot misto (OrcaForge lo
+e la CLI vuole un profilo filamento anche per lo slot misto (FabCompass lo
 carica da solo: un filamento per colore del progetto). Verificato con
 slicing reale su Snapmaker U1 (OrcaSlicer 2.5.1): cubo misto 1+2 al 50% =
 T0/T1 a strati alterni; con i sotto-strati strati da 0,1 mm alterni.

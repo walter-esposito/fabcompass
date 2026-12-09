@@ -66,7 +66,7 @@ export default function RecentPrints({
     <div className="fdm-recent">
       <p className="fdm-recent-title">{t("Oppure riapri una stampa già preparata")}</p>
       <p className="muted small">
-        {t("Restano salvate anche se chiudi OrcaForge: la riapri senza rifare la preparazione.")}
+        {t("Restano salvate anche se chiudi FabCompass: la riapri senza rifare la preparazione.")}
       </p>
       <ul>
         {shown.map((j) => (

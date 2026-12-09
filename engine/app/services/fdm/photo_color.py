@@ -1,5 +1,5 @@
 """Foto a colori FDM (fasi 3 e 4 di docs/photo_print.md, 2026-11-21).
-Codice originale OrcaForge.
+Codice originale FabCompass.
 
 MOSAICO: la foto ridotta a 2-6 colori (quelli delle bobine), stampata come
 lastra piatta: ogni colore e' una parte "a filo" nei primi strati della

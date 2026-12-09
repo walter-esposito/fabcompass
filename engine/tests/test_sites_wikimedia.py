@@ -41,7 +41,7 @@ def test_search_solo_svg_in_ordine_e_ripulito():
 
     def handler(request):
         seen.update(request.url.params)
-        assert request.headers["user-agent"].startswith("OrcaForge/")
+        assert request.headers["user-agent"].startswith("FabCompass/")
         assert "github.com" in request.headers["user-agent"]   # policy API Wikimedia
         return httpx.Response(200, json={"query": {"pages": {
             "3": _page(3, "File:Terzo.svg"),

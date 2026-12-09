@@ -1,4 +1,4 @@
-"""CAM 2.5D per la CNC (2026-11-21), codice originale OrcaForge.
+"""CAM 2.5D per la CNC (2026-11-21), codice originale FabCompass.
 
 Le forme sono maschere su una tela fine (fdm/signs3d.Canvas, tipicamente
 0,05 mm per pixel) e le distanze si calcolano con la trasformata di

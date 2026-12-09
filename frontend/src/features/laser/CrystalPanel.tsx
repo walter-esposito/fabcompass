@@ -41,7 +41,7 @@ export default function CrystalPanel() {
         setMachines(galvo);
         setMachineId((cur) => cur || galvo[0]?.id || "");
       })
-      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
+      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -189,7 +189,7 @@ export default function CrystalPanel() {
             <option value={0.15}>{t("0,15 mm: più veloce, meno dettagli")}</option>
           </select>
         </label>
-        <div className="muted small">{t("Mai sotto 0,08 mm e mai a meno di 3 mm dalle facce: i puntini troppo vicini si uniscono in crepe e il blocco si può scheggiare. OrcaForge lo controlla da solo.")}</div>
+        <div className="muted small">{t("Mai sotto 0,08 mm e mai a meno di 3 mm dalle facce: i puntini troppo vicini si uniscono in crepe e il blocco si può scheggiare. FabCompass lo controlla da solo.")}</div>
         <label>
           {t("Laser")}
           <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
@@ -249,7 +249,7 @@ export default function CrystalPanel() {
           <button className="btn btn-secondary" onClick={() => void downloadPly()}>
             {t("Salva i puntini (.ply)")}
           </button>
-          <div className="muted small">{t("Il file .ply si apre nei programmi delle macchine per cristalli che non si collegano a OrcaForge.")}</div>
+          <div className="muted small">{t("Il file .ply si apre nei programmi delle macchine per cristalli che non si collegano a FabCompass.")}</div>
         </div>
       )}
 

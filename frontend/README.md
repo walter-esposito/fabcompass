@@ -1,4 +1,4 @@
-# Frontend OrcaForge
+# Frontend FabCompass
 
 Frontend unificato per CNC / Laser / FDM. **Scaffold completo** (React+TS+Vite).
 

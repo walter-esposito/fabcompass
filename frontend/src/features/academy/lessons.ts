@@ -1,7 +1,7 @@
 import type { Process } from "../../types";
 
 // Accademia: percorsi brevi per imparare le basi di CNC, laser e stampa
-// 3D con piccoli file di prova generati da OrcaForge (engine
+// 3D con piccoli file di prova generati da FabCompass (engine
 // /api/academy/samples/{id}). Ogni lezione: concetti, file da aprire nella
 // pagina guidata, cosa fare, quiz con spiegazione.
 
@@ -171,7 +171,7 @@ export const LESSONS: Lesson[] = [
         ],
         correct: 1,
         explain:
-          "La fresa non ci entra: OrcaForge salta quel foro e lo segnala negli avvisi, invece di allargarlo senza dirtelo.",
+          "La fresa non ci entra: FabCompass salta quel foro e lo segnala negli avvisi, invece di allargarlo senza dirtelo.",
       },
     ],
     make: "Taglia la piastra e prova a infilare nel foro una vite M10 o un tondino da 10 mm.",
@@ -373,12 +373,12 @@ export const LESSONS: Lesson[] = [
       {
         q: "Perché il MDF si taglia a 600 mm/min e non a 800?",
         options: [
-          "Perché il materiale indica un massimo più prudente: OrcaForge sceglie il valore più basso tra fresa e materiale",
+          "Perché il materiale indica un massimo più prudente: FabCompass sceglie il valore più basso tra fresa e materiale",
           "Perché la macchina è lenta",
           "Niente, si può tagliare a 800",
         ],
         correct: 0,
-        explain: "Ogni materiale indica il massimo consigliato: OrcaForge sceglie automaticamente il valore più prudente.",
+        explain: "Ogni materiale indica il massimo consigliato: FabCompass sceglie automaticamente il valore più prudente.",
       },
     ],
     make: "Taglia un rettangolo in MDF con il profilo consigliato e misura il pezzo: deve uscire della misura del disegno.",
@@ -454,8 +454,8 @@ export const LESSONS: Lesson[] = [
     steps: [
       "Leggi l'etichetta del laser o il manuale: trovi la potenza (W) e la lunghezza d'onda (nm).",
       "Controlla gli occhiali: sull'astina c'è scritto per quali nm proteggono e con che densità ottica (OD). Il tuo laser deve essere compreso.",
-      "In OrcaForge, nella pagina Laser, accanto al nome della macchina trovi i suoi nm; se mancano, OrcaForge considera un diodo blu.",
-      "Scegli un materiale nell'elenco: se il tuo laser non lo lavora, OrcaForge te lo dice prima di preparare il lavoro.",
+      "In FabCompass, nella pagina Laser, accanto al nome della macchina trovi i suoi nm; se mancano, FabCompass considera un diodo blu.",
+      "Scegli un materiale nell'elenco: se il tuo laser non lo lavora, FabCompass te lo dice prima di preparare il lavoro.",
     ],
     quiz: [
       {
@@ -558,7 +558,7 @@ export const LESSONS: Lesson[] = [
           "La potenza del laser",
         ],
         correct: 0,
-        explain: "Di solito è qualche decimo di millimetro: OrcaForge sposta il taglio di metà kerf per mantenere le misure.",
+        explain: "Di solito è qualche decimo di millimetro: FabCompass sposta il taglio di metà kerf per mantenere le misure.",
       },
     ],
     make: "Taglia il quadrato e misuralo con un calibro.",
@@ -963,7 +963,7 @@ export const LESSONS: Lesson[] = [
       "CNC: occhiali di protezione, niente guanti, sciarpe, maniche larghe o capelli sciolti vicino alla fresa che gira. Il pezzo va bloccato bene: se si stacca, la fresa lo può lanciare.",
       "CNC: la polvere di MDF e di legno fa male ai polmoni. Usa l'aspirazione e, per lavori lunghi, una mascherina FFP2.",
       "Stampa 3D: l'ugello supera i 200 °C e il piatto i 60 °C. ABS e ASA fanno fumi: stampali in un locale aerato o con la stampante chiusa e filtrata.",
-      "Su ogni macchina: sai dov'è lo STOP prima di partire. In OrcaForge il pulsante di stop è sempre visibile mentre la macchina lavora.",
+      "Su ogni macchina: sai dov'è lo STOP prima di partire. In FabCompass il pulsante di stop è sempre visibile mentre la macchina lavora.",
     ],
     tool: { to: "/materiali", label: "Apri la guida ai materiali" },
     steps: [
@@ -1211,7 +1211,7 @@ export const LESSONS: Lesson[] = [
     learn: [
       "Il laser incide a righe: i grigi della foto si ottengono con tanti puntini (più fitti = più scuro) o variando la potenza.",
       "«Puntini» va bene quasi sempre, soprattutto per volti e foto. «Retino» fa un disegno regolare, da fumetto. «Sfumature» varia la potenza: rende bene solo su legni chiari e uniformi.",
-      "Sui materiali scuri (ardesia, alluminio anodizzato) il laser incide chiaro: la foto va al negativo. OrcaForge lo fa da solo per i materiali scuri.",
+      "Sui materiali scuri (ardesia, alluminio anodizzato) il laser incide chiaro: la foto va al negativo. FabCompass lo fa da solo per i materiali scuri.",
       "Prima fai la prova materiale: un riquadro di potenze e velocità ti dice quale combinazione dà il nero pieno senza bruciare.",
     ],
     tool: { to: "/laser?tab=foto", label: "Apri la scheda «Foto» del laser" },
@@ -1251,7 +1251,7 @@ export const LESSONS: Lesson[] = [
     goal: "Controllare dove cadrà il lavoro prima di accendere il laser, e mettere più pezzi su un foglio.",
     learn: [
       "La prova del riquadro fa percorrere alla testina il rettangolo che contiene il lavoro, spenta o con una lucina debole: vedi subito se sta dentro il materiale.",
-      "Le copie si possono incastrare: OrcaForge cerca i posti liberi e gira i pezzi per sprecare meno materiale.",
+      "Le copie si possono incastrare: FabCompass cerca i posti liberi e gira i pezzi per sprecare meno materiale.",
       "Prima si incidono tutte le copie, poi si tagliano: un pezzo già staccato potrebbe spostarsi e rovinare l'incisione.",
     ],
     tool: { to: "/laser?tab=idee&idea=portachiavi", label: "Apri l'idea «Portachiavi» del laser" },
@@ -1285,7 +1285,7 @@ export const LESSONS: Lesson[] = [
     goal: "Fare una scatola con i giunti a pettine che si chiudono stretti, anche su più fogli.",
     learn: [
       "Il kerf (la larghezza del taglio) misurato nella lezione 3 decide se i giunti vengono stretti: se lo metti più piccolo del vero, i denti escono più piccoli e la scatola balla.",
-      "Se i pezzi non stanno sull'area di lavoro, OrcaForge li divide in più fogli: un lavoro per foglio, con l'elenco dei pezzi.",
+      "Se i pezzi non stanno sull'area di lavoro, FabCompass li divide in più fogli: un lavoro per foglio, con l'elenco dei pezzi.",
       "Lo spessore vero del materiale conta: un compensato «da 3 mm» spesso è 2,8 o 3,2. Misuralo con il calibro.",
     ],
     tool: { to: "/laser?tab=casse", label: "Apri il generatore di scatole" },
@@ -1304,7 +1304,7 @@ export const LESSONS: Lesson[] = [
       },
       {
         q: "I pezzi non stanno tutti sull'area di lavoro. Cosa succede?",
-        options: ["Il lavoro fallisce", "OrcaForge li divide su più fogli, un lavoro per foglio", "Vengono rimpiccioliti"],
+        options: ["Il lavoro fallisce", "FabCompass li divide su più fogli, un lavoro per foglio", "Vengono rimpiccioliti"],
         correct: 1,
         explain: "I pezzi vengono sistemati foglio per foglio (anche girati) e ogni foglio diventa un lavoro, con l'elenco dei pezzi che contiene.",
       },
@@ -1329,7 +1329,7 @@ export const LESSONS: Lesson[] = [
       "Lascia 5 righe e 5 colonne: potenza dal 20 al 100%, velocità da 500 a 4000 mm/min.",
       "Fai la prova del riquadro, poi incidi su un ritaglio del materiale.",
       "Scegli la casella più bella, scura e pulita senza bruciature intorno, e scrivi quei valori in «Impostazioni avanzate».",
-      "Prova a scegliere «Plexiglass TRASPARENTE» con un laser a diodo: OrcaForge ti ferma e spiega perché.",
+      "Prova a scegliere «Plexiglass TRASPARENTE» con un laser a diodo: FabCompass ti ferma e spiega perché.",
     ],
     quiz: [
       {
@@ -1551,7 +1551,7 @@ export const LESSONS: Lesson[] = [
     goal: "Sapere sempre quanto filamento ti resta e quali bobine usare.",
     learn: [
       "Spoolman è un programma libero che gira in casa (sul PC o su un Raspberry) e tiene l'elenco delle bobine con il peso che resta.",
-      "OrcaForge lo legge: ti propone le bobine giuste per le foto e i mosaici, e ti avvisa se una bobina potrebbe non bastare.",
+      "FabCompass lo legge: ti propone le bobine giuste per le foto e i mosaici, e ti avvisa se una bobina potrebbe non bastare.",
       "Dopo una stampa scali i grammi usati dalla bobina: la volta dopo il peso è giusto.",
     ],
     tool: { to: "/magazzino", label: "Apri il Magazzino" },
@@ -1564,15 +1564,15 @@ export const LESSONS: Lesson[] = [
     quiz: [
       {
         q: "Dove stanno i dati delle bobine?",
-        options: ["Nel tuo Spoolman, a casa tua", "Su un server di OrcaForge", "Nella stampante"],
+        options: ["Nel tuo Spoolman, a casa tua", "Su un server di FabCompass", "Nella stampante"],
         correct: 0,
-        explain: "Spoolman gira sulla tua rete: OrcaForge legge e aggiorna i dati, ma restano tuoi.",
+        explain: "Spoolman gira sulla tua rete: FabCompass legge e aggiorna i dati, ma restano tuoi.",
       },
       {
         q: "Perché scalare i grammi dopo ogni stampa?",
         options: ["Per sapere quanto filamento resta davvero", "Per stampare più veloce", "Non serve"],
         correct: 0,
-        explain: "Con il peso aggiornato OrcaForge ti avvisa prima di iniziare una stampa che la bobina non finirebbe.",
+        explain: "Con il peso aggiornato FabCompass ti avvisa prima di iniziare una stampa che la bobina non finirebbe.",
       },
     ],
     make: "Registra le tue bobine in Spoolman e scala i grammi dopo la prossima stampa.",
@@ -1586,12 +1586,12 @@ export const LESSONS: Lesson[] = [
     learn: [
       "In una stampa a più colori la stampante cambia filamento a ogni strato: perde tempo e butta plastica nello spurgo, a volte più di quella del pezzo.",
       "Se dividi il modello in un pezzo per colore, ogni pezzo si stampa con un filamento solo: niente cambi, niente spurgo, e basta una stampante a un colore.",
-      "OrcaForge fa da solo gli incastri: dove un colore è incassato nell'altro lascia la sede, dove un colore appoggia sull'altro fa un dente e il suo incavo, con un piccolo gioco (circa 0,15 mm per lato).",
+      "FabCompass fa da solo gli incastri: dove un colore è incassato nell'altro lascia la sede, dove un colore appoggia sull'altro fa un dente e il suo incavo, con un piccolo gioco (circa 0,15 mm per lato).",
       "Funziona bene con zone di colore grandi (insegne, scritte, personaggi a blocchi). I dettagli minuscoli restano del colore vicino e si colorano dopo; dove i pezzi si toccano solo di lato serve la colla.",
       "Anche i colori dipinti con il «pennello» di Bambu Studio e OrcaSlicer: se la pittura sta su una faccia piatta diventa una piastrina di 1-2 mm che entra a pressione nella sua sede, a filo. Nei pezzi sottili (sottobicchieri, biglietti) la piastrina attraversa tutto lo spessore, come un puzzle.",
       "Se è dipinta un'intera faccia orizzontale (il fondo di un fischietto) o una fascia tutt'attorno (le strisce di un cono), il modello si taglia a strati: ogni fetta è un pezzo, impilato sugli altri con dente e incavo, o incollato se le pareti sono sottili.",
-      "Le macchie di colore su superfici curve (un occhio sullo scafo di una barchetta) per ora restano del colore del pezzo: OrcaForge ti dice quanta pittura resta, così la ritocchi a mano.",
-      "Se gli incastri vengono larghi o stretti, fai la «Prova degli incastri» per la tua stampante: OrcaForge corregge da solo anche il gioco dei pezzi a colori.",
+      "Le macchie di colore su superfici curve (un occhio sullo scafo di una barchetta) per ora restano del colore del pezzo: FabCompass ti dice quanta pittura resta, così la ritocchi a mano.",
+      "Se gli incastri vengono larghi o stretti, fai la «Prova degli incastri» per la tua stampante: FabCompass corregge da solo anche il gioco dei pezzi a colori.",
     ],
     tool: { to: "/fdm?tab=percolore", label: "Apri «Un colore per pezzo»" },
     steps: [
@@ -1620,7 +1620,7 @@ export const LESSONS: Lesson[] = [
           "Sparisce dal modello",
         ],
         correct: 0,
-        explain: "Un pezzo così piccolo non si riesce a stampare bene né a tenere in mano: OrcaForge lo lascia del colore vicino e te lo dice.",
+        explain: "Un pezzo così piccolo non si riesce a stampare bene né a tenere in mano: FabCompass lo lascia del colore vicino e te lo dice.",
       },
       {
         q: "A cosa serve il dente sotto un pezzo appoggiato sull'altro?",
@@ -1653,7 +1653,7 @@ export const LESSONS: Lesson[] = [
         explain: "Sulle facce piatte la zona dipinta diventa una piastrina di 1-2 mm e nell'insegna resta la sua sede, con il gioco giusto: dopo il montaggio è a filo, come prima.",
       },
       {
-        q: "Un cono stradale arancione ha una fascia bianca dipinta tutt'attorno. Cosa fa OrcaForge?",
+        q: "Un cono stradale arancione ha una fascia bianca dipinta tutt'attorno. Cosa fa FabCompass?",
         options: [
           "Taglia il cono alle quote della fascia: tre fette (arancione, bianca, arancione) da impilare",
           "Stampa la fascia bianca come un adesivo da incollare",
@@ -1664,5 +1664,72 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Stampa un'insegna o un portachiavi a due colori come due pezzi, uno per colore, e montali.",
+  },
+  {
+    id: "fdm-12",
+    track: "fdm",
+    title: "Mattoncini da una foto",
+    minutes: 10,
+    goal: "Trasformare una foto in un set di piastrine da costruzione da stampare e montare, con le istruzioni.",
+    learn: [
+      "La foto diventa una griglia di «bottoncini»: ogni bottoncino prende il colore più vicino fra quelli scelti (i tuoi filamenti, o quelli che FabCompass trova nella foto).",
+      "Le piastrine hanno le misure standard (passo 8 mm, altezza 3,2 mm): si attaccano anche alle basi e ai mattoncini che hai già.",
+      "Ogni pezzo è una striscia larga un bottoncino e lunga da 1 a 8. Uno strato va in un verso e lo strato sopra nel verso opposto, e le giunture sono sfalsate: così il quadro sta insieme da solo, come un muro.",
+      "Nel «Mosaico» ci sono due strati e la foto si vede dall'alto. Nel «Rilievo» le parti in primo piano salgono di qualche strato.",
+      "Le istruzioni mostrano uno strato alla volta, dal basso: lo schema dice dove va ogni piastrina, l'elenco quante ne servono di ogni colore e lunghezza.",
+      "I pezzi si stampano un colore alla volta, sdraiati sul piatto: niente supporti e niente cambi filamento. L'incastro (stretto, normale, morbido) si regola sulla tua stampante.",
+      "Le misure dei mattoncini si possono usare liberamente (il brevetto è scaduto), i nomi e i loghi dei marchi no. E se la foto non è tua, chiedi il permesso prima di condividere il set.",
+    ],
+    tool: { to: "/fdm?tab=mattoncini", label: "Apri «Mattoncini da una foto»" },
+    steps: [
+      "Scegli una foto semplice e ben illuminata: un logo, un animale, un personaggio.",
+      "Prova 24 bottoncini di larghezza e 4 colori, e guarda l'anteprima: se mancano dettagli, aumenta la larghezza.",
+      "Stampa prima un piatto solo e prova l'incastro con un mattoncino vero: se tiene troppo o troppo poco, cambia «Incastro».",
+      "Stampa gli altri piatti, un colore alla volta.",
+      "Monta seguendo gli schemi, uno strato alla volta, premendo bene ogni piastrina.",
+    ],
+    quiz: [
+      {
+        q: "Perché uno strato va in un verso e quello sopra nel verso opposto?",
+        options: [
+          "Così ogni piastrina sopra tiene insieme più piastrine sotto, e il quadro non si sfalda",
+          "Per usare meno filamento",
+          "Per far vedere meglio i colori",
+        ],
+        correct: 0,
+        explain: "È come un muro di mattoni: le giunture sfalsate e i versi incrociati legano tutte le file fra loro.",
+      },
+      {
+        q: "Le piastrine stampate entrano troppo dure sui mattoncini veri. Cosa fai?",
+        options: [
+          "Scelgo un incastro più morbido e ristampo un pezzo di prova",
+          "Le schiaccio forte finché entrano",
+          "Aumento la larghezza in bottoncini",
+        ],
+        correct: 0,
+        explain: "Ogni stampante esce un po' diversa: l'incastro allarga o stringe i tubetti sotto le piastrine. Si prova su un pezzo prima di stampare tutto.",
+      },
+      {
+        q: "Posso chiamare il mio set con il nome di una marca famosa di mattoncini?",
+        options: [
+          "No: le misure sono libere, ma nomi e loghi sono marchi registrati",
+          "Sì, basta stamparlo da sé",
+          "Sì, se lo regalo",
+        ],
+        correct: 0,
+        explain: "Il brevetto del mattoncino è scaduto, il marchio no: «piastrine compatibili» va bene, il nome della marca no.",
+      },
+      {
+        q: "La foto viene a pezzi, senza dettagli. Cosa provi per primo?",
+        options: [
+          "Aumento la larghezza in bottoncini, o uso una foto più semplice con lo sfondo tolto",
+          "Diminuisco i colori a 2",
+          "Cambio stampante",
+        ],
+        correct: 0,
+        explain: "Ogni bottoncino è un «pixel» di 8 mm: più bottoncini, più dettagli. Uno sfondo pulito aiuta a far risaltare il soggetto.",
+      },
+    ],
+    make: "Fai un ritratto in mattoncini del tuo animale o del tuo logo, 24 bottoncini di larghezza, e montalo su una base.",
   },
 ];

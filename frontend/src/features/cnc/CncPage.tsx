@@ -761,7 +761,7 @@ export default function CncPage() {
             });
         }
       })
-      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
+      .catch(() => setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     api.tools().then((tl) => setTools(tl.filter((x) => x.type !== "laser"))).catch(() => undefined);
     api
       .materials()
@@ -932,11 +932,11 @@ export default function CncPage() {
             {tab === "idee"
               ? t("Scritte con la fresa a V, portachiavi, sottobicchieri, taglieri, vassoi, scatole a incastro, puzzle e pannelli porta-attrezzi: scegli, personalizza e la CNC li fa.")
               : tab === "pannello"
-              ? t("Metti insieme oggetti diversi sulla stessa tavola: OrcaForge li dispone da solo e prepara un file per fresa con tutti i pezzi.")
+              ? t("Metti insieme oggetti diversi sulla stessa tavola: FabCompass li dispone da solo e prepara un file per fresa con tutti i pezzi.")
               : tab === "velocita"
               ? t("Giri, avanzamento e profondità delle passate per la tua fresa e il tuo materiale, con il perché.")
               : tab === "spianatura"
-              ? t("Spiana un pezzo grezzo o il piano di sacrificio a uno spessore preciso, senza disegni né CAM: inserisci le misure e OrcaForge prepara le passate.")
+              ? t("Spiana un pezzo grezzo o il piano di sacrificio a uno spessore preciso, senza disegni né CAM: inserisci le misure e FabCompass prepara le passate.")
               : tab === "pcb"
               ? t("Progetta una basetta PCB (contorno, fori e piste) dalle misure e preparala per la fresa: contorno e fori vengono fresati, le piste incise.")
               : tab === "macchina"

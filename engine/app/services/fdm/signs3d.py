@@ -1,6 +1,6 @@
 """Insegne e retrò (2026-11-20): generatori di pezzi piatti a strati colorati.
 
-Codice originale di OrcaForge. Le idee (insegna neon, targa, portachiavi in
+Codice originale di FabCompass. Le idee (insegna neon, targa, portachiavi in
 stile videogioco, tramonto anni '80, insegna da spiaggia, poster western,
 supporto per controller) sono generi comuni; niente è copiato da altri
 generatori.

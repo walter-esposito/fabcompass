@@ -45,7 +45,7 @@ LASER_TAG_KEYWORDS = ("laser", "svg", "vector", "engraving", "cut")
 
 def _headers(key: str | None = None) -> dict[str, str]:
     """Header Authorization (API ufficiale con chiave personale; lo
-    User-Agent resta quello onesto di OrcaForge, nessun camuffamento).
+    User-Agent resta quello onesto di FabCompass, nessun camuffamento).
 
     Senza ORCAFORGE_THINGIVERSE_KEY -> SiteError(status=401) OFFLINE
     (nessuna chiamata di rete): il route risponde 502 assistito.

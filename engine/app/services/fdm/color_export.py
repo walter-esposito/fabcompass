@@ -221,7 +221,7 @@ def write_3mf(objects: list[tuple[str, int, list, list]],
     p: list[str] = []
     p.append('<?xml version="1.0" encoding="UTF-8"?>')
     p.append(f'<model unit="millimeter" xml:lang="en-US" xmlns="{_M3MF_NS}">')
-    p.append('  <metadata name="Application">OrcaForge</metadata>')
+    p.append('  <metadata name="Application">FabCompass</metadata>')
     p.append('  <resources>')
     for idx in sorted(colors):
         p.append(
@@ -427,7 +427,7 @@ def _write_groups(groups: list, colors: dict[int, str],
     t: list[str] = ['<?xml version="1.0" encoding="UTF-8"?>',
                     f'<model unit="millimeter" xml:lang="en-US" xmlns="{_M3MF_NS}" '
                     f'xmlns:p="{_P_NS}" requiredextensions="p">',
-                    '  <metadata name="Application">OrcaForge</metadata>',
+                    '  <metadata name="Application">FabCompass</metadata>',
                     '  <metadata name="BambuStudio:3mfVersion">1</metadata>',
                     '  <resources>']
     for k, (gname, parts, _off) in enumerate(groups):
@@ -533,7 +533,7 @@ def write_3mf_plate(groups: list, colors: dict[int, str],
 
 
 def upgrade_legacy_3mf(data: bytes) -> bytes | None:
-    """3MF a colori scritto da OrcaForge PRIMA del 2026-11-14 (base e
+    """3MF a colori scritto da FabCompass PRIMA del 2026-11-14 (base e
     rilievi come oggetti separati, senza <components>) -> stesso contenuto
     come UN oggetto con parti (write_3mf con assembly_name). None se il
     file non e' di quel tipo (file di altri programmi: mai toccati).
@@ -548,7 +548,7 @@ def upgrade_legacy_3mf(data: bytes) -> bytes | None:
     ns = "{" + _M3MF_NS + "}"
     app = [m.text for m in root.findall(f"{ns}metadata")
            if m.get("name") == "Application"]
-    if app != ["OrcaForge"] or root.find(f".//{ns}components") is not None:
+    if app != ["FabCompass"] or root.find(f".//{ns}components") is not None:
         return None
     colors: dict[int, str] = {}
     for bm in root.iter(f"{ns}basematerial"):
@@ -570,7 +570,7 @@ def upgrade_legacy_3mf(data: bytes) -> bytes | None:
     if len(objs) < 2 or not colors:
         return None
     try:
-        return write_3mf(objs, colors, assembly_name="OrcaForge")
+        return write_3mf(objs, colors, assembly_name="FabCompass")
     except ValueError:
         return None
 

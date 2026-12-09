@@ -13,7 +13,7 @@ I file si scaricano da https://vinish-models.pages.dev/<cartella>/<nome>.glb
   colorate), in metri, larghezza reale; le stanghette le fa il pupazzetto;
 - cappelli: tutto il cappello, nelle coordinate della testa del manichino
   (come i capelli), vertici in float16 per stare leggeri.
-Licenza: CC BY 4.0, credito di ogni file in CREDITS.json; OrcaForge li
+Licenza: CC BY 4.0, credito di ogni file in CREDITS.json; FabCompass li
 modifica (adattati alla testa del pupazzetto, ingrossati e resi solidi).
 """
 

@@ -1,7 +1,7 @@
 [project]
 name = "orcaforge-engine"
 version = "0.0.1"
-description = "OrcaForge engine: motore CNC/laser/FDM con layer comune (Job + profili macchina)."
+description = "FabCompass engine: motore CNC/laser/FDM con layer comune (Job + profili macchina)."
 requires-python = ">=3.10"
 license = { text = "MIT" }
 

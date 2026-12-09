@@ -105,7 +105,7 @@ export default function FirstRun() {
           need: "Facoltativo: descrivi a parole il pezzo o il disegno e Claude lo prepara. Richiede un abbonamento Claude a pagamento (Pro o superiore).",
           path: st.claude,
           url: st.claude_url,
-          how: "Segui le istruzioni per Windows sul sito; poi, la prima volta, OrcaForge ti fa fare l'accesso.",
+          how: "Segui le istruzioni per Windows sul sito; poi, la prima volta, FabCompass ti fa fare l'accesso.",
           extra: st.claude && !st.claude_logged_in ? "Installato, ma manca l'accesso: lo fai la prima volta che lo usi da «Descrivilo e lo disegna Claude»." : undefined,
         },
       ]
@@ -131,20 +131,20 @@ export default function FirstRun() {
 
         {step === 1 && (
           <>
-            <h2 id="firstrun-title">{t("Benvenuto in OrcaForge")}</h2>
+            <h2 id="firstrun-title">{t("Benvenuto in FabCompass")}</h2>
             <p>
               {t("Un solo programma per CNC, laser e stampanti 3D, guidato passo passo. È gratis, per sempre. In tre passi controlliamo che sul PC ci sia tutto.")}
             </p>
             <div className="firstrun-note">
               <strong>{t("Windows ha mostrato «PC protetto da Windows»?")}</strong>
               <p>
-                {t("È normale per i programmi nuovi che non hanno ancora una firma digitale a pagamento. OrcaForge è open source: il codice è pubblico. Per installarlo avevi premuto «Ulteriori informazioni» e poi «Esegui comunque».")}
+                {t("È normale per i programmi nuovi che non hanno ancora una firma digitale a pagamento. FabCompass è open source: il codice è pubblico. Per installarlo avevi premuto «Ulteriori informazioni» e poi «Esegui comunque».")}
               </p>
             </div>
             <div className="firstrun-note">
               <strong>{t("Windows chiede il permesso per la rete?")}</strong>
               <p>
-                {t("Rispondi «Consenti» sulle reti private (quella di casa): serve a trovare e controllare le stampanti e il laser in rete. OrcaForge non è raggiungibile da altri computer: risponde solo a questo PC.")}
+                {t("Rispondi «Consenti» sulle reti private (quella di casa): serve a trovare e controllare le stampanti e il laser in rete. FabCompass non è raggiungibile da altri computer: risponde solo a questo PC.")}
               </p>
             </div>
           </>
@@ -154,7 +154,7 @@ export default function FirstRun() {
           <>
             <h2 id="firstrun-title">{t("I programmi che servono")}</h2>
             <p className="muted">
-              {t("Per la CNC e il laser OrcaForge fa tutto da solo. Per alcune cose usa programmi gratuiti già pronti: installali dal loro sito e premi «Controlla di nuovo».")}
+              {t("Per la CNC e il laser FabCompass fa tutto da solo. Per alcune cose usa programmi gratuiti già pronti: installali dal loro sito e premi «Controlla di nuovo».")}
             </p>
             {err && <div className="hint-warn small">{t("Non riesco a controllare:")} {err}</div>}
             {!st && !err && <p className="muted">{t("Controllo…")}</p>}

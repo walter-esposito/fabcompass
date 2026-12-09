@@ -1,7 +1,7 @@
 """Pezzi a incastro dal catalogo (2026-12-04), fra le «Idee da stampare».
 
 I 179 pezzi di esempio di LEGO.scad di Christopher Finke (MIT, copia in
-lego_scad/ con la sua licenza; commit d717ca8, una riga modificata: vedi «OrcaForge» in LEGO.scad): mattoncini, piastrine,
+lego_scad/ con la sua licenza; commit d717ca8, una riga modificata: vedi «FabCompass» in LEGO.scad): mattoncini, piastrine,
 tegole, pendenze, ali, curve, basi e il formato grande. Ogni pezzo ha il suo
 numero di catalogo (3001, 1751…) e si genera con OpenSCAD, che si installa
 a parte come per «Disegna un pezzo con Claude Code». I modelli fatti si
@@ -146,7 +146,7 @@ def scad_source(code: str, fit: str, preview: bool) -> str:
 
 def _cache_dir() -> Path:
     """Cartella dei pezzi fatti, con accanto la copia di LEGO.scad (cosi' il
-    file del pezzo la trova anche se OrcaForge e' in una cartella con spazi)."""
+    file del pezzo la trova anche se FabCompass e' in una cartella con spazi)."""
     d = Path(tempfile.gettempdir()) / "orcaforge-pezzi"
     d.mkdir(parents=True, exist_ok=True)
     lib = d / "LEGO.scad"

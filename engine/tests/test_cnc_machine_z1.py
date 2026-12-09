@@ -1,4 +1,4 @@
-"""Suite test fase 1 protocollo Makera Z1 (OrcaForge, modulo CNC).
+"""Suite test fase 1 protocollo Makera Z1 (FabCompass, modulo CNC).
 
 Copre il codec binario (z1proto), la sessione TCP (makera_link) e i comandi
 macchina (machine) usando il simulatore Z1Sim come test-double (spec

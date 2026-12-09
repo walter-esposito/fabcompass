@@ -205,7 +205,7 @@ export default function InventoryPage() {
       {error && (
         <div className="inv-err">
           <div className="status-err">{error}</div>
-          <div className="inv-hint">{t("Riavvia OrcaForge e riprova.")}</div>
+          <div className="inv-hint">{t("Riavvia FabCompass e riprova.")}</div>
         </div>
       )}
 

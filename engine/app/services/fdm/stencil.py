@@ -1,7 +1,7 @@
 """Stencil (2026-11-23): mascherine con motivi di Natale, fiori, Pasqua e
 Halloween (o una scritta) da stampare in 3D o tagliare col laser.
 
-Codice e disegni originali di OrcaForge: ogni motivo e' fatto di forme
+Codice e disegni originali di FabCompass: ogni motivo e' fatto di forme
 semplici (cerchi, ellissi, poligoni, linee spesse) sulla tela di signs3d.
 
 Uno stencil e' un foglio con dei buchi: le parti di foglio chiuse dentro

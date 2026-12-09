@@ -44,7 +44,7 @@ const STEPS: { id: number; label: string }[] = [
 
 // Nota breve per la colonna laterale di ogni step.
 const STEP_TIPS: Record<number, string> = {
-  1: "Le macchine sono profili gia' inclusi in OrcaForge: qui non serve fare nulla. La prima azione vera e' nel passo 2.",
+  1: "Le macchine sono profili gia' inclusi in FabCompass: qui non serve fare nulla. La prima azione vera e' nel passo 2.",
   2: "Pallino verde = stampante online. E' normale che resti grigio mentre provi, se la stampante e' spenta o l'IP e' sbagliato.",
   3: "File preferito per FDM: .3mf (contiene gia' le impostazioni di stampa). .stl/.obj/.ply funzionano, ma usano il profilo della macchina.",
   4: "Il toggle qui sotto e' una demo: non incide su alcun job. La scelta vera si fa alla creazione del job in FDM, Cerca o Importa.",
@@ -270,7 +270,7 @@ export default function GuidaPage() {
             <div className="panel">
               <h2>{t("1. Macchina")}</h2>
               <p className="muted">
-                {t("Una macchina è il profilo di una stampante reale: dice a OrcaForge che bed ha e come preparare i file per lei. I profili FDM sono già inclusi; il badge mostra se la macchina è \"Configurata\" (ha i dettagli di comunicazione) o \"Non configurata\" (si aggiungono al passo 2).")}
+                {t("Una macchina è il profilo di una stampante reale: dice a FabCompass che bed ha e come preparare i file per lei. I profili FDM sono già inclusi; il badge mostra se la macchina è \"Configurata\" (ha i dettagli di comunicazione) o \"Non configurata\" (si aggiungono al passo 2).")}
               </p>
               {error && <div className="error">{error}</div>}
               {loading && !error && (

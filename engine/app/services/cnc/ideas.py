@@ -1,4 +1,4 @@
-"""CNC: idee pronte (2026-11-21). Codice e disegni originali OrcaForge.
+"""CNC: idee pronte (2026-11-21). Codice e disegni originali FabCompass.
 
 Scritte e insegne (fresa a V, in tasca, in rilievo), portachiavi,
 sottobicchiere, tagliere, vassoio/svuotatasche, scatola a incastro (dai
@@ -728,7 +728,7 @@ def _steps_of(design: Design, ctx: Ctx, rec_flat: dict, rec_v: dict, post, rapid
         rec = rec_v if tool == "v" else rec_flat
         cut = C.Cut(rec["feed"], rec["plunge"], rec["rpm"], rec["stepdown"])
         name = V_LABEL.format(a=ctx.v_angle) if tool == "v" else f"fresa piatta da {ctx.tool_d:g} mm"
-        mv: List[Move] = C.start_moves(rec["rpm"], cut.clear_z, f"OrcaForge - {name}")
+        mv: List[Move] = C.start_moves(rec["rpm"], cut.clear_z, f"FabCompass - {name}")
         what = []
         for op in ops:
             if op.kind == "vcarve":

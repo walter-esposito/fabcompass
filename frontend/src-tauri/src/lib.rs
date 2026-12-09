@@ -1,6 +1,6 @@
-// Finestra di OrcaForge (beta con installatore, 2026-11-30).
+// Finestra di FabCompass (beta con installatore, 2026-11-30).
 //
-// All'avvio mostra «OrcaForge si sta avviando…» (splash/index.html), avvia il
+// All'avvio mostra «FabCompass si sta avviando…» (splash/index.html), avvia il
 // motore (engine/orcaforge-engine.exe, fatto con PyInstaller e messo
 // nell'installatore come risorsa) senza finestra, aspetta che /health
 // risponda e poi porta la finestra sulla pagina servita dal motore stesso
@@ -25,7 +25,7 @@ fn ping() -> String {
     "pong".into()
 }
 
-/// true se sulla porta risponde proprio il motore di OrcaForge
+/// true se sulla porta risponde proprio il motore di FabCompass
 fn engine_alive() -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
     let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) else {
@@ -92,7 +92,7 @@ pub fn run() {
             let handle = app.handle().clone();
             match start_engine(&handle) {
                 Ok(child) => *app.state::<Engine>().0.lock().unwrap() = child,
-                Err(e) => eprintln!("OrcaForge: {e}"),
+                Err(e) => eprintln!("FabCompass: {e}"),
             }
             std::thread::spawn(move || {
                 let t0 = Instant::now();
@@ -113,7 +113,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("errore all'avvio di OrcaForge");
+        .expect("errore all'avvio di FabCompass");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {

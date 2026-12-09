@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OrcaForge",
+  "productName": "FabCompass",
   "version": "0.3.0-beta",
   "identifier": "com.orcaforge.app",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OrcaForge",
+        "title": "FabCompass",
         "width": 1400,
         "height": 900,
         "minWidth": 900,
@@ -28,11 +28,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "publisher": "OrcaForge",
+    "publisher": "FabCompass",
     "copyright": "AGPL-3.0",
     "category": "Utility",
     "shortDescription": "CNC, laser e stampa 3D guidati, gratis",
-    "longDescription": "OrcaForge: un solo programma per CNC, laser e stampanti 3D, guidato passo passo per chi non è esperto.",
+    "longDescription": "FabCompass: un solo programma per CNC, laser e stampanti 3D, guidato passo passo per chi non è esperto.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

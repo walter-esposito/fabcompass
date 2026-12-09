@@ -9,7 +9,7 @@ capelli, nelle coordinate della testa del manichino (Y in alto, davanti
     .venv/Scripts/python.exe scripts/import_vinish_hair.py <cartella con i .glb>
 
 Licenza: CC BY 4.0, «"<titolo>" by vinish.dev
-(https://vinish.dev/free-3d-models/), CC BY 4.0»; OrcaForge li modifica
+(https://vinish.dev/free-3d-models/), CC BY 4.0»; FabCompass li modifica
 (solo capelli, adattati alla testa del pupazzetto e resi solidi).
 """
 

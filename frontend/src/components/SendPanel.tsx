@@ -350,7 +350,7 @@ export default function SendPanel({
                 </div>
                 <span className="muted small">
                   {timelapse > 0
-                    ? t("OrcaForge scatta una foto ogni {{s}} s con la fotocamera della stampante e a fine stampa monta il video. Tieni OrcaForge aperto.", { s: timelapse })
+                    ? t("FabCompass scatta una foto ogni {{s}} s con la fotocamera della stampante e a fine stampa monta il video. Tieni FabCompass aperto.", { s: timelapse })
                     : t("Facoltativo: un video accelerato della stampa.")}
                 </span>
               </div>

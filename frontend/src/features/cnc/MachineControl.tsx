@@ -273,7 +273,7 @@ export default function MachineControl({
         <div className="status-err">
           {error}
           <div className="small">
-            {t("Se l'errore si ripete, OrcaForge non riesce a parlare con la macchina: controlla che sia accesa e collegata (USB o Wi-Fi).")}
+            {t("Se l'errore si ripete, FabCompass non riesce a parlare con la macchina: controlla che sia accesa e collegata (USB o Wi-Fi).")}
           </div>
         </div>
       )}
@@ -283,7 +283,7 @@ export default function MachineControl({
           <div className="empty">
             <div className="empty-title">{t("Controllo diretto non disponibile per questa macchina")}</div>
             <div className="empty-sub">
-              {t("Il controllo da OrcaForge (spostamenti, azzeramento, luce…) per ora funziona con le Makera Z1 e Carvera. Per questa macchina usa il suo programma di controllo; da OrcaForge puoi preparare e scaricare il file.")}
+              {t("Il controllo da FabCompass (spostamenti, azzeramento, luce…) per ora funziona con le Makera Z1 e Carvera. Per questa macchina usa il suo programma di controllo; da FabCompass puoi preparare e scaricare il file.")}
             </div>
           </div>
         </div>
@@ -329,7 +329,7 @@ export default function MachineControl({
               </button>
             )}
           </div>
-          <div className="muted small">{t("OrcaForge può restare collegato insieme a Makera Studio.")}</div>
+          <div className="muted small">{t("FabCompass può restare collegato insieme a Makera Studio.")}</div>
         </div>
       )}
 

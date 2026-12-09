@@ -1,4 +1,4 @@
-"""Bobine gestite da OrcaForge, Spoolman facoltativo (2026-11-22)."""
+"""Bobine gestite da FabCompass, Spoolman facoltativo (2026-11-22)."""
 
 import asyncio
 
@@ -122,7 +122,7 @@ def test_con_spoolman_crea_scala_elimina(fake_spoolman):
 def test_spoolman_giu_salva_solo_in_orcaforge(fake_spoolman):
     fake_spoolman.fail = True
     r = _run(spools.add({"material": "PETG", "initial_g": 1000}))
-    assert r["spool"]["spoolman_id"] is None and "solo in OrcaForge" in r["warning"]
+    assert r["spool"]["spoolman_id"] is None and "solo in FabCompass" in r["warning"]
     # una bobina NON collegata si scala anche con Spoolman giu'
     assert _run(spools.use(r["spool"]["id"], 10))["remaining_g"] == 990
 

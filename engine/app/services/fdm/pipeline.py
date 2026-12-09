@@ -114,7 +114,7 @@ def generate(design_path: Union[str, Path], machine,
 
 
 def _upgrade_legacy_design(design: Path, job_dir: Path) -> Path:
-    """3MF a colori di OrcaForge di vecchio formato (oggetti separati) ->
+    """3MF a colori di FabCompass di vecchio formato (oggetti separati) ->
     copia convertita in un oggetto con parti nella cartella del job;
     ogni altro file resta com'e'."""
     if design.suffix.lower() != ".3mf":

@@ -12,7 +12,7 @@ import "../fdm/fdm.css";
 
 // Foglio laser con oggetti diversi (2026-12-07), come il piatto FDM:
 // portachiavi, targhette, foto, i tuoi disegni... sullo stesso foglio.
-// OrcaForge li incastra da solo e quello che non ci sta va su un altro
+// FabCompass li incastra da solo e quello che non ci sta va su un altro
 // foglio. Un foglio = un materiale (potenza e velocità sono del materiale).
 
 const MACHINE_KEY = "orcaforge.sheet.machine";
@@ -79,7 +79,7 @@ export default function SheetPanel() {
         setMachines(laser);
         setMachineId((cur) => (laser.some((x) => x.id === cur) ? cur : laser[0]?.id || ""));
       })
-      .catch(() => alive.current && setPreviewError(t("Il motore di calcolo non risponde: riavvia OrcaForge e riprova.")));
+      .catch(() => alive.current && setPreviewError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -273,7 +273,7 @@ export default function SheetPanel() {
               </label>
             </details>
             <div className="muted small">
-              {t("OrcaForge incastra gli oggetti da solo su questo foglio: quello che non ci sta va su un secondo foglio, mai fuori o tolto.")}
+              {t("FabCompass incastra gli oggetti da solo su questo foglio: quello che non ci sta va su un secondo foglio, mai fuori o tolto.")}
             </div>
           </Step>
 
@@ -463,7 +463,7 @@ export default function SheetPanel() {
             <Step
               n={4}
               title={preview.sheets.length > 1 ? t("Prepara il foglio {{i}}", { i: sheet + 1 }) : t("Prepara il lavoro")}
-              help={t("OrcaForge prepara il file per il laser: tutte le incisioni prima, poi i tagli (prima i fori), così i pezzi non si muovono.")}
+              help={t("FabCompass prepara il file per il laser: tutte le incisioni prima, poi i tagli (prima i fori), così i pezzi non si muovono.")}
             >
               {badItems.length > 0 && <div className="hint-warn">{t("Prima sistema gli oggetti segnati in rosso al passo 2.")}</div>}
               <div className="conn-actions">

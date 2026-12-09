@@ -1,6 +1,6 @@
 """Motore laser per incisione a righe (foto, riempimenti) e percorsi (2026-11-21).
 
-Codice originale di OrcaForge. Un lavoro e' un `Program`: operazioni in
+Codice originale di FabCompass. Un lavoro e' un `Program`: operazioni in
 ordine (prima le incisioni, poi i tagli dei fori, poi i contorni esterni,
 cosi' i pezzi non si muovono prima di essere incisi):
 - RasterOp: righe di segmenti (x0, y0, x1, y1, potenza %, velocita') come
@@ -334,9 +334,9 @@ def program_gcode(prog: Program, machine: dict) -> Tuple[str, float]:
 
     rapid = float((machine.get("limits") or {}).get("max_rapid") or 3000) or 3000
     if makera:
-        L += ["; OrcaForge - Makera laser: G0 raggio spento, G1 acceso, S = % 0-100", "M321"]
+        L += ["; FabCompass - Makera laser: G0 raggio spento, G1 acceso, S = % 0-100", "M321"]
     else:
-        L += [f"; OrcaForge - Grbl laser (laser mode $32=1): S = % x {int(s_max)}/100 ($30={int(s_max)})",
+        L += [f"; FabCompass - Grbl laser (laser mode $32=1): S = % x {int(s_max)}/100 ($30={int(s_max)})",
               "M4 S0"]
     for op in prog.ops:
         L.append(f"; {op.label}")
@@ -616,12 +616,12 @@ def _svg_d(paths: Sequence[Path], X0: float, Y1: float, close: bool) -> str:
     return " ".join(out)
 
 
-def program_svg(prog: Program, title: str = "OrcaForge") -> str:
+def program_svg(prog: Program, title: str = "FabCompass") -> str:
     """Il lavoro come SVG in millimetri, da aprire in Bambu Suite (e da lì
     salvare il .lac per MakerWorld) o in LightBurn/xTool Creative Space:
     - incisioni piene (una sola potenza: scritte, disegni) -> forme nere;
     - incisioni a toni (foto a puntini, sfumature) -> immagine in grigi
-      (più scuro = più bruciato), già retinata come la incide OrcaForge;
+      (più scuro = più bruciato), già retinata come la incide FabCompass;
     - incisioni di linee -> tratti blu; tagli -> tratti rossi.
     Potenze e velocità non passano: ogni programma usa le sue per il
     materiale scelto."""
@@ -683,7 +683,7 @@ def program_svg(prog: Program, title: str = "OrcaForge") -> str:
             f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
             f'width="{W:.3f}mm" height="{H:.3f}mm" viewBox="0 0 {W:.3f} {H:.3f}">\n'
             f'  <title>{escape(title)}</title>\n'
-            '  <desc>OrcaForge: nero = incisione piena, immagine = incisione a toni, '
+            '  <desc>FabCompass: nero = incisione piena, immagine = incisione a toni, '
             'blu = incisione di linee, rosso = taglio.</desc>\n'
             + "\n".join(body) + "\n</svg>\n")
 
@@ -699,7 +699,7 @@ def frame_gcode(bounds: Tuple[float, float, float, float], machine: dict, mode: 
     makera = "makera_laser" in str(machine.get("postprocessor") or machine.get("gcode_dialect") or "").lower()
     s_max = float(laser.get("s_max", 1000))
     pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
-    L = ["G21", "G90", f"; OrcaForge - prova del riquadro ({'raggio all 1%' if mode == 'luce' else 'laser spento'})"]
+    L = ["G21", "G90", f"; FabCompass - prova del riquadro ({'raggio all 1%' if mode == 'luce' else 'laser spento'})"]
     if makera:
         L.append("M321")
         L.append(f"G0 X{_fmt(x0)} Y{_fmt(y0)}")

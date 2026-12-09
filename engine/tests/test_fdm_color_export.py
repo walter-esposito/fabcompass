@@ -250,7 +250,7 @@ def test_assembly_un_oggetto_con_parti():
 
 
 def test_upgrade_legacy_3mf_oggetti_separati_diventano_parti():
-    """3MF di OrcaForge vecchio formato (2 oggetti) -> un oggetto con 2
+    """3MF di FabCompass vecchio formato (2 oggetti) -> un oggetto con 2
     parti, estrusori 1 e 2."""
     from app.services.fdm.color_export import upgrade_legacy_3mf
     new = upgrade_legacy_3mf(write_3mf(OBJECTS, COLORS))
@@ -275,6 +275,6 @@ def test_upgrade_legacy_3mf_non_tocca_altri_file():
         for n in src.namelist():
             d = src.read(n)
             if n == "3D/3dmodel.model":
-                d = d.replace(b">OrcaForge<", b">AltroSlicer<")
+                d = d.replace(b">FabCompass<", b">AltroSlicer<")
             out.writestr(n, d)
     assert upgrade_legacy_3mf(buf.getvalue()) is None

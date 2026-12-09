@@ -1,7 +1,7 @@
 # Fase 4 — Import progetto (Makerables) + Invio alla macchina
 
 Aggiornato: 2026-10-30. Flusso "pagina progetto (Makerables o siti simili) →
-job OrcaForge pronto": **URL + file + istruzioni → job**, con metadati
+job FabCompass pronto": **URL + file + istruzioni → job**, con metadati
 (sorgente/licenza/tags), dimensioni, utensili, allegati, preview 3D e invio
 alla macchina (dry-run o USB).
 
@@ -20,7 +20,7 @@ alla macchina (dry-run o USB).
 
 ## 1. Obiettivo e flusso utente
 
-Obiettivo: portare un progetto da Makerables (o siti analoghi) dentro OrcaForge
+Obiettivo: portare un progetto da Makerables (o siti analoghi) dentro FabCompass
 **senza scraping automatizzato**: Makerables non ha API pubblica e i ToS vietano
 l'accesso automatizzato, quindi l'import e' **sempre assistito** — l'utente
 scarica i file nel proprio browser (rispetto ToS) e l'app fa il resto.
@@ -181,5 +181,5 @@ I file finiscono in `~/.orcaforge/designs/imp_<job_id>/` con nomi univoci
   verificare sempre la licenza reale sulla pagina del progetto prima di
   usare/distribuire il file.
 - I job (e i metadati di import) vivono in memoria con la stessa retention di
-  tutti i job OrcaForge (MAX_JOBS=50, prune al startup): al restart i job
+  tutti i job FabCompass (MAX_JOBS=50, prune al startup): al restart i job
   vanno persi, i file restano su disco in `imp_<job_id>/`.

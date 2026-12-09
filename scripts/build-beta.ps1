@@ -1,4 +1,4 @@
-# Installatore beta di OrcaForge sul PC (stessi passi di .github/workflows/beta.yml).
+# Installatore beta di FabCompass sul PC (stessi passi di .github/workflows/beta.yml).
 #   powershell -ExecutionPolicy Bypass -File scripts\build-beta.ps1 [-SkipEngine] [-SkipInstaller] [-Clean]
 # Servono: engine\.venv con requirements.txt, Node 20, Rust (MSVC).
 # Spazio: ~2 GB per il motore (engine\build + engine\dist) e ~3 GB per Tauri

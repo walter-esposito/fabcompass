@@ -336,7 +336,7 @@ async def discover(seconds: float = 4.0, wide: bool = False) -> Dict[str, Any]:
             "took_ms": round((time.monotonic() - start) * 1000)}
 
 
-# ---- abbinamento alle macchine di OrcaForge
+# ---- abbinamento alle macchine di FabCompass
 
 _CNC_KINDS = {"makera"}
 

@@ -4,7 +4,7 @@ Richiesta dell'utente: comporre un piatto di stampa aggiungendo oggetti
 diversi (per esempio 4 mattoncini diversi + una targa + uno stencil, o un
 file STL scaricato), disposti da soli in base al piatto della stampante.
 
-- ogni oggetto e' un'idea di OrcaForge (signs3d.build, con i suoi colori)
+- ogni oggetto e' un'idea di FabCompass (signs3d.build, con i suoi colori)
   o un file STL/3MF/OBJ dell'utente (un colore), con le sue copie;
 - disposizione automatica a rettangoli (MaxRects, "best short side fit"),
   con lo spazio fra i pezzi e un margine dal bordo; un pezzo si gira di

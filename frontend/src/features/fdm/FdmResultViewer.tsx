@@ -174,7 +174,7 @@ function FilamentCost({ grams, fileType = "" }: { grams: number[]; fileType?: st
   const { t } = useTranslation();
   const [generic, setPrice] = useState(readPrice);
   const [edit, setEdit] = useState(false);
-  // bobine di OrcaForge (2026-11-22): prezzo vero e "basta il filamento?"
+  // bobine di FabCompass (2026-11-22): prezzo vero e "basta il filamento?"
   const [spools, setSpools] = useState<FilamentSpool[]>([]);
   const [spoolId, setSpoolId] = useState(() => {
     try {
