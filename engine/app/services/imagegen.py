@@ -251,7 +251,12 @@ CARTOON_PROMPT = (
     "and subject: same face, same expression, same hairstyle, same clothes and accessories. Large areas of "
     "solid flat color, bold clean dark outlines, no gradients, no texture, no photo noise, at most two tones "
     "per area. Keep the original colors but make them clear and vivid; every colored object (clothes, "
-    "headphones, glasses, hats, toys) keeps its own distinct color. Simple plain background in one soft color.")
+    "headphones, glasses, hats, toys) keeps its own distinct color. Simple plain background in one soft color. "
+    # 2026-12-09: a 48 bottoncini la bocca usciva un trattino; chiedere un
+    # contorno spesso sulla bocca faceva comparire baffi che non c'erano
+    "The picture will be shrunk to a small mosaic, so if there is a face draw the mouth big and easy to read: "
+    "a wide mouth filled with a clear red or pink color (and white teeth if they show). Do not add anything that "
+    "is not in the reference image: no extra facial hair, no extra accessories; keep every accessory complete.")
 
 
 def cartoon(photo: bytes, seed: int = 42) -> bytes:
