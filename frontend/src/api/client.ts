@@ -261,6 +261,24 @@ export interface KitCardPreview {
   filename: string;
   stl_b64: string;
 }
+// Kit card generate (POST /api/fdm/kitcard/custom/preview, 2026-12-09)
+export type KitCustomKind = "croce" | "zampe" | "fette";
+export interface KitCustomRequest {
+  kind: KitCustomKind;
+  size: number;
+  slices?: number;
+  text?: string;
+  image_b64?: string;
+  model_b64?: string;
+  model_name?: string;
+  machine_id?: string;
+}
+export interface KitCustomPreview extends KitCardPreview {
+  id: string;
+  kind: KitCustomKind;
+  notes: string[];
+  cards: { filename: string; size: number[]; parts: number[]; stl_b64: string }[];
+}
 export interface CalibValues {
   temperature?: number | null;
   flow_ratio?: number | null;
@@ -1171,6 +1189,13 @@ export const api = {
   calibSpec: (body: CalibRequest) =>
     http<CalibSpec>("/api/fdm/calibration/spec", { method: "POST", body: JSON.stringify(body) }),
   kitcardModels: () => http<KitCardModel[]>("/api/fdm/kitcard/models"),
+  kitcardCustomPreview: (body: KitCustomRequest) =>
+    http<KitCustomPreview>("/api/fdm/kitcard/custom/preview", { method: "POST", body: JSON.stringify(body) }),
+  kitcardCustomJob: (id: string, card: number, machineId: string, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/kitcard/custom/job", {
+      method: "POST",
+      body: JSON.stringify({ id, card, machine_id: machineId, filament_preset: filamentPreset }),
+    }),
   kitcardPreview: (model: string, scale: number) =>
     http<KitCardPreview>("/api/fdm/kitcard/preview", { method: "POST", body: JSON.stringify({ model, scale }) }),
   kitcardJob: (model: string, scale: number, machineId: string, filamentPreset?: string) =>

@@ -61,6 +61,7 @@ from .services.fdm import brickart as fdm_brickart
 from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.fdm import kitcard as fdm_kitcard
+from .services.fdm import kitcard_custom as fdm_kitcard_custom
 from .services.fdm import colorsplit as fdm_colorsplit
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
@@ -2912,6 +2913,94 @@ async def fdm_kitcard_job(body: _KitCardBody) -> dict:
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_bytes, r["stl"])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# Kit card generate (2026-12-09, services/fdm/kitcard_custom.py): sagoma a
+# croce o con zampe (da immagine, testo o immagine dell'IA) o modello 3D a
+# fette. Il risultato resta in memoria (id): ogni carta si prepara con job.
+
+_KITCARD_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+
+
+class _KitCustomBody(BaseModel):
+    kind: str
+    size: float = 80.0
+    slices: int = 4
+    text: str = ""
+    image_b64: Optional[str] = None
+    model_b64: Optional[str] = None
+    model_name: str = ""
+    machine_id: Optional[str] = None
+
+
+@app.post("/api/fdm/kitcard/custom/preview")
+async def fdm_kitcard_custom_preview(body: _KitCustomBody) -> dict:
+    for v in (body.image_b64, body.model_b64):
+        if v and len(v) > 70_000_000:
+            raise HTTPException(status_code=413, detail="File troppo grande (al massimo 50 MB).")
+    bed = (180.0, 180.0)
+    if body.machine_id:
+        b = _split_bed(body.machine_id)
+        bed = (min(b[0], 256.0), min(b[1], 256.0))
+    try:
+        image = base64.b64decode(body.image_b64) if body.image_b64 else None
+        model = base64.b64decode(body.model_b64) if body.model_b64 else None
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="File non leggibile.") from exc
+    try:
+        r = await asyncio.to_thread(fdm_kitcard_custom.build, body.kind, body.size, bed, image=image,
+                                    text=body.text, model=model, model_name=body.model_name,
+                                    slices=body.slices)
+    except fdm_kitcard.KitCardError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rid = uuid.uuid4().hex[:10]
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", r["title"])[:30].strip("_") or "kit"
+    _KITCARD_CACHE[rid] = {"res": r, "stem": stem}
+    while len(_KITCARD_CACHE) > 4:
+        _KITCARD_CACHE.popitem(last=False)
+    many = len(r["cards"]) > 1
+    cards = [{"filename": f"kit_card_{stem}{f'_{i + 1}' if many else ''}.stl", "size": c["size"],
+              "parts": c["parts"], "stl_b64": base64.b64encode(c["stl"]).decode()}
+             for i, c in enumerate(r["cards"])]
+    return {"id": rid, "kind": r["kind"], "title": r["title"], "size": r["size"], "parts": r["parts"],
+            "steps": r["steps"], "notes": r["notes"], "cards": cards,
+            "filename": cards[0]["filename"], "stl_b64": cards[0]["stl_b64"]}
+
+
+class _KitCustomJobBody(BaseModel):
+    id: str
+    card: int = 0
+    machine_id: str
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/kitcard/custom/job", status_code=202)
+async def fdm_kitcard_custom_job(body: _KitCustomJobBody) -> dict:
+    _split_bed(body.machine_id)
+    cached = _KITCARD_CACHE.get(body.id)
+    if cached is None:
+        raise HTTPException(status_code=410, detail="La carta non c'è più (FabCompass è stato riavviato): "
+                                                    "torna al primo passo e rifalla.")
+    cards = cached["res"]["cards"]
+    if not 0 <= body.card < len(cards):
+        raise HTTPException(status_code=404, detail="Carta non trovata.")
+    machine = MACHINES[body.machine_id]
+    overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    suffix = f"_{body.card + 1}" if len(cards) > 1 else ""
+    design_name = f"fdm_{job_id}_kit_card_{cached['stem']}{suffix}.stl"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, cards[body.card]["stl"])
     job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
               machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides

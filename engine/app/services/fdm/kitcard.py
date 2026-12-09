@@ -69,6 +69,7 @@ class Part:
     cuts: List[List[Pt]] = field(default_factory=list)
     circles: List[Tuple[float, float, float]] = field(default_factory=list)  # x, y, r
     copies: int = 1
+    cs: object = None      # sagoma gia' pronta (CrossSection), al posto di outline
 
 
 @dataclass
@@ -111,7 +112,7 @@ def slot_down(x: float, y_from: float, w: float = T + CLEAR) -> List[Pt]:
 
 def _section(part: Part):
     mf = _manifold()
-    cs = mf.CrossSection([_ccw(list(part.outline))], mf.FillRule.Positive)
+    cs = part.cs if part.cs is not None else mf.CrossSection([_ccw(list(part.outline))], mf.FillRule.Positive)
     holes = [mf.CrossSection([_ccw(list(c))], mf.FillRule.Positive) for c in part.cuts]
     for x, y, r in part.circles:
         holes.append(mf.CrossSection.circle(r, 48).translate((x, y)))
@@ -315,7 +316,7 @@ def _text_cs(text: str, cx: float, cy: float, size: float):
         mf.OpType.Add).offset(0.03, mf.JoinType.Miter)
 
 
-def _layout(items, max_w: float, title: str):
+def _layout(items, max_w: float, title: str, start: int = 1):
     """File da sinistra a destra (dal pezzo piu' alto), poi la fila sopra.
     -> (pezzi al loro posto, y dei canali, larghezza interna, carta l x p)."""
     items = sorted(items, key=lambda it: -(_bounds(it[1])[3]))
@@ -333,7 +334,7 @@ def _layout(items, max_w: float, title: str):
     placed: List[_Placed] = []
     runners_y: List[float] = []       # y del bordo basso di ogni canale
     y = 0.0
-    n = 0
+    n = start - 1
     for r in rows:
         runners_y.append(y)
         base = y + RUNNER_W + GAP_LOW
@@ -351,41 +352,111 @@ def _layout(items, max_w: float, title: str):
 
 def build(model_id: str, scale: float = 1.0, bed: Tuple[float, float] = (180.0, 180.0)) -> Dict[str, object]:
     """La carta del modello: STL, misure, pezzi numerati, istruzioni."""
-    mf = _manifold()
     if model_id not in MODELS:
         raise KitCardError("Modello sconosciuto: " + ", ".join(MODELS))
     if not 0.6 <= scale <= 2.0:
         raise KitCardError("Dimensione fra 60% e 200%.")
     title, _, make, steps, _ = MODELS[model_id]
-    parts = make(scale)
+    return build_parts(model_id, title, make(scale), steps, bed)
 
-    # pezzi numerati, ognuno appoggiato sul suo angolo in basso a sinistra;
-    # dritti (la carta si legge come il modello) e, solo se cosi' non sta sul
-    # piatto, girati di 90 gradi
+
+def build_parts(model_id: str, title: str, parts: List[Part], steps: List[str],
+                bed: Tuple[float, float] = (180.0, 180.0), max_cards: int = 1) -> Dict[str, object]:
+    """Una o piu' carte (max_cards) con questi pezzi: i pezzi si dividono fra
+    le carte solo se non stanno su una. I numeri continuano da una carta
+    all'altra; le istruzioni usano {nome} come nei modelli pronti."""
     max_w = bed[0] - 2 * MARGIN - 2 * FRAME_W
     sections = [(p, _section(p)) for p in parts]
-    best = None
-    for turn in (False, True):
-        items = []
+    for p, cs in sections:
+        if cs.area() < 1.0 or len(cs.decompose()) != 1:
+            raise KitCardError(f"Il pezzo «{p.name}» si rompe in più parti: scegli una dimensione più grande.")
+
+    def items_for(turn: bool):
+        out = []
         for p, cs in sections:
             x0, y0, x1, y1 = _bounds(cs)
             if turn != (x1 - x0 > max_w):
                 cs = cs.rotate(90)
                 x0, y0, x1, y1 = _bounds(cs)
-            cs = cs.translate((-x0, -y0))
-            items.extend([(p.name, cs)] * p.copies)
-        lay = _layout(items, max_w, title)
-        fits = lay[3] <= bed[0] - MARGIN and lay[4] <= bed[1] - MARGIN
-        key = (not fits, lay[3] * lay[4])
-        if best is None or key < best[0]:
-            best = (key, lay)
-        if fits:
-            break
-    placed, runners_y, inner_w, card_w, card_d = best[1]
+            out.extend([(p.name, cs.translate((-x0, -y0)))] * p.copies)
+        return out
+
+    def fit(items, start):
+        """La disposizione migliore di questi pezzi, o None se non stanno."""
+        best = None
+        for turn in (False, True):
+            lay = _layout(items[turn], max_w, title, start)
+            ok = lay[3] <= bed[0] - MARGIN and lay[4] <= bed[1] - MARGIN
+            if ok and (best is None or lay[3] * lay[4] < best[3] * best[4]):
+                best = lay
+        return best
+
+    both = {False: items_for(False), True: items_for(True)}
+    idx = list(range(len(both[False])))
+    groups: List[List[int]] = []
+
+    def fits(ids: List[int]) -> bool:
+        return fit({k: [both[k][i] for i in ids] for k in (False, True)}, 1) is not None
+
+    # una carta alla volta: si aggiunge il pezzo piu' grande che ci sta ancora
+    left = sorted(idx, key=lambda i: -(_bounds(both[False][i][1])[2] * _bounds(both[False][i][1])[3]))
+    while left:
+        first = left.pop(0)
+        if not fits([first]):
+            x0, y0, x1, y1 = _bounds(both[False][first][1])
+            raise KitCardError(f"Il pezzo «{both[False][first][0]}» ({x1 - x0:.0f} x {y1 - y0:.0f} mm) non sta "
+                               "sul piatto: scegli una dimensione più piccola.")
+        group = [first]
+        for i in list(left):
+            if fits(group + [i]):
+                group.append(i)
+                left.remove(i)
+        groups.append(sorted(group))
+    if len(groups) > max_cards:
+        raise KitCardError("La carta non sta sul piatto: scegli una dimensione più piccola.")
+    cards = []
+    placed_all: List[_Placed] = []
+    for gi, ids in enumerate(groups):
+        start = 1 + sum(len(g) for g in groups[:gi])
+        lay = fit({k: [both[k][i] for i in ids] for k in (False, True)}, start)
+        name = title if len(groups) == 1 else f"{title} {gi + 1}/{len(groups)}"
+        card = _card(lay, name)
+        cards.append(card)
+        placed_all.extend(card["placed"])
+
+    numbers_by_name: Dict[str, List[int]] = {}
+    for p in placed_all:
+        numbers_by_name.setdefault(p.name, []).append(p.n)
+
+    def label(name: str) -> str:
+        ns = numbers_by_name.get(name, [])
+        return f"{name} ({', '.join(map(str, ns))})" if ns else name
+
+    out_steps = []
+    for st in steps:
+        for name in numbers_by_name:
+            st = st.replace("{" + name + "}", label(name))
+        out_steps.append(st)
+    first = cards[0]
+    return {
+        "model": model_id,
+        "title": title,
+        "stl": first["stl"],
+        "size": first["size"],
+        "cards": [{"stl": c["stl"], "size": c["size"], "parts": [p.n for p in c["placed"]]} for c in cards],
+        "parts": [{"n": p.n, "name": p.name,
+                   "size": [round(p.box[2] - p.box[0], 1), round(p.box[3] - p.box[1], 1), T]}
+                  for p in placed_all],
+        "steps": out_steps,
+        "gates": sum(c["gates"] for c in cards),
+    }
+
+
+def _card(lay, title: str) -> Dict[str, object]:
+    """Una carta (telaio, attacchi, numeri, pezzi) da una disposizione."""
+    mf = _manifold()
+    placed, runners_y, inner_w, card_w, card_d = lay
     inner_h = runners_y[-1] + RUNNER_W
-    if best[0][0]:
-        raise KitCardError(f"La carta ({card_w:.0f} x {card_d:.0f} mm) non sta sul piatto: "
-                           "scegli una dimensione più piccola.")
 
     # telaio: cornice + canali (il primo e l'ultimo canale sono la cornice)
     sq = lambda x0, y0, x1, y1: mf.CrossSection.square((x1 - x0, y1 - y0)).translate((x0, y0))  # noqa: E731
@@ -469,27 +540,5 @@ def build(model_id: str, scale: float = 1.0, bed: Tuple[float, float] = (180.0, 
     buf = io.BytesIO()
     mesh.export(buf, file_type="stl")
 
-    numbers_by_name: Dict[str, List[int]] = {}
-    for p in placed:
-        numbers_by_name.setdefault(p.name, []).append(p.n)
-
-    def label(name: str) -> str:
-        ns = numbers_by_name.get(name, [])
-        return f"{name} ({', '.join(map(str, ns))})" if ns else name
-
-    out_steps = []
-    for st in steps:
-        for name in numbers_by_name:
-            st = st.replace("{" + name + "}", label(name))
-        out_steps.append(st)
-    return {
-        "model": model_id,
-        "title": title,
-        "stl": buf.getvalue(),
-        "size": [round(float(v), 1) for v in mesh.extents],
-        "parts": [{"n": p.n, "name": p.name,
-                   "size": [round(p.box[2] - p.box[0], 1), round(p.box[3] - p.box[1], 1), T]}
-                  for p in placed],
-        "steps": out_steps,
-        "gates": len(gates),
-    }
+    return {"stl": buf.getvalue(), "size": [round(float(v), 1) for v in mesh.extents],
+            "placed": placed, "gates": len(gates)}

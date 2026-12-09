@@ -1743,4 +1743,58 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Fai un ritratto in mattoncini del tuo animale o del tuo logo, 24 bottoncini di larghezza, e montalo su una base.",
   },
+  {
+    id: "fdm-13",
+    track: "fdm",
+    title: "Kit card da montare",
+    minutes: 8,
+    goal: "Stampare un modellino in un colpo solo, staccarne i pezzi e montarlo a incastro, anche partendo da una tua sagoma o da un tuo modello 3D.",
+    learn: [
+      "Una kit card è una carta stampata in un colpo solo: i pezzi piatti stanno in una cornice, attaccati ai canali con attacchi sottili alti 1 mm, che si spezzano con le dita o con un tronchesino.",
+      "I pezzi si montano a incastro, senza colla: due fessure a metà che si incontrano a croce, o una fessura passante in cui scorre un altro pezzo.",
+      "Oltre ai modelli pronti puoi generarne di tuoi: una sagoma (da un'immagine, un disegno, un testo o l'IA) a croce come l'albero, un profilo con le zampe come il dinosauro, o un tuo modello 3D tagliato in fette che si incastrano a griglia.",
+      "Le fessure sono sempre larghe quanto lo spessore dei pezzi più un piccolo gioco: cambiando la grandezza cambiano le sagome, non l'incastro.",
+      "Prima di darti la carta, FabCompass fa un «giro di prova»: controlla che sia un pezzo unico e che, tolti gli attacchi, ogni pezzo esca intero.",
+    ],
+    tool: { to: "/fdm?tab=kit", label: "Apri «Kit card da montare»" },
+    steps: [
+      "Scegli un modello pronto, o «Fatte da te» e la sagoma, il testo o il modello 3D.",
+      "Scegli la grandezza: guarda nell'anteprima quante carte servono.",
+      "Stampa la carta, staccane i pezzi e togli con una lima il residuo degli attacchi.",
+      "Monta seguendo i numeri stampati sulla cornice.",
+    ],
+    quiz: [
+      {
+        q: "La tua sagoma a croce viene rifiutata: «non ha una parte piena abbastanza larga». Cosa provi?",
+        options: [
+          "Una sagoma più piena al centro, una dimensione più grande o «con zampe»",
+          "Più fette per lato",
+          "Un'altra stampante",
+        ],
+        correct: 0,
+        explain: "La fessura deve passare in una parte piena dal basso all'alto, con materiale ai lati: una sagoma tutta punte o fili sottili non la regge.",
+      },
+      {
+        q: "Perché gli attacchi alla cornice sono alti solo 1 mm?",
+        options: [
+          "Per spezzarli facilmente e pulito, senza rovinare il pezzo",
+          "Per risparmiare filamento",
+          "Perché la stampante non sa fare di più",
+        ],
+        correct: 0,
+        explain: "Un attacco basso e stretto si piega e si stacca alla base: sul pezzo resta solo un residuo piccolo da limare.",
+      },
+      {
+        q: "Hai tagliato un tuo modello 3D a fette: in che ordine monti?",
+        options: [
+          "Prima in piedi le fette con le fessure in alto, poi dall'alto quelle con le fessure in basso, a croce",
+          "Una fetta alla volta, incollandole",
+          "In un ordine qualsiasi",
+        ],
+        correct: 0,
+        explain: "In ogni incrocio una fetta ha la fessura dall'alto e l'altra dal basso: si incontrano a metà, come le due sagome dell'albero.",
+      },
+    ],
+    make: "Fai la kit card del tuo animale preferito, disegnato di profilo con le zampe, e regalala a un bambino da montare.",
+  },
 ];
