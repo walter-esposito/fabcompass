@@ -1577,4 +1577,69 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Registra le tue bobine in Spoolman e scala i grammi dopo la prossima stampa.",
   },
+  {
+    id: "fdm-11",
+    track: "fdm",
+    title: "Un colore per pezzo",
+    minutes: 10,
+    goal: "Stampare un oggetto a più colori senza cambi filamento: un pezzo per colore, poi lo monti.",
+    learn: [
+      "In una stampa a più colori la stampante cambia filamento a ogni strato: perde tempo e butta plastica nello spurgo, a volte più di quella del pezzo.",
+      "Se dividi il modello in un pezzo per colore, ogni pezzo si stampa con un filamento solo: niente cambi, niente spurgo, e basta una stampante a un colore.",
+      "OrcaForge fa da solo gli incastri: dove un colore è incassato nell'altro lascia la sede, dove un colore appoggia sull'altro fa un dente e il suo incavo, con un piccolo gioco (circa 0,15 mm per lato).",
+      "Funziona bene con zone di colore grandi (insegne, scritte, personaggi a blocchi). I dettagli minuscoli restano del colore vicino e si colorano dopo; dove i pezzi si toccano solo di lato serve la colla.",
+      "Per ora si dividono i modelli con una parte per colore. I colori dipinti sulla superficie (il «pennello» di Bambu Studio e OrcaSlicer) non sono ancora pezzi a sé.",
+    ],
+    tool: { to: "/fdm?tab=percolore", label: "Apri «Un colore per pezzo»" },
+    steps: [
+      "Scegli un modello a colori con zone grandi: per esempio un'insegna con le scritte di un altro colore.",
+      "Caricalo in «Un colore per pezzo» e guarda l'anteprima con i pezzi separati.",
+      "Leggi i passi di «Come si monta» e gli avvisi (dettagli troppo piccoli, punti da incollare).",
+      "Stampa il primo piatto, poi cambia filamento e stampa il piatto del colore dopo.",
+      "Monta i pezzi a secco: se un dente entra troppo duro, passaci sopra la carta vetrata fine.",
+    ],
+    quiz: [
+      {
+        q: "Perché conviene stampare un colore per pezzo invece che tutto insieme?",
+        options: [
+          "Niente cambi filamento e niente spurgo: si fa prima e si spreca meno plastica",
+          "Il pezzo viene più resistente",
+          "Si usa meno elettricità solo perché la stampante è spenta più spesso",
+        ],
+        correct: 0,
+        explain: "A ogni cambio colore la stampante spurga plastica e perde tempo; con un filamento per pezzo non succede mai.",
+      },
+      {
+        q: "Un dettaglio di 2 mm (un occhio) cosa diventa?",
+        options: [
+          "Resta del colore del pezzo vicino: lo coloro dopo con un pennarello",
+          "Un pezzo a sé da incastrare",
+          "Sparisce dal modello",
+        ],
+        correct: 0,
+        explain: "Un pezzo così piccolo non si riesce a stampare bene né a tenere in mano: OrcaForge lo lascia del colore vicino e te lo dice.",
+      },
+      {
+        q: "A cosa serve il dente sotto un pezzo appoggiato sull'altro?",
+        options: [
+          "A tenerlo al posto giusto: entra nell'incavo dell'altro pezzo",
+          "A sollevarlo dal piatto mentre si stampa",
+          "A decorare il modello",
+        ],
+        correct: 0,
+        explain: "Dente e incavo allineano i pezzi e li tengono fermi; il gioco di circa 0,15 mm per lato li fa entrare senza forzare.",
+      },
+      {
+        q: "Un dente entra troppo duro. Cosa fai?",
+        options: [
+          "Lo passo con carta vetrata fine, e rifaccio la Prova degli incastri per le prossime stampe",
+          "Lo spingo col martello",
+          "Ristampo tutto più grande",
+        ],
+        correct: 0,
+        explain: "Si toglie un velo di plastica a mano; la Prova degli incastri regola il gioco sulla tua stampante, così le prossime volte entra giusto.",
+      },
+    ],
+    make: "Stampa un'insegna o un portachiavi a due colori come due pezzi, uno per colore, e montali.",
+  },
 ];

@@ -1184,3 +1184,7 @@
 .plate-fix-no { padding: 2px 2px 0; }
 .plate-fix-no summary { cursor: pointer; }
 .gen-print-file { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* Un colore per pezzo (2026-12-09) */
+.cs-swatch { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.35); vertical-align: -0.1em; }
+.cs-colors { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; }

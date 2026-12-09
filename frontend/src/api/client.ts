@@ -144,6 +144,37 @@ export interface SplitResult {
   pins_filename: string;
 }
 
+// Un colore per pezzo (POST /api/fdm/colorsplit/preview, 2026-12-09)
+export interface ColorSplitStep {
+  piece: number;
+  how: "base" | "press" | "tenon" | "glue" | "loose";
+  into: number[];
+  from?: string;
+}
+export interface ColorSplitNote {
+  code: "painted" | "small" | "glue" | "glue_too" | "blocked";
+  piece?: number;
+  into?: number;
+  count?: number;
+}
+export interface ColorSplitPreview {
+  id: string;
+  size: number[];
+  clear: number;
+  steps: ColorSplitStep[];
+  notes: ColorSplitNote[];
+  joints: { piece: number; into: number; how: string }[];
+  colors: {
+    ext: number;
+    hex: string;
+    name: string;
+    pieces: number;
+    grams: number;
+    plates: { filename: string; size: number[]; stl_b64: string }[];
+  }[];
+  assembled: { ext: number; hex: string; stl_b64: string; exploded_b64: string }[];
+}
+
 // Da foto a linee
 export interface TraceRequest {
   image_b64: string;
@@ -953,6 +984,27 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return (await res.json()) as SplitResult;
   },
+
+  // Un colore per pezzo (2026-12-09): un .3mf a colori o piu' STL (uno per colore)
+  colorsplitPreview: async (files: File[], machineId: string, scale = 1): Promise<ColorSplitPreview> => {
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    form.append("machine_id", machineId);
+    form.append("scale", String(scale));
+    const res = await fetch(`${BASE}/api/fdm/colorsplit/preview`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as ColorSplitPreview;
+  },
+  colorsplitSample: async (): Promise<File> => {
+    const res = await fetch(`${BASE}/api/fdm/colorsplit/sample`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return new File([await res.blob()], "targhetta_3_colori.3mf", { type: "model/3mf" });
+  },
+  colorsplitJob: (id: string, ext: number, plate: number, machineId: string, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/colorsplit/job", {
+      method: "POST",
+      body: JSON.stringify({ id, ext, plate, machine_id: machineId, filament_preset: filamentPreset }),
+    }),
 
   // Modello ingrandito o rimpicciolito (STL), da stampare intero (2026-12-07)
   fdmScale: async (file: File, scale: number): Promise<File> => {

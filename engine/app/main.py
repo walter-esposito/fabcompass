@@ -60,6 +60,7 @@ from .services.fdm import calibration as fdm_calib
 from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.fdm import kitcard as fdm_kitcard
+from .services.fdm import colorsplit as fdm_colorsplit
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
 from .services.cnc import gerber_import
@@ -2910,6 +2911,113 @@ async def fdm_kitcard_job(body: _KitCardBody) -> dict:
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_bytes, r["stl"])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# ------------------------------------------------ un colore per pezzo (2026-12-09)
+# Modello a piu' colori -> un pezzo per colore, da stampare con un filamento
+# solo e montare (services/fdm/colorsplit.py). preview: pezzi, piatti,
+# istruzioni; il risultato resta in memoria (id) per preparare ogni piatto
+# con job (stesso contratto di POST /api/fdm/jobs).
+
+_CSPLIT_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+_CSPLIT_MAX_BYTES = 200 * 1024 * 1024
+
+
+@app.post("/api/fdm/colorsplit/preview")
+async def fdm_colorsplit_preview(files: List[UploadFile] = File(...), machine_id: str = Form(...),
+                                 scale: float = Form(1.0)) -> dict:
+    """files: un progetto .3mf a colori, oppure piu' STL/OBJ (uno per colore)."""
+    bed = _split_bed(machine_id)
+    scale = _split_scale(scale)
+    if not files or len(files) > fdm_colorsplit.MAX_COLORS:
+        raise HTTPException(status_code=422, detail=f"Da 1 a {fdm_colorsplit.MAX_COLORS} file.")
+    datas = []
+    total = 0
+    for f in files:
+        d = await f.read()
+        total += len(d)
+        if total > _CSPLIT_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="File troppo grandi (al massimo 200 MB in tutto).")
+        datas.append((d, f.filename or "modello.stl"))
+    # gioco degli incastri: come la coda di rondine, corretto dalla prova degli incastri
+    clear = max(0.05, fdm_colorsplit.CLEAR + fdm_calib.joint_fit(machine_id).get("dovetail", 0.0))
+
+    def run() -> dict:
+        bodies, colors, painted = fdm_colorsplit.load(datas)
+        if scale != 1:
+            fdm_colorsplit.scale_bodies(bodies, scale)
+        return fdm_colorsplit.build(bodies, colors, bed, clear, painted)
+
+    try:
+        res = await asyncio.to_thread(run)
+    except fdm_colorsplit.ColorSplitError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rid = uuid.uuid4().hex[:10]
+    stem = Path(datas[0][1]).stem if len(datas) == 1 else "modello"
+    _CSPLIT_CACHE[rid] = {"res": res, "stem": stem}
+    while len(_CSPLIT_CACHE) > 4:
+        _CSPLIT_CACHE.popitem(last=False)
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    return {
+        "id": rid, "size": res["size"], "clear": round(clear, 3),
+        "steps": res["steps"], "notes": res["notes"], "joints": res["joints"],
+        "colors": [{
+            "ext": c["ext"], "hex": c["hex"], "name": c["name"], "pieces": c["pieces"],
+            "grams": c["grams"],
+            "plates": [{"filename": f"{stem}_{c['name'].replace(' ', '_')}"
+                                    f"{'' if len(c['plates']) == 1 else '_' + str(i + 1)}.stl",
+                        "size": c["plate_sizes"][i], "stl_b64": b64(stl)}
+                       for i, stl in enumerate(c["plates"])],
+        } for c in res["colors"]],
+        "assembled": [{"ext": a["ext"], "hex": a["hex"], "stl_b64": b64(a["stl"]),
+                       "exploded_b64": b64(a["exploded"])} for a in res["assembled"]],
+    }
+
+
+@app.get("/api/fdm/colorsplit/sample")
+async def fdm_colorsplit_sample() -> Response:
+    """Targhetta di prova a tre colori (per provare senza un modello proprio)."""
+    data = await asyncio.to_thread(fdm_colorsplit.sample)
+    return Response(content=data, media_type="model/3mf",
+                    headers={"Content-Disposition": 'attachment; filename="targhetta_3_colori.3mf"'})
+
+
+class _ColorSplitJobBody(BaseModel):
+    id: str
+    ext: int
+    plate: int = 0
+    machine_id: str
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/colorsplit/job", status_code=202)
+async def fdm_colorsplit_job(body: _ColorSplitJobBody) -> dict:
+    """Prepara un piatto (un colore) della divisione `id`."""
+    _split_bed(body.machine_id)   # 404 se non e' una stampante FDM
+    cached = _CSPLIT_CACHE.get(body.id)
+    if cached is None:
+        raise HTTPException(status_code=410, detail="La divisione non c'è più (OrcaForge è stato riavviato): "
+                                                    "torna al passo dei pezzi e rifalla.")
+    col = next((c for c in cached["res"]["colors"] if c["ext"] == body.ext), None)
+    if col is None or not 0 <= body.plate < len(col["plates"]):
+        raise HTTPException(status_code=404, detail="Piatto non trovato.")
+    machine = MACHINES[body.machine_id]
+    overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    suffix = "" if len(col["plates"]) == 1 else f"_{body.plate + 1}"
+    design_name = f"fdm_{job_id}_{cached['stem']}_{col['name'].replace(' ', '_')}{suffix}.stl"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, col["plates"][body.plate])
     job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
               machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides

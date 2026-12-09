@@ -3,6 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import ToolTabs from "../../components/ToolTabs";
 import CalibrationPanel from "./CalibrationPanel";
 import KitCardGenerator from "./KitCardGenerator";
+import ColorSplitGenerator from "./ColorSplitGenerator";
 import SplitModel from "./SplitModel";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
@@ -45,8 +46,8 @@ export default function FdmPage() {
   // file OpenSCAD scelto: le sue misure si cambiano prima di stampare
   const [scadFile, setScadFile] = useState<File | null>(null);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra" | "kit">("stampa");
-  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra", "kit"] as const, setTab);
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra" | "kit" | "percolore">("stampa");
+  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra", "kit", "percolore"] as const, setTab);
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -279,6 +280,8 @@ export default function FdmPage() {
               ? t("Insegne, sagome dalle foto, formine per biscotti, timbri, portafoto, vasi, scatole, medagliette e lampade: scegli, personalizza e stampa.")
               : tab === "kit"
               ? t("Un modellino da montare stampato in un colpo solo: i pezzi escono attaccati a una cornice, li stacchi e li incastri senza colla.")
+              : tab === "percolore"
+              ? t("Un modello a più colori diviso in un pezzo per colore: ogni pezzo si stampa con un filamento solo, senza cambi colore, e poi si monta a incastro.")
               : tab === "piatto"
               ? t("Metti insieme oggetti diversi (idee di OrcaForge e i tuoi file 3D) in una sola stampa: OrcaForge li dispone da solo sul piatto della stampante.")
               : tab === "foto"
@@ -310,6 +313,7 @@ export default function FdmPage() {
           { id: "retro", label: "Idee da stampare", thumb: "fdm-vaso" },
           { id: "piatto", label: "Piatto con più oggetti", thumb: "fdm-piatto" },
           { id: "kit", label: "Kit card da montare", thumb: "tool-kitcard" },
+          { id: "percolore", label: "Un colore per pezzo", thumb: "tool-colorsplit" },
           { id: "foto", label: "Foto", thumb: "fdm-foto-litofania" },
           { id: "coaster", label: "Portachiavi", thumb: "fdm-portachiavi" },
           { id: "qr", label: "QR 3D", thumb: "tool-qr" },
@@ -321,7 +325,7 @@ export default function FdmPage() {
         ]}
       />
 
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
         <>
           {/* Passi in alto, uno alla volta (2026-11-25): modello, stampante,
               supporti; poi prepara e stampa. */}

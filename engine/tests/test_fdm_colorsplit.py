@@ -1,0 +1,162 @@
+"""Un colore per pezzo (services/fdm/colorsplit.py, 2026-12-09)."""
+
+import io
+
+import pytest
+import trimesh
+
+from app.services.fdm import color_export, colorsplit as cs
+from app.services.fdm import split as sp
+
+BED = (180.0, 180.0, 180.0)
+
+
+def _box(size, at):
+    b = trimesh.creation.box(extents=size)
+    b.apply_translation([at[i] + size[i] / 2 for i in range(3)])
+    return b
+
+
+def _project(parts, colors):
+    """3MF come quelli di Bambu Studio/OrcaSlicer: un oggetto, una parte per colore."""
+    objs = [(f"p{i}", mat, b.vertices.tolist(), b.faces.tolist()) for i, (b, mat) in enumerate(parts)]
+    return color_export.write_3mf(objs, colors, assembly_name="prova")
+
+
+def _solids(res):
+    return {a["ext"]: sp._to_manifold(trimesh.load(io.BytesIO(a["stl"]), file_type="stl"))
+            for a in res["assembled"]}
+
+
+def _run(parts, colors):
+    data = _project(parts, colors)
+    bodies, cols, painted = cs.load([(data, "prova.3mf")])
+    return cs.build(bodies, cols, BED, painted=painted), bodies, cols
+
+
+def test_legge_le_parti_con_il_loro_colore():
+    data = _project([(_box((40, 20, 4), (0, 0, 0)), 0), (_box((10, 10, 2), (5, 5, 3)), 1)],
+                    {0: "#FFFFFF", 1: "#000000"})
+    bodies, cols, painted = cs.load([(data, "prova.3mf")])
+    assert sorted(e for _m, e in bodies) == [1, 2]
+    assert cols[1] == "#FFFFFF" and cols[2] == "#000000"
+    assert painted is False
+
+
+def test_scritte_incassate_entrano_a_pressione_e_il_puntino_resta_della_base():
+    base = _box((60, 30, 4), (0, 0, 0))
+    a = _box((10, 12, 2), (8, 8, 3))          # affondata 1 mm nella base
+    b = _box((10, 12, 2), (30, 8, 3))
+    dot = _box((1.5, 1.5, 1.0), (50, 20, 3.5))  # troppo piccolo da maneggiare
+    res, _b, _c = _run([(base, 0), (a, 1), (b, 1), (dot, 1)], {0: "#FFFFFF", 1: "#111111"})
+
+    names = {c["ext"]: c for c in res["colors"]}
+    assert set(names) == {1, 2}
+    assert names[1]["name"] == "bianco" and names[2]["name"] == "nero"
+    assert names[2]["pieces"] == 2                       # le due scritte, non il puntino
+    assert any(n["code"] == "small" and n["piece"] == 2 and n["into"] == 1 for n in res["notes"])
+    assert {"piece": 2, "into": 1, "how": "press"} in res["joints"]
+    step = next(s for s in res["steps"] if s["piece"] == 2)
+    assert step["how"] == "press" and step["from"] == "alto"
+
+    s = _solids(res)
+    assert (s[1] ^ s[2]).volume() < 0.01                 # i pezzi non si compenetrano
+    hole = 60 * 30 * 4 - s[1].volume()
+    assert hole > 2 * 10 * 12 * 1.0                      # sede profonda 1 mm (piu' il gioco)
+
+
+def test_blocchi_impilati_hanno_tenone_e_sede():
+    low = _box((20, 20, 6), (0, 0, 0))
+    up = _box((20, 20, 6), (0, 0, 6))
+    res, _b, _c = _run([(low, 0), (up, 1)], {0: "#FFFFFF", 1: "#C8201E"})
+    assert {"piece": 2, "into": 1, "how": "tenon"} in res["joints"]
+    s = _solids(res)
+    assert (s[1] ^ s[2]).volume() < 0.01
+    b1, b2 = s[1].bounding_box(), s[2].bounding_box()
+    # tenone sotto il pezzo di sopra (2 mm) oppure sopra quello di sotto
+    assert b2[2] < 6 - 0.5 or b1[5] > 6 + 0.5
+    # il tenone e' rientrato di WALL: le pareti esterne restano intere
+    assert s[1].volume() + s[2].volume() < 20 * 20 * 12
+    assert res["steps"][0]["how"] == "base"
+    assert res["steps"][1]["how"] == "tenon"
+
+
+def test_fianco_a_fianco_si_incollano():
+    a = _box((20, 20, 10), (0, 0, 0))
+    b = _box((15, 20, 10), (20, 0, 0))
+    res, _b, _c = _run([(a, 0), (b, 1)], {0: "#FFFFFF", 1: "#2E9A48"})
+    assert any(n["code"] == "glue" for n in res["notes"])
+    assert res["steps"][1]["how"] == "glue"
+
+
+def test_un_colore_solo_non_si_divide():
+    data = _project([(_box((20, 20, 5), (0, 0, 0)), 0)], {0: "#FFFFFF"})
+    bodies, cols, painted = cs.load([(data, "prova.3mf")])
+    with pytest.raises(cs.ColorSplitError, match="un colore solo"):
+        cs.build(bodies, cols, BED)
+
+
+def test_piatti_stl_e_pezzo_troppo_grande():
+    base = _box((60, 30, 4), (0, 0, 0))
+    a = _box((10, 12, 2), (8, 8, 3))
+    res, bodies, cols = _run([(base, 0), (a, 1)], {0: "#FFFFFF", 1: "#111111"})
+    for c in res["colors"]:
+        for stl in c["plates"]:
+            m = trimesh.load(io.BytesIO(stl), file_type="stl")
+            assert m.bounds[0][2] == pytest.approx(0.0, abs=1e-3)   # appoggiato sul piatto
+    with pytest.raises(cs.ColorSplitError, match="non sta sul piatto"):
+        cs.build(bodies, cols, (50.0, 50.0, 50.0))
+
+
+def test_piu_stl_un_file_per_colore():
+    a = _box((20, 20, 6), (0, 0, 0)).export(file_type="stl")
+    b = _box((20, 20, 6), (0, 0, 6)).export(file_type="stl")
+    bodies, cols, painted = cs.load([(a, "sotto.stl"), (b, "sopra.stl")])
+    assert sorted(e for _m, e in bodies) == [1, 2] and len(cols) == 2
+    res = cs.build(bodies, cols, BED)
+    assert len(res["colors"]) == 2
+
+
+def test_nome_del_colore():
+    assert cs.color_name("#FFFFFF") == "bianco"
+    assert cs.color_name("#0A0A0A") == "nero"
+    assert cs.color_name("#D02020") == "rosso"
+
+
+def test_api_anteprima_e_lavoro():
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    data = _project([(_box((40, 20, 4), (0, 0, 0)), 0), (_box((10, 10, 2), (5, 5, 3)), 1)],
+                    {0: "#FFFFFF", 1: "#111111"})
+    with TestClient(main.app) as client:
+        r = client.post("/api/fdm/colorsplit/preview", data={"machine_id": "bambu_lab_a1_mini"},
+                        files=[("files", ("insegna.3mf", data, "model/3mf"))])
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert [c["name"] for c in j["colors"]] == ["bianco", "nero"]
+        assert j["colors"][0]["plates"][0]["filename"] == "insegna_bianco.stl"
+        assert len(j["assembled"]) == 2 and j["steps"][0]["how"] == "base"
+        # stampante sconosciuta, divisione dimenticata, piatto inesistente
+        assert client.post("/api/fdm/colorsplit/preview", data={"machine_id": "nope"},
+                           files=[("files", ("x.3mf", data, "model/3mf"))]).status_code == 404
+        assert client.post("/api/fdm/colorsplit/job", json={"id": "zzz", "ext": 1,
+                                                           "machine_id": "bambu_lab_a1_mini"}).status_code == 410
+        assert client.post("/api/fdm/colorsplit/job", json={"id": j["id"], "ext": 9,
+                                                           "machine_id": "bambu_lab_a1_mini"}).status_code == 404
+        one = _project([(_box((20, 20, 5), (0, 0, 0)), 0)], {0: "#FFFFFF"})
+        r = client.post("/api/fdm/colorsplit/preview", data={"machine_id": "bambu_lab_a1_mini"},
+                        files=[("files", ("uno.3mf", one, "model/3mf"))])
+        assert r.status_code == 422 and "un colore solo" in r.json()["detail"]
+        r = client.get("/api/fdm/colorsplit/sample")
+        assert r.status_code == 200 and r.content[:2] == b"PK"
+
+
+def test_esempio_targhetta_mostra_tutti_e_due_gli_incastri():
+    bodies, cols, _p = cs.load([(cs.sample(), "targhetta.3mf")])
+    res = cs.build(bodies, cols, BED)
+    assert [c["name"] for c in res["colors"]] == ["bianco", "nero", "rosso"]
+    assert {"piece": 2, "into": 1, "how": "press"} in res["joints"]    # cuore nella base
+    assert {"piece": 3, "into": 1, "how": "tenon"} in res["joints"]    # cornice sopra
+    assert res["notes"] == []
