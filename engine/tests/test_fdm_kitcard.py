@@ -67,3 +67,29 @@ def test_api_models_and_preview():
         assert client.post("/api/fdm/kitcard/preview", json={"model": "aereo", "scale": 2.0,
                                                               "machine_id": "bambu_lab_a1_mini"}).status_code == 422
         assert client.post("/api/fdm/kitcard/job", json={"model": "aereo", "machine_id": "nope"}).status_code == 404
+
+
+@pytest.mark.parametrize("scale", [0.6, 1.0, 1.5])
+def test_attacchi_dell_albero_lontani_dalle_fessure(scale):
+    # al 60% l'attacco cadeva sull'angolo della fessura: lo spunzone
+    # rimasto fermava l'altro pezzo un paio di millimetri sopra il piano
+    slot = (K.T + K.CLEAR) / 2
+    a, b = K._tree(scale)
+    # A ha la fessura in basso, B in alto: li' l'attacco non ci deve stare
+    for p, low in ((a, True), (b, False)):
+        cs = K._section(p)
+        box = K._bounds(cs)
+        spot = K._gate_spot(cs, (box[0] + box[2]) / 2, box, low)
+        assert spot is not None
+        assert abs(spot[0]) - K.GATE_W / 2 >= slot + 0.3
+
+
+@pytest.mark.parametrize("scale", [0.6, 1.0])
+def test_albero_montato_poggia_sulle_due_basi(scale):
+    a, b = K._tree(scale)
+    A = K._section(a).extrude(K.T).translate((0, 0, -K.T / 2))
+    B = K._section(b).extrude(K.T).translate((0, 0, -K.T / 2)).rotate((0, 90, 0))
+    # basi allineate: nessuna compenetrazione...
+    assert (A ^ B).volume() < 1e-6
+    # ...e i fondi delle fessure non si toccano: c'e' ancora corsa
+    assert (A ^ B.translate((0, -2 * K.SLOT_EXTRA + 0.05, 0))).volume() < 1e-6

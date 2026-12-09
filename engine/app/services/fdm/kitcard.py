@@ -38,6 +38,7 @@ Pt = Tuple[float, float]
 T = 2.4            # spessore dei pezzi
 CLEAR = 0.25       # gioco delle fessure a croce (totale)
 PRESS = 0.15       # gioco delle fessure passanti (ali, tenute a pressione)
+SLOT_EXTRA = 0.5   # fessure a croce piu' lunghe: tocca la base, non il fondo
 FRAME_H = 1.6      # spessore di cornice, canali e cartellini
 FRAME_W = 3.0      # larghezza della cornice
 RUNNER_W = 1.6     # larghezza dei canali
@@ -129,8 +130,11 @@ def _tree(s: float) -> List[Part]:
     mid = 40 * s
     balls = [(-18 * s, 16 * s, 1.6), (18 * s, 16 * s, 1.6), (-12 * s, 36 * s, 1.5),
              (12 * s, 36 * s, 1.5), (0, 62 * s, 1.4)]
-    a = Part("albero A", pts, cuts=[slot_up(0, mid)], circles=balls)
-    b = Part("albero B", pts, cuts=[slot_down(0, mid)],
+    # le due fessure si sovrappongono di SLOT_EXTRA per parte: gli angoli
+    # in fondo alle fessure escono arrotondati e il primo strato allargato,
+    # e con i fondi a filo l'albero restava sollevato (2026-12-09)
+    a = Part("albero A", pts, cuts=[slot_up(0, mid + SLOT_EXTRA)], circles=balls)
+    b = Part("albero B", pts, cuts=[slot_down(0, mid - SLOT_EXTRA)],
              circles=[c for c in balls if abs(c[0]) > 3])
     return [a, b]
 
@@ -231,6 +235,60 @@ class _Placed:
     name: str
     cs: object          # CrossSection gia' al suo posto
     box: Tuple[float, float, float, float]
+
+
+def _inside(polys, x: float, y: float) -> bool:
+    """Punto dentro la sagoma (pari/dispari sui contorni, buchi compresi)."""
+    hit = False
+    for poly in polys:
+        n = len(poly)
+        for i in range(n):
+            x0, y0 = poly[i]
+            x1, y1 = poly[(i + 1) % n]
+            if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+                hit = not hit
+    return hit
+
+
+def _gate_spot(cs, cx: float, box: Tuple[float, float, float, float], low: bool
+               ) -> Optional[Tuple[float, float]]:
+    """Dove attaccare il pezzo al canale (x, y del bordo del pezzo): vicino
+    al centro, con l'attacco tutto sul pieno e il suo tratto libero fino al
+    canale. Prima andava sul vertice piu' vicino al centro: sull'albero era
+    l'angolo della fessura, l'attacco finiva per meta' nella fessura e,
+    staccato, lasciava li' uno spunzone che fermava l'altro pezzo un paio di
+    millimetri sopra il piano (2026-12-09)."""
+    mf = _manifold()
+    x0, y0, x1, y1 = box
+    r = (T + CLEAR) / 2 + 0.4
+    closed = cs.offset(r, mf.JoinType.Round).offset(-r, mf.JoinType.Round)
+    polys = [[(float(a), float(b)) for a, b in poly] for poly in cs.to_polygons()]
+    shut = [[(float(a), float(b)) for a, b in poly] for poly in closed.to_polygons()]
+    half = GATE_W / 2
+    sgn = 1.0 if low else -1.0
+    start = y0 if low else y1
+    grid = np.arange(x0 + half, x1 - half + 1e-9, 0.2)
+    for g in sorted(grid, key=lambda v: abs(v - cx)):
+        xs = (g - half - 0.05, g, g + half + 0.05)
+        edge = None
+        for k in range(31):
+            yy = start + sgn * (0.05 + 0.1 * k)
+            if all(_inside(polys, x, yy) for x in xs):
+                edge = yy - sgn * 0.05
+                break
+        if edge is None:
+            continue
+        if not all(_inside(polys, x, edge + sgn * d) for x in xs for d in (0.3, GATE_IN - 0.05)):
+            continue
+        # nel tratto fino al canale niente fessure: punti che la sagoma
+        # "chiusa" copre ma il pezzo no (dentro e' giusto che tocchi il pezzo)
+        path = list(np.arange(start - sgn * 0.5, edge + sgn * GATE_IN, sgn * 0.1))
+        # (con 0,3 mm di margine: lo spunzone staccato non deve sfiorarla)
+        wide = (g - half - 0.35, g, g + half + 0.35)
+        if any(_inside(shut, x, float(yy)) and not _inside(polys, x, float(yy)) for x in wide for yy in path):
+            continue
+        return float(g), float(edge)
+    return None
 
 
 def _bounds(cs) -> Tuple[float, float, float, float]:
@@ -348,14 +406,22 @@ def build(model_id: str, scale: float = 1.0, bed: Tuple[float, float] = (180.0, 
         cx = (x0 + x1) / 2
         # attacco in basso: il punto piu' basso, il piu' vicino al centro
         lows = v[v[:, 1] <= y0 + 0.3]
-        gx, gy = lows[np.argmin(np.abs(lows[:, 0] - cx))]
-        gx = float(np.clip(gx, x0 + GATE_W / 2, x1 - GATE_W / 2))
+        spot = _gate_spot(p.cs, cx, p.box, low=True)
+        if spot is not None:
+            gx, gy = spot
+        else:
+            gx, gy = lows[np.argmin(np.abs(lows[:, 0] - cx))]
+            gx = float(np.clip(gx, x0 + GATE_W / 2, x1 - GATE_W / 2))
         gates.append(sq(gx - GATE_W / 2, low - 0.2, gx + GATE_W / 2, gy + GATE_IN))
         # secondo attacco: in alto se il canale e' vicino, se no in basso dall'altra parte
         highs = v[v[:, 1] >= y1 - 0.3]
         if high - y1 <= TOP_GATE_MAX:
-            hx, hy = highs[np.argmin(np.abs(highs[:, 0] - cx))]
-            hx = float(np.clip(hx, x0 + GATE_W / 2, x1 - GATE_W / 2))
+            spot = _gate_spot(p.cs, cx, p.box, low=False)
+            if spot is not None:
+                hx, hy = spot
+            else:
+                hx, hy = highs[np.argmin(np.abs(highs[:, 0] - cx))]
+                hx = float(np.clip(hx, x0 + GATE_W / 2, x1 - GATE_W / 2))
             gates.append(sq(hx - GATE_W / 2, hy - GATE_IN, hx + GATE_W / 2, high + 0.2))
         elif x1 - x0 > 20:
             other = v[(np.abs(v[:, 0] - gx) > (x1 - x0) / 3) & (v[:, 1] <= y0 + 8)]
