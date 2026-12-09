@@ -145,6 +145,15 @@ export default function KitCardGenerator({ initial }: { initial?: string }) {
             notReadyHint={t("Aspetta l'anteprima.")}
             colors={null}
             createJob={(machineId, fp) => api.kitcardJob(model, scale / 100, machineId, fp)}
+            mixModel={{
+              name: preview?.filename ?? "kit_card.stl",
+              get: () =>
+                preview
+                  ? new File([Uint8Array.from(atob(preview.stl_b64), (c) => c.charCodeAt(0))], preview.filename, {
+                      type: "model/stl",
+                    })
+                  : null,
+            }}
           />
         ),
       }}

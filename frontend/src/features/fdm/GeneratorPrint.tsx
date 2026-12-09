@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { api } from "../../api/client";
+import { api, type MixSpec } from "../../api/client";
 import { RunPanel, Step, baseName, downloadText } from "../../components/Guided";
 import type { Preview } from "../../types";
 import FdmResultViewer from "./FdmResultViewer";
 import FilamentPicker from "./FilamentPicker";
+import MixColor from "./MixColor";
 import PurgeChoice from "./PurgeChoice";
 import type { FdmJob, FdmMachine } from "./types";
 import { useFdmPolling } from "./useFdmPolling";
@@ -34,6 +35,7 @@ export default function GeneratorPrint({
   title,
   filamentChoice = true,
   slots,
+  mixModel,
 }: {
   ready: boolean;
   notReadyHint: string;
@@ -54,6 +56,10 @@ export default function GeneratorPrint({
   // risultato va in due passi a sé, «Anteprima e file» (result) e «Prima di
   // avviare la stampa» (run), nei punti della pagina scelti da chi lo usa
   slots?: { result: HTMLElement | null; run: HTMLElement | null; start?: HTMLElement | null; live?: HTMLElement | null };
+  // modello a un colore (STL) da stampare anche a colore misto o sfumato
+  // (2026-12-09): con un colore misto scelto la stampa si prepara da questo
+  // file come in «Stampa un modello», al posto di createJob
+  mixModel?: { name: string; get: () => File | null };
 }) {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<FdmMachine[]>([]);
@@ -70,6 +76,9 @@ export default function GeneratorPrint({
   const [preparedWith, setPreparedWith] = useState<string | null>(null);
   // cambiata la scelta dello spurgo dopo aver preparato il file
   const [purgeChanged, setPurgeChanged] = useState(false);
+  // colore misto / sfumatura scelto, e quello con cui e' stata preparata
+  const [mix, setMix] = useState<MixSpec | null>(null);
+  const [preparedMix, setPreparedMix] = useState<string | null>(null);
   const { poll, elapsed, resetElapsed } = useFdmPolling();
 
   const alive = useRef(true);
@@ -114,8 +123,12 @@ export default function GeneratorPrint({
     resetElapsed();
     try {
       const fp = filamentChoice && filament ? filament : undefined;
-      const j = await createJob(machineId, fp);
+      const mixFile = mix && mixModel ? mixModel.get() : null;
+      const j = mixFile
+        ? await api.createFdmJob(mixFile, machineId, undefined, undefined, fp ? { filament: fp } : undefined, mix)
+        : await createJob(machineId, fp);
       setPreparedWith(fp ?? "");
+      setPreparedMix(JSON.stringify(mixFile ? mix : null));
       setPurgeChanged(false);
       if (!alive.current) return;
       setJob(j);
@@ -209,6 +222,7 @@ export default function GeneratorPrint({
         {filamentChoice && machineId && (
           <FilamentPicker machineId={machineId} value={filament} onChange={setFilament} />
         )}
+        {mixModel && !colors && machineId && <MixColor machineId={machineId} fileName={mixModel.name} onChange={setMix} />}
         <div className="gen-print-actions">
           <button className="btn btn-primary" onClick={() => void prepare()} disabled={!ready || !machineId || busy}>
             {busy ? t("Preparo la stampa… ({{s}} s)", { s: elapsed }) : done ? t("Rifai la preparazione") : t("Prepara la stampa")}
@@ -229,6 +243,11 @@ export default function GeneratorPrint({
         {done && filamentChoice && preparedWith !== null && filament && preparedWith !== filament && (
           <div className="status-warn">
             {t("Hai cambiato filamento: premi «Rifai la preparazione», il file sotto è ancora per {{f}}.", { f: preparedWith || t("il filamento predefinito") })}
+          </div>
+        )}
+        {done && mixModel && preparedMix !== null && preparedMix !== JSON.stringify(mix) && (
+          <div className="status-warn">
+            {t("Hai cambiato il colore misto o la sfumatura: premi «Rifai la preparazione», il file sotto è ancora quello di prima.")}
           </div>
         )}
         {done && purgeChanged && (
