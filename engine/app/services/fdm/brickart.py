@@ -36,8 +36,8 @@ from . import cutout
 from .photo_color import rgb_to_lab
 
 RUNS = (8, 6, 4, 3, 2, 1)      # lunghezze delle piastrine 1xN
-MIN_W, MAX_W = 8, 48           # bottoncini in larghezza
-MAX_H = 64
+MIN_W, MAX_W = 8, 96           # bottoncini in larghezza
+MAX_H = 128
 MAX_LAYERS = 8                 # strati del rilievo sopra la base
 MAX_COLORS = 12                # colori al massimo (poi si possono unire)
 PX = 8                         # pixel per bottoncino per la foto «a fumetto»
