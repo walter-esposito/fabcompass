@@ -253,9 +253,11 @@ CARTOON_PROMPT = (
     "per area. Keep the original colors but make them clear and vivid; every colored object (clothes, "
     "headphones, glasses, hats, toys) keeps its own distinct color. Simple plain background in one soft color. "
     # 2026-12-09: a 48 bottoncini la bocca usciva un trattino; chiedere un
-    # contorno spesso sulla bocca faceva comparire baffi che non c'erano
-    "The picture will be shrunk to a small mosaic, so if there is a face draw the mouth big and easy to read: "
-    "a wide mouth filled with a clear red or pink color (and white teeth if they show). Do not add anything that "
+    # contorno spesso sulla bocca faceva comparire baffi che non c'erano;
+    # la bocca grande e aperta era troppo: sorriso sottile ma pieno di colore
+    "The picture will be shrunk to a small mosaic, so if there is a face draw the mouth so it is easy to read: "
+    "a natural smile with fairly thin lips, not a big open mouth: a clear solid red or pink smile line, "
+    "a bit thicker than the eyebrows, as wide as in the photo. Do not add anything that "
     "is not in the reference image: no extra facial hair, no extra accessories; keep every accessory complete.")
 
 

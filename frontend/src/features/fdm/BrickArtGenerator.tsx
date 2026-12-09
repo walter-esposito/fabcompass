@@ -282,12 +282,15 @@ export default function BrickArtGenerator() {
                 <label>
                   {t("Quanti colori")}
                   <select value={nColors} onChange={(e) => setNColors(Number(e.target.value))}>
-                    {[2, 3, 4, 5, 6].map((n) => (
+                    {[2, 3, 4, 5, 6, 7, 8].map((n) => (
                       <option key={n} value={n}>
                         {n}
                       </option>
                     ))}
                   </select>
+                  <span className="muted small">
+                    {t("Per un ritratto ne servono 7: sfondo, pelle, capelli, bocca, vestiti e accessori hanno ognuno il suo colore.")}
+                  </span>
                 </label>
               )}
               <label>
