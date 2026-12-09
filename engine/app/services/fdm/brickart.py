@@ -121,6 +121,47 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     m = cover >= 0.5
     if m.sum() < 4:
         raise BrickArtError("Il soggetto è troppo piccolo: scegli più bottoncini o una foto più vicina.")
+    # Logo o disegno (2026-12-09: sul logo dell'utente a 96 bottoncini le
+    # linee sottili sparivano e l'omino diventava una macchia bianca): colori
+    # gia' piatti, niente correzione di luce ne' filtri contro la grana, e
+    # ogni bottoncino prende il colore medio della sua zona, cosi' una linea
+    # di mezzo bottoncino resta come grigio invece di sparire.
+    flat_px = np.asarray(work, np.float32)
+    if _is_graphic(flat_px[bm] if bm.any() else flat_px.reshape(-1, 3)):
+        if colors:
+            pal = cutout.parse_hex(colors[:8])
+        else:
+            pal = _palette(flat_px[bm] if bm.any() else flat_px.reshape(-1, 3),
+                           int(min(MAX_COLORS, max(2, n_colors))))
+        wsum = bm.reshape(h, PX, w, PX).sum(axis=(1, 3))[..., None]
+        mean = (flat_px * bm[..., None]).reshape(h, PX, w, PX, 3).sum(axis=(1, 3)) / np.maximum(wsum, 1)
+        lab_c, lab_p = rgb_to_lab(mean.reshape(-1, 3)), rgb_to_lab(pal)
+        idx = ((lab_c[:, None] - lab_p[None]) ** 2).sum(-1).argmin(1).reshape(h, w).astype(int)
+        # la media vale solo se quel colore c'e' davvero nella zona: tra un
+        # giallo e un blu la media non deve tirare fuori un terzo colore
+        lab_x = rgb_to_lab(flat_px.reshape(-1, 3))
+        lbl = np.empty(len(lab_x), np.uint8)
+        for k in range(0, len(lab_x), 200000):
+            lbl[k:k + 200000] = ((lab_x[k:k + 200000, None] - lab_p[None]) ** 2).sum(-1).argmin(1)
+        lbl = np.where(bm, lbl.reshape(hh, hw), 255)
+        cells = lbl.reshape(h, PX, w, PX).transpose(0, 2, 1, 3).reshape(h, w, PX * PX)
+        cnt = np.stack([(cells == c).sum(-1) for c in range(len(pal))], -1)
+        seen = np.take_along_axis(cnt, idx[..., None], -1)[..., 0] >= 0.06 * PX * PX
+        idx = np.where(seen, idx, cnt.argmax(-1))
+        # quasi pari tra due colori (una riga di mezzo bottoncino): vince
+        # quello piu' raro nei dintorni, cioe' il dettaglio, non il fondo
+        order = np.argsort(-cnt, -1)
+        first, second = order[..., 0], order[..., 1]
+        tie = np.take_along_axis(cnt, second[..., None], -1)[..., 0] >= 0.4 * PX * PX
+        near_n = np.zeros((h, w, len(pal)), int)
+        pad = np.pad(first, 1, mode="edge")
+        for dy in range(3):
+            for dx in range(3):
+                near_n += np.eye(len(pal), dtype=int)[pad[dy:dy + h, dx:dx + w]]
+        rare = (np.take_along_axis(near_n, second[..., None], -1)[..., 0]
+                < np.take_along_axis(near_n, first[..., None], -1)[..., 0])
+        idx = np.where(tie & rare & (idx == first), second, idx)
+        return _finish(idx, m, pal, rgb, notes)
     if colors:
         pal = cutout.parse_hex(colors[:8])
     else:
@@ -155,7 +196,23 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
             nb.pop(4)
             if idx[y, x] not in nb:
                 fixed[y, x] = max(set(nb), key=nb.count)
-    idx = fixed
+    return _finish(fixed, m, pal, rgb, notes)
+
+
+def _is_graphic(px: np.ndarray) -> bool:
+    """Un logo o un disegno: quasi tutti i pixel vicini a pochi colori
+    (logo dell'utente 97%, una foto 33%)."""
+    s = px[:: max(1, len(px) // 40000)]
+    if len(s) < 50:
+        return False
+    lab = rgb_to_lab(s)
+    d = ((lab[:, None] - rgb_to_lab(_palette(s, 6))[None]) ** 2).sum(-1).min(1)
+    return float((d < 36).mean()) >= 0.85
+
+
+def _finish(idx: np.ndarray, m: np.ndarray, pal: np.ndarray, rgb: Image.Image, notes: List[str]
+            ) -> Tuple[np.ndarray, np.ndarray, Image.Image, List[str]]:
+    idx = idx.copy()
     idx[~m] = -1
     # colori che non usa nessuna cella: via (il set ne ha uno in meno)
     used = sorted(set(idx[idx >= 0].tolist()))

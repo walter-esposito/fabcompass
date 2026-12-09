@@ -145,3 +145,23 @@ def test_foto_con_grana_esce_a_zone_nette():
     assert len(set(inner.ravel().tolist())) == 1
     assert len(set(outer.tolist())) == 1
     assert inner[0, 0] != outer[0]
+
+
+def test_logo_con_linee_sottili_non_le_perde():
+    # logo: righe nere di mezzo bottoncino su bianco (a 20 bottoncini su 160 px
+    # un bottoncino e' 8 px, la riga 4): col voto a maggioranza sparivano
+    im = Image.new("RGB", (160, 160), (250, 250, 250))
+    d = ImageDraw.Draw(im)
+    for x in range(20, 160, 40):
+        d.rectangle([x, 10, x + 3, 150], fill=(10, 10, 10))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    assert BA._is_graphic(np.asarray(im, np.float32).reshape(-1, 3))
+    cells, pal, _rgb, _n = BA._grid(buf.getvalue(), 20, 3, False, None)
+    light = int(np.argmax(pal.sum(1)))
+    for x in range(20, 160, 40):
+        col = cells[3:17, (x + 2) * 20 // 160]
+        assert (col != light).mean() > 0.8      # la riga c'e' (nera o grigia)
+    rng = np.random.default_rng(1)
+    foto = np.clip(rng.normal(128, 40, (120, 160, 3)), 0, 255).astype(np.float32)
+    assert not BA._is_graphic(foto.reshape(-1, 3))
