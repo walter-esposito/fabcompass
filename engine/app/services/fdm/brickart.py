@@ -152,7 +152,7 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
         # quello piu' raro nei dintorni, cioe' il dettaglio, non il fondo
         order = np.argsort(-cnt, -1)
         first, second = order[..., 0], order[..., 1]
-        tie = np.take_along_axis(cnt, second[..., None], -1)[..., 0] >= 0.4 * PX * PX
+        tie = np.take_along_axis(cnt, second[..., None], -1)[..., 0] >= 0.45 * PX * PX
         near_n = np.zeros((h, w, len(pal)), int)
         pad = np.pad(first, 1, mode="edge")
         for dy in range(3):
