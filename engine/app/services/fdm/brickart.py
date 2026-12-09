@@ -29,15 +29,17 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import trimesh
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from . import bricks3d as B
 from . import cutout
+from .photo_color import rgb_to_lab
 
 RUNS = (8, 6, 4, 3, 2, 1)      # lunghezze delle piastrine 1xN
 MIN_W, MAX_W = 8, 48           # bottoncini in larghezza
 MAX_H = 64
 MAX_LAYERS = 8                 # strati del rilievo sopra la base
+PX = 8                         # pixel per bottoncino per la foto «a fumetto»
 PLATE_H = B.HEIGHTS["piastrina"]
 DENSITY = 1.24                 # g/cm3 (PLA)
 BED_MARGIN = 8.0
@@ -75,20 +77,51 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
         w = max(MIN_W, int(w * MAX_H / h))
         h = MAX_H
         notes.append(f"La foto è molto alta: l'ho stretta a {w} bottoncini di larghezza.")
-    small = np.asarray(rgb.resize((w, h), Image.LANCZOS), np.float32)
-    m = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((w, h), Image.BILINEAR)) > 127
+    # Prima la foto diventa «a fumetto», poi i bottoncini (2026-12-09, idea
+    # dell'utente: con la media dei colori per bottoncino una faccia usciva
+    # sbiadita e a puntini). A PX pixel per bottoncino: un filo di contrasto
+    # e di colore, un filtro che toglie la grana senza sfumare i bordi, ogni
+    # pixel al colore del set piu' vicino (a occhio, in Lab) e poi ogni
+    # bottoncino prende il colore che ha piu' pixel nella sua zona.
+    hw, hh = w * PX, h * PX
+    work = rgb.resize((hw, hh), Image.LANCZOS)
+    work = ImageOps.autocontrast(work, cutoff=0.5)
+    work = ImageEnhance.Color(work).enhance(1.1)
+    work = work.filter(ImageFilter.MedianFilter(5))
+    big = np.asarray(work, np.float32)
+    bm = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((hw, hh), Image.BILINEAR)) > 127
+    cover = bm.reshape(h, PX, w, PX).mean(axis=(1, 3))
+    m = cover >= 0.5
     if m.sum() < 4:
         raise BrickArtError("Il soggetto è troppo piccolo: scegli più bottoncini o una foto più vicina.")
     if colors:
         pal = cutout.parse_hex(colors[:8])
     else:
-        pw = min(rgb.width, max(96, 4 * w))
-        ph = max(1, round(pw * rgb.height / max(1, rgb.width)))
-        big = np.asarray(rgb.resize((pw, ph), Image.BOX), np.float32)
-        bm = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((pw, ph), Image.BILINEAR)) > 127
-        pal = _palette(big[bm] if bm.any() else small[m], int(min(8, max(2, n_colors))))
-    d = ((small[:, :, None, :] - pal[None, None]) ** 2).sum(-1)
-    idx = d.argmin(-1).astype(int)
+        pal = _palette(big[bm] if bm.any() else big.reshape(-1, 3), int(min(8, max(2, n_colors))))
+    lab_px = rgb_to_lab(big.reshape(-1, 3))
+    lab_pal = rgb_to_lab(pal)
+    lbl = np.empty(len(lab_px), np.uint8)
+    for k in range(0, len(lab_px), 200000):
+        lbl[k:k + 200000] = ((lab_px[k:k + 200000, None] - lab_pal[None]) ** 2).sum(-1).argmin(1)
+    lbl = np.asarray(Image.fromarray(lbl.reshape(hh, hw), "L").filter(ImageFilter.ModeFilter(5)))
+    lbl = np.where(bm, lbl, 255)
+    cells = lbl.reshape(h, PX, w, PX).transpose(0, 2, 1, 3).reshape(h, w, PX * PX)
+    cnt = np.stack([(cells == c).sum(-1) for c in range(len(pal))], -1)
+    idx = cnt.argmax(-1).astype(int)
+    # puntini isolati e incerti (nessun vicino uguale, voto sotto meta'):
+    # prendono il colore dei vicini; un dettaglio netto (un occhio) resta
+    pad = np.pad(idx, 1, mode="edge")
+    sure = cnt.max(-1) >= 0.5 * PX * PX
+    fixed = idx.copy()
+    for y in range(h):
+        for x in range(w):
+            if sure[y, x]:
+                continue
+            nb = pad[y:y + 3, x:x + 3].ravel().tolist()
+            nb.pop(4)
+            if idx[y, x] not in nb:
+                fixed[y, x] = max(set(nb), key=nb.count)
+    idx = fixed
     idx[~m] = -1
     # colori che non usa nessuna cella: via (il set ne ha uno in meno)
     used = sorted(set(idx[idx >= 0].tolist()))

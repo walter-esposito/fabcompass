@@ -126,3 +126,22 @@ def test_un_dettaglio_nero_piccolo_resta_nero():
     assert len(pal) == 3
     assert min(pal.sum(1)) < 200  # c'e' il nero
     assert (cells == int(np.argmin(pal.sum(1)))).sum() >= 4
+
+
+def test_foto_con_grana_esce_a_zone_nette():
+    # prima ogni bottoncino prendeva la media dei colori: una foto con grana
+    # usciva a puntini. Ora la foto passa «a fumetto» e ogni bottoncino vota
+    rng = np.random.default_rng(1)
+    im = Image.new("RGB", (480, 360), (200, 200, 190))
+    d = ImageDraw.Draw(im)
+    d.ellipse([140, 60, 340, 300], fill=(200, 60, 50))
+    a = np.asarray(im, np.float32) + rng.normal(0, 28, (360, 480, 3))
+    buf = io.BytesIO()
+    Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(buf, "PNG")
+    cells, pal, _rgb, _n = BA._grid(buf.getvalue(), 32, 2, False, None)
+    h, w = cells.shape
+    inner = cells[h // 2 - 4:h // 2 + 4, w // 2 - 3:w // 2 + 3]
+    outer = np.concatenate([cells[:3].ravel(), cells[-3:].ravel()])
+    assert len(set(inner.ravel().tolist())) == 1
+    assert len(set(outer.tolist())) == 1
+    assert inner[0, 0] != outer[0]
