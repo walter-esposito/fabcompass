@@ -151,6 +151,27 @@ export default function LaserPage() {
   const enabled = (Object.keys(ops) as LaserOp[]).filter((op) => ops[op].enabled);
   const unsafe = material && !material.safe;
 
+  // Impostazioni con cui e' stato generato il percorso: se l'utente torna
+  // indietro e cambia potenza, materiale, origine... il percorso vecchio non
+  // deve restare pronto per l'invio (si rigenera tornando all'ultimo passo).
+  const settingsKey = JSON.stringify([
+    file ? [file.name, file.size, file.lastModified] : null,
+    machineId,
+    materialId,
+    origin,
+    tool?.id ?? "",
+    enabled.map((op) => [op, ops[op].power, ops[op].feed]),
+  ]);
+  const jobKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!job || busy || jobKey.current === null || jobKey.current === settingsKey) return;
+    jobKey.current = null;
+    setJob(null);
+    setGcode("");
+    setShowGcode(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsKey]);
+
   async function generate() {
     if (!file || !machineId || enabled.length === 0 || unsafe) return;
     setBusy(true);
@@ -169,6 +190,7 @@ export default function LaserPage() {
     };
     try {
       const j = await api.createGuidedJob("laser", file, machineId, plan);
+      jobKey.current = settingsKey;
       setJob(j);
       setGcode(await api.laserGcode(j.id));
     } catch (e) {
@@ -479,7 +501,10 @@ export default function LaserPage() {
           ]}
           finishLabel={t("Genera il percorso laser")}
           onFinal={() => void generate()}
-          changeNote={t("Se torni a un passo e cambi qualcosa, poi premi «Genera di nuovo il percorso».")}
+          onEnterFinal={() => {
+            if (file && !job && !busy) void generate();
+          }}
+          changeNote={t("Se torni a un passo e cambi qualcosa, il percorso si rigenera da solo quando torni qui.")}
           final={{
             title: t("Genera e lavora"),
             content: (

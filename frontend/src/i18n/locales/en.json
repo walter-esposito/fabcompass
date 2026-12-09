@@ -4227,6 +4227,7 @@
   "Scegli almeno un'operazione.": "Choose at least one operation.",
   "Lo zero": "The zero",
   "Se torni a un passo e cambi qualcosa, poi premi «Genera di nuovo il percorso».": "If you go back to a step and change something, then press “Generate the path again”.",
+  "Se torni a un passo e cambi qualcosa, il percorso si rigenera da solo quando torni qui.": "If you go back to a step and change something, the path is generated again when you come back here.",
   "Genera e lavora": "Generate and run",
   "Il percorso utensile": "The toolpath",
   "Genera di nuovo il percorso": "Generate the path again",

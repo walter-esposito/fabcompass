@@ -91,12 +91,24 @@ export default function GcodegenGenerator() {
     [shape, x, y, z, layer, inset, infillSpacing, infillAngle, printSpeed, travelSpeed, hotend, bed, machineId],
   );
 
+  // Parametri con cui e' stato generato il file: se l'utente torna indietro
+  // e cambia misure o temperature, il G-code vecchio non resta scaricabile
+  // (si rigenera tornando all'ultimo passo).
+  const genFor = useRef<GcodegenParams | null>(null);
+  useEffect(() => {
+    if (!preview || genFor.current === null || genFor.current === params) return;
+    genFor.current = null;
+    setPreview(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   async function generate() {
     setBusy(true);
     setError("");
     try {
       const r = await api.gcodegenPreview(params);
       if (!alive.current) return;
+      genFor.current = params;
       setPreview(r);
     } catch (e) {
       // 422 con motivo in {detail}: parseError lo trasforma nel
@@ -221,6 +233,9 @@ export default function GcodegenGenerator() {
       ]}
       finishLabel={t("Genera G-code")}
       onFinal={() => void generate()}
+      onEnterFinal={() => {
+        if (!preview && !busy) void generate();
+      }}
       changeNote={t("Se torni a un passo e cambi qualcosa, poi premi «Genera di nuovo».")}
       final={{
         title: t("Il file per la stampante"),

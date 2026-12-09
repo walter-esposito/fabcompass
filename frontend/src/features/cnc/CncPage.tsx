@@ -823,6 +823,31 @@ export default function CncPage() {
   const enabledOps = OPS.filter((op) => ops[op].enabled);
   const unsafe = material && !material.safe;
 
+  // Impostazioni con cui e' stato generato il percorso: se l'utente torna
+  // indietro e cambia profondita', fresa, materiale, origine... il percorso
+  // vecchio non deve restare pronto per l'invio (sulla CNC una profondita'
+  // sbagliata rompe la fresa o il piano). Si rigenera tornando all'ultimo passo.
+  const settingsKey = JSON.stringify([
+    file ? [file.name, file.size, file.lastModified] : null,
+    machineId,
+    materialId,
+    origin,
+    enabledOps.map((op) => {
+      const { custom: _custom, ...rest } = ops[op];
+      return [op, rest];
+    }),
+  ]);
+  const jobKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (jobs.length === 0 || busy || jobKey.current === null || jobKey.current === settingsKey) return;
+    jobKey.current = null;
+    setJobs([]);
+    setJobIdx(0);
+    setGcode("");
+    setShowGcode(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsKey]);
+
   async function generate() {
     if (!file || !machineId || enabledOps.length === 0) return;
     setBusy(true);
@@ -855,6 +880,7 @@ export default function CncPage() {
         };
         made.push({ job: await api.createGuidedJob("cnc", file, machineId, plan), ops: g });
       }
+      jobKey.current = settingsKey;
       setJobs(made);
       setGcode(await api.gcode(made[0].job.id));
     } catch (e) {
@@ -1245,7 +1271,10 @@ export default function CncPage() {
         ]}
         finishLabel={t("Genera il percorso utensile")}
         onFinal={() => void generate()}
-        changeNote={t("Se torni a un passo e cambi qualcosa, poi premi «Genera di nuovo il percorso».")}
+        onEnterFinal={() => {
+          if (file && jobs.length === 0 && !busy) void generate();
+        }}
+        changeNote={t("Se torni a un passo e cambi qualcosa, il percorso si rigenera da solo quando torni qui.")}
         final={{
           title: t("Genera e lavora"),
           content: (
