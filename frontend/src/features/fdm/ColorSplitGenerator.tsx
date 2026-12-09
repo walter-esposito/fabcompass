@@ -126,6 +126,8 @@ export default function ColorSplitGenerator() {
           pieces: names.join(t(" e ")),
         });
       }
+      case "layers":
+        return t("Dove un colore è dipinto su un'intera faccia orizzontale (il fondo, il piano) o a fasce tutt'attorno (le strisce di un cono), il modello è tagliato a strati: ogni strato è un pezzo, uniti con dente e incavo o, se le pareti sono sottili, con la colla.");
       case "small":
         return t("{{count}} dettagli {{piece}} sono troppo piccoli per stamparli e maneggiarli da soli: restano del colore {{into}}. Puoi colorarli dopo con un pennarello o un colore acrilico.", {
           count: n.count ?? 1,
@@ -233,7 +235,7 @@ export default function ColorSplitGenerator() {
                   {t("Conviene con modelli a zone di colore grandi: insegne, scritte, portachiavi, personaggi a blocchi. Non conviene con colori a puntini o righe sottili: quei pezzi sarebbero troppo piccoli da montare.")}
                 </p>
                 <p className="small">
-                  {t("Vanno bene sia i modelli con una parte per colore sia quelli dipinti con il pennello di Bambu Studio o OrcaSlicer: il colore dipinto su una faccia piatta diventa una piastrina da incastrare. Quello dipinto su superfici curve, per ora, resta del colore del pezzo.")}
+                  {t("Vanno bene sia i modelli con una parte per colore sia quelli dipinti con il pennello di Bambu Studio o OrcaSlicer: il colore dipinto su una faccia piatta diventa una piastrina da incastrare, quello su un'intera faccia orizzontale o a fasce tutt'attorno diventa uno strato. Le macchie di colore su superfici curve restano del colore del pezzo, da ritoccare.")}
                 </p>
               </details>
             </>
@@ -280,6 +282,7 @@ export default function ColorSplitGenerator() {
                 <ul className="small">
                   <li>{t("A pressione: un colore incassato in un altro (per esempio le scritte nella base) entra nella sua sede.")}</li>
                   <li>{t("Piastrina: un colore dipinto su una faccia piatta diventa una piastrina sottile che entra a pressione nella sua sede, a filo con la superficie. Nei pezzi sottili attraversa tutto lo spessore, come un puzzle.")}</li>
+                  <li>{t("A strati: un fondo dipinto o una fascia tutt'attorno diventa una fetta del modello, impilata sulle altre con dente e incavo (o incollata, se le pareti sono sottili).")}</li>
                   <li>{t("Con il dente: dove un colore appoggia sull'altro, sotto c'è un dente e nell'altro pezzo il suo incavo. Tiene i pezzi al posto giusto.")}</li>
                   <li>{t("Con la colla: dove i pezzi si toccano solo di lato o su una curva non c'è spazio per un incastro.")}</li>
                 </ul>

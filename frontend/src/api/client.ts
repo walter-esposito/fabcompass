@@ -152,7 +152,7 @@ export interface ColorSplitStep {
   from?: string;
 }
 export interface ColorSplitNote {
-  code: "painted" | "inlay" | "small" | "glue" | "glue_too" | "blocked";
+  code: "painted" | "inlay" | "layers" | "small" | "glue" | "glue_too" | "blocked";
   piece?: number;
   pieces?: number[];
   into?: number;

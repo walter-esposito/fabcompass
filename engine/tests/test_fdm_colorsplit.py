@@ -236,7 +236,7 @@ def test_colore_dipinto_su_una_faccia_piatta_diventa_una_piastrina():
     assert len(sol[1].decompose()) == 1
 
 
-def test_pittura_su_superficie_curva_resta_in_nota():
+def test_fascia_dipinta_attorno_diventa_una_fetta_con_i_denti():
     cyl = trimesh.creation.cylinder(radius=10, height=20, sections=48)
     cyl.apply_translation((0, 0, 10))
     for _ in range(3):
@@ -245,7 +245,38 @@ def test_pittura_su_superficie_curva_resta_in_nota():
     band = (cyl.triangles_center[:, 2] > 8) & (cyl.triangles_center[:, 2] < 12)
     data = _painted_project(cyl, lambda i: "8" if side[i] and band[i] else None)
     bodies, cols, info = cs.load([(data, "prova.3mf")])
-    assert info["any"] and not info["inlays"] and info["left"].get(2, 0) > 50
+    assert info["layers"] and not info["inlays"] and not info["left"]
+    res = cs.build(bodies, cols, BED, painted=info)
+    sol = _solids(res)
+    # fetta nera fra 7,5 e 12,5 (le file di triangoli dipinte) + il suo dente
+    b = sol[2].bounding_box()
+    assert abs(b[5] - 12.5) < 1e-3 and b[2] < 7.5
+    assert len(sol[1].decompose()) == 2          # bianco sotto e sopra
+    assert {(j["piece"], j["into"]) for j in res["joints"] if j["how"] == "tenon"} == {(1, 2), (2, 1)}
+    assert any(n["code"] == "layers" for n in res["notes"])
+
+
+def test_faccia_dipinta_tutta_diventa_uno_strato():
+    plate = _fine_box((40, 30, 4), (0, 0, 0))
+    bottom = plate.face_normals[:, 2] < -0.99
+    data = _painted_project(plate, lambda i: "8" if bottom[i] else None)
+    bodies, cols, info = cs.load([(data, "prova.3mf")])
+    assert info["layers"]
+    res = cs.build(bodies, cols, BED, painted=info)
+    sol = _solids(res)
+    b = sol[2].bounding_box()
+    assert abs(b[2]) < 1e-3 and b[5] < 4.0       # lo strato e' sotto
+    assert sol[1].bounding_box()[2] > 0.5         # il resto ci appoggia sopra
+    assert res["joints"] and res["joints"][0]["how"] in ("tenon", "glue")
+
+
+def test_pittura_su_superficie_curva_resta_in_nota():
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=12)
+    ball.apply_translation((0, 0, 12))
+    spot = ball.triangles_center[:, 0] > 9
+    data = _painted_project(ball, lambda i: "8" if spot[i] else None)
+    bodies, cols, info = cs.load([(data, "prova.3mf")])
+    assert info["any"] and not info["inlays"] and not info["layers"] and info["left"].get(2, 0) > 50
     with pytest.raises(cs.ColorSplitError, match="superfici curve"):
         cs.build(bodies, cols, BED, painted=info)
 

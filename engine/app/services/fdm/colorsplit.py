@@ -54,6 +54,11 @@ MAX_COLORS = 16
 DENSITY = 1.24        # g/cm3 (PLA): stima dei grammi
 INLAY_DEPTHS = (2.0, 1.6, 1.2)   # spessore delle piastrine dipinte, il primo che ci sta
 INLAY_FLOOR = 0.6     # fondo lasciato sotto la sede di una piastrina
+LAYER_MIN = 0.6      # strato di una faccia dipinta tutta: spessore fra questi due
+LAYER_MAX = 2.0
+BAND_BIN = 0.3        # mm: fette per cercare le fasce di colore
+BAND_FILL = 0.7       # parte del fianco dipinta perche' sia una fascia
+BAND_MIN_H = 1.0      # fasce piu' basse: restano dipinte
 THROUGH_MAX = 4.0     # pezzi piu' sottili di cosi': la zona dipinta passa da parte a parte
 THROUGH_MIN = 1.0     # ...ma deve avere almeno questo spessore per tenere
 EDGE_OPEN = 0.5       # parte del bordo di una zona dipinta che puo' uscire dalla faccia
@@ -90,7 +95,7 @@ def color_name(hex_color: str) -> str:
 # ------------------------------------------------------------ lettura
 
 def no_paint() -> Dict[str, object]:
-    return {"any": False, "inlays": set(), "left": {}}
+    return {"any": False, "inlays": set(), "left": {}, "layers": False}
 
 
 def load(files: List[Tuple[bytes, str]]) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, str], Dict[str, object]]:
@@ -250,11 +255,19 @@ def _prism(cs, frame: np.ndarray, origin: np.ndarray, z0: float, z1: float):
 
 
 def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np.ndarray,
-                 why: Optional[list] = None) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, float]]:
-    """Zone dipinte sulle facce piatte di un corpo -> piastrine del loro colore.
+                 why: Optional[list] = None) -> Tuple[List[tuple], Dict[int, float]]:
+    """Zone dipinte di un corpo -> pezzi del loro colore.
 
-    Ritorna ([(piastrina, filamento)], {filamento: mm2 dipinti rimasti}).
-    why: se data, riceve (filamento, mm2, motivo) per ogni zona (diagnosi)."""
+    - zona su una faccia piatta, dentro la faccia: piastrina a incastro
+      (si sovrappone al corpo: la sede la fa build);
+    - faccia dipinta tutta (fondo, piano di un sottobicchiere): strato
+      tagliato dal corpo, poi dente e incavo come due pezzi appoggiati;
+    - fascia orizzontale tutt'attorno (coni, vasi): fetta tagliata alle
+      quote dove cambia colore.
+
+    Ritorna ([(pezzo, filamento, forma da togliere dal corpo o None)], {filamento: mm2
+    dipinti rimasti}). why: se data, riceve (filamento, mm2, motivo) per
+    ogni zona (diagnosi)."""
     sel = (states > 0) & (states != ext)
     leaves, states = leaves[sel], states[sel]
     left: Dict[int, float] = {}
@@ -271,15 +284,38 @@ def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np
     bn = mesh.face_normals
     boff = np.einsum("ij,ij->i", bn, bt[:, 0])
 
+    host = None
+    out: List[tuple] = []
+    made = []                  # pezzi gia' fatti (un pezzo passante copre anche il retro)
+    # fasce orizzontali tutt'attorno (coni, vasi): prima di tutto, e la
+    # pittura che prendono non fa piu' piastrine o strati
+    free = np.ones(len(leaves), dtype=bool)
+    bands = _bands(mesh, leaves, states, nrm)
+    if bands:
+        host = _solid(mesh)
+        n_host = len(host.decompose())
+        mf = _mf()
+        zc = leaves[:, :, 2].mean(axis=1)
+        for st, z0, z1 in bands:
+            b = host.bounding_box()
+            slab = mf.Manifold.cube((b[3] - b[0] + 2, b[4] - b[1] + 2, z1 - z0)).translate((b[0] - 1, b[1] - 1, z0))
+            piece = host ^ slab
+            if piece.is_empty() or piece.volume() < 0.5:
+                continue
+            out.append((sp._to_trimesh(piece), st, slab))
+            made.append(piece)
+            inside = (states == st) & (zc >= z0 - 0.3) & (zc <= z1 + 0.3)
+            if why is not None:
+                why.append((st, round(float(area[inside & free].sum()), 1), f"band {z0:.1f}-{z1:.1f}"))
+            free &= ~inside
+
     groups: Dict[Tuple[int, int, int, int, int], List[int]] = {}
     keys = np.column_stack([states, np.round(nrm * 50).astype(int), np.round(off / 0.1).astype(int)])
     for i, k in enumerate(map(tuple, keys)):
-        groups.setdefault(k, []).append(i)
+        if free[i]:
+            groups.setdefault(k, []).append(i)
 
-    host = None
-    out: List[Tuple[trimesh.Trimesh, int]] = []
     left_idx: List[np.ndarray] = []
-    made = []                  # piastrine gia' fatte (un pezzo passante copre anche il retro)
     holes = []                 # e le loro sedi allargate del gioco
     for k, idx in sorted(groups.items(), key=lambda kv: -float(area[kv[1]].sum())):
         idx = np.array(idx)
@@ -332,6 +368,29 @@ def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np
                 depth = d
                 break
         top = 1.0
+        layer = False
+        whole = pcs.area() > 0.85 * max(fcs.area(), 1e-9)
+        if whole and depth is not None:
+            # faccia dipinta tutta: e' una piastrina solo se il pezzo la
+            # tiene di lato (cima di una scritta in rilievo che affonda
+            # nella base); il piano di una scatola dipinto tutto no
+            ring = pcs.offset(0.6) - pcs.offset(0.1)
+            held = ((host ^ _prism(ring, fr, o, -depth, -0.2)).volume()
+                    / max(ring.area() * (depth - 0.2), 1e-9))
+            if held < 0.3:
+                depth = None
+        if depth is None and whole and abs(n[2]) > 0.99:
+            total = (host ^ _prism(pcs, fr, o, -50.0, 0.0)).volume() / max(surf, 1e-9)
+            t = min(LAYER_MAX, max(LAYER_MIN, 0.4 * total))
+            if total - t < LAYER_MIN:
+                leftover(f"layer-thin t={total:.1f}")
+                continue
+            depth, layer = t, True
+        if depth is None and whole:
+            # faccia laterale dipinta tutta (faccette di un cono, fianco di
+            # una scatola): una pelle da incollare non serve, si ritocca
+            leftover("whole-side")
+            continue
         if depth is None:
             # pezzo sottile (sottobicchieri, biglietti): niente fondo sotto la
             # sede, la zona passa da parte a parte e tiene per i fianchi
@@ -349,7 +408,8 @@ def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np
         # la' (i fianchi del prisma non coincidono con le pareti del pezzo,
         # che lascerebbero schegge)
         cut = pcs + (pcs.offset(0.3) - fcs)
-        piece = host ^ _prism(cut, fr, o, -depth, top)
+        tool = _prism(cut, fr, o, -depth, top)
+        piece = host ^ tool
         if piece.is_empty() or piece.volume() < 0.5:
             leftover("empty")
             continue
@@ -357,25 +417,25 @@ def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np
         # "o" con un pezzo passante, un rilievo dipinto sui due lati)
         # (con la sede gia' allargata del gioco, come fara' build: e' il
         # prisma del contorno allargato, fatto in 2D perche' costa poco)
-        hole = host ^ _prism(cut.offset(CLEAR + 0.1), fr, o, -(depth + CLEAR + 0.1), top)
+        hole = piece if layer else host ^ _prism(cut.offset(CLEAR + 0.1), fr, o, -(depth + CLEAR + 0.1), top)
         rest = host - _union(holes + [hole])
         if len([c for c in rest.decompose() if c.volume() >= 0.5]) > n_host:
             leftover("islands")
             continue
         holes.append(hole)
-        out.append((sp._to_trimesh(piece), st))
+        out.append((sp._to_trimesh(piece), st, tool if layer else None))
         made.append(piece)
         if why is not None:
-            why.append((st, round(a_tot, 1), f"inlay d={depth}"))
+            why.append((st, round(a_tot, 1), f"{'layer' if layer else 'inlay'} d={depth:.2f}"))
     # pittura rimasta: non conta quella che sta gia' su una piastrina (i
     # fianchi di una scritta in rilievo dipinta sono dentro la piastrina)
     if left_idx:
         rest = np.concatenate(left_idx)
-        if made:
+        if made and len(rest):
             from scipy.spatial import cKDTree
 
             pts = []
-            for t, _e in out:
+            for t, _e, _c in out:
                 n_pts = int(min(200000, max(500, t.area / 0.05)))
                 pts.append(trimesh.sample.sample_surface(t, n_pts, seed=1)[0])
             d, _i = cKDTree(np.concatenate(pts)).query(leaves[rest].mean(axis=1))
@@ -383,6 +443,63 @@ def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np
         for st in np.unique(states[rest]):
             left[int(st)] = float(area[rest][states[rest] == st].sum())
     return out, left
+
+
+def _bands(mesh: trimesh.Trimesh, leaves: np.ndarray, states: np.ndarray, nrm: np.ndarray
+           ) -> List[Tuple[int, float, float]]:
+    """Fasce orizzontali dipinte tutt'attorno al corpo: [(filamento, z0, z1)].
+
+    Per ogni fetta alta BAND_BIN: area dei fianchi del corpo e area dei
+    fianchi dipinti di ogni colore (triangoli spezzettati a 0,6 mm, cosi' il
+    centro dice bene a che quota stanno)."""
+    side = np.abs(mesh.face_normals[:, 2]) < 0.9
+    if not side.any() or not len(leaves) or mesh.area_faces[side].sum() > 150000:
+        return []           # (corpi enormi: spezzettare i fianchi costerebbe troppo)
+    lo, hi = float(mesh.bounds[0][2]), float(mesh.bounds[1][2])
+    nb = int(math.ceil((hi - lo) / BAND_BIN)) + 1
+    if nb < 3 or nb > 4000:
+        return []
+
+    def per_bin(tris: np.ndarray) -> np.ndarray:
+        v = tris.reshape(-1, 3)
+        f = np.arange(len(v)).reshape(-1, 3)
+        try:
+            v, f = trimesh.remesh.subdivide_to_size(v, f, max_edge=0.6, max_iter=12)
+        except ValueError:
+            pass
+        t = v[f]
+        a = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
+        k = np.clip(((t[:, :, 2].mean(axis=1) - lo) / BAND_BIN).astype(int), 0, nb - 1)
+        return np.bincount(k, weights=a, minlength=nb)
+
+    body = per_bin(mesh.triangles[side])
+    out: List[Tuple[int, float, float]] = []
+    lat = np.abs(nrm[:, 2]) < 0.9
+    for st in np.unique(states[lat]):
+        sel = lat & (states == st)
+        if sel.sum() < 3:
+            continue
+        ratio = per_bin(leaves[sel]) / np.maximum(body, 1e-9)
+        full = (ratio >= BAND_FILL) & (body > 1e-6)
+        # fasce: fette piene consecutive (un buco di una fetta si chiude)
+        k = 0
+        while k < nb:
+            if not full[k]:
+                k += 1
+                continue
+            j = k
+            while j + 1 < nb and (full[j + 1] or (j + 2 < nb and full[j + 2])):
+                j += 1
+            z0, z1 = lo + k * BAND_BIN, lo + (j + 1) * BAND_BIN
+            # quote vere: dove sta la pittura (non il bordo della fetta)
+            zs = leaves[sel][:, :, 2]
+            inb = (zs.mean(axis=1) >= z0 - BAND_BIN) & (zs.mean(axis=1) <= z1 + BAND_BIN)
+            if inb.any():
+                z0, z1 = max(lo, float(zs[inb].min())), min(hi, float(zs[inb].max()))
+            if z1 - z0 >= BAND_MIN_H:
+                out.append((int(st), z0, z1))
+            k = j + 1
+    return out
 
 
 def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, str], Dict[str, object]]:
@@ -465,6 +582,7 @@ def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int,
         bodies: List[Tuple[trimesh.Trimesh, int]] = []
         info = no_paint()
         inlays: List[Tuple[trimesh.Trimesh, int]] = []
+        kinds: set = set()
         for el in root.iter():
             if oh._local(el.tag) != "item" or el.get("printable") == "0":
                 continue
@@ -479,11 +597,22 @@ def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int,
                     info["any"] = True
                     leaves, states = _painted_leaves(wt, paint)
                     got, left = paint_inlays(mesh, e, leaves, states)
-                    inlays.extend(got)
+                    inlays.extend((m, ee) for m, ee, _c in got if _c is None)
+                    carves = [(m, ee, _c) for m, ee, _c in got if _c is not None]
+                    if carves:
+                        # strati e fasce: tolti dal corpo, diventano pezzi
+                        # appoggiati (dente e incavo li fa build)
+                        # si toglie la forma del taglio, esatta (il pezzo
+                        # riletto da STL lascerebbe schegge sottili)
+                        cut = _solid(mesh) - _union([tool for _m, _ee, tool in carves])
+                        bodies[-1] = (sp._to_trimesh(cut), e)
+                        bodies.extend((m, ee) for m, ee, _t in carves)
+                        kinds.add("layers")
                     for k, v in left.items():
                         info["left"][k] = info["left"].get(k, 0.0) + v
         bodies.extend(inlays)
         info["inlays"] = {e for _m, e in inlays}
+        info["layers"] = "layers" in kinds
     if not bodies:
         raise ColorSplitError("Il progetto non contiene modelli 3D (forse è già preparato per la stampa).")
     for _m, e in bodies:
@@ -817,6 +946,8 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
             notes.append({"code": "painted", "piece": e, "area": round(a)})
     if inlay_exts:
         notes.append({"code": "inlay", "pieces": sorted(inlay_exts)})
+    if paint.get("layers"):
+        notes.append({"code": "layers"})
 
     # 1. pezzi che non si sovrappongono: dove due colori si compenetrano
     # vince il piu' piccolo (scritte affondate nella base), il grande
@@ -887,7 +1018,9 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
     cover: Dict[Tuple[int, int], List[float]] = {}
     for a in keys:
         for b in keys:
-            if a == b or (b, a) in joints or (a, b) in joints:
+            # incassati e incollati: gia' fatti; con i denti invece servono
+            # tutte e due le direzioni (fascia in mezzo: sotto e sopra)
+            if a == b or (b, a) in joints or joints.get((a, b), "tenon") != "tenon":
                 continue
             if solids[a].min_gap(solids[b], 0.3) > 0.05:
                 continue
@@ -946,6 +1079,7 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
     xy = max(max(sv.bounding_box()[3] for sv in solids.values()) - min(sv.bounding_box()[0] for sv in solids.values()),
              max(sv.bounding_box()[4] for sv in solids.values()) - min(sv.bounding_box()[1] for sv in solids.values()))
     explode = max(10.0, (hi - lo) * 0.6 + xy * 0.25)
+    base_box = solids[placed[0]].bounding_box()
     for rank, e in enumerate(placed):
         s = solids[e]
         comps = [sp._to_trimesh(c) for c in s.decompose()]
@@ -960,7 +1094,10 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
         })
         whole = sp._to_trimesh(s)
         boom = whole.copy()
-        boom.apply_translation((0, 0, explode * rank))
+        # i pezzi che stanno sotto la base (strato dipinto del fondo) scendono
+        bb = s.bounding_box()
+        down = rank > 0 and (bb[2] + bb[5]) / 2 < (base_box[2] + base_box[5]) / 2 - 0.01
+        boom.apply_translation((0, 0, -explode * rank if down else explode * rank))
         assembled.append({"ext": e, "hex": hexc, "stl": _stl(whole), "exploded": _stl(boom)})
     b = [min(s.bounding_box()[i] for s in solids.values()) for i in range(3)]
     t = [max(s.bounding_box()[i + 3] for s in solids.values()) for i in range(3)]

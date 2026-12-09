@@ -118,10 +118,11 @@ Ultima verifica completa: 6 dicembre 2026.
   l'invio e il controllo non sono stati provati sulle macchine.
 - **Un colore per pezzo:** la divisione è provata su progetti veri di
   MakerWorld (anche quelli dipinti col pennello: le facce piatte dipinte
-  diventano piastrine a incastro) e i piatti si preparano con OrcaSlicer,
+  diventano piastrine a incastro, i fondi e le fasce tutt'attorno strati
+  impilati) e i piatti si preparano con OrcaSlicer,
   ma nessun pezzo è ancora stato stampato e montato: il gioco degli
-  incastri (0,15 mm per lato) va confermato con una stampa vera. I colori
-  dipinti su superfici curve o a strati interi non si dividono ancora.
+  incastri (0,15 mm per lato) va confermato con una stampa vera. Le
+  macchie di colore dipinte su superfici curve non si dividono ancora.
 
 ## Installazione
 
