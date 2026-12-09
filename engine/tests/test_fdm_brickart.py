@@ -157,7 +157,8 @@ def test_logo_con_linee_sottili_non_le_perde():
     buf = io.BytesIO()
     im.save(buf, "PNG")
     assert BA._is_graphic(np.asarray(im, np.float32).reshape(-1, 3))
-    cells, pal, _rgb, _n = BA._grid(buf.getvalue(), 20, 3, False, None)
+    cells, pal, _rgb, notes = BA._grid(buf.getvalue(), 20, 3, False, None)
+    assert any("più sottili di un bottoncino" in n for n in notes)   # avviso
     light = int(np.argmax(pal.sum(1)))
     for x in range(20, 160, 40):
         col = cells[3:17, (x + 2) * 20 // 160]
@@ -165,3 +166,13 @@ def test_logo_con_linee_sottili_non_le_perde():
     rng = np.random.default_rng(1)
     foto = np.clip(rng.normal(128, 40, (120, 160, 3)), 0, 255).astype(np.float32)
     assert not BA._is_graphic(foto.reshape(-1, 3))
+
+
+def test_forme_semplici_niente_avviso_linee_sottili():
+    im = Image.new("RGB", (400, 300), (20, 20, 20))
+    d = ImageDraw.Draw(im)
+    d.ellipse([100, 50, 300, 250], fill=(240, 240, 230))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    _c, _p, _r, notes = BA._grid(buf.getvalue(), 48, 2, False, None)
+    assert not any("più sottili di un bottoncino" in n for n in notes)

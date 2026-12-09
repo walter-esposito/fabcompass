@@ -85,7 +85,7 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
             rgb = rgb.crop((int(x0), int(y0), int(x1), int(y1)))
             mask = mask[y0:y1, x0:x1]
             fg0 = fg0[y0:y1, x0:x1]
-            notes.append("Ho avvicinato l'inquadratura al soggetto: più bottoncini per il viso, meno per lo sfondo.")
+            notes.append("Ho avvicinato l'inquadratura al soggetto: più bottoncini per il soggetto, meno per lo sfondo.")
     w = int(min(MAX_W, max(MIN_W, width)))
     h = int(max(1, round(w * rgb.height / max(1, rgb.width))))
     if h > MAX_H:
@@ -161,6 +161,15 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
         rare = (np.take_along_axis(near_n, second[..., None], -1)[..., 0]
                 < np.take_along_axis(near_n, first[..., None], -1)[..., 0])
         idx = np.where(tie & rare & (idx == first), second, idx)
+        # linee piu' sottili di un bottoncino (2026-12-09, logo dell'utente a
+        # 96: «sfocato»): tanti bottoncini a meta' fra due colori. Logo 15-20%,
+        # forme semplici 2-5%
+        mixed = (cnt.max(-1) < 0.85 * np.maximum(wsum[..., 0], 1)) & m
+        if mixed.sum() > 0.08 * max(1, m.sum()):
+            more = "più bottoncini di larghezza, " if w < MAX_W else ""
+            notes.append("Questa immagine ha linee più sottili di un bottoncino (8 mm), che diventano grigie o "
+                         "a scalini. Per un risultato più nitido: " + more + "2 colori (contorni netti, "
+                         "senza grigi) oppure lo strumento «Un colore per pezzo», che stampa le forme piene.")
         return _finish(idx, m, pal, rgb, notes)
     if colors:
         pal = cutout.parse_hex(colors[:8])
