@@ -85,9 +85,23 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     # bottoncino prende il colore che ha piu' pixel nella sua zona.
     hw, hh = w * PX, h * PX
     work = rgb.resize((hw, hh), Image.LANCZOS)
-    work = work.filter(ImageFilter.MedianFilter(5))
-    big = _stretch(_balance(np.asarray(work, np.float32)))
     bm = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((hw, hh), Image.BILINEAR)) > 127
+    # Con lo sfondo tenuto, il soggetto conta di piu' (2026-12-09: lo sfondo
+    # sfocato, meta' della foto, si prendeva quasi tutti i colori e il viso
+    # si rovinava): il contrasto si misura sul soggetto, lo sfondo si semplifica a poche zone piatte e nella scelta
+    # dei colori pesa un quarto.
+    fg = _subject(data, rgb.size) if not subject else None
+    if fg is not None:
+        fg = np.asarray(Image.fromarray(fg.astype(np.uint8) * 255).resize((hw, hh), Image.BILINEAR)) > 127
+        soft = np.asarray(work.filter(ImageFilter.MedianFilter(5)), np.float32)
+        flat = np.asarray(work.filter(ImageFilter.MedianFilter(11)), np.float32)
+        raw = np.where(fg[..., None], soft, flat)
+    else:
+        raw = np.asarray(work.filter(ImageFilter.MedianFilter(5)), np.float32)
+    # la tinta si misura su tutta la foto (misurata sulla pelle, calda,
+    # mandava lo sfondo sul turchese), il contrasto sul soggetto
+    bal = _balance(raw)
+    big = _stretch(bal, ref=bal[fg] if fg is not None else None)
     cover = bm.reshape(h, PX, w, PX).mean(axis=(1, 3))
     m = cover >= 0.5
     if m.sum() < 4:
@@ -95,7 +109,14 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     if colors:
         pal = cutout.parse_hex(colors[:8])
     else:
-        pal = _palette(big[bm] if bm.any() else big.reshape(-1, 3), int(min(8, max(2, n_colors))))
+        sample = big[bm] if bm.any() else big.reshape(-1, 3)
+        if fg is not None:
+            back = big[bm & ~fg]
+            keep = max(1, int(fg.sum()) // 3)
+            if len(back) > keep:
+                back = back[np.random.default_rng(0).choice(len(back), keep, replace=False)]
+            sample = np.concatenate([big[bm & fg], back])
+        pal = _palette(sample, int(min(8, max(2, n_colors))))
     lab_px = rgb_to_lab(big.reshape(-1, 3))
     lab_pal = rgb_to_lab(pal)
     lbl = np.empty(len(lab_px), np.uint8)
@@ -130,19 +151,36 @@ def _grid(data: bytes, width: int, n_colors: int, subject: bool, colors: Optiona
     return out, pal[used], rgb, notes
 
 
-def _balance(a: np.ndarray, amount: float = 0.6) -> np.ndarray:
+def _subject(data: bytes, size: Tuple[int, int]) -> Optional[np.ndarray]:
+    """Dov'e' il soggetto, solo per pesare i colori (la foto resta intera).
+    Solo se il modello di ritaglio e' gia' sul PC: niente download a sorpresa.
+    None se non c'e' o se il «soggetto» e' quasi tutta la foto o quasi niente."""
+    if not cutout.model_ready("u2netp"):
+        return None
+    try:
+        m, _rgb, how = cutout.subject_mask(data, "oggetto")
+    except Exception:
+        return None
+    if how != "modello" or m.shape[::-1] != tuple(size) or not 0.05 <= m.mean() <= 0.85:
+        return None
+    return m
+
+
+def _balance(a: np.ndarray, amount: float = 0.6, ref: Optional[np.ndarray] = None) -> np.ndarray:
     """Toglie in parte la dominante di colore (webcam e luci calde): porta la
-    media dei tre canali verso il grigio, al 60% per non spegnere la foto."""
-    m = a.reshape(-1, 3).mean(0)
+    media dei tre canali verso il grigio, al 60% per non spegnere la foto.
+    ref: i pixel su cui misurarla (il soggetto), se no tutta la foto."""
+    m = (ref if ref is not None and len(ref) else a.reshape(-1, 3)).mean(0)
     g = float(m.mean())
     return (a * (1 + amount * (g / np.maximum(m, 1.0) - 1))).clip(0, 255)
 
 
-def _stretch(a: np.ndarray) -> np.ndarray:
+def _stretch(a: np.ndarray, ref: Optional[np.ndarray] = None) -> np.ndarray:
     """Contrasto sulla sola luminosità, uguale sui tre canali: l'autocontrast
     canale per canale spostava la tinta (uno sfondo grigio-verde diventava
     turchese, 2026-12-09)."""
-    lum = a @ np.array([0.299, 0.587, 0.114], np.float32)
+    src = ref if ref is not None and len(ref) else a.reshape(-1, 3)
+    lum = src @ np.array([0.299, 0.587, 0.114], np.float32)
     lo, hi = np.percentile(lum, [0.5, 99.5])
     if hi - lo < 1:
         return a
