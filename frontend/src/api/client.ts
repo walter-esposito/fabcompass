@@ -186,7 +186,9 @@ export interface BrickPart {
 }
 export interface BrickArtPreview {
   id: string;
-  mode: "mosaico" | "rilievo";
+  mode: "mosaico" | "rilievo" | "nitido";
+  // solo «nitido»: le piastrelle a colori, una per piatto
+  tiles?: { n: number; studs: number[]; size: number[]; filename: string }[];
   studs: number[];
   layers: number;
   size: number[];
@@ -207,7 +209,7 @@ export interface BrickArtPreview {
   }[];
 }
 export interface BrickArtOptions {
-  mode: "mosaico" | "rilievo";
+  mode: "mosaico" | "rilievo" | "nitido";
   width: number;
   nColors: number;
   subject: boolean;
@@ -1071,6 +1073,13 @@ export const api = {
     http<FdmJob>("/api/fdm/brickart/job", {
       method: "POST",
       body: JSON.stringify({ id, color, plate, machine_id: machineId, filament_preset: filamentPreset }),
+    }),
+
+  brickartTileUrl: (id: string, n: number) => `${BASE}/api/fdm/brickart/${encodeURIComponent(id)}/tile/${n}`,
+  brickartTileJob: (id: string, n: number, machineId: string, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/brickart/tile_job", {
+      method: "POST",
+      body: JSON.stringify({ id, n, machine_id: machineId, filament_preset: filamentPreset }),
     }),
 
   // Modello ingrandito o rimpicciolito (STL), da stampare intero (2026-12-07)

@@ -3068,6 +3068,8 @@ async def fdm_brickart_preview(file: UploadFile = File(...), machine_id: str = F
         "steps": [{"layer": st["layer"], "count": st["count"], "parts": st["parts"],
                    "map_png_b64": b64(st["map_png"])} for st in res["steps"]],
         "preview": [{"layer": pv["layer"], "color": pv["color"], "stl_b64": b64(pv["stl"])} for pv in res["preview"]],
+        "tiles": [{"n": t["n"], "studs": t["studs"], "size": t["size"],
+                   "filename": f"{stem}_piastrella_{t['n']}.3mf"} for t in res.get("tiles", [])],
         "parts": [{"color": c["color"], "hex": c["hex"], "name": c["name"], "parts": c["parts"],
                    "pieces": c["pieces"], "grams": c["grams"],
                    "plates": [{"filename": f"{stem}_mattoncini_{c['name'].replace(' ', '_')}"
@@ -3095,6 +3097,58 @@ async def fdm_brickart_plate(rid: str, color: int, plate: int) -> Response:
     name = f"{cached['stem']}_mattoncini_{col['name'].replace(' ', '_')}{suffix}.stl"
     return Response(content=col["plates"][plate], media_type="model/stl",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def _brick_tile(rid: str, n: int):
+    cached = _BRICK_CACHE.get(rid)
+    if cached is None:
+        raise HTTPException(status_code=410, detail="Il set non c'è più (FabCompass è stato riavviato): "
+                                                    "torna al primo passo e rifallo.")
+    tile = next((t for t in cached["res"].get("tiles", []) if t["n"] == n), None)
+    if tile is None:
+        raise HTTPException(status_code=404, detail="Piastrella non trovata.")
+    return cached, tile
+
+
+@app.get("/api/fdm/brickart/{rid}/tile/{n}")
+async def fdm_brickart_tile(rid: str, n: int) -> Response:
+    """Una piastrella nitida (3MF a colori, faccia sul piatto)."""
+    cached, tile = _brick_tile(rid, n)
+    name = f"{cached['stem']}_piastrella_{n}.3mf"
+    return Response(content=tile["3mf"], media_type="model/3mf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class _BrickTileJobBody(BaseModel):
+    id: str
+    n: int
+    machine_id: str
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/brickart/tile_job", status_code=202)
+async def fdm_brickart_tile_job(body: _BrickTileJobBody) -> dict:
+    """Prepara una piastrella nitida: 3MF a colori, strati da 0,2 (i colori
+    stanno nei primi 3)."""
+    _split_bed(body.machine_id)
+    cached, tile = _brick_tile(body.id, body.n)
+    machine = MACHINES[body.machine_id]
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, {"process_set": photo_color.mosaic_process(None)}, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    design_name = f"fdm_{job_id}_{cached['stem']}_piastrella_{body.n}.3mf"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, tile["3mf"])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
 
 
 class _BrickJobBody(BaseModel):

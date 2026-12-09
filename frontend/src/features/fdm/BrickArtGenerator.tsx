@@ -44,7 +44,8 @@ export default function BrickArtGenerator() {
   // la foto in base64 per l'aiuto con l'IA («Trasformala in fumetto»)
   const [photoB64, setPhotoB64] = useState("");
   const [uploads, setUploads] = useState(0);
-  const [mode, setMode] = useState<"mosaico" | "rilievo">("mosaico");
+  const [mode, setMode] = useState<"mosaico" | "rilievo" | "nitido">("mosaico");
+  const [tile, setTile] = useState(1);
   const [width, setWidth] = useState(24);
   const [nColors, setNColors] = useState(4);
   const [subject, setSubject] = useState(false);
@@ -111,6 +112,7 @@ export default function BrickArtGenerator() {
           setLayer(0);
           setDone({});
           setPlate(p.parts[0] ? { color: p.parts[0].color, plate: 0 } : null);
+          setTile(1);
         })
         .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
         .finally(() => alive && setBusy(false));
@@ -148,6 +150,9 @@ export default function BrickArtGenerator() {
   const plates = (preview?.parts ?? []).flatMap((c) => c.plates.map((p, i) => ({ c, p, i, key: `${c.color}-${i}` })));
   const cur = plates.find((x) => plate && x.c.color === plate.color && x.i === plate.plate);
   const totalGrams = (preview?.parts ?? []).reduce((s, c) => s + c.grams, 0);
+  const sharp = preview?.mode === "nitido";
+  const tiles = preview?.tiles ?? [];
+  const curTile = tiles.find((x) => x.n === tile);
 
   return (
     <Wizard
@@ -216,6 +221,14 @@ export default function BrickArtGenerator() {
                 >
                   <strong>{t("Rilievo")}</strong>
                   <span className="small muted">{t("Le parti in primo piano salgono di qualche strato.")}</span>
+                </button>
+                <button
+                  type="button"
+                  className={mode === "nitido" ? "calib-choice is-on" : "calib-choice"}
+                  onClick={() => setMode("nitido")}
+                >
+                  <strong>{t("Nitido")}</strong>
+                  <span className="small muted">{t("Piastrelle lisce con la figura stampata a colori: nitida anche piccola. Serve una stampante a più colori.")}</span>
                 </button>
               </div>
               <label>
@@ -332,8 +345,49 @@ export default function BrickArtGenerator() {
         },
         {
           title: t("I pezzi"),
-          help: t("Quante piastrine servono per ogni colore. Sono strisce larghe un bottoncino e lunghe da 1 a 8: le giunture sono sfalsate da una riga all'altra, così il quadro sta insieme da solo."),
-          content: preview ? (
+          help: sharp
+            ? t("Le piastrelle da stampare, una per piatto: la figura è sulla faccia, nei primi 3 strati, a 0,5 mm di precisione. Sotto ci sono i fori per infilarle sui bottoncini di una base.")
+            : t("Quante piastrine servono per ogni colore. Sono strisce larghe un bottoncino e lunghe da 1 a 8: le giunture sono sfalsate da una riga all'altra, così il quadro sta insieme da solo."),
+          content: preview && sharp ? (
+            <>
+              <ul className="cs-colors">
+                {preview.parts.map((c) => (
+                  <li key={c.color}>
+                    <Swatch hex={c.hex} /> <strong>{t(c.name)}</strong>{" "}
+                    <span className="muted small">{t("circa {{g}} g", { g: c.grams })}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>
+                <strong>{tiles.length === 1 ? t("1 piastrella") : t("{{n}} piastrelle", { n: tiles.length })}</strong>
+              </p>
+              <ul className="small">
+                {tiles.map((x) => (
+                  <li key={x.n}>
+                    {t("Piastrella {{n}}: {{w}} × {{h}} bottoncini ({{x}} × {{y}} mm)", { n: x.n, w: x.studs[0], h: x.studs[1], x: x.size[0], y: x.size[1] })}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">
+                {t("{{w}} × {{h}} bottoncini · {{x}} × {{y}} mm · circa {{g}} g di filamento in tutto.", {
+                  w: preview.studs[0],
+                  h: preview.studs[1],
+                  x: preview.size[0],
+                  y: preview.size[1],
+                  g: Math.round(totalGrams),
+                })}
+              </p>
+              {preview.notes.length > 0 && (
+                <div className="status-warn">
+                  <ul>
+                    {preview.notes.map((n, i) => (
+                      <li key={i}>{t(n)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : preview ? (
             <>
               <ul className="cs-colors">
                 {preview.parts.map((c) => (
@@ -378,7 +432,9 @@ export default function BrickArtGenerator() {
         },
         {
           title: t("Le istruzioni"),
-          help: t("Uno strato alla volta, dal basso: lo schema mostra dove va ogni piastrina. Le righe nere sono le giunture fra un pezzo e l'altro, in grigio si vede lo strato sotto."),
+          help: sharp
+            ? t("Lo schema mostra dove va ogni piastrella: il numero è quello del piatto da stampare.")
+            : t("Uno strato alla volta, dal basso: lo schema mostra dove va ogni piastrina. Le righe nere sono le giunture fra un pezzo e l'altro, in grigio si vede lo strato sotto."),
           content:
             preview && step ? (
               <>
@@ -411,7 +467,9 @@ export default function BrickArtGenerator() {
                   ))}
                 </ul>
                 <p className="muted small">
-                  {layer === 0
+                  {sharp
+                    ? t("Infila le piastrelle sui bottoncini di una base, nella posizione del loro numero. La base può essere una piastra da costruzione che hai già o una fatta di piastrine stampate.")
+                    : layer === 0
                     ? t("Il primo strato è la base: le piastrine vanno affiancate. Si tengono insieme quando ci monti sopra lo strato dopo, che va nel verso opposto.")
                     : t("Premi bene ogni piastrina sui bottoncini sotto: deve coprire le giunture dello strato prima.")}
                 </p>
@@ -438,9 +496,48 @@ export default function BrickArtGenerator() {
                 <span className="guided-n">4</span> {t("Quale piatto stampi adesso?")}
               </h3>
               <p className="muted small">
-                {t("Un piatto per colore: carica il filamento di quel colore, prepara e stampa. Prima di stampare tutto, prova un piatto e controlla l'incastro con un mattoncino vero.")}
+                {sharp
+                  ? t("Una piastrella per piatto, a più colori: prepara e stampa con tutti i filamenti caricati. Prima di stampare tutto, prova una piastrella e controlla l'incastro sui bottoncini.")
+                  : t("Un piatto per colore: carica il filamento di quel colore, prepara e stampa. Prima di stampare tutto, prova un piatto e controlla l'incastro con un mattoncino vero.")}
               </p>
-              <div className="calib-choices">
+              {sharp && (
+                <div className="calib-choices">
+                  {tiles.map((x) => (
+                    <button
+                      key={x.n}
+                      type="button"
+                      className={tile === x.n ? "calib-choice is-on" : "calib-choice"}
+                      onClick={() => setTile(x.n)}
+                    >
+                      <strong>
+                        {t("Piastrella {{n}}", { n: x.n })} {done[`t${x.n}`] ? "✓" : ""}
+                      </strong>
+                      <span className="small muted">
+                        {x.size[0]} × {x.size[1]} mm
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {sharp && curTile && preview && (
+                <>
+                  <label className="small">
+                    <input
+                      type="checkbox"
+                      checked={!!done[`t${curTile.n}`]}
+                      onChange={(e) => setDone((d) => ({ ...d, [`t${curTile.n}`]: e.target.checked }))}
+                    />{" "}
+                    {t("Questa piastrella l'ho già stampata")}
+                  </label>
+                  <details className="gen-downloads">
+                    <summary>{t("Scarica la piastrella (per usarla in un altro programma)")}</summary>
+                    <a className="btn btn-ghost" href={api.brickartTileUrl(preview.id, curTile.n)} download={curTile.filename}>
+                      {t("Scarica il 3MF ({{name}})", { name: curTile.filename })}
+                    </a>
+                  </details>
+                </>
+              )}
+              <div className="calib-choices" hidden={sharp}>
                 {plates.map(({ c, p, i, key }) => (
                   <button
                     key={key}
@@ -458,7 +555,7 @@ export default function BrickArtGenerator() {
                   </button>
                 ))}
               </div>
-              {cur && preview && (
+              {!sharp && cur && preview && (
                 <>
                   <label className="small">
                     <input
@@ -477,7 +574,19 @@ export default function BrickArtGenerator() {
                 </>
               )}
             </div>
-            {cur && preview && (
+            {sharp && curTile && preview && (
+              <GeneratorPrint
+                key={`${preview.id}-t${curTile.n}`}
+                step={5}
+                fixedMachineId={machineId}
+                ready={!busy}
+                notReadyHint={t("Aspetta il set.")}
+                colors={null}
+                title={t("Stampa la piastrella {{n}}", { n: curTile.n })}
+                createJob={(mid, fp) => api.brickartTileJob(preview.id, curTile.n, mid, fp)}
+              />
+            )}
+            {!sharp && cur && preview && (
               <GeneratorPrint
                 key={`${preview.id}-${cur.key}`}
                 step={5}

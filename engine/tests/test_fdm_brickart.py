@@ -176,3 +176,30 @@ def test_forme_semplici_niente_avviso_linee_sottili():
     im.save(buf, "PNG")
     _c, _p, _r, notes = BA._grid(buf.getvalue(), 48, 2, False, None)
     assert not any("più sottili di un bottoncino" in n for n in notes)
+
+
+def test_nitido_piastrelle_a_colori_con_fori():
+    import zipfile
+
+    r = BA.build(_photo(400, 300), mode="nitido", width=30, n_colors=2, bed=(180, 180))
+    assert r["mode"] == "nitido" and r["studs"] == [30, 22]
+    # 30 bottoncini su un piatto da 180 (20 al massimo): 2 x 2 piastrelle
+    assert len(r["tiles"]) == 4 and r["pieces"] == 4
+    assert sum(t["studs"][0] for t in r["tiles"][:2]) == 30
+    t = r["tiles"][0]
+    assert max(t["size"][:2]) <= 180 - 2 * BA.BED_MARGIN
+    z = zipfile.ZipFile(io.BytesIO(t["3mf"]))
+    assert "3D/Objects/object_1.model" in z.namelist()
+    # la faccia sul piatto: il corpo parte da z=0 e i fori sono in alto
+    body = BA._tile_body(np.ones((3, 4), bool), "normale")
+    assert body.is_watertight
+    full = (4 * 8 - 0.2) * (3 * 8 - 0.2) * BA.PLATE_H
+    holes = 12 * np.pi * (4.95 / 2) ** 2 * BA.SHARP_HOLE   # 12 fori da 4,95 mm
+    assert abs(body.volume - (full - holes)) < 0.02 * full
+    assert r["steps"][0]["map_png"][:4] == b"\x89PNG" and r["preview"]
+
+
+def test_nitido_senza_piatti_e_veloce_e_stima_i_grammi():
+    r = BA.build(_photo(), mode="nitido", width=16, n_colors=2, with_plates=False)
+    assert "3mf" not in r["tiles"][0]
+    assert all(p["grams"] >= 0 for p in r["parts"]) and sum(p["grams"] for p in r["parts"]) > 10

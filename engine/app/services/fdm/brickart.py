@@ -478,11 +478,14 @@ def build(data: bytes, mode: str = "mosaico", width: int = 24, n_colors: int = 4
           layers: int = 4, colors: Optional[List[str]] = None, fit: str = "normale",
           bed: Tuple[float, float] = (180.0, 180.0), with_plates: bool = True,
           close: bool = False) -> Dict[str, object]:
-    if mode not in ("mosaico", "rilievo"):
-        raise BrickArtError("Modo sconosciuto: «mosaico» o «rilievo».")
+    if mode not in ("mosaico", "rilievo", "nitido"):
+        raise BrickArtError("Modo sconosciuto: «mosaico», «rilievo» o «nitido».")
     if fit not in B.FIT:
         raise BrickArtError("Incastro sconosciuto.")
     cells, pal, rgb, notes = _grid(data, width, n_colors, subject, colors, close)
+    if mode == "nitido":
+        notes = [n for n in notes if "più sottili di un bottoncino" not in n]
+        return _build_sharp(cells, pal, rgb, notes, fit, bed, with_plates)
     hexes = [h.upper() for h in cutout.hex_colors(pal)]
     levels = None
     if mode == "rilievo":
@@ -543,3 +546,199 @@ def cutout_name(hex_color: str) -> str:
     from .colorsplit import color_name
 
     return color_name(hex_color)
+
+
+# ------------------------------------------------------------ «nitido»
+# Piastrelle nitide (2026-12-09, idea dell'utente: a 96 bottoncini il suo
+# logo usciva sfocato, a 192 si leggeva). L'immagine non diventa bottoncini:
+# ogni piastrella porta la figura a colori sulla faccia, a SHARP_PX pixel per
+# bottoncino (0,5 mm), e sul retro i fori che si infilano sui bottoncini di
+# una base. Si stampa a faccia in giu' (liscia, senza supporti) con una
+# stampante a piu' colori: i colori stanno nei primi SHARP_INLAY mm.
+
+SHARP_PX = 16                  # pixel per bottoncino: 8 mm / 16 = 0,5 mm
+SHARP_INLAY = 0.6              # profondita' dei colori nella faccia (3 strati da 0,2)
+SHARP_HOLE = B.STUD_H + 0.2                # fori sul retro
+SHARP_MAX_TILE = 32            # bottoncini per lato di una piastrella, al massimo
+SHARP_PREVIEW_PX = 640         # pixel sul lato lungo dell'anteprima (da 4 a 16 per bottoncino)
+
+
+def _sharp_labels(rgb: Image.Image, pal: np.ndarray, rows: int, cols: int, px: int) -> np.ndarray:
+    """Indice di colore per ogni pixel della faccia (rows*px, cols*px)."""
+    a = np.asarray(rgb.convert("RGB").resize((cols * px, rows * px), Image.LANCZOS), np.float32)
+    if not _is_graphic(a.reshape(-1, 3)):
+        a = _stretch(_balance(a))
+    lab_px, lab_pal = rgb_to_lab(a.reshape(-1, 3)), rgb_to_lab(pal)
+    lbl = np.empty(len(lab_px), np.uint8)
+    for k in range(0, len(lab_px), 200000):
+        lbl[k:k + 200000] = ((lab_px[k:k + 200000, None] - lab_pal[None]) ** 2).sum(-1).argmin(1)
+    lbl = lbl.reshape(rows * px, cols * px)
+    if px >= 8:
+        lbl = np.asarray(Image.fromarray(lbl, "L").filter(ImageFilter.ModeFilter(3)))
+    return lbl
+
+
+def _spans(n: int, most: int) -> List[Tuple[int, int]]:
+    """n bottoncini in pezzi quasi uguali di al massimo `most`."""
+    k = max(1, math.ceil(n / most))
+    cuts = [round(i * n / k) for i in range(k + 1)]
+    return [(cuts[i], cuts[i + 1]) for i in range(k)]
+
+
+def _tile_body(occ: np.ndarray, fit: str) -> trimesh.Trimesh:
+    """Piastrella a faccia in su: spigolo in (0, 0, 0), occ[riga, colonna]
+    con la riga 0 in alto (y massima). Fori dei bottoncini da sotto."""
+    from .parametric3d import _from_mf, _mf
+
+    mf = _mf()
+    P, H = B.PITCH, PLATE_H
+    r, c = occ.shape
+    runs = []
+    for j in range(r):
+        i = 0
+        while i < c:
+            if not occ[j, i]:
+                i += 1
+                continue
+            k = i
+            while k < c and occ[j, k]:
+                k += 1
+            runs.append(mf.Manifold.cube((P * (k - i), P, H)).translate((P * i, P * (r - 1 - j), 0)))
+            i = k
+    body = mf.Manifold.batch_boolean(runs, mf.OpType.Add) if len(runs) > 1 else runs[0]
+    # gioco fra due piastrelle affiancate
+    body = body ^ mf.Manifold.cube((P * c - 2 * B.GAP, P * r - 2 * B.GAP, H)).translate((B.GAP, B.GAP, 0))
+    d = B.STUD_D + 0.15 - B.FIT[fit]
+    holes = [mf.Manifold.cylinder(SHARP_HOLE + 1, d / 2, d / 2, 32).translate((P * (i + 0.5), P * (r - 1 - j + 0.5), -1))
+             for j in range(r) for i in range(c) if occ[j, i]]
+    body = body - mf.Manifold.batch_boolean(holes, mf.OpType.Add)
+    v, f = _from_mf(body)
+    return trimesh.Trimesh(vertices=v, faces=f, process=False)
+
+
+def _inlay(sel: np.ndarray, px_mm: float, z0: float, z1: float) -> Optional[trimesh.Trimesh]:
+    """Voxel di un colore sulla faccia: sel[riga, colonna], riga 0 in alto."""
+    from .photo3d import voxel_mesh
+
+    if not sel.any():
+        return None
+    h, w = sel.shape
+    xs = np.arange(w + 1) * px_mm
+    ys = (h - np.arange(h + 1)) * px_mm
+    v, f = voxel_mesh(sel[None], xs, ys, np.array([z0, z1]))
+    return trimesh.Trimesh(vertices=v, faces=f, process=False)
+
+
+def _sharp_map(lbl: np.ndarray, pal: np.ndarray, occ: np.ndarray, tiles: List[dict], px: int) -> bytes:
+    """Schema di montaggio: la figura con i bordi e i numeri delle piastrelle."""
+    img = pal[lbl].astype(np.uint8)
+    cell = max(1, px)
+    mask = np.kron(occ, np.ones((cell, cell), bool))
+    img = np.where(mask[..., None], img, 255).astype(np.uint8)
+    k = max(1, int(round(900 / max(img.shape[:2]))))
+    im = Image.fromarray(img).resize((img.shape[1] * k, img.shape[0] * k), Image.NEAREST)
+    dr = ImageDraw.Draw(im)
+    s = cell * k
+    for t in tiles:
+        (r0, r1), (c0, c1) = t["rows"], t["cols"]
+        box = [c0 * s, r0 * s, c1 * s - 1, r1 * s - 1]
+        dr.rectangle(box, outline=(230, 40, 40), width=3)
+        tx, ty = (c0 + c1) * s // 2, (r0 + r1) * s // 2
+        txt = str(t["n"])
+        dr.rectangle([tx - 14, ty - 11, tx + 14, ty + 11], fill=(255, 255, 255), outline=(230, 40, 40))
+        dr.text((tx - 4 * len(txt), ty - 6), txt, fill=(0, 0, 0))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _build_sharp(cells: np.ndarray, pal: np.ndarray, rgb: Image.Image, notes: List[str], fit: str,
+                 bed: Tuple[float, float], with_plates: bool) -> Dict[str, object]:
+    from .color_export import write_3mf
+
+    rows, cols = cells.shape
+    occ = cells >= 0
+    hexes = [h.upper() for h in cutout.hex_colors(pal)]
+    lbl = _sharp_labels(rgb, pal, rows, cols, SHARP_PX)
+    full = np.kron(occ, np.ones((SHARP_PX, SHARP_PX), bool))
+    counts = np.bincount(lbl[full], minlength=len(pal))
+    base = int(counts.argmax())
+    most = int(max(1, min(SHARP_MAX_TILE, (min(bed) - 2 * BED_MARGIN) // B.PITCH)))
+    px_mm = B.PITCH / SHARP_PX
+    tiles, grams = [], np.zeros(len(pal))
+    n = 0
+    for r0, r1 in _spans(rows, most):
+        for c0, c1 in _spans(cols, most):
+            o = occ[r0:r1, c0:c1]
+            if not o.any():
+                continue
+            n += 1
+            t = {"n": n, "rows": (r0, r1), "cols": (c0, c1), "studs": [c1 - c0, r1 - r0]}
+            if with_plates:
+                body = _tile_body(o, fit)
+                lab = lbl[r0 * SHARP_PX:r1 * SHARP_PX, c0 * SHARP_PX:c1 * SHARP_PX]
+                face = np.kron(o, np.ones((SHARP_PX, SHARP_PX), bool))
+                objs = [(f"piastrella_{n}", base, body)]
+                for c in range(len(pal)):
+                    if c == base:
+                        continue
+                    m = _inlay((lab == c) & face, px_mm, PLATE_H - SHARP_INLAY, PLATE_H)
+                    if m is not None:
+                        objs.append((f"colore_{c + 1}", c, m))
+                        grams[c] += abs(m.volume) / 1000.0 * DENSITY
+                        grams[base] -= abs(m.volume) / 1000.0 * DENSITY
+                grams[base] += abs(body.volume) / 1000.0 * DENSITY
+                flipped = [(nm, c, _flip_with(m, body)) for nm, c, m in objs]
+                t["3mf"] = write_3mf([(nm, c, m.vertices.tolist(), m.faces.tolist()) for nm, c, m in flipped],
+                                     {i: h for i, h in enumerate(hexes)}, assembly_name=f"piastrella_{n}")
+                t["size"] = [round(float(v), 1) for v in body.extents]
+            else:
+                t["size"] = [round((c1 - c0) * B.PITCH - 2 * B.GAP, 1), round((r1 - r0) * B.PITCH - 2 * B.GAP, 1),
+                             PLATE_H]
+            tiles.append(t)
+
+    # anteprima a faccia in su, leggera: base e un pezzo per colore
+    ppx = int(min(SHARP_PX, max(4, SHARP_PREVIEW_PX // max(rows, cols))))
+    pv = _sharp_labels(rgb, pal, rows, cols, ppx)
+    pv_face = np.kron(occ, np.ones((ppx, ppx), bool))
+    preview = []
+    base_mesh = _inlay(occ, B.PITCH, 0.0, PLATE_H)
+    if base_mesh is not None:
+        preview.append({"layer": 0, "color": base, "stl": base_mesh.export(file_type="stl")})
+    for c in range(len(pal)):
+        if c == base:
+            continue
+        m = _inlay((pv == c) & pv_face, B.PITCH / ppx, PLATE_H - 0.3, PLATE_H + 0.05)
+        if m is not None:
+            preview.append({"layer": 0, "color": c, "stl": m.export(file_type="stl")})
+
+    if not with_plates:
+        area = (B.PITCH / SHARP_PX) ** 2
+        for c in range(len(pal)):
+            if c != base:
+                grams[c] = counts[c] * area * SHARP_INLAY / 1000.0 * DENSITY
+        grams[base] = occ.sum() * B.PITCH ** 2 * PLATE_H / 1000.0 * DENSITY - grams.sum()
+    parts = [{"color": c, "hex": hexes[c], "name": cutout_name(hexes[c]), "parts": [],
+              "pieces": 0, "grams": round(max(0.0, float(grams[c])), 1), "plates": [], "plate_sizes": []}
+             for c in range(len(pal)) if counts[c] > 0]
+    steps = [{"layer": 0, "count": len(tiles), "parts": [],
+              "map_png": _sharp_map(pv, pal, occ, tiles, ppx)}]
+    notes = list(notes) + [
+        "Piastrelle nitide: servono una stampante a più colori (o i cambi filamento a mano nei primi "
+        "3 strati) e una base con i bottoncini su cui infilarle."]
+    size = [round(cols * B.PITCH, 1), round(rows * B.PITCH, 1), PLATE_H]
+    return {"mode": "nitido", "studs": [cols, rows], "layers": 1, "size": size, "colors": hexes,
+            "base_color": base, "pieces": len(tiles), "steps": steps, "preview": preview,
+            "parts": parts, "tiles": tiles, "notes": notes}
+
+
+def _flip_with(m: trimesh.Trimesh, body: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Come _flip, ma tutte le parti con lo stesso spostamento del corpo."""
+    rot = trimesh.transformations.rotation_matrix(math.pi, (1, 0, 0))
+    b = body.copy()
+    b.apply_transform(rot)
+    shift = -b.bounds[0]
+    out = m.copy()
+    out.apply_transform(rot)
+    out.apply_translation(shift)
+    return out
