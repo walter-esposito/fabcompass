@@ -12,7 +12,7 @@ import type { FdmMachine } from "./types";
 // costruzione compatibili, con le istruzioni strato per strato e i pezzi da
 // stampare, un piatto per colore. Il motore è services/fdm/brickart.py.
 
-const WIDTHS = [16, 24, 32, 40, 48, 64, 80, 96];
+const WIDTHS = [16, 24, 32, 40, 48, 64, 80, 96, 128, 192];
 const FITS: { id: string; label: string }[] = [
   { id: "stretto", label: "Stretto (tengono forte)" },
   { id: "normale", label: "Normale (consigliato)" },
@@ -227,7 +227,11 @@ export default function BrickArtGenerator() {
                     </option>
                   ))}
                 </select>
-                {width > 48 && <span className="muted small">{t("Molto grande: l'anteprima può metterci fino a mezzo minuto e servono tanti piatti di stampa.")}</span>}
+                {width > 96 ? (
+                  <span className="muted small">{t("Enorme (oltre un metro e mezzo con 192): l'anteprima può metterci un minuto e usa fino a 6 GB di memoria, meglio non usare l'IA nel frattempo. Servono tantissimi piatti di stampa.")}</span>
+                ) : width > 48 ? (
+                  <span className="muted small">{t("Molto grande: l'anteprima può metterci fino a mezzo minuto e servono tanti piatti di stampa.")}</span>
+                ) : null}
               </label>
               {mode === "rilievo" && (
                 <label>
