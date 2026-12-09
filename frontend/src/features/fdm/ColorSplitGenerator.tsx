@@ -112,7 +112,20 @@ export default function ColorSplitGenerator() {
     const into = nameOf(n.into);
     switch (n.code) {
       case "painted":
-        return t("Alcuni colori di questo modello sono dipinti sulla superficie e non sono pezzi a sé: quelli non si dividono, escono del colore della loro parte.");
+        return t("Una parte del colore {{piece}} è dipinta su superfici curve o in zone troppo sottili (circa {{area}} mm²): lì non ci sta una piastrina, esce del colore del pezzo sotto. Puoi ritoccarla dopo con un pennarello o un colore acrilico.", {
+          piece,
+          area: n.area ?? 0,
+        });
+      case "inlay": {
+        const names = (n.pieces ?? []).map((e) => nameOf(e));
+        if (names.length === 1)
+          return t("Il colore {{piece}} era dipinto sulle facce piatte del modello: è diventato piastrine di 1-2 mm che entrano a pressione nella loro sede, a filo con la superficie.", {
+            piece: names[0],
+          });
+        return t("I colori {{pieces}} erano dipinti sulle facce piatte del modello: sono diventati piastrine di 1-2 mm che entrano a pressione nella loro sede, a filo con la superficie.", {
+          pieces: names.join(t(" e ")),
+        });
+      }
       case "small":
         return t("{{count}} dettagli {{piece}} sono troppo piccoli per stamparli e maneggiarli da soli: restano del colore {{into}}. Puoi colorarli dopo con un pennarello o un colore acrilico.", {
           count: n.count ?? 1,
@@ -219,6 +232,9 @@ export default function ColorSplitGenerator() {
                 <p className="small">
                   {t("Conviene con modelli a zone di colore grandi: insegne, scritte, portachiavi, personaggi a blocchi. Non conviene con colori a puntini o righe sottili: quei pezzi sarebbero troppo piccoli da montare.")}
                 </p>
+                <p className="small">
+                  {t("Vanno bene sia i modelli con una parte per colore sia quelli dipinti con il pennello di Bambu Studio o OrcaSlicer: il colore dipinto su una faccia piatta diventa una piastrina da incastrare. Quello dipinto su superfici curve, per ora, resta del colore del pezzo.")}
+                </p>
               </details>
             </>
           ),
@@ -263,6 +279,7 @@ export default function ColorSplitGenerator() {
                 <summary>{t("Come si uniscono i pezzi")}</summary>
                 <ul className="small">
                   <li>{t("A pressione: un colore incassato in un altro (per esempio le scritte nella base) entra nella sua sede.")}</li>
+                  <li>{t("Piastrina: un colore dipinto su una faccia piatta diventa una piastrina sottile che entra a pressione nella sua sede, a filo con la superficie. Nei pezzi sottili attraversa tutto lo spessore, come un puzzle.")}</li>
                   <li>{t("Con il dente: dove un colore appoggia sull'altro, sotto c'è un dente e nell'altro pezzo il suo incavo. Tiene i pezzi al posto giusto.")}</li>
                   <li>{t("Con la colla: dove i pezzi si toccano solo di lato o su una curva non c'è spazio per un incastro.")}</li>
                 </ul>

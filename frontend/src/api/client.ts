@@ -152,10 +152,13 @@ export interface ColorSplitStep {
   from?: string;
 }
 export interface ColorSplitNote {
-  code: "painted" | "small" | "glue" | "glue_too" | "blocked";
+  code: "painted" | "inlay" | "small" | "glue" | "glue_too" | "blocked";
   piece?: number;
+  pieces?: number[];
   into?: number;
   count?: number;
+  /** mm² dipinti rimasti del colore del pezzo (code "painted") */
+  area?: number;
 }
 export interface ColorSplitPreview {
   id: string;

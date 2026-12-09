@@ -2948,8 +2948,9 @@ async def fdm_colorsplit_preview(files: List[UploadFile] = File(...), machine_id
         if total > _CSPLIT_MAX_BYTES:
             raise HTTPException(status_code=413, detail="File troppo grandi (al massimo 200 MB in tutto).")
         datas.append((d, f.filename or "modello.stl"))
-    # gioco degli incastri: come la coda di rondine, corretto dalla prova degli incastri
-    clear = max(0.05, fdm_colorsplit.CLEAR + fdm_calib.joint_fit(machine_id).get("dovetail", 0.0))
+    # gioco degli incastri: segue in proporzione la correzione della coda di
+    # rondine data dalla prova degli incastri (0,2 -> 0,1 mm: 0,15 -> 0,075)
+    clear = fdm_colorsplit.fit_clear(fdm_calib.joint_fit(machine_id).get("dovetail", 0.0))
 
     def run() -> dict:
         bodies, colors, painted = fdm_colorsplit.load(datas)

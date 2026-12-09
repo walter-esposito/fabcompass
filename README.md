@@ -117,9 +117,11 @@ Ultima verifica completa: 6 dicembre 2026.
 - Le stampanti Anycubic e le altre Bambu Lab: il file viene preparato, ma
   l'invio e il controllo non sono stati provati sulle macchine.
 - **Un colore per pezzo:** la divisione è provata su progetti veri di
-  MakerWorld e i piatti si preparano con OrcaSlicer, ma nessun pezzo è
-  ancora stato stampato e montato: il gioco degli incastri (0,15 mm per
-  lato) va confermato con una stampa vera.
+  MakerWorld (anche quelli dipinti col pennello: le facce piatte dipinte
+  diventano piastrine a incastro) e i piatti si preparano con OrcaSlicer,
+  ma nessun pezzo è ancora stato stampato e montato: il gioco degli
+  incastri (0,15 mm per lato) va confermato con una stampa vera. I colori
+  dipinti su superfici curve o a strati interi non si dividono ancora.
 
 ## Installazione
 

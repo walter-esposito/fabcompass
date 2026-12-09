@@ -16,9 +16,13 @@ Come si uniscono i pezzi:
 Pezzi troppo piccoli per essere maneggiati (occhi, puntini) restano del
 colore del pezzo che toccano di piu': si dipingono.
 
-Fase 1: colori come volumi separati. I colori DIPINTI sulla superficie
-(pittura di Bambu Studio/OrcaSlicer) non sono volumi e qui non si vedono:
-painted=True li segnala.
+Fase 1: colori come volumi separati.
+Fase 2a (2026-12-09): colori DIPINTI (pittura di Bambu Studio / OrcaSlicer /
+PrusaSlicer, attributi paint_color / mmu_segmentation dei triangoli). Dove
+la pittura sta su una faccia piatta, la zona dipinta diventa una piastrina
+(1-2 mm) che entra a pressione in una sede nel pezzo: si aggiunge come corpo
+in piu' del suo colore e il resto lo fa la fase 1. La pittura su superfici
+curve resta del colore del pezzo e una nota lo dice.
 
 Booleane con manifold3d (Apache-2.0), come split.py. Codice originale.
 """
@@ -48,6 +52,11 @@ GAP = 6.0             # distanza fra i pezzi sul piatto
 MARGIN = 10.0
 MAX_COLORS = 16
 DENSITY = 1.24        # g/cm3 (PLA): stima dei grammi
+INLAY_DEPTHS = (2.0, 1.6, 1.2)   # spessore delle piastrine dipinte, il primo che ci sta
+INLAY_FLOOR = 0.6     # fondo lasciato sotto la sede di una piastrina
+THROUGH_MAX = 4.0     # pezzi piu' sottili di cosi': la zona dipinta passa da parte a parte
+THROUGH_MIN = 1.0     # ...ma deve avere almeno questo spessore per tenere
+EDGE_OPEN = 0.5       # parte del bordo di una zona dipinta che puo' uscire dalla faccia
 
 _NAMES = [
     ("bianco", (245, 245, 245)), ("nero", (20, 20, 20)), ("grigio", (128, 128, 128)),
@@ -62,6 +71,13 @@ class ColorSplitError(ValueError):
     pass
 
 
+def fit_clear(dovetail_fix: float) -> float:
+    """Gioco degli incastri corretto dalla prova degli incastri: segue in
+    proporzione il gioco della coda di rondine (split.DT_CLEAR)."""
+    k = max(0.0, sp.DT_CLEAR + float(dovetail_fix or 0.0)) / sp.DT_CLEAR
+    return round(max(0.05, CLEAR * k), 3)
+
+
 def color_name(hex_color: str) -> str:
     """Nome italiano del colore piu' vicino (per le istruzioni)."""
     try:
@@ -73,8 +89,15 @@ def color_name(hex_color: str) -> str:
 
 # ------------------------------------------------------------ lettura
 
-def load(files: List[Tuple[bytes, str]]) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, str], bool]:
-    """(corpi con il loro filamento 1-based, colori dei filamenti, colori dipinti?).
+def no_paint() -> Dict[str, object]:
+    return {"any": False, "inlays": set(), "left": {}}
+
+
+def load(files: List[Tuple[bytes, str]]) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, str], Dict[str, object]]:
+    """(corpi con il loro filamento 1-based, colori dei filamenti, pittura).
+
+    pittura: {"any": c'e' pittura, "inlays": filamenti diventati piastrine,
+    "left": {filamento: mm2 dipinti rimasti del colore del pezzo}}.
 
     Un .3mf: le parti con il loro filamento (Bambu Studio / OrcaSlicer /
     PrusaSlicer). Piu' STL/OBJ: un file = un colore."""
@@ -94,10 +117,275 @@ def load(files: List[Tuple[bytes, str]]) -> Tuple[List[Tuple[trimesh.Trimesh, in
             bodies.append((m, k + 1))
     palette = ["#F5F5F5", "#1A1A1A", "#C8201E", "#2F6FD0", "#F2C21B", "#2E9A48", "#F07A14", "#8A4FB0"]
     colors = {k + 1: palette[k % len(palette)] for k in range(len(files))}
-    return bodies, colors, False
+    return bodies, colors, no_paint()
 
 
-def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, str], bool]:
+# ------------------------------------------------------------ pittura
+#
+# Formato (TriangleSelector di PrusaSlicer, uguale in Bambu Studio e
+# OrcaSlicer): per ogni triangolo dipinto una stringa esadecimale letta
+# dall'ULTIMO carattere al primo, un nibble per carattere. Nibble: 2 bit
+# bassi = lati divisi (0 = foglia), 2 alti = stato della foglia (3 = segue
+# un nibble con stato-3; 15 in quel nibble = segue stato-18) oppure lato
+# speciale. Un triangolo diviso ha 2, 3 o 4 figli, letti dall'ultimo al
+# primo; i nuovi vertici sono punti medi dei lati. Stato 0 = colore della
+# parte, n = filamento n.
+
+def _children(t: np.ndarray, nss: int, ss: int) -> List[np.ndarray]:
+    a = [t[ss % 3], t[(ss + 1) % 3], t[(ss + 2) % 3]]
+    if nss == 1:
+        m = (a[2] + a[1]) / 2
+        return [np.array([a[0], a[1], m]), np.array([m, a[2], a[0]])]
+    if nss == 2:
+        m01 = (a[1] + a[0]) / 2
+        m02 = (a[0] + a[2]) / 2
+        return [np.array([a[0], m01, m02]), np.array([m01, a[1], m02]), np.array([a[1], a[2], m02])]
+    m01 = (a[1] + a[0]) / 2
+    m12 = (a[2] + a[1]) / 2
+    m20 = (a[0] + a[2]) / 2
+    return [np.array([a[0], m01, m20]), np.array([m01, a[1], m12]),
+            np.array([m12, a[2], m20]), np.array([m01, m12, m20])]
+
+
+def decode_paint(tri: np.ndarray, code: str) -> List[Tuple[np.ndarray, int]]:
+    """Triangolo + stringa della pittura -> foglie [(triangolo 3x3, stato)]."""
+    nib = [int(c, 16) for c in reversed(code.strip())]
+    pos = [0]
+
+    def nxt() -> int:
+        if pos[0] >= len(nib):
+            raise ValueError("pittura troncata")
+        pos[0] += 1
+        return nib[pos[0] - 1]
+
+    out: List[Tuple[np.ndarray, int]] = []
+
+    def rec(t: np.ndarray, depth: int) -> None:
+        c = nxt()
+        nss = c & 3
+        if nss == 0:
+            if (c & 12) == 12:
+                n = nxt()
+                state = nxt() + 18 if n == 15 else n + 3
+            else:
+                state = c >> 2
+            out.append((t, state))
+            return
+        if depth > 24:
+            raise ValueError("pittura troppo profonda")
+        kids = _children(t, nss, 0 if nss == 3 else c >> 2)
+        for k in reversed(kids):
+            rec(k, depth + 1)
+
+    try:
+        rec(np.asarray(tri, dtype=float), 0)
+    except (ValueError, IndexError):
+        return []          # pittura rovinata: come PrusaSlicer, il triangolo resta senza colore
+    return out
+
+
+def _leaf_state(code: str) -> Optional[int]:
+    """Stato di un triangolo dipinto tutto di un colore (il caso comune), o None."""
+    code = code.strip()
+    if len(code) == 1:
+        c = int(code, 16)
+        return c >> 2 if (c & 3) == 0 and (c & 12) != 12 else None
+    if len(code) == 2 and code[1] in "Cc":
+        n = int(code[0], 16)
+        return None if n == 15 else n + 3
+    return None
+
+
+def _painted_leaves(tris: np.ndarray, paint: List[Optional[str]]) -> Tuple[np.ndarray, np.ndarray]:
+    out_t: List[np.ndarray] = []
+    out_s: List[int] = []
+    for t, code in zip(tris, paint):
+        if not code:
+            continue
+        s = _leaf_state(code)
+        if s is not None:
+            if s:
+                out_t.append(t)
+                out_s.append(s)
+            continue
+        for leaf, st in decode_paint(t, code):
+            if st:
+                out_t.append(leaf)
+                out_s.append(st)
+    if not out_t:
+        return np.zeros((0, 3, 3)), np.zeros(0, dtype=int)
+    return np.array(out_t, dtype=float), np.array(out_s, dtype=int)
+
+
+def _frame(n: np.ndarray) -> np.ndarray:
+    """Base destrorsa (u, v, n) con n normale della faccia."""
+    a = np.array([1.0, 0, 0]) if abs(n[0]) < 0.9 else np.array([0, 1.0, 0])
+    u = np.cross(a, n)
+    u /= np.linalg.norm(u)
+    v = np.cross(n, u)
+    return np.array([u, v, n])
+
+
+def _cs_of(tris: np.ndarray, frame: np.ndarray, origin: np.ndarray):
+    mf = _mf()
+    p2 = (tris - origin) @ frame[:2].T                    # (n, 3, 2)
+    a = ((p2[:, 1, 0] - p2[:, 0, 0]) * (p2[:, 2, 1] - p2[:, 0, 1])
+         - (p2[:, 2, 0] - p2[:, 0, 0]) * (p2[:, 1, 1] - p2[:, 0, 1]))
+    p2 = p2[np.abs(a) > 1e-9]
+    a = a[np.abs(a) > 1e-9]
+    p2[a < 0] = p2[a < 0][:, ::-1]
+    if not len(p2):
+        return mf.CrossSection()
+    return mf.CrossSection([q for q in p2], mf.FillRule.Positive)
+
+
+def _prism(cs, frame: np.ndarray, origin: np.ndarray, z0: float, z1: float):
+    """Prisma della sezione cs fra z0 e z1 lungo la normale della faccia."""
+    mf = _mf()
+    m = mf.Manifold.extrude(cs, z1 - z0).translate((0, 0, z0))
+    mtx = np.zeros((3, 4))
+    mtx[:, :3] = frame.T
+    mtx[:, 3] = origin
+    return m.transform(mtx)
+
+
+def paint_inlays(mesh: trimesh.Trimesh, ext: int, leaves: np.ndarray, states: np.ndarray,
+                 why: Optional[list] = None) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, float]]:
+    """Zone dipinte sulle facce piatte di un corpo -> piastrine del loro colore.
+
+    Ritorna ([(piastrina, filamento)], {filamento: mm2 dipinti rimasti}).
+    why: se data, riceve (filamento, mm2, motivo) per ogni zona (diagnosi)."""
+    sel = (states > 0) & (states != ext)
+    leaves, states = leaves[sel], states[sel]
+    left: Dict[int, float] = {}
+    if not len(leaves):
+        return [], left
+    cr = np.cross(leaves[:, 1] - leaves[:, 0], leaves[:, 2] - leaves[:, 0])
+    area = np.linalg.norm(cr, axis=1) / 2
+    ok = area > 1e-9
+    leaves, states, cr, area = leaves[ok], states[ok], cr[ok], area[ok]
+    nrm = cr / (2 * area[:, None])
+    off = np.einsum("ij,ij->i", nrm, leaves[:, 0])
+    # facce del corpo, per sapere fin dove arriva la faccia piatta
+    bt = mesh.triangles
+    bn = mesh.face_normals
+    boff = np.einsum("ij,ij->i", bn, bt[:, 0])
+
+    groups: Dict[Tuple[int, int, int, int, int], List[int]] = {}
+    keys = np.column_stack([states, np.round(nrm * 50).astype(int), np.round(off / 0.1).astype(int)])
+    for i, k in enumerate(map(tuple, keys)):
+        groups.setdefault(k, []).append(i)
+
+    host = None
+    out: List[Tuple[trimesh.Trimesh, int]] = []
+    left_idx: List[np.ndarray] = []
+    made = []                  # piastrine gia' fatte (un pezzo passante copre anche il retro)
+    holes = []                 # e le loro sedi allargate del gioco
+    for k, idx in sorted(groups.items(), key=lambda kv: -float(area[kv[1]].sum())):
+        idx = np.array(idx)
+        st = int(k[0])
+        a_tot = float(area[idx].sum())
+
+        def leftover(reason: str) -> None:
+            left_idx.append(idx)
+            if why is not None:
+                why.append((st, round(a_tot, 1), reason))
+
+        if a_tot < MIN_AREA:
+            leftover("small")
+            continue
+        n = nrm[idx].mean(axis=0)
+        n /= np.linalg.norm(n)
+        o = n * float(np.median(off[idx]))
+        fr = _frame(n)
+        pcs = _cs_of(leaves[idx], fr, o)
+        pcs = pcs.offset(0.02).offset(-0.02)
+        if pcs.area() < MIN_AREA or pcs.offset(-0.4).is_empty():
+            leftover("thin")
+            continue
+        if host is None:
+            host = _solid(mesh)
+            n_host = len(host.decompose())
+        # dove la zona esce dalla faccia piatta: se li' finisce il pezzo
+        # (spigolo: cima di una scritta in rilievo, fondo) va bene; se il
+        # solido continua appena sotto il piano, la superficie e' curva o
+        # sfaccettata (coni, scafi) e una piastrina non ci sta
+        on_face = (np.einsum("ij,j->i", bn, n) > 0.999) & (np.abs(boff - float(np.dot(n, o))) < 0.05)
+        fcs = _cs_of(bt[on_face], fr, o).offset(0.02).offset(-0.02)
+        opened = (pcs.offset(0.4) - pcs.offset(0.1)) - fcs.offset(0.1)
+        if opened.area() > 0.05:
+            cont = (host ^ _prism(opened, fr, o, -0.3, 0.0)).volume() / (0.3 * opened.area())
+            if cont > EDGE_OPEN:
+                leftover(f"curved {cont:.2f}")
+                continue
+        skin = host ^ _prism(pcs, fr, o, -0.2, 0.0)
+        surf = skin.volume() / 0.2
+        if made and surf > 0 and (_union(made) ^ skin).volume() / 0.2 >= 0.9 * surf:
+            if why is not None:
+                why.append((st, round(a_tot, 1), "covered"))
+            continue
+        depth = None
+        for d in INLAY_DEPTHS:
+            z = d + CLEAR + 0.05
+            under = (host ^ _prism(pcs, fr, o, -(z + INLAY_FLOOR), -z)).volume() / INLAY_FLOOR
+            if surf > 0 and under >= 0.95 * surf:
+                depth = d
+                break
+        top = 1.0
+        if depth is None:
+            # pezzo sottile (sottobicchieri, biglietti): niente fondo sotto la
+            # sede, la zona passa da parte a parte e tiene per i fianchi
+            # (intarsio "a puzzle"). Non se e' quasi tutta la faccia: li'
+            # resterebbe poco o niente del pezzo che la ospita.
+            thick = (host ^ _prism(pcs, fr, o, -THROUGH_MAX, 0.0)).volume() / max(surf, 1e-9)
+            deeper = (host ^ _prism(pcs, fr, o, -2 * THROUGH_MAX, -THROUGH_MAX)).volume()
+            if (surf > 0 and THROUGH_MIN <= thick and deeper < 0.02 * surf
+                    and pcs.area() <= 0.85 * max(fcs.area(), 1e-9)):
+                depth, top = THROUGH_MAX + 0.5, 1.0
+            else:
+                leftover(f"shallow {surf:.0f}/{under:.0f} t={thick:.1f}")   # parete troppo sottile per una sede
+                continue
+        # oltre il bordo della faccia c'e' aria: il taglio va un po' piu' in
+        # la' (i fianchi del prisma non coincidono con le pareti del pezzo,
+        # che lascerebbero schegge)
+        cut = pcs + (pcs.offset(0.3) - fcs)
+        piece = host ^ _prism(cut, fr, o, -depth, top)
+        if piece.is_empty() or piece.volume() < 0.5:
+            leftover("empty")
+            continue
+        # la piastrina non deve staccare parti del pezzo (l'interno delle
+        # "o" con un pezzo passante, un rilievo dipinto sui due lati)
+        # (con la sede gia' allargata del gioco, come fara' build: e' il
+        # prisma del contorno allargato, fatto in 2D perche' costa poco)
+        hole = host ^ _prism(cut.offset(CLEAR + 0.1), fr, o, -(depth + CLEAR + 0.1), top)
+        rest = host - _union(holes + [hole])
+        if len([c for c in rest.decompose() if c.volume() >= 0.5]) > n_host:
+            leftover("islands")
+            continue
+        holes.append(hole)
+        out.append((sp._to_trimesh(piece), st))
+        made.append(piece)
+        if why is not None:
+            why.append((st, round(a_tot, 1), f"inlay d={depth}"))
+    # pittura rimasta: non conta quella che sta gia' su una piastrina (i
+    # fianchi di una scritta in rilievo dipinta sono dentro la piastrina)
+    if left_idx:
+        rest = np.concatenate(left_idx)
+        if made:
+            from scipy.spatial import cKDTree
+
+            pts = []
+            for t, _e in out:
+                n_pts = int(min(200000, max(500, t.area / 0.05)))
+                pts.append(trimesh.sample.sample_surface(t, n_pts, seed=1)[0])
+            d, _i = cKDTree(np.concatenate(pts)).query(leaves[rest].mean(axis=1))
+            rest = rest[d > 0.4]
+        for st in np.unique(states[rest]):
+            left[int(st)] = float(area[rest][states[rest] == st].sum())
+    return out, left
+
+
+def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int, str], Dict[str, object]]:
     from . import overhangs as oh
 
     try:
@@ -110,8 +398,6 @@ def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int,
               if "Metadata/model_settings.config" in names else "")
         prusa = (zf.read("Metadata/Slic3r_PE_model.config").decode("utf-8", "ignore")
                  if "Metadata/Slic3r_PE_model.config" in names else "")
-        painted = any(n.endswith(".model") and (b"paint_color" in zf.read(n) or b"mmu_segmentation" in zf.read(n))
-                      for n in names)
         colors = _3mf_colors(zf, names)
 
         obj_ext: Dict[str, int] = {}
@@ -143,23 +429,23 @@ def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int,
             raise ColorSplitError("Progetto 3MF non leggibile.") from exc
         root = reader.docs[root_path + "#root"][""]
 
-        def walk(path: str, oid: str, depth: int, top: Optional[str], ext: int) -> List[Tuple[np.ndarray, int]]:
+        def walk(path: str, oid: str, depth: int, top: Optional[str], ext: int) -> list:
             obj = reader.objects(path).get(oid)
             if obj is None or depth > 8:
                 return []
-            out: List[Tuple[np.ndarray, int]] = []
+            out: list = []
             for child in obj:
                 kind = oh._local(child.tag)
                 if kind == "mesh":
-                    t = reader._mesh(child)
+                    t, paint = _mesh_paint(child)
                     if not len(t):
                         continue
                     if depth == 0 and oid in pvol:
                         for first, last, e in pvol[oid]:
                             if last >= first:
-                                out.append((t[first:last + 1], e))
+                                out.append((t[first:last + 1], e, paint and paint[first:last + 1]))
                     else:
-                        out.append((t, ext))
+                        out.append((t, ext, paint))
                 elif kind == "components":
                     for comp in child:
                         if oh._local(comp.tag) != "component":
@@ -172,25 +458,67 @@ def _load_3mf(data: bytes) -> Tuple[List[Tuple[trimesh.Trimesh, int]], Dict[int,
                             e = part_ext.get((oid, cid), ext)
                         sub = oh._attr(comp, "path") or path
                         mtx = oh._matrix(comp.get("transform"))
-                        out.extend((sp._world(t, mtx), ee)
-                                   for t, ee in walk(sub, cid, depth + 1, top or oid, e))
+                        out.extend((sp._world(t, mtx), ee, pp)
+                                   for t, ee, pp in walk(sub, cid, depth + 1, top or oid, e))
             return out
 
         bodies: List[Tuple[trimesh.Trimesh, int]] = []
+        info = no_paint()
+        inlays: List[Tuple[trimesh.Trimesh, int]] = []
         for el in root.iter():
             if oh._local(el.tag) != "item" or el.get("printable") == "0":
                 continue
             oid = el.get("objectid", "")
             mtx = oh._matrix(el.get("transform"))
-            for t, e in walk(root_path, oid, 0, None, obj_ext.get(oid, 1)):
-                w = sp._world(t, mtx).reshape(-1, 3)
-                mesh = trimesh.Trimesh(vertices=w, faces=np.arange(len(w)).reshape(-1, 3), process=False)
-                bodies.append((sp._clean(mesh), e))
+            for t, e, paint in walk(root_path, oid, 0, None, obj_ext.get(oid, 1)):
+                wt = sp._world(t, mtx)
+                w = wt.reshape(-1, 3)
+                mesh = sp._clean(trimesh.Trimesh(vertices=w, faces=np.arange(len(w)).reshape(-1, 3), process=False))
+                bodies.append((mesh, e))
+                if paint and any(paint):
+                    info["any"] = True
+                    leaves, states = _painted_leaves(wt, paint)
+                    got, left = paint_inlays(mesh, e, leaves, states)
+                    inlays.extend(got)
+                    for k, v in left.items():
+                        info["left"][k] = info["left"].get(k, 0.0) + v
+        bodies.extend(inlays)
+        info["inlays"] = {e for _m, e in inlays}
     if not bodies:
         raise ColorSplitError("Il progetto non contiene modelli 3D (forse è già preparato per la stampa).")
     for _m, e in bodies:
         colors.setdefault(e, "#F5F5F5" if e == 1 else "#808080")
-    return bodies, colors, painted
+    return bodies, colors, info
+
+
+def _mesh_paint(mesh) -> Tuple[np.ndarray, Optional[List[Optional[str]]]]:
+    """Triangoli di un <mesh> con la loro pittura (None se non e' dipinto)."""
+    from . import overhangs as oh
+
+    vs = ts = None
+    for child in mesh:
+        name = oh._local(child.tag)
+        if name == "vertices":
+            vs = child
+        elif name == "triangles":
+            ts = child
+    if vs is None or ts is None or len(vs) == 0 or len(ts) == 0:
+        return np.zeros((0, 3, 3)), None
+    verts = np.array([(e.get("x"), e.get("y"), e.get("z")) for e in vs], dtype=float)
+    faces = np.array([(e.get("v1"), e.get("v2"), e.get("v3")) for e in ts], dtype=np.int64)
+    paint: List[Optional[str]] = []
+    found = False
+    for e in ts:
+        code = e.get("paint_color")
+        if code is None:
+            for k, v in e.attrib.items():
+                if k.endswith("mmu_segmentation"):
+                    code = v
+                    break
+        if code:
+            found = True
+        paint.append(code or None)
+    return verts[faces], (paint if found else None)
 
 
 def _3mf_colors(zf: zipfile.ZipFile, names: set) -> Dict[int, str]:
@@ -257,6 +585,13 @@ def _contact(a, b, d: float = 0.1) -> float:
     if a.is_empty() or b.is_empty() or a.min_gap(b, 0.3) > 0.05:
         return 0.0
     return (_dilate(a, d) ^ b).volume() / d
+
+
+def _no_slivers(m):
+    """Toglie le schegge di volume quasi nullo che lasciano le booleane."""
+    comps = m.decompose()
+    keep = [c for c in comps if c.volume() >= 0.5]
+    return m if len(keep) == len(comps) else _union(keep)
 
 
 def _size(m) -> Tuple[float, float, float]:
@@ -331,9 +666,19 @@ def _tenon(lower, upper, z: float, clear: float):
     return lower, upper, direction, p.area() / c.area()
 
 
+def _near(host, piece, pad: float):
+    """La parte dell'ospite attorno al pezzo (le prove costano meno)."""
+    mf = _mf()
+    b = piece.bounding_box()
+    box = mf.Manifold.cube((b[3] - b[0] + 2 * pad, b[4] - b[1] + 2 * pad, b[5] - b[2] + 2 * pad)
+                           ).translate((b[0] - pad, b[1] - pad, b[2] - pad))
+    return host ^ box
+
+
 def _insert_dir(piece, host) -> Optional[str]:
     """Da che parte si infila un pezzo incassato nella sua sede."""
     sz = _size(piece)
+    host = _near(host, piece, max(sz) + 1.0)
     for name, v, ext in (("alto", (0, 0, 1), sz[2]), ("basso", (0, 0, -1), sz[2]),
                          ("destra", (1, 0, 0), sz[0]), ("sinistra", (-1, 0, 0), sz[0]),
                          ("dietro", (0, 1, 0), sz[1]), ("davanti", (0, -1, 0), sz[1])):
@@ -449,28 +794,34 @@ def _stl(m: trimesh.Trimesh) -> bytes:
 # ------------------------------------------------------------ divisione
 
 def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
-          bed: Tuple[float, float, float], clear: float = CLEAR, painted: bool = False) -> Dict[str, object]:
+          bed: Tuple[float, float, float], clear: float = CLEAR,
+          painted: Optional[Dict[str, object]] = None) -> Dict[str, object]:
+    paint = painted or no_paint()
+    inlay_exts = set(paint.get("inlays") or ())
     by: Dict[int, list] = {}
     for mesh, e in bodies:
         by.setdefault(e, []).append(_solid(mesh))
     solids = {e: _union(ms) for e, ms in by.items()}
     solids = {e: s for e, s in solids.items() if not s.is_empty() and s.volume() > 0.01}
     if len(solids) < 2:
-        if painted:
+        if paint.get("any"):
             raise ColorSplitError(
-                "I colori di questo modello sono dipinti sulla superficie, non sono pezzi separati: "
-                "per ora OrcaForge divide solo i modelli con una parte per colore.")
+                "I colori di questo modello sono dipinti su superfici curve (o in zone troppo sottili): "
+                "per ora OrcaForge trasforma in pezzi solo i colori dipinti sulle facce piatte.")
         raise ColorSplitError("Il modello ha un colore solo: non c'è niente da dividere.")
     if len(solids) > MAX_COLORS:
         raise ColorSplitError(f"Il modello ha {len(solids)} colori: al massimo {MAX_COLORS}.")
     notes: List[Dict[str, object]] = []
-    if painted:
-        notes.append({"code": "painted"})
+    for e, a in sorted((paint.get("left") or {}).items()):
+        if a >= 1.0:
+            notes.append({"code": "painted", "piece": e, "area": round(a)})
+    if inlay_exts:
+        notes.append({"code": "inlay", "pieces": sorted(inlay_exts)})
 
     # 1. pezzi che non si sovrappongono: dove due colori si compenetrano
     # vince il piu' piccolo (scritte affondate nella base), il grande
-    # tiene la sede
-    order = sorted(solids, key=lambda e: solids[e].volume())
+    # tiene la sede. Le piastrine dei colori dipinti vincono sempre.
+    order = sorted(solids, key=lambda e: (e not in inlay_exts, solids[e].volume()))
     embedded: set = set()      # (pezzo, ospite)
     for i, small in enumerate(order):
         for big in order[i + 1:]:
@@ -484,6 +835,8 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
     for e in list(order):
         keep = []
         for comp in solids[e].decompose():
+            if comp.volume() < 0.5:
+                continue          # schegge delle booleane
             if not _tiny(comp):
                 keep.append(comp)
                 continue
@@ -502,16 +855,32 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
         raise ColorSplitError("Dopo aver tolto i dettagli troppo piccoli resta un colore solo.")
 
     joints: Dict[Tuple[int, int], str] = {}
-    # 3. incassati: la sede si allarga del gioco (di lato rispetto a dove si infila)
+    # 3. incassati: la sede si allarga del gioco (di lato rispetto a dove si
+    # infila), pezzo per pezzo: ognuno ha la sua direzione
     for piece, host in sorted(embedded):
-        way = _insert_dir(solids[piece], solids[host])
-        if way is None:
+        ways: Dict[str, int] = {}
+        blocked = 0
+        holes = []
+        for comp in solids[piece].decompose():
+            if comp.min_gap(solids[host], 0.3) > 0.05:
+                continue
+            way = _insert_dir(comp, solids[host])
+            if way is None:
+                blocked += 1
+                continue
+            ways[way] = ways.get(way, 0) + 1
+            dirs = "xy" if way in ("alto", "basso") else ("yz" if way in ("destra", "sinistra") else "xz")
+            holes.append(_dilate(comp, clear, dirs))
+        if holes:
+            solids[host] = solids[host] - _union(holes)
+        if blocked:
             notes.append({"code": "blocked", "piece": piece, "into": host})
+        if ways:
+            joints[(piece, host)] = "press:" + max(ways, key=lambda w: ways[w])
+        elif blocked:
             joints[(piece, host)] = "glue"
-            continue
-        dirs = "xy" if way in ("alto", "basso") else ("yz" if way in ("destra", "sinistra") else "xz")
-        solids[host] = solids[host] - _dilate(solids[piece], clear, dirs)
-        joints[(piece, host)] = "press:" + way
+
+    solids = {e: _no_slivers(s) for e, s in solids.items()}
 
     # 4. appoggiati su un piano orizzontale: tenone e sede
     keys = sorted(solids)
@@ -568,6 +937,7 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
         rest.remove(e)
 
     # 5b. pezzi per colore, orientati e disposti sul piatto
+    solids = {e: _no_slivers(s) for e, s in solids.items()}
     out_colors = []
     assembled = []
     lo = min(s.bounding_box()[2] for s in solids.values())

@@ -40,7 +40,7 @@ def test_legge_le_parti_con_il_loro_colore():
     bodies, cols, painted = cs.load([(data, "prova.3mf")])
     assert sorted(e for _m, e in bodies) == [1, 2]
     assert cols[1] == "#FFFFFF" and cols[2] == "#000000"
-    assert painted is False
+    assert painted["any"] is False and not painted["inlays"]
 
 
 def test_scritte_incassate_entrano_a_pressione_e_il_puntino_resta_della_base():
@@ -160,3 +160,98 @@ def test_esempio_targhetta_mostra_tutti_e_due_gli_incastri():
     assert {"piece": 2, "into": 1, "how": "press"} in res["joints"]    # cuore nella base
     assert {"piece": 3, "into": 1, "how": "tenon"} in res["joints"]    # cornice sopra
     assert res["notes"] == []
+
+
+# ------------------------------------------------------------ fase 2a: colori dipinti
+
+def _painted_project(mesh, paint_of_face, colors=("#FFFFFF", "#000000")):
+    """3MF con la pittura di Bambu Studio sui triangoli (attributo paint_color)."""
+    import re
+    import zipfile
+
+    data = color_export.write_3mf([("pezzo", 0, mesh.vertices.tolist(), mesh.faces.tolist())],
+                                  {i: c for i, c in enumerate(colors)}, assembly_name="prova")
+    zin = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as zout:
+        for item in zin.infolist():
+            raw = zin.read(item.filename)
+            if item.filename.endswith(".model") and b"<triangle " in raw:
+                txt = raw.decode("utf-8")
+                k = iter(range(len(mesh.faces)))
+
+                def add(m):
+                    code = paint_of_face(next(k))
+                    return m.group(0) if not code else m.group(0).replace("<triangle ", f'<triangle paint_color="{code}" ')
+                raw = re.sub(r"<triangle [^>]*>", add, txt).encode("utf-8")
+            zout.writestr(item, raw)
+    return out.getvalue()
+
+
+def _fine_box(size, at, n=3):
+    b = _box(size, at)
+    for _ in range(n):
+        b = b.subdivide()
+    return b
+
+
+def test_decodifica_della_pittura():
+    import numpy as np
+
+    tri = np.array([[0.0, 0, 0], [8, 0, 0], [0, 8, 0]])
+    assert [s for _t, s in cs.decode_paint(tri, "8")] == [2]
+    assert [s for _t, s in cs.decode_paint(tri, "0C")] == [3]
+    assert [s for _t, s in cs.decode_paint(tri, "3C")] == [6]
+    # diviso in quattro (letto dall'ultimo carattere): figli dall'ultimo al primo
+    leaves = cs.decode_paint(tri, "48883")
+    assert len(leaves) == 4
+    corner = [t for t, s in leaves if s == 1]
+    assert len(corner) == 1 and any(np.allclose(v, tri[0]) for v in corner[0])
+    # una stringa vera (fischietto di MakerWorld): le foglie coprono il triangolo
+    code = "000088838808308003388083880830800033008003003388083880830800033880838808308000330800030003300080030030033"
+    leaves = cs.decode_paint(tri, code)
+    area = sum(np.linalg.norm(np.cross(t[1] - t[0], t[2] - t[0])) / 2 for t, _s in leaves)
+    assert len(leaves) > 10 and abs(area - 32.0) < 1e-6
+    assert cs.decode_paint(tri, "3") == []          # troncata: niente pittura, come PrusaSlicer
+
+
+def test_colore_dipinto_su_una_faccia_piatta_diventa_una_piastrina():
+    plate = _fine_box((40, 40, 5), (0, 0, 0))
+    t = plate.triangles
+    top = plate.face_normals[:, 2] > 0.99
+    inside = ((abs(t[:, :, 0] - 20) <= 10.01) & (abs(t[:, :, 1] - 20) <= 10.01)).all(axis=1)
+    data = _painted_project(plate, lambda i: "8" if top[i] and inside[i] else None)
+    bodies, cols, info = cs.load([(data, "prova.3mf")])
+    assert info["any"] and info["inlays"] == {2}
+    res = cs.build(bodies, cols, BED, painted=info)
+    assert res["joints"] == [{"piece": 2, "into": 1, "how": "press"}]
+    assert res["steps"][1]["from"] == "alto"
+    assert any(n["code"] == "inlay" for n in res["notes"])
+    sol = _solids(res)
+    # piastrina 2 mm sotto la faccia, a filo; nel pezzo bianco la sede (col gioco)
+    b = sol[2].bounding_box()
+    assert abs(b[5] - 5.0) < 1e-3 and abs(b[2] - 3.0) < 1e-3
+    assert 19.9 < b[3] - b[0] < 20.1
+    assert sol[1].volume() < 40 * 40 * 5 - (b[3] - b[0]) * (b[4] - b[1]) * 2
+    assert len(sol[1].decompose()) == 1
+
+
+def test_pittura_su_superficie_curva_resta_in_nota():
+    cyl = trimesh.creation.cylinder(radius=10, height=20, sections=48)
+    cyl.apply_translation((0, 0, 10))
+    for _ in range(3):
+        cyl = cyl.subdivide()
+    side = abs(cyl.face_normals[:, 2]) < 0.1
+    band = (cyl.triangles_center[:, 2] > 8) & (cyl.triangles_center[:, 2] < 12)
+    data = _painted_project(cyl, lambda i: "8" if side[i] and band[i] else None)
+    bodies, cols, info = cs.load([(data, "prova.3mf")])
+    assert info["any"] and not info["inlays"] and info["left"].get(2, 0) > 50
+    with pytest.raises(cs.ColorSplitError, match="superfici curve"):
+        cs.build(bodies, cols, BED, painted=info)
+
+
+def test_il_gioco_segue_la_prova_degli_incastri():
+    assert cs.fit_clear(0.0) == cs.CLEAR
+    assert cs.fit_clear(-0.1) == pytest.approx(cs.CLEAR / 2)
+    assert cs.fit_clear(0.2) == pytest.approx(cs.CLEAR * 2)
+    assert cs.fit_clear(-0.5) == 0.05

@@ -1588,7 +1588,9 @@ export const LESSONS: Lesson[] = [
       "Se dividi il modello in un pezzo per colore, ogni pezzo si stampa con un filamento solo: niente cambi, niente spurgo, e basta una stampante a un colore.",
       "OrcaForge fa da solo gli incastri: dove un colore è incassato nell'altro lascia la sede, dove un colore appoggia sull'altro fa un dente e il suo incavo, con un piccolo gioco (circa 0,15 mm per lato).",
       "Funziona bene con zone di colore grandi (insegne, scritte, personaggi a blocchi). I dettagli minuscoli restano del colore vicino e si colorano dopo; dove i pezzi si toccano solo di lato serve la colla.",
-      "Per ora si dividono i modelli con una parte per colore. I colori dipinti sulla superficie (il «pennello» di Bambu Studio e OrcaSlicer) non sono ancora pezzi a sé.",
+      "Anche i colori dipinti con il «pennello» di Bambu Studio e OrcaSlicer: se la pittura sta su una faccia piatta diventa una piastrina di 1-2 mm che entra a pressione nella sua sede, a filo. Nei pezzi sottili (sottobicchieri, biglietti) la piastrina attraversa tutto lo spessore, come un puzzle.",
+      "La pittura su superfici curve (lo scafo di una barchetta, il corpo di un personaggio) per ora resta del colore del pezzo: OrcaForge ti dice dove e quanta, così la ritocchi a mano.",
+      "Se gli incastri vengono larghi o stretti, fai la «Prova degli incastri» per la tua stampante: OrcaForge corregge da solo anche il gioco dei pezzi a colori.",
     ],
     tool: { to: "/fdm?tab=percolore", label: "Apri «Un colore per pezzo»" },
     steps: [
@@ -1638,6 +1640,16 @@ export const LESSONS: Lesson[] = [
         ],
         correct: 0,
         explain: "Si toglie un velo di plastica a mano; la Prova degli incastri regola il gioco sulla tua stampante, così le prossime volte entra giusto.",
+      },
+      {
+        q: "Hai dipinto una scritta rossa sulla faccia piatta di un'insegna bianca. Cosa diventa?",
+        options: [
+          "Una piastrina rossa sottile che entra a pressione nella sua sede, a filo con l'insegna",
+          "Niente: i colori dipinti non si possono dividere",
+          "Un pezzo rosso da incollare sopra l'insegna, in rilievo",
+        ],
+        correct: 0,
+        explain: "Sulle facce piatte la zona dipinta diventa una piastrina di 1-2 mm e nell'insegna resta la sua sede, con il gioco giusto: dopo il montaggio è a filo, come prima.",
       },
     ],
     make: "Stampa un'insegna o un portachiavi a due colori come due pezzi, uno per colore, e montali.",
