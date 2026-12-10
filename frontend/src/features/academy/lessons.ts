@@ -1591,6 +1591,7 @@ export const LESSONS: Lesson[] = [
       "Anche i colori dipinti con il «pennello» di Bambu Studio e OrcaSlicer: se la pittura sta su una faccia piatta diventa una piastrina di 1-2 mm che entra a pressione nella sua sede, a filo. Nei pezzi sottili (sottobicchieri, biglietti) la piastrina attraversa tutto lo spessore, come un puzzle.",
       "Se è dipinta un'intera faccia orizzontale (il fondo di un fischietto) o una fascia tutt'attorno (le strisce di un cono), il modello si taglia a strati: ogni fetta è un pezzo, impilato sugli altri con dente e incavo, o incollato se le pareti sono sottili.",
       "Le macchie di colore su superfici curve (un occhio sullo scafo di una barchetta) per ora restano del colore del pezzo: FabCompass ti dice quanta pittura resta, così la ritocchi a mano.",
+      "Su una stampante a più colori puoi anche mettere i pezzi di colori diversi sullo stesso piatto. «Un oggetto alla volta»: la stampante finisce i pezzi di un colore e passa al successivo, un solo cambio filamento per colore; fra i gruppi lascia lo spazio della testina, così scendendo non urta i pezzi già finiti, e solo l'ultimo gruppo può essere più alto della barra della testina. «Strato per strato» c'è solo sulle stampanti a cambio testina (come la U1): con un ugello solo e l'AMS cambierebbe filamento a ogni strato.",
       "Se gli incastri vengono larghi o stretti, fai la «Prova degli incastri» per la tua stampante: FabCompass corregge da solo anche il gioco dei pezzi a colori.",
     ],
     tool: { to: "/fdm?tab=percolore", label: "Apri «Un colore per pezzo»" },
@@ -1602,6 +1603,16 @@ export const LESSONS: Lesson[] = [
       "Monta i pezzi a secco: se un dente entra troppo duro, passaci sopra la carta vetrata fine.",
     ],
     quiz: [
+      {
+        q: "Hai una stampante con AMS (un ugello solo) e vuoi i pezzi di tre colori sullo stesso piatto. Quale modo scegli?",
+        options: [
+          "«Un oggetto alla volta»: un cambio filamento per colore",
+          "«Strato per strato»: così i pezzi stanno più vicini",
+          "Nessuno: con l'AMS si stampa solo un colore per piatto",
+        ],
+        correct: 0,
+        explain: "Strato per strato, con un ugello solo, cambierebbe filamento a ogni strato: è proprio lo spreco che dividere per colori evita. Un oggetto alla volta cambia una volta per colore.",
+      },
       {
         q: "Perché conviene stampare un colore per pezzo invece che tutto insieme?",
         options: [

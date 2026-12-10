@@ -920,6 +920,112 @@ def _stl(m: trimesh.Trimesh) -> bytes:
     return m.export(file_type="stl")
 
 
+# ------------------------------------------------- piatti con più colori
+# (2026-12-10, richiesta dell'utente) Sulle stampanti multicolore i pezzi
+# di colori diversi possono andare sullo stesso piatto:
+# - "oggetti": OrcaSlicer stampa un oggetto alla volta (print_sequence
+#   "by object"); ogni colore e' UN gruppo di pezzi vicini, cosi' si cambia
+#   filamento una volta per colore. Fra i gruppi serve lo spazio della
+#   testina (extruder_clearance del profilo) e solo l'ultimo gruppo puo'
+#   superare l'altezza della barra (extruder_clearance_height_to_rod).
+# - "strati": stampa normale strato per strato, solo per le stampanti a
+#   cambio testina (con un ugello solo, AMS, sarebbe un cambio per strato).
+
+MIXED_MODES = ("oggetti", "strati")
+
+
+def _clusters(pieces: List[trimesh.Trimesh], bed: Tuple[float, float]) -> List[trimesh.Trimesh]:
+    """I pezzi di un colore in gruppi compatti (quasi quadrati), il meno
+    possibile: piu' gruppi solo se non stanno in uno grande come il piatto."""
+    full = (bed[0] - 2 * MARGIN, bed[1] - 2 * MARGIN)
+    big = max(max(min(p.extents[0], p.extents[1]), 1.0) for p in pieces)
+    area = sum((p.extents[0] + GAP) * (p.extents[1] + GAP) for p in pieces)
+    side = max(big, math.sqrt(area * 1.25))
+    while side < min(full):
+        try:
+            out = _plates(pieces, (side + 2 * MARGIN, side + 2 * MARGIN))
+        except ColorSplitError:
+            out = []
+        if len(out) == 1:
+            return out
+        side *= 1.15
+    return _plates(pieces, bed)
+
+
+def mixed_plates(res: Dict[str, object], bed: Tuple[float, float], mode: str, tools: int,
+                 clearance: float, rod: float) -> List[Dict[str, object]]:
+    """Piatti misti: [{"groups": [(ext, mesh gia' al suo posto)], "colors":
+    [ext nell'ordine di stampa], "size": [w, d]}]. Ogni piatto ha al massimo
+    `tools` colori; in "oggetti" i gruppi sono distanziati di `clearance` e
+    al massimo uno e' piu' alto di `rod`."""
+    from .plate import _maxrects
+
+    if mode not in MIXED_MODES:
+        raise ColorSplitError("Modo di stampa sconosciuto.")
+    tools = max(1, int(tools))
+    space = clearance + 2.0 if mode == "oggetti" else GAP
+    W, D = bed[0] - 2 * MARGIN + space, bed[1] - 2 * MARGIN + space
+    groups: List[Tuple[int, trimesh.Trimesh]] = []
+    for c in res["colors"]:  # type: ignore[union-attr]
+        for g in _clusters(c["parts"], bed):
+            groups.append((c["ext"], g))
+    tall = lambda g: mode == "oggetti" and g.extents[2] > rod - 0.5  # noqa: E731
+    plates: List[List[Tuple[int, trimesh.Trimesh]]] = []
+
+    def fits(pl) -> Optional[list]:
+        if len({e for e, _ in pl}) > tools or sum(tall(g) for _, g in pl) > 1:
+            return None
+        pos = _maxrects([(g.extents[0] + space, g.extents[1] + space) for _, g in pl], W, D)
+        return None if any(p is None for p in pos) else pos
+
+    # i gruppi piu' grandi per primi, ognuno nel primo piatto dove sta
+    for e, g in sorted(groups, key=lambda x: -x[1].extents[0] * x[1].extents[1]):
+        for pl in plates:
+            if fits(pl + [(e, g)]) is not None:
+                pl.append((e, g))
+                break
+        else:
+            plates.append([(e, g)])
+    out = []
+    order = [c["ext"] for c in res["colors"]]  # type: ignore[union-attr]
+    for pl in plates:
+        # ordine di stampa: un colore dopo l'altro, il gruppo alto per ultimo
+        last = next((e for e, g in pl if tall(g)), None)
+        cols = sorted({e for e, _ in pl}, key=lambda e: (e == last, order.index(e)))
+        pl.sort(key=lambda x: (cols.index(x[0]), tall(x[1])))
+        pos = fits(pl)
+        placed = []
+        for (e, g), (x, y, rot) in zip(pl, pos):
+            q = g.copy()
+            if rot:
+                q.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (0, 0, 1)))
+            q.apply_translation((x - q.bounds[0][0], y - q.bounds[0][1], -q.bounds[0][2]))
+            placed.append((e, q))
+        allm = trimesh.util.concatenate([q for _, q in placed])
+        cx, cy = allm.bounds[0][:2] + allm.extents[:2] / 2
+        for _, q in placed:
+            q.apply_translation((-cx, -cy, 0))
+        out.append({"groups": placed, "colors": cols,
+                    "size": [round(float(allm.extents[0]), 1), round(float(allm.extents[1]), 1)],
+                    "tall": last is not None})
+    return out
+
+
+def mixed_3mf(plate: Dict[str, object], colors: Dict[int, str]) -> bytes:
+    """3MF del piatto misto: un oggetto per gruppo, un filamento per colore
+    (1 = primo colore stampato)."""
+    from .color_export import write_3mf_plate
+
+    cols: List[int] = plate["colors"]  # type: ignore[assignment]
+    groups = []
+    for k, (e, m) in enumerate(plate["groups"]):  # type: ignore[union-attr]
+        name = f"{color_name(colors.get(e, '#808080'))} {k + 1}"
+        c = m.bounds[0][:2] + m.extents[:2] / 2
+        v = (m.vertices - [c[0], c[1], 0]).tolist()
+        groups.append((name, [(name, cols.index(e), v, m.faces.tolist())], (float(c[0]), float(c[1]))))
+    return write_3mf_plate(groups, {i: colors.get(e, "#808080") for i, e in enumerate(cols)})
+
+
 # ------------------------------------------------------------ divisione
 
 def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
@@ -1091,6 +1197,7 @@ def build(bodies: List[Tuple[trimesh.Trimesh, int]], colors: Dict[int, str],
             "volume_cm3": round(vol, 2), "grams": round(vol * DENSITY, 1),
             "plates": [_stl(p) for p in plates],
             "plate_sizes": [[round(float(v), 1) for v in p.extents] for p in plates],
+            "parts": [_orient(c) for c in comps],     # per i piatti misti (non va nell'API)
         })
         whole = sp._to_trimesh(s)
         boom = whole.copy()

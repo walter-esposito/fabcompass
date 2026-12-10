@@ -3042,11 +3042,26 @@ async def fdm_colorsplit_preview(files: List[UploadFile] = File(...), machine_id
     # rondine data dalla prova degli incastri (0,2 -> 0,1 mm: 0,15 -> 0,075)
     clear = fdm_colorsplit.fit_clear(fdm_calib.joint_fit(machine_id).get("dovetail", 0.0))
 
+    machine = MACHINES[machine_id]
+
     def run() -> dict:
         bodies, colors, painted = fdm_colorsplit.load(datas)
         if scale != 1:
             fdm_colorsplit.scale_bodies(bodies, scale)
-        return fdm_colorsplit.build(bodies, colors, bed, clear, painted)
+        res = fdm_colorsplit.build(bodies, colors, bed, clear, painted)
+        # piatti con più colori insieme (2026-12-10): solo stampanti multicolore;
+        # "strati" solo a cambio testina (con l'AMS sarebbe un cambio per strato)
+        mix = _mixing_info(machine)
+        res["mix"] = {"tools": int(mix.get("tools") or 1) if mix.get("available") else 1,
+                      "toolchanger": bool(mix.get("available") and mix.get("toolchanger"))}
+        res["mixed"] = {}
+        if res["mix"]["tools"] >= 2 and len(res["colors"]) >= 2:
+            radius, rod = _seq_clearance(machine)
+            modes = ["oggetti"] + (["strati"] if res["mix"]["toolchanger"] else [])
+            for mode in modes:
+                res["mixed"][mode] = fdm_colorsplit.mixed_plates(
+                    res, (bed[0], bed[1]), mode, res["mix"]["tools"], radius, rod)
+        return res
 
     try:
         res = await asyncio.to_thread(run)
@@ -3071,7 +3086,35 @@ async def fdm_colorsplit_preview(files: List[UploadFile] = File(...), machine_id
         } for c in res["colors"]],
         "assembled": [{"ext": a["ext"], "hex": a["hex"], "stl_b64": b64(a["stl"]),
                        "exploded_b64": b64(a["exploded"])} for a in res["assembled"]],
+        "mix": res["mix"],
+        "mixed": {mode: [{
+            "colors": pl["colors"], "size": pl["size"], "tall": pl["tall"],
+            "groups": [{"ext": e, "stl_b64": b64(fdm_colorsplit._stl(m))} for e, m in pl["groups"]],
+        } for pl in plates] for mode, plates in res["mixed"].items()},
     }
+
+
+def _seq_clearance(machine) -> tuple:
+    """Spazio della testina per la stampa un oggetto alla volta, dal profilo
+    OrcaSlicer della stampante: (raggio attorno all'ugello, altezza della
+    barra/carrello sopra l'ugello). Senza profilo: valori prudenti."""
+    radius, rod = 75.0, 20.0
+    exe = fdm_slicer.find_slicer(machine)
+    system = _machine_system(machine)
+    root = fdm_presets.resources_dir(exe) if exe else None
+    if system and root:
+        try:
+            m = fdm_presets.flatten(root, str(system["vendor"]), "machine", str(system["machine"]))
+            num = lambda k: float(str(m.get(k) or 0).split(",")[0] or 0)  # noqa: E731
+            r = max(num("extruder_clearance_radius"), num("extruder_clearance_max_radius"))
+            h = num("extruder_clearance_height_to_rod")
+            if r > 0:
+                radius = r
+            if h > 0:
+                rod = h
+        except (fdm_presets.PresetError, ValueError):
+            pass
+    return radius, rod
 
 
 @app.get("/api/fdm/colorsplit/sample")
@@ -3084,8 +3127,11 @@ async def fdm_colorsplit_sample() -> Response:
 
 class _ColorSplitJobBody(BaseModel):
     id: str
-    ext: int
+    ext: int = 0
     plate: int = 0
+    # "colore" = un piatto per colore (ext + plate); "oggetti"/"strati" =
+    # piatto misto numero `plate` (2026-12-10)
+    mode: str = "colore"
     machine_id: str
     filament_preset: Optional[str] = None
 
@@ -3098,6 +3144,8 @@ async def fdm_colorsplit_job(body: _ColorSplitJobBody) -> dict:
     if cached is None:
         raise HTTPException(status_code=410, detail="La divisione non c'è più (FabCompass è stato riavviato): "
                                                     "torna al passo dei pezzi e rifalla.")
+    if body.mode != "colore":
+        return await _colorsplit_mixed_job(body, cached)
     col = next((c for c in cached["res"]["colors"] if c["ext"] == body.ext), None)
     if col is None or not 0 <= body.plate < len(col["plates"]):
         raise HTTPException(status_code=404, detail="Piatto non trovato.")
@@ -3109,6 +3157,41 @@ async def fdm_colorsplit_job(body: _ColorSplitJobBody) -> dict:
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_bytes, col["plates"][body.plate])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+async def _colorsplit_mixed_job(body: _ColorSplitJobBody, cached: dict) -> dict:
+    """Piatto con più colori: un oggetto alla volta ("oggetti") o strato per
+    strato ("strati", solo stampanti a cambio testina)."""
+    res = cached["res"]
+    plates = res.get("mixed", {}).get(body.mode)
+    if plates is None:
+        raise HTTPException(status_code=422, detail=(
+            "Con questa stampante i colori non si possono stampare insieme in questo modo: "
+            "scegli «Un piatto per colore»."))
+    if not 0 <= body.plate < len(plates):
+        raise HTTPException(status_code=404, detail="Piatto non trovato.")
+    machine = MACHINES[body.machine_id]
+    pl = plates[body.plate]
+    colors = {c["ext"]: c["hex"] for c in res["colors"]}
+    data = await asyncio.to_thread(fdm_colorsplit.mixed_3mf, pl, colors)
+    seq = "by object" if body.mode == "oggetti" else "by layer"
+    overrides = await asyncio.to_thread(
+        _with_presets, machine, {"process_set": {"print_sequence": seq}}, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    suffix = "" if len(plates) == 1 else f"_{body.plate + 1}"
+    design_name = f"fdm_{job_id}_{cached['stem']}_colori{suffix}.3mf"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, data)
     job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
               machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides

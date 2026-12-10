@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api, type ColorSplitPreview, type ColorSplitNote, type ColorSplitStep } from "../../api/client";
+import { api, type ColorSplitMode, type ColorSplitPreview, type ColorSplitNote, type ColorSplitStep } from "../../api/client";
 import Wizard from "../../components/Wizard";
 import BusyIndicator from "../../components/BusyIndicator";
 import StlPreview from "./StlPreview";
@@ -41,6 +41,10 @@ export default function ColorSplitGenerator() {
   const [exploded, setExploded] = useState(true);
   const [plate, setPlate] = useState<{ ext: number; plate: number } | null>(null);
   const [done, setDone] = useState<Record<string, boolean>>({});
+  // come si stampa (2026-12-10): un piatto per colore, o tutti i colori
+  // insieme sulle multicolore (un oggetto alla volta / strato per strato)
+  const [mode, setMode] = useState<"colore" | ColorSplitMode>("colore");
+  const [mixedPlate, setMixedPlate] = useState(0);
 
   useEffect(() => {
     api
@@ -72,6 +76,8 @@ export default function ColorSplitGenerator() {
         if (!alive) return;
         setPreview(p);
         setPlate(p.colors[0] ? { ext: p.colors[0].ext, plate: 0 } : null);
+        setMode(p.mixed.oggetti ? "oggetti" : "colore");
+        setMixedPlate(0);
       })
       .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => alive && setBusy(false));
@@ -161,6 +167,44 @@ export default function ColorSplitGenerator() {
   );
   const cur = plates.find((x) => plate && x.c.ext === plate.ext && x.i === plate.plate);
   const totalGrams = (preview?.colors ?? []).reduce((s, c) => s + c.grams, 0);
+  const mixedPlates = mode === "colore" ? [] : (preview?.mixed[mode] ?? []);
+  const mp = mixedPlates[mixedPlate];
+  const mpParts = useMemo(
+    () => (mp ? mp.groups.map((g) => ({ stlB64: g.stl_b64, colorHex: byExt.get(g.ext)?.hex ?? "#888" })) : []),
+    [mp, byExt],
+  );
+  const singlePlates = plates.length;
+  const modeChoices: { id: "colore" | ColorSplitMode; label: string; desc: string }[] = preview
+    ? [
+        {
+          id: "colore",
+          label: t("Un piatto per colore"),
+          desc: t("{{n}} piatti, un filamento alla volta. Va bene su ogni stampante.", { n: singlePlates }),
+        },
+        ...(preview.mixed.oggetti
+          ? [
+              {
+                id: "oggetti" as const,
+                label: t("Tutti i colori insieme, un oggetto alla volta"),
+                desc: t("{{n}} piatti. La stampante finisce i pezzi di un colore e passa al successivo: un cambio filamento per colore.", {
+                  n: preview.mixed.oggetti.length,
+                }),
+              },
+            ]
+          : []),
+        ...(preview.mixed.strati
+          ? [
+              {
+                id: "strati" as const,
+                label: t("Tutti i colori insieme, strato per strato"),
+                desc: t("{{n}} piatti con i pezzi vicini: la testina cambia a ogni strato, senza spurgo perché ogni colore ha la sua testina.", {
+                  n: preview.mixed.strati.length,
+                }),
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   return (
     <Wizard
@@ -327,6 +371,81 @@ export default function ColorSplitGenerator() {
               <h3>
                 <span className="guided-n">4</span> {t("Quale piatto stampi adesso?")}
               </h3>
+              {modeChoices.length > 1 && (
+                <>
+                  <p className="small">{t("La tua stampante ha più colori: puoi stampare i pezzi di colori diversi sullo stesso piatto.")}</p>
+                  <div className="calib-choices">
+                    {modeChoices.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={mode === m.id ? "calib-choice is-on" : "calib-choice"}
+                        onClick={() => {
+                          setMode(m.id);
+                          setMixedPlate(0);
+                        }}
+                      >
+                        <strong>{m.label}</strong>
+                        <span className="small muted">{m.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {mode === "oggetti" && (
+                    <p className="muted small">
+                      {t("Fra un gruppo e l'altro FabCompass lascia lo spazio per la testina, così scendendo non urta i pezzi già finiti; solo l'ultimo gruppo stampato può essere più alto della barra della testina. Per questo sul piatto ne stanno meno.")}
+                    </p>
+                  )}
+                  {!preview?.mix.toolchanger && (
+                    <p className="muted small">
+                      {t("«Strato per strato» non c'è: con un ugello solo (AMS o cambio filamento) cambierebbe filamento a ogni strato, con lo spreco che dividere per colori evita.")}
+                    </p>
+                  )}
+                </>
+              )}
+              {mode !== "colore" && (
+                <>
+                  <div className="calib-choices">
+                    {mixedPlates.map((pl, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className={mixedPlate === i ? "calib-choice is-on" : "calib-choice"}
+                        onClick={() => setMixedPlate(i)}
+                      >
+                        <strong>
+                          {t("Piatto {{n}}", { n: i + 1 })} {done[`${mode}-${i}`] ? "✓" : ""}
+                        </strong>
+                        <span className="small muted">
+                          {pl.colors.map((e) => (
+                            <Swatch key={e} hex={byExt.get(e)?.hex ?? "#888"} />
+                          ))}{" "}
+                          {pl.size[0]} × {pl.size[1]} mm
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {mp && (
+                    <>
+                      <StlPreview stlB64={mp.groups[0]?.stl_b64 ?? ""} parts={mpParts} zUp />
+                      {mp.tall && (
+                        <p className="muted small">
+                          {t("Un gruppo è più alto della barra della testina: lo slicer lo stampa per ultimo.")}
+                        </p>
+                      )}
+                      <label className="small">
+                        <input
+                          type="checkbox"
+                          checked={!!done[`${mode}-${mixedPlate}`]}
+                          onChange={(e) => setDone((d) => ({ ...d, [`${mode}-${mixedPlate}`]: e.target.checked }))}
+                        />{" "}
+                        {t("Questo piatto l'ho già stampato")}
+                      </label>
+                    </>
+                  )}
+                </>
+              )}
+              {mode === "colore" && (
+              <>
               <p className="muted small">
                 {t("Un piatto per colore: carica il filamento di quel colore, prepara e stampa. Poi passa al piatto dopo.")}
               </p>
@@ -366,8 +485,24 @@ export default function ColorSplitGenerator() {
                   </details>
                 </>
               )}
+              </>
+              )}
             </div>
-            {cur && preview && (
+            {mode !== "colore" && mp && preview && (
+              <GeneratorPrint
+                key={`${preview.id}-${mode}-${mixedPlate}`}
+                step={5}
+                fixedMachineId={machineId}
+                ready={!busy}
+                notReadyHint={t("Aspetta la divisione.")}
+                colors={mp.colors.map((e) => byExt.get(e)?.hex ?? "#888")}
+                colorLabels={mp.colors.map((e, i) => t("filamento {{n}}: {{name}}", { n: i + 1, name: nameOf(e) }))}
+                colorNote={t("Carica i filamenti negli slot (o nelle testine) indicati: la stampante stampa tutti i pezzi di un colore e poi passa al successivo.")}
+                title={t("Stampa il piatto {{n}}", { n: mixedPlate + 1 })}
+                createJob={(mid, fp) => api.colorsplitJob(preview.id, 0, mixedPlate, mid, fp, mode)}
+              />
+            )}
+            {mode === "colore" && cur && preview && (
               <GeneratorPrint
                 key={`${preview.id}-${cur.key}`}
                 step={5}

@@ -176,6 +176,19 @@ export interface ColorSplitPreview {
     plates: { filename: string; size: number[]; stl_b64: string }[];
   }[];
   assembled: { ext: number; hex: string; stl_b64: string; exploded_b64: string }[];
+  /** testine o slot della stampante (1 = un colore) e se cambia testina (2026-12-10) */
+  mix: { tools: number; toolchanger: boolean };
+  /** piatti con più colori insieme: "oggetti" (un oggetto alla volta) e "strati" (solo cambio testina) */
+  mixed: Partial<Record<ColorSplitMode, ColorSplitMixedPlate[]>>;
+}
+export type ColorSplitMode = "oggetti" | "strati";
+export interface ColorSplitMixedPlate {
+  /** colori nell'ordine di stampa (ext) */
+  colors: number[];
+  size: number[];
+  /** c'è un gruppo più alto della barra della testina: si stampa per ultimo */
+  tall: boolean;
+  groups: { ext: number; stl_b64: string }[];
 }
 
 // Mattoncini da una foto (2026-12-09)
@@ -1062,10 +1075,17 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return new File([await res.blob()], "targhetta_3_colori.3mf", { type: "model/3mf" });
   },
-  colorsplitJob: (id: string, ext: number, plate: number, machineId: string, filamentPreset?: string) =>
+  colorsplitJob: (
+    id: string,
+    ext: number,
+    plate: number,
+    machineId: string,
+    filamentPreset?: string,
+    mode: "colore" | ColorSplitMode = "colore",
+  ) =>
     http<FdmJob>("/api/fdm/colorsplit/job", {
       method: "POST",
-      body: JSON.stringify({ id, ext, plate, machine_id: machineId, filament_preset: filamentPreset }),
+      body: JSON.stringify({ id, ext, plate, mode, machine_id: machineId, filament_preset: filamentPreset }),
     }),
 
   // Mattoncini da una foto (2026-12-09): istruzioni strato per strato e piatti per colore

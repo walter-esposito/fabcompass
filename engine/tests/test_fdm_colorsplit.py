@@ -286,3 +286,93 @@ def test_il_gioco_segue_la_prova_degli_incastri():
     assert cs.fit_clear(-0.1) == pytest.approx(cs.CLEAR / 2)
     assert cs.fit_clear(0.2) == pytest.approx(cs.CLEAR * 2)
     assert cs.fit_clear(-0.5) == 0.05
+
+
+# ---------------------------------------- piatti con più colori (2026-12-10)
+
+def _fake_res(spec):
+    """spec: [(ext, hex, [(w, d, h), ...])] -> risultato come quello di build."""
+    cols = []
+    for ext, hexc, boxes in spec:
+        parts = [cs._orient(_box(b, (0, 0, 0))) for b in boxes]
+        cols.append({"ext": ext, "hex": hexc, "parts": parts})
+    return {"colors": cols}
+
+
+def _gap(a, b):
+    """Distanza fra i rettangoli di due gruppi sul piatto."""
+    dx = max(b.bounds[0][0] - a.bounds[1][0], a.bounds[0][0] - b.bounds[1][0], 0)
+    dy = max(b.bounds[0][1] - a.bounds[1][1], a.bounds[0][1] - b.bounds[1][1], 0)
+    return max(dx, dy)
+
+
+def test_piatti_misti_un_oggetto_alla_volta_distanziati_e_un_gruppo_per_colore():
+    res = _fake_res([(1, "#FF0000", [(20, 20, 10), (15, 15, 10)]),
+                     (2, "#00FF00", [(20, 20, 10)]),
+                     (3, "#0000FF", [(25, 15, 10)])])
+    plates = cs.mixed_plates(res, (270, 270), "oggetti", 4, 72.5, 27.5)
+    assert len(plates) == 1
+    pl = plates[0]
+    # un gruppo per colore: un solo cambio filamento per colore
+    assert sorted(e for e, _ in pl["groups"]) == [1, 2, 3] and sorted(pl["colors"]) == [1, 2, 3]
+    gs = [g for _, g in pl["groups"]]
+    for i in range(len(gs)):
+        for j in range(i + 1, len(gs)):
+            assert _gap(gs[i], gs[j]) >= 72.5
+    data = cs.mixed_3mf(pl, {1: "#FF0000", 2: "#00FF00", 3: "#0000FF"})
+    import zipfile
+    ms = zipfile.ZipFile(io.BytesIO(data)).read("Metadata/model_settings.config").decode()
+    assert ms.count('key="extruder" value="1"') and ms.count('key="extruder" value="3"')
+
+
+def test_piatti_misti_limite_testine_e_pezzi_alti():
+    spec = [(1, "#FF0000", [(50, 50, 40)]), (2, "#00FF00", [(50, 50, 40)]), (3, "#0000FF", [(20, 20, 5)])]
+    # oggetto per oggetto: solo l'ultimo può superare la barra (27,5 mm)
+    plates = cs.mixed_plates(_fake_res(spec), (270, 270), "oggetti", 4, 72.5, 27.5)
+    assert len(plates) == 2
+    for pl in plates:
+        tall = [e for e, g in pl["groups"] if g.extents[2] > 27]
+        assert len(tall) <= 1
+        if tall:
+            assert pl["colors"][-1] == tall[0] and pl["tall"]
+    # strato per strato: l'altezza non conta, ma al massimo 2 colori per piatto
+    plates = cs.mixed_plates(_fake_res(spec), (270, 270), "strati", 2, 72.5, 27.5)
+    assert all(len(pl["colors"]) <= 2 for pl in plates) and len(plates) == 2
+    for pl in plates:
+        gs = [g for _, g in pl["groups"]]
+        assert all(_gap(a, b) >= cs.GAP - 0.01 for i, a in enumerate(gs) for b in gs[i + 1:])
+    with pytest.raises(cs.ColorSplitError):
+        cs.mixed_plates(_fake_res(spec), (270, 270), "boh", 4, 72.5, 27.5)
+
+
+def test_api_piatti_misti_solo_sulle_multicolore(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    data = _project([(_box((40, 20, 4), (0, 0, 0)), 0), (_box((10, 10, 2), (5, 5, 3)), 1)],
+                    {0: "#FFFFFF", 1: "#111111"})
+    info = {"available": True, "tools": 4, "toolchanger": False}
+    monkeypatch.setattr(main, "_mixing_info", lambda m: info)
+    monkeypatch.setattr(main, "_seq_clearance", lambda m: (73.0, 25.0))
+    with TestClient(main.app) as client:
+        def preview():
+            r = client.post("/api/fdm/colorsplit/preview", data={"machine_id": "bambu_lab_a1_mini"},
+                            files=[("files", ("insegna.3mf", data, "model/3mf"))])
+            assert r.status_code == 200, r.text
+            return r.json()
+        # AMS (un ugello): solo un oggetto alla volta, mai strato per strato
+        j = preview()
+        assert j["mix"] == {"tools": 4, "toolchanger": False} and list(j["mixed"]) == ["oggetti"]
+        assert j["mixed"]["oggetti"][0]["groups"][0]["stl_b64"]
+        r = client.post("/api/fdm/colorsplit/job", json={"id": j["id"], "mode": "strati",
+                                                         "machine_id": "bambu_lab_a1_mini"})
+        assert r.status_code == 422
+        assert client.post("/api/fdm/colorsplit/job", json={"id": j["id"], "mode": "oggetti", "plate": 5,
+                                                            "machine_id": "bambu_lab_a1_mini"}).status_code == 404
+        # cambio testina: anche strato per strato
+        info.update(toolchanger=True)
+        assert sorted(preview()["mixed"]) == ["oggetti", "strati"]
+        # un colore solo: niente piatti misti
+        info.update(available=False, tools=1)
+        assert preview()["mixed"] == {}
