@@ -6246,5 +6246,12 @@
   "Le strade della tua città o di un luogo del cuore incise nel legno, tonda, quadrata o a cuore.": "The streets of your town or a special place engraved in wood, round, square or heart-shaped.",
   "Tavoletta con il nome di un bambino: ogni lettera si stacca e torna al suo posto.": "A board with a child's name: each letter comes out and goes back in its place.",
   "Scatola dagli angoli tondi: la parete è una striscia che si piega grazie a una cerniera di tagli.": "Box with rounded corners: the wall is a strip that bends thanks to a hinge of cuts.",
-  "Una sagoma di legno scuro incastrata in una tavola chiara: tasca e tassello combaciano.": "A dark wood shape set into a light board: pocket and plug match."
+  "Una sagoma di legno scuro incastrata in una tavola chiara: tasca e tassello combaciano.": "A dark wood shape set into a light board: pocket and plug match.",
+  "Un colore solo": "One colour only",
+  "Tutta la carta con un filamento: va bene su ogni stampante.": "The whole card in one filament: works on every printer.",
+  "Cornice e pezzi in colori diversi: serve una stampante con più filamenti (AMS, cambio testina).": "Frame and parts in different colours: needs a printer with several filaments (AMS, tool changer).",
+  "Cornice e attacchi": "Frame and tabs",
+  "cornice": "frame",
+  "Colori diversi: {{n}}. Dai lo stesso colore a più pezzi se la stampante ha meno filamenti.": "Different colours: {{n}}. Give several parts the same colour if the printer has fewer filaments.",
+  "Carica ogni filamento nello slot col suo numero. I pezzi con lo stesso colore usano lo stesso filamento.": "Load each filament in the slot with its number. Parts with the same colour use the same filament."
 }

@@ -1202,3 +1202,20 @@
 .layered-layers figure { margin: 0; width: 120px; }
 .layered-layers img { width: 100%; border: 1px solid var(--border, #ccc); border-radius: 4px; background: #fff; display: block; }
 .layered-layers figcaption { margin-top: 2px; }
+
+/* kit card: colori per pezzo (2026-12-10) */
+.kit-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 10px;
+  align-items: center;
+}
+.kit-colors input[type="color"] {
+  width: 32px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  vertical-align: middle;
+}

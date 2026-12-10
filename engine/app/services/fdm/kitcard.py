@@ -443,7 +443,8 @@ def build_parts(model_id: str, title: str, parts: List[Part], steps: List[str],
         "title": title,
         "stl": first["stl"],
         "size": first["size"],
-        "cards": [{"stl": c["stl"], "size": c["size"], "parts": [p.n for p in c["placed"]]} for c in cards],
+        "cards": [{"stl": c["stl"], "size": c["size"], "parts": [p.n for p in c["placed"]],
+                   "objects": c["objects"]} for c in cards],
         "parts": [{"n": p.n, "name": p.name,
                    "size": [round(p.box[2] - p.box[0], 1), round(p.box[3] - p.box[1], 1), T]}
                   for p in placed_all],
@@ -536,9 +537,42 @@ def _card(lay, title: str) -> Dict[str, object]:
 
     g = card.to_mesh()
     mesh = trimesh.Trimesh(np.asarray(g.vert_properties)[:, :3], np.asarray(g.tri_verts))
-    mesh.apply_translation(-mesh.bounds[0])
+    shift = -mesh.bounds[0]
+    mesh.apply_translation(shift)
     buf = io.BytesIO()
     mesh.export(buf, file_type="stl")
 
+    # oggetti separati per i colori per pezzo (2026-12-10): telaio con gli
+    # attacchi (tagliati a filo dei pezzi) e un oggetto per ogni pezzo
+    def arrays(m):
+        g = m.to_mesh()
+        v = np.asarray(g.vert_properties)[:, :3].astype(np.float64) + shift
+        return v, np.asarray(g.tri_verts).astype(np.int64)
+
+    all_parts = mf.Manifold.batch_boolean(part_solids, mf.OpType.Add)
+    frame_solid = skeleton + (gate_solid - all_parts)
+    objects = [("Cornice", "", *arrays(frame_solid))]
+    objects += [(f"{p.n}. {p.name}", p.name, *arrays(sol)) for p, sol in zip(placed, part_solids)]
+
     return {"stl": buf.getvalue(), "size": [round(float(v), 1) for v in mesh.extents],
-            "placed": placed, "gates": len(gates)}
+            "placed": placed, "gates": len(gates), "objects": objects}
+
+
+def color_3mf(card: Dict[str, object], colors: Dict[str, str]) -> bytes:
+    """3MF con un colore per gruppo di pezzi (2026-12-10): colors = nome del
+    pezzo -> #rrggbb, piu' "Cornice" per telaio e attacchi. Gruppi con lo
+    stesso colore usano lo stesso filamento."""
+    from . import color_export
+    hexes: List[str] = []
+    objs = []
+    for oname, group, v, f in card["objects"]:
+        c = str(colors.get(group or "Cornice") or colors.get("Cornice") or "#f2f2f2").lower()
+        if c not in hexes:
+            hexes.append(c)
+        objs.append((oname, hexes.index(c), v.tolist(), f.tolist()))
+    return color_export.write_3mf(objs, dict(enumerate(hexes)), assembly_name="Kit card")
+
+
+def distinct_colors(card: Dict[str, object], colors: Dict[str, str]) -> int:
+    return len({str(colors.get(g or "Cornice") or colors.get("Cornice") or "#f2f2f2").lower()
+                for _n, g, _v, _f in card["objects"]})

@@ -1253,10 +1253,11 @@ export const api = {
   kitcardModels: () => http<KitCardModel[]>("/api/fdm/kitcard/models"),
   kitcardCustomPreview: (body: KitCustomRequest) =>
     http<KitCustomPreview>("/api/fdm/kitcard/custom/preview", { method: "POST", body: JSON.stringify(body) }),
-  kitcardCustomJob: (id: string, card: number, machineId: string, filamentPreset?: string) =>
+  kitcardCustomJob: (id: string, card: number, machineId: string, filamentPreset?: string,
+                     colors?: Record<string, string>) =>
     http<FdmJob>("/api/fdm/kitcard/custom/job", {
       method: "POST",
-      body: JSON.stringify({ id, card, machine_id: machineId, filament_preset: filamentPreset }),
+      body: JSON.stringify({ id, card, machine_id: machineId, filament_preset: filamentPreset, colors }),
     }),
   layeredPreview: (body: LayeredRequest) =>
     http<LayeredPreview>("/api/fdm/layered/preview", { method: "POST", body: JSON.stringify(body) }),
@@ -1267,10 +1268,11 @@ export const api = {
     }),
   kitcardPreview: (model: string, scale: number) =>
     http<KitCardPreview>("/api/fdm/kitcard/preview", { method: "POST", body: JSON.stringify({ model, scale }) }),
-  kitcardJob: (model: string, scale: number, machineId: string, filamentPreset?: string) =>
+  kitcardJob: (model: string, scale: number, machineId: string, filamentPreset?: string,
+               colors?: Record<string, string>) =>
     http<FdmJob>("/api/fdm/kitcard/job", {
       method: "POST",
-      body: JSON.stringify({ model, scale, machine_id: machineId, filament_preset: filamentPreset }),
+      body: JSON.stringify({ model, scale, machine_id: machineId, filament_preset: filamentPreset, colors }),
     }),
   calibJob: (body: CalibRequest) =>
     http<FdmJob>("/api/fdm/calibration/job", { method: "POST", body: JSON.stringify(body) }),

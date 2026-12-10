@@ -93,3 +93,44 @@ def test_albero_montato_poggia_sulle_due_basi(scale):
     assert (A ^ B).volume() < 1e-6
     # ...e i fondi delle fessure non si toccano: c'e' ancora corsa
     assert (A ^ B.translate((0, -2 * K.SLOT_EXTRA + 0.05, 0))).volume() < 1e-6
+
+
+# ------------------------------------------------ colori per pezzo (2026-12-10)
+
+def test_oggetti_separati_per_i_colori():
+    """Cornice (con gli attacchi) e ogni pezzo sono oggetti chiusi a se'; tutti
+    insieme hanno lo stesso volume della carta in un pezzo."""
+    r = K.build("auto")
+    c = r["cards"][0]
+    objs = c["objects"]
+    assert objs[0][0] == "Cornice" and len(objs) == 1 + len(r["parts"])
+    total = 0.0
+    for _name, _group, v, f in objs:
+        tm = trimesh.Trimesh(v, f)
+        assert tm.is_watertight
+        total += tm.volume
+    card = trimesh.load(io.BytesIO(c["stl"]), file_type="stl")
+    assert total == pytest.approx(card.volume, rel=0.01)
+    assert {g for _n, g, _v, _f in objs[1:]} == {p["name"] for p in r["parts"]}
+
+
+def test_colori_per_pezzo_3mf_e_troppi_colori(monkeypatch):
+    import zipfile
+    c = K.build("albero")["cards"][0]
+    cols = {"Cornice": "#888888", "albero A": "#2e7d32", "albero B": "#2e7d32"}
+    assert K.distinct_colors(c, cols) == 2
+    data = K.color_3mf(c, cols)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert any(n.endswith(".model") for n in z.namelist())
+    # stesso colore ovunque = un colore solo: niente controllo dei filamenti
+    assert K.distinct_colors(c, {"Cornice": "#888888", "albero A": "#888888", "albero B": "#888888"}) == 1
+    # stampante con 2 filamenti: 3 colori sono troppi
+    monkeypatch.setattr(main, "_mixing_info", lambda machine: {"available": True, "tools": 2})
+    with TestClient(main.app) as client:
+        r = client.post("/api/fdm/kitcard/job", json={
+            "model": "albero", "machine_id": "bambu_lab_a1_mini",
+            "colors": {"Cornice": "#888888", "albero A": "#ff0000", "albero B": "#00ff00"}})
+        assert r.status_code == 422 and "colori" in r.json()["detail"]
+        r = client.post("/api/fdm/kitcard/job", json={
+            "model": "albero", "machine_id": "bambu_lab_a1_mini", "colors": {"Cornice": "rosso", "albero A": "#00ff00"}})
+        assert r.status_code == 422

@@ -37,9 +37,10 @@ const CUSTOM: { id: KitCustomKind; title: string; desc: string }[] = [
   },
 ];
 
-function b64ToFile(b64: string, name: string): File {
-  return new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: "model/stl" });
-}
+// colori per pezzo (2026-12-10): la cornice e ogni gruppo di pezzi con lo
+// stesso nome hanno un filamento (servono tanti filamenti quanti colori
+// diversi: AMS, cambio testina). Prende il posto del colore misto.
+const PALETTE = ["#9aa5b1", "#e53935", "#1e88e5", "#43a047", "#fdd835", "#fb8c00", "#8e24aa", "#212121"];
 
 function readB64(f: File): Promise<string> {
   return new Promise((res, rej) => {
@@ -72,6 +73,8 @@ export default function KitCardGenerator({ initial }: { initial?: string }) {
   const [machineId, setMachineId] = useState("");
   const [card, setCard] = useState(0);
   const [aiBusy, setAiBusy] = useState(false);
+  const [colorMode, setColorMode] = useState<"uno" | "pezzi">("uno");
+  const [groupColors, setGroupColors] = useState<Record<string, string>>({});
 
   const custom = CUSTOM.find((c) => `custom:${c.id}` === model)?.id ?? null;
 
@@ -144,6 +147,23 @@ export default function KitCardGenerator({ initial }: { initial?: string }) {
   const cur = cards ? cards[Math.min(card, cards.length - 1)] : null;
   const stlB64 = cur ? cur.stl_b64 : preview?.stl_b64 ?? "";
   const fileName = cur ? cur.filename : preview?.filename ?? "kit_card.stl";
+  const groups = useMemo(
+    () => (preview ? ["Cornice", ...Array.from(new Set(preview.parts.map((p) => p.name)))] : []),
+    [preview],
+  );
+  const colorOf = (g: string) => groupColors[g] ?? PALETTE[Math.max(0, groups.indexOf(g)) % PALETTE.length];
+  const colorMap: Record<string, string> | undefined =
+    colorMode === "pezzi" && groups.length > 1 ? Object.fromEntries(groups.map((g) => [g, colorOf(g)])) : undefined;
+  // un filamento per ogni colore diverso, con i pezzi che lo usano
+  const pieceColors = colorMap
+    ? Array.from(new Set(groups.map((g) => colorOf(g).toLowerCase()))).map((hex) => ({
+        hex,
+        what: groups
+          .filter((g) => colorOf(g).toLowerCase() === hex)
+          .map((g) => (g === "Cornice" ? t("cornice") : t(g)))
+          .join(", "),
+      }))
+    : null;
   const stlUrl = useMemo(() => (stlB64 ? `data:model/stl;base64,${stlB64}` : ""), [stlB64]);
   const curModel = models.find((m) => m.id === model);
   const notes = preview && "notes" in preview ? preview.notes : [];
@@ -414,22 +434,55 @@ export default function KitCardGenerator({ initial }: { initial?: string }) {
                 </div>
               </div>
             )}
+            {groups.length > 1 && (
+              <div className="panel guided-step">
+                <h3>{t("Colori")}</h3>
+                <div className="calib-choices">
+                  <button type="button" className={colorMode === "uno" ? "calib-choice is-on" : "calib-choice"}
+                    onClick={() => setColorMode("uno")}>
+                    <strong>{t("Un colore solo")}</strong>
+                    <span className="small muted">{t("Tutta la carta con un filamento: va bene su ogni stampante.")}</span>
+                  </button>
+                  <button type="button" className={colorMode === "pezzi" ? "calib-choice is-on" : "calib-choice"}
+                    onClick={() => setColorMode("pezzi")}>
+                    <strong>{t("Un colore per pezzo")}</strong>
+                    <span className="small muted">
+                      {t("Cornice e pezzi in colori diversi: serve una stampante con più filamenti (AMS, cambio testina).")}
+                    </span>
+                  </button>
+                </div>
+                {colorMode === "pezzi" && (
+                  <div className="kit-colors">
+                    {groups.map((g) => (
+                      <label key={g} className="legend-item">
+                        <input type="color" value={colorOf(g)}
+                          onChange={(e) => setGroupColors((cur) => ({ ...cur, [g]: e.target.value }))} />{" "}
+                        {g === "Cornice" ? t("Cornice e attacchi") : t(g)}
+                      </label>
+                    ))}
+                    <div className="muted small">
+                      {t("Colori diversi: {{n}}. Dai lo stesso colore a più pezzi se la stampante ha meno filamenti.", {
+                        n: pieceColors?.length ?? 1,
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <GeneratorPrint
-              key={`${preview && "id" in preview ? preview.id : model}-${card}`}
+              key={`${preview && "id" in preview ? preview.id : model}-${card}-${colorMode}`}
               step={cards && cards.length > 1 ? 5 : 4}
               ready={preview !== null && !busy}
               notReadyHint={t("Aspetta l'anteprima.")}
-              colors={null}
               fixedMachineId={custom && machineId ? machineId : undefined}
               createJob={(mid, fp) =>
                 preview && "id" in preview
-                  ? api.kitcardCustomJob(preview.id, card, mid, fp)
-                  : api.kitcardJob(model, scale / 100, mid, fp)
+                  ? api.kitcardCustomJob(preview.id, card, mid, fp, colorMap)
+                  : api.kitcardJob(model, scale / 100, mid, fp, colorMap)
               }
-              mixModel={{
-                name: fileName,
-                get: () => (stlB64 ? b64ToFile(stlB64, fileName) : null),
-              }}
+              colors={pieceColors ? pieceColors.map((c) => c.hex) : null}
+              colorLabels={pieceColors ? pieceColors.map((c, i) => t("filamento {{n}}: {{what}}", { n: i + 1, what: c.what })) : undefined}
+              colorNote={t("Carica ogni filamento nello slot col suo numero. I pezzi con lo stesso colore usano lo stesso filamento.")}
             />
           </>
         ),

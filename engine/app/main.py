@@ -2872,6 +2872,32 @@ class _KitCardBody(BaseModel):
     scale: float = 1.0
     machine_id: Optional[str] = None
     filament_preset: Optional[str] = None
+    # colori per pezzo (2026-12-10): nome del pezzo -> #rrggbb, "Cornice" = telaio
+    colors: Optional[Dict[str, str]] = None
+
+
+def _kitcard_design(card: dict, colors: Optional[Dict[str, str]], machine, stem: str,
+                    job_id: str) -> Path:
+    """Scrive la carta: STL a un colore, o 3MF con un filamento per gruppo di
+    pezzi se i colori sono piu' di uno (servono altrettanti filamenti)."""
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    if colors and fdm_kitcard.distinct_colors(card, colors) > 1:
+        for v in colors.values():
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)):
+                raise HTTPException(status_code=422, detail="Colore non valido: usa #rrggbb.")
+        n = fdm_kitcard.distinct_colors(card, colors)
+        info = _mixing_info(machine)
+        tools = int(info.get("tools") or 1) if info.get("available") else 1
+        if n > tools:
+            raise HTTPException(status_code=422, detail=(
+                f"Hai scelto {n} colori ma {machine.name} ne stampa {tools} insieme: dai lo stesso colore "
+                "a più gruppi di pezzi, o stampa la carta in un colore solo."))
+        dest = DESIGNS_DIR / f"fdm_{job_id}_{stem}.3mf"
+        dest.write_bytes(fdm_kitcard.color_3mf(card, colors))
+        return dest
+    dest = DESIGNS_DIR / f"fdm_{job_id}_{stem}.stl"
+    dest.write_bytes(card["stl"])
+    return dest
 
 
 def _kitcard_build(body: _KitCardBody) -> dict:
@@ -2910,10 +2936,9 @@ async def fdm_kitcard_job(body: _KitCardBody) -> dict:
     r = await asyncio.to_thread(_kitcard_build, body)
     overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
-    design_name = f"fdm_{job_id}_kit_card_{r['model']}.stl"
-    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
-    dest = DESIGNS_DIR / design_name
-    await asyncio.to_thread(dest.write_bytes, r["stl"])
+    dest = await asyncio.to_thread(_kitcard_design, r["cards"][0], body.colors, machine,
+                                   f"kit_card_{r['model']}", job_id)
+    design_name = dest.name
     job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
               machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides
@@ -2982,6 +3007,7 @@ class _KitCustomJobBody(BaseModel):
     card: int = 0
     machine_id: str
     filament_preset: Optional[str] = None
+    colors: Optional[Dict[str, str]] = None
 
 
 @app.post("/api/fdm/kitcard/custom/job", status_code=202)
@@ -2998,10 +3024,9 @@ async def fdm_kitcard_custom_job(body: _KitCustomJobBody) -> dict:
     overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
     suffix = f"_{body.card + 1}" if len(cards) > 1 else ""
-    design_name = f"fdm_{job_id}_kit_card_{cached['stem']}{suffix}.stl"
-    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
-    dest = DESIGNS_DIR / design_name
-    await asyncio.to_thread(dest.write_bytes, cards[body.card]["stl"])
+    dest = await asyncio.to_thread(_kitcard_design, cards[body.card], body.colors, machine,
+                                   f"kit_card_{cached['stem']}{suffix}", job_id)
+    design_name = dest.name
     job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
               machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides
