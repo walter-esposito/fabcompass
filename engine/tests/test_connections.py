@@ -674,6 +674,36 @@ def test_bambu_comando_rifiutato_spiega_la_modalita_sviluppatore():
     assert "err_code" not in client._report
 
 
+def test_gcode_to_3mf_miniatura_vera_del_pezzo(tmp_path):
+    """La A1 mini e Bambu Handy mostrano Metadata/plate_1.png: dev'essere il
+    pezzo disegnato dal G-code, non un quadrato grigio (2026-12-10)."""
+    import io
+    import zipfile
+
+    from PIL import Image
+
+    from app.services.connections.bambu_lan import gcode_to_3mf, plate_thumbnails
+
+    lines = ["; filament_colour = #FF0000", "G90", "M82", "G1 Z0.2", "G1 X10 Y10"]
+    e = 0.0
+    for z in (0.2, 0.4, 0.6):
+        lines.append(f"G1 Z{z}")
+        for x, y in ((30, 10), (30, 30), (10, 30), (10, 10)):
+            e += 1
+            lines.append(f"G1 X{x} Y{y} E{e:.2f}")
+    path = tmp_path / "pezzo.gcode"
+    path.write_text("\n".join(lines) + "\n")
+    thumbs = plate_thumbnails(path)
+    assert thumbs is not None
+    z = zipfile.ZipFile(io.BytesIO(gcode_to_3mf(path.read_bytes(), thumbs=thumbs)))
+    big = Image.open(io.BytesIO(z.read("Metadata/plate_1.png"))).convert("RGBA")
+    small = Image.open(io.BytesIO(z.read("Metadata/plate_1_small.png")))
+    assert big.size == (512, 512) and small.size == (128, 128)
+    reds = [p for p in big.getdata() if p[3] > 0 and p[0] > 120 and p[1] < 90]
+    assert len(reds) > 1000
+    assert plate_thumbnails(tmp_path / "manca.gcode") is None
+
+
 def test_gcode_to_3mf_contiene_gcode_e_md5():
     import hashlib
     import io

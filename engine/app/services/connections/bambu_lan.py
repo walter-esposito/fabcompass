@@ -46,7 +46,7 @@ import threading
 import time
 import uuid as uuid_mod
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
 
 import paho.mqtt.client as mqtt
 
@@ -593,7 +593,7 @@ class BambuLanClient(PrinterConnection):
             stem = stem[: -len(".gcode")]
         with tempfile.TemporaryDirectory(prefix="orcaforge-3mf-") as tmp:
             pkg = Path(tmp) / f"{stem}.gcode.3mf"
-            pkg.write_bytes(gcode_to_3mf(path.read_bytes()))
+            pkg.write_bytes(gcode_to_3mf(path.read_bytes(), thumbs=plate_thumbnails(path)))
             return self._ftp_upload(str(pkg), pkg.name)
 
     # ----------------------------------------------------------- camera
@@ -812,7 +812,23 @@ def _first(value: str) -> str:
     return value.split(";")[0].strip().strip('"')
 
 
-def gcode_to_3mf(gcode: bytes) -> bytes:
+def plate_thumbnails(gcode_path) -> Optional[Tuple[bytes, bytes]]:
+    """Miniature vere del pezzo (512 e 128 px) disegnate dal G-code, quelle
+    che la stampante e l'app Bambu Handy mostrano; None se non riesce
+    (2026-12-10: prima erano quadrati grigi)."""
+    try:
+        from ..fdm.thumbnails import encode, read_gcode, render
+
+        segs, colors, _spec, _has = read_gcode(gcode_path)
+        if len(segs) == 0:
+            return None
+        return (encode(render(segs, colors, 512, 512), "PNG"),
+                encode(render(segs, colors, 128, 128), "PNG"))
+    except Exception:  # la miniatura non deve mai fermare la stampa
+        return None
+
+
+def gcode_to_3mf(gcode: bytes, thumbs: Optional[Tuple[bytes, bytes]] = None) -> bytes:
     """Pacchetto .gcode.3mf per la stampa da scheda SD, con la struttura dei
     file che Bambu Studio/OrcaSlicer inviano alla stampante: senza
     slice_info.config completo (modello stampante, filamenti, tempi) il
@@ -873,8 +889,7 @@ def gcode_to_3mf(gcode: bytes) -> bytes:
         + '  </plate>\n</config>\n'
     )
     settings = {k: v for k, v in cfg.items() if not k.startswith("_")}
-    thumb = _png(512, 512)
-    small = _png(128, 128)
+    thumb, small = thumbs or (_png(512, 512), _png(128, 128))
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
