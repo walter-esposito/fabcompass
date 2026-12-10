@@ -254,7 +254,7 @@ export interface TraceResult {
 }
 
 // Calibrazioni guidate FDM
-export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri";
+export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri" | "supporti";
 // correzioni della prova degli incastri (mm, 0 = misure di serie)
 export type JointKey = "pins" | "dovetail" | "inserts";
 export type JointFit = Record<JointKey, number>;
@@ -297,6 +297,8 @@ export interface CalibValues {
   flow_ratio?: number | null;
   pressure_advance?: number | null;
   retraction_length?: number | null;
+  /** distanza fra supporto e pezzo trovata con la prova dei supporti (mm) */
+  support_top_z?: number | null;
   updated?: string;
 }
 export interface CalibInfo {
@@ -1149,6 +1151,7 @@ export const api = {
     supportType?: SupportType,
     presets?: { process?: string; filament?: string },
     mix?: MixSpec | null,
+    supportFilament?: string,
   ): Promise<FdmJob> => {
     const form = new FormData();
     form.append("file", file);
@@ -1164,6 +1167,8 @@ export const api = {
     }
     if (presets?.process) params.set("process_preset", presets.process);
     if (presets?.filament) params.set("filament_preset", presets.filament);
+    // supporto in un altro filamento (solo con supports=on)
+    if (supports === "on" && supportFilament) params.set("support_filament", supportFilament);
     const query = params.toString() ? `?${params.toString()}` : "";
     const res = await fetch(`${BASE}/api/fdm/jobs${query}`, {
       method: "POST",

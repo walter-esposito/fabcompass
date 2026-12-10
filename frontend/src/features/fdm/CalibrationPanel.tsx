@@ -71,6 +71,15 @@ const TESTS: TestInfo[] = [
     look: "Prova a montare ogni incastro e di' come entra.",
     fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} mm`,
   },
+  {
+    // prova dei supporti (2026-12-10): la distanza fra il supporto e il pezzo
+    id: "supporti",
+    title: "Supporti",
+    why: "Fra il supporto e il pezzo c'è un piccolo spazio vuoto. Troppo stretto: il supporto resta incollato e strappa il pezzo. Troppo largo: il pezzo non si appoggia bene e il sotto viene cadente e ruvido. Con questa prova trovi lo spazio giusto per la tua stampante e il tuo filamento.",
+    look: "Stacca il supporto da ogni mensolina con le dita (o una pinzetta), poi guarda e tocca il sotto del ripiano. Scegli la mensolina con lo spazio più piccolo che si stacca ancora con le dita: lì il sotto è più liscio. I puntini in cima alla colonna dicono il numero.",
+    key: "support_top_z",
+    fmt: (v) => `${v.toFixed(2)} mm`,
+  },
 ];
 
 const JOINTS: { key: JointKey; title: string; how: string }[] = [
@@ -343,6 +352,7 @@ function CalibTestCard({
             <>
               <p>{t(ts.why)}</p>
               {ts.id === "incastri" && <JointsIntro />}
+              {ts.id === "supporti" && <SupportsIntro />}
               {sp && <CalibDrawing sp={sp} />}
             </>
           ),
@@ -387,7 +397,11 @@ function CalibTestCard({
                     onClick={() => setChoice(i)}
                   >
                     <span className="small muted">
-                      {ts.id === "flusso" ? t("blocco {{n}}", { n: i + 1 }) : t("piano {{n}}", { n: i + 1 })}
+                      {ts.id === "flusso"
+                        ? t("blocco {{n}}", { n: i + 1 })
+                        : ts.id === "supporti"
+                          ? `${t("mensolina {{n}}", { n: i + 1 })} ${"•".repeat(i + 1)}`
+                          : t("piano {{n}}", { n: i + 1 })}
                     </span>
                     <strong>{ts.id === "flusso" ? `${Math.round((v - 1) * 100) > 0 ? "+" : ""}${Math.round((v - 1) * 100)}%` : `${v} ${sp.unit}`}</strong>
                   </button>
@@ -418,11 +432,32 @@ function CalibTestCard({
               </button>
               {saved && <span className="status-ok">✓ {t("Salvato: {{v}}. Lo uso da ora in tutte le stampe con questo filamento.", { v: saved })}</span>}
             </div>
+            {ts.id === "supporti" && (
+              <details>
+                <summary>{t("Nessuna va bene?")}</summary>
+                <ul className="small">
+                  <li>{t("Tutte restano incollate, anche la 5: scegli la 5, poi abbassa la temperatura di 5 °C (prova della temperatura) e rifai la prova.")}</li>
+                  <li>{t("Tutte si staccano ma il sotto è brutto anche nella 1: scegli la 1 e controlla flusso e raffreddamento; per pezzi importanti usa l'interfaccia in un altro filamento, se la stampante ne ha più di uno.")}</li>
+                  <li>{t("Il supporto si stacca dal piatto o cade durante la stampa: pulisci il piatto e rifai la prova.")}</li>
+                </ul>
+              </details>
+            )}
             {err && <div className="status-err">{err}</div>}
           </div>
         ),
       }}
     />
+  );
+}
+
+// Prova dei supporti: cosa c'è sul piatto.
+function SupportsIntro() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p>{t("Sul piatto ci sono 5 mensoline uguali: una colonnina con un ripiano che sporge di 2 cm, sostenuto da un supporto. Cambia solo lo spazio fra il supporto e il ripiano, da 0,10 mm (mensolina 1) a 0,26 mm (mensolina 5).")}</p>
+      <p className="muted small">{t("Lo slicer dispone le mensoline come vuole: il numero lo dicono i puntini in cima alla colonna (1 puntino = mensolina 1). Stampa con il filamento che usi di solito: il valore resta salvato per quel filamento.")}</p>
+    </>
   );
 }
 
@@ -528,6 +563,26 @@ function JointsAnswer({ machineId, joints, onSaved }: { machineId: string; joint
 function CalibDrawing({ sp }: { sp: CalibSpec }) {
   const { t } = useTranslation();
   if (sp.test === "incastri") return null;
+  if (sp.test === "supporti" && sp.values) {
+    return (
+      <svg className="calib-svg" viewBox="0 0 330 110" role="img" aria-label={t("Mensoline della prova dei supporti")}>
+        {sp.values.map((v, i) => {
+          const x = 5 + i * 65;
+          return (
+            <g key={i}>
+              <rect x={x} y="30" width="16" height="60" className="calib-block" />
+              <rect x={x} y="30" width="54" height="14" className="calib-block" />
+              <rect x={x + 18} y={50} width="34" height="40" className="calib-base" />
+              {Array.from({ length: i + 1 }, (_, k) => (
+                <rect key={k} x={x + 1 + k * 3} y="25" width="2" height="4" className="calib-nub" />
+              ))}
+              <text x={x + 27} y="104" textAnchor="middle" className="calib-dim">{`${i + 1}: ${v.toFixed(2)} ${sp.unit}`}</text>
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
   if (sp.test === "flusso" && sp.values) {
     return (
       <svg className="calib-svg" viewBox="0 0 330 90" role="img" aria-label={t("Blocchi della prova del flusso")}>

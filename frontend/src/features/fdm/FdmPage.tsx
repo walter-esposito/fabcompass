@@ -27,10 +27,11 @@ import PlatePanel from "./PlatePanel";
 import RecentPrints, { printName } from "./RecentPrints";
 import ClaudeWorkspace from "./ClaudeWorkspace";
 import ScadCustomizer from "./ScadCustomizer";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useDeepLink } from "../../components/deepLink";
 import MissingMachineLink from "../profiles/MissingMachineLink";
 import MixColor from "./MixColor";
+import SupportMaterial from "./SupportMaterial";
 import type { MixSpec } from "../../api/client";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
@@ -53,6 +54,8 @@ export default function FdmPage() {
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
   const [supportType, setSupportType] = useState<SupportType>("normal");
+  // interfaccia del supporto in un altro filamento ("" = stesso del pezzo)
+  const [supportFilament, setSupportFilament] = useState("");
   const [job, setJob] = useState<FdmJob | null>(null);
   // riapri una stampa gia' preparata: la pagina a passi va all'ultimo passo
   const [goTo, setGoTo] = useState<{ step: number; seq: number }>();
@@ -74,7 +77,8 @@ export default function FdmPage() {
   // misto, materiale, qualita' o supporti, la stampa pronta non vale piu'
   // (prima restava quella vecchia e si inviava a un colore solo).
   const settingsKey = (sup: { mode: SupportsMode; type: SupportType }) =>
-    JSON.stringify([machineId, sup.mode, sup.type, presets ? processPreset : "", presets ? filamentPreset : "", mix]);
+    JSON.stringify([machineId, sup.mode, sup.type, presets ? processPreset : "", presets ? filamentPreset : "", mix,
+      sup.mode === "on" ? supportFilament : ""]);
   const jobKey = useRef<string | null>(null);
   // Progetto .3mf preparato per una stampante (es. Kobra X): lo si dice,
   // perche' FabCompass usa le impostazioni della stampante scelta qui.
@@ -171,6 +175,7 @@ export default function FdmPage() {
         sup.type,
         presets ? { process: processPreset, filament: filamentPreset } : undefined,
         mix,
+        sup.mode === "on" && presets ? supportFilament : undefined,
       );
       if (!alive.current) return;
       jobKey.current = settingsKey(sup);
@@ -509,6 +514,21 @@ export default function FdmPage() {
               supportType={supportType}
               onSupportTypeChange={setSupportType}
             />
+            {supports === "on" && presets && machineId && (
+              <SupportMaterial
+                machineId={machineId}
+                filaments={presets.filament}
+                main={filamentPreset}
+                fileName={file?.name ?? null}
+                value={supportFilament}
+                onChange={setSupportFilament}
+              />
+            )}
+            <p className="muted small">
+              {t("Il supporto non si stacca, o staccato il sotto viene brutto? Fai la")}{" "}
+              <Link to="/fdm?tab=calibra&idea=supporti">{t("Prova dei supporti")}</Link>{" "}
+              {t("per la tua stampante e il tuo filamento.")}
+            </p>
                   </>
                 ),
               },

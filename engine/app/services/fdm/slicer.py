@@ -783,6 +783,12 @@ def run_slicer(
                     "retrazione": "retraction_length"}.get((ov.get("calib") or {}).get("test"))
             saved.pop(skip, None)
             f_preset.update(calibration.filament_overrides(saved))
+            # distanza dei supporti dalla prova (profilo di processo): la
+            # prova stessa e le impostazioni imposte dal job vincono
+            if (ov.get("calib") or {}).get("test") != "supporti":
+                for k, v in calibration.process_overrides_saved(saved).items():
+                    if k not in (ov.get("process_set") or {}):
+                        p_preset[k] = v
         for k, v in (ov.get("filament_set") or {}).items():
             f_preset[str(k)] = v
         # Progetto multicolore: la CLI vuole un profilo filamento per ogni
@@ -791,8 +797,15 @@ def run_slicer(
         # col colore del progetto.
         mc = project_filaments(input_path)
         filament_files = []
+        # supporto in un altro filamento: il secondo col suo profilo
+        sup_preset = None
+        if ov.get("support_filament") and len(mc) >= 2:
+            try:
+                sup_preset = presets.build_system_presets(root, system, None, ov["support_filament"])[2]
+            except presets.PresetError as exc:
+                raise FdmSlicerError(str(exc)) from exc
         for i, pf in enumerate(mc or [{}]):
-            fp = dict(f_preset)
+            fp = dict(sup_preset if (sup_preset is not None and i == 1) else f_preset)
             if pf.get("color"):
                 fp["filament_colour"] = [pf["color"]]
             fpath = work_dir / (f"filament_{i + 1}.json" if mc else "filament.json")

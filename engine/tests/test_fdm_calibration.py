@@ -137,3 +137,61 @@ def test_pipeline_reads_slicer_summary(tmp_path):
     p = parse_gcode(g)
     assert p["filament_g"] == [1.5, 0.25]
     assert p["est_time_min"] == 12.18
+
+
+# ---------------------------------------- prova dei supporti (2026-12-10)
+
+def test_prova_supporti_una_distanza_per_mensolina():
+    import io
+    import zipfile
+
+    sp = c.spec("supporti")
+    assert sp["values"] == list(c.SUPPORT_GAPS) and len(sp["values"]) == 5
+    z = zipfile.ZipFile(io.BytesIO(c.support_3mf(sp)))
+    ms = z.read("Metadata/model_settings.config").decode()
+    for g in sp["values"]:
+        assert f'key="support_top_z_distance" value="{g:.2f}"' in ms
+    # i puntini dicono il numero: la mensolina 3 ha 3 puntini in cima
+    m = c.support_ledge(3)
+    top = m.vertices[m.vertices[:, 2] > 16.5]
+    assert len(top) == 3 * 4 and m.bounds[0][2] == 0
+    assert c.result_value(sp, 2, {}) == {"support_top_z": 0.18}
+    assert c.process_overrides_saved({"support_top_z": 0.18}) == {"support_top_z_distance": "0.18"}
+    assert c.process_overrides_saved({"temperature": 210.0}) == {}
+    ps = c.process_set(sp)
+    assert ps["enable_support"] == "1" and ps["support_type"] == "normal(auto)"
+
+
+def test_api_supporto_in_un_altro_filamento(monkeypatch, tmp_path):
+    import io
+    import zipfile
+
+    stl = c.support_ledge(1).export(file_type="stl")
+    started = []
+
+    async def fake_run(job_id, dest, machine, overrides=None):
+        started.append((dest, overrides))
+
+    monkeypatch.setattr(main, "_run_fdm_job", fake_run)
+    monkeypatch.setattr(main, "DESIGNS_DIR", tmp_path)
+    with TestClient(main.app) as client:
+        def post(q, name="m.stl", data=stl, machine="bambu_lab_a1_mini"):
+            return client.post(f"/api/fdm/jobs?{q}", data={"machine_id": machine},
+                               files={"file": (name, data, "model/stl")})
+        names = main._fdm_presets(main.MACHINES["bambu_lab_a1_mini"])["filament"]
+        sup = next(n for n in names if "Support For PLA" in n)
+        # servono i supporti accesi, un STL e una stampante con più filamenti
+        assert post(f"supports=off&support_filament={sup}").status_code == 422
+        assert post(f"supports=on&support_filament={sup}", name="m.3mf").status_code == 422
+        assert post("supports=on&support_filament=Non esiste").status_code == 422
+        monkeypatch.setattr(main, "_mixing_info", lambda m: {"available": False, "tools": 1})
+        assert post(f"supports=on&support_filament={sup}").status_code == 422
+        monkeypatch.setattr(main, "_mixing_info", lambda m: {"available": True, "tools": 4})
+        r = post(f"supports=on&support_type=tree&support_filament={sup}")
+        assert r.status_code == 202, r.text
+    dest, ov = started[-1]
+    assert dest.name.endswith("_supporto.3mf") and ov["support_filament"] == sup
+    assert ov["process_set"]["support_interface_filament"] == "2"
+    assert ov["process_set"]["support_top_z_distance"] == "0"
+    z = zipfile.ZipFile(io.BytesIO(dest.read_bytes()))
+    assert "#5B8DEF" in z.read("Metadata/project_settings.config").decode()

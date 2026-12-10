@@ -381,7 +381,8 @@ def _write_3mf_assembly(objs: list[tuple[str, int, list, list]],
 def _write_groups(groups: list, colors: dict[int, str],
                   layer_changes: list[tuple[float, int]] = (),
                   manual_change: bool = False,
-                  project_extra: dict | None = None) -> bytes:
+                  project_extra: dict | None = None,
+                  object_settings: list | None = None) -> bytes:
     """Scrittura comune: groups = [(nome oggetto, parti, (dx, dy))], ogni
     gruppo un oggetto composto con le sue parti [(nome, materiale,
     vertici, triangoli)], spostato di (dx, dy) nella build."""
@@ -451,6 +452,10 @@ def _write_groups(groups: list, colors: dict[int, str],
         r += [f'  <object id="{top0 + k}">',
               f'    <metadata key="name" value="{_esc(gname)}"/>',
               f'    <metadata key="extruder" value="{parts[0][1] + 1}"/>']
+        # impostazioni del solo oggetto (2026-12-10, prova dei supporti:
+        # una distanza diversa per ogni mensolina; la CLI le rispetta)
+        for key, val in ((object_settings or [])[k:k + 1] or [{}])[0].items():
+            r.append(f'    <metadata key="{_esc(str(key))}" value="{_esc(str(val))}"/>')
         for j, (name, mat_index, _v, _t) in enumerate(parts):
             r += [f'    <part id="{first[k] + j + 1}" subtype="normal_part">',
                   f'      <metadata key="name" value="{_esc(name)}"/>',
@@ -510,7 +515,8 @@ def _write_groups(groups: list, colors: dict[int, str],
 
 def write_3mf_plate(groups: list, colors: dict[int, str],
                     layer_changes: list[tuple[float, int]] | None = None,
-                    manual_change: bool = False) -> bytes:
+                    manual_change: bool = False,
+                    object_settings: list | None = None) -> bytes:
     """Piatto con oggetti DIVERSI (2026-12-06, fdm/plate.py): groups =
     [(nome, parti, (x, y))], parti = [(nome, materiale, vertici,
     triangoli)] gia' in mm; ogni gruppo e' un oggetto composto (le parti
@@ -529,7 +535,8 @@ def write_3mf_plate(groups: list, colors: dict[int, str],
         if not ps:
             raise ValueError(f"{name}: oggetto vuoto")
         clean.append((name, ps, (float(x), float(y))))
-    return _write_groups(clean, colors, layer_changes or [], manual_change)
+    return _write_groups(clean, colors, layer_changes or [], manual_change,
+                         object_settings=object_settings)
 
 
 def upgrade_legacy_3mf(data: bytes) -> bytes | None:

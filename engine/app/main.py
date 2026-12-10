@@ -3406,8 +3406,12 @@ def _calib_current(machine, filament: str) -> dict:
     base: dict = {}
     if system and root:
         try:
-            _, _, f = fdm_presets.build_system_presets(root, system, None, filament or None)
+            _, pr, f = fdm_presets.build_system_presets(root, system, None, filament or None)
             base = fdm_calib.current_values(f)
+            try:
+                base["support_top_z"] = float(str(pr.get("support_top_z_distance") or "").split(",")[0])
+            except ValueError:
+                base["support_top_z"] = None
         except fdm_presets.PresetError:
             base = {}
     saved = fdm_calib.get_saved(machine.id, filament)
@@ -3451,14 +3455,16 @@ async def fdm_calibration_job(body: _CalibJobBody) -> dict:
         sp = fdm_calib.spec(body.test, body.material, body.bowden)
         if sp["test"] == "incastri":
             sp["fit"] = fdm_calib.joint_fit(machine.id)
-        stl = await asyncio.to_thread(fdm_calib.model_stl, sp)
+        # supporti: 3MF, perché ogni mensolina ha la sua distanza
+        stl = await asyncio.to_thread(
+            fdm_calib.support_3mf if sp["test"] == "supporti" else fdm_calib.model_stl, sp)
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     overrides = {"calib": sp, "process_set": fdm_calib.process_set(sp),
                  "filament_set": fdm_calib.filament_set(sp)}
     overrides = await asyncio.to_thread(_with_presets, machine, overrides, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
-    design_name = f"fdm_{job_id}_prova_{sp['test']}.stl"
+    design_name = f"fdm_{job_id}_prova_{sp['test']}.{'3mf' if sp['test'] == 'supporti' else 'stl'}"
     dest = DESIGNS_DIR / design_name
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(stl)
@@ -3829,6 +3835,53 @@ def fdm_project_info(file: UploadFile = File(...)) -> dict:
     }
 
 
+# Supporto in un altro filamento (2026-12-10, richiesta dell'utente): solo
+# l'interfaccia (gli strati che toccano il pezzo) nel secondo filamento, che
+# non si attacca al primo (PLA con PETG, o un filamento «per supporti»):
+# distanza zero, interfaccia piena, il resto del supporto nel filamento
+# del pezzo (il filamento speciale costa di più).
+SUPPORT_OTHER_SET = {
+    "support_interface_filament": "2",
+    "support_filament": "0",
+    "support_top_z_distance": "0",
+    "support_bottom_z_distance": "0",
+    "support_interface_spacing": "0",
+    "support_interface_top_layers": "3",
+    "support_interface_not_for_body": "1",
+}
+
+
+def _check_support_filament(machine, supports, mix, filename, name: str) -> None:
+    if supports != "on":
+        raise HTTPException(status_code=422, detail="Il supporto in un altro filamento serve con i supporti accesi.")
+    if mix:
+        raise HTTPException(status_code=422, detail="Il supporto in un altro filamento non va insieme ai colori misti.")
+    if Path(filename or "").suffix.lower() not in (".stl", ".obj", ".ply"):
+        raise HTTPException(status_code=422, detail=(
+            "Il supporto in un altro filamento si fa su un modello STL, OBJ o PLY "
+            "(un progetto 3MF ha già i suoi filamenti: imposta il supporto nello slicer)."))
+    info = _mixing_info(machine)
+    if not info.get("available") or int(info.get("tools") or 1) < 2:
+        raise HTTPException(status_code=422, detail=(
+            "Per il supporto in un altro filamento serve una stampante con almeno due filamenti "
+            "(AMS o più testine)."))
+    if name not in _fdm_presets(machine).get("filament", []):
+        raise HTTPException(status_code=422, detail=f"Filamento del supporto non compatibile: {name}")
+
+
+def _support_3mf(dest: Path) -> bytes:
+    """Il modello in un 3MF con due filamenti: il pezzo sul primo, il
+    secondo resta per l'interfaccia dei supporti."""
+    import trimesh
+
+    m = trimesh.load(str(dest), force="mesh")
+    if not isinstance(m, trimesh.Trimesh) or len(m.faces) == 0:
+        raise ValueError("Il modello è vuoto o non si legge.")
+    name = Path(dest).stem
+    return color_export.write_3mf([(name, 0, m.vertices.tolist(), m.faces.tolist())],
+                                  {0: "#F2F2F2", 1: "#5B8DEF"}, assembly_name=name)
+
+
 @app.post("/api/fdm/jobs", status_code=202)
 async def create_fdm_job(
     file: UploadFile = File(...),
@@ -3838,6 +3891,7 @@ async def create_fdm_job(
     support_type: Optional[str] = Query(None),
     process_preset: Optional[str] = Query(None),
     filament_preset: Optional[str] = Query(None),
+    support_filament: Optional[str] = Query(None),
     machine_id_form: Optional[str] = Form(None, alias="machine_id"),
 ) -> dict:
     # machine_id anche come campo del form multipart (il frontend lo manda
@@ -3853,6 +3907,9 @@ async def create_fdm_job(
     overrides = _process_overrides(supports, support_type)
     overrides = await asyncio.to_thread(
         _with_presets, machine, overrides, process_preset, filament_preset)
+    support_filament = (support_filament or "").strip() or None
+    if support_filament:
+        await asyncio.to_thread(_check_support_filament, machine, supports, mix, file.filename, support_filament)
 
     job_id = uuid.uuid4().hex[:8]
     # Nome design univoco: il basename resta umano, il prefisso job_id
@@ -3887,6 +3944,21 @@ async def create_fdm_job(
         overrides = dict(overrides or {})
         overrides["process_set"] = {**(overrides.get("process_set") or {}), **pset}
         overrides["mix"] = mix_spec
+    if support_filament:
+        # supporto in un altro filamento (2026-12-10): il modello diventa un
+        # 3MF con due filamenti, il secondo solo per l'interfaccia
+        try:
+            data = await asyncio.to_thread(_support_3mf, dest)
+        except ValueError as exc:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        dest.unlink(missing_ok=True)
+        design_name = Path(design_name).stem + "_supporto.3mf"
+        dest = DESIGNS_DIR / design_name
+        dest.write_bytes(data)
+        overrides = dict(overrides or {})
+        overrides["support_filament"] = support_filament
+        overrides["process_set"] = {**(overrides.get("process_set") or {}), **SUPPORT_OTHER_SET}
 
     job = Job(
         id=job_id,

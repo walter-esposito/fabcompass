@@ -105,6 +105,8 @@ def spec(test: str, material: str = "PLA", bowden: bool = False) -> Dict[str, An
                 "unit": "mm", "seg_h": RETR_SEG_H, "base_h": BASE_H}
     if test == "incastri":
         return {"test": test, "material": material, "joints": list(JOINT_STEP), "unit": "mm"}
+    if test == "supporti":
+        return {"test": test, "material": material, "values": list(SUPPORT_GAPS), "unit": "mm"}
     raise CalibrationError(f"prova sconosciuta: {test}")
 
 
@@ -214,6 +216,44 @@ def model_stl(sp: Dict[str, Any]) -> bytes:
     return build_model(sp).export(file_type="stl")
 
 
+# ------------------------------------------------- prova dei supporti
+# (2026-12-10, richiesta dell'utente: «i supporti non si staccano, o
+# staccati il sotto viene brutto») Cinque mensoline uguali, ognuna con una
+# distanza diversa fra il supporto e il pezzo (support_top_z_distance,
+# impostazione del singolo oggetto nel 3MF: verificato nel G-code che la
+# CLI la rispetta). I puntini sulla colonna dicono il numero: lo slicer
+# dispone gli oggetti come vuole.
+
+# Misurate nel G-code di A1 mini e U1 (2026-12-10): il supporto finisce
+# proprio a queste distanze sotto il ripiano, a passi di 0,04 mm.
+SUPPORT_GAPS = (0.10, 0.14, 0.18, 0.22, 0.26)
+
+
+def support_ledge(n: int) -> trimesh.Trimesh:
+    """Mensolina: colonna 10x12x16 con un ripiano che sporge di 20 mm
+    (fondo piatto a 12 mm, da sostenere) e n puntini in cima alla colonna."""
+    parts = [_box(0, 0, 0, 10, 12, 16), _box(10, 0, 12, 30, 12, 16)]
+    for i in range(n):
+        y0 = 0.9 + i * 2.1
+        parts.append(_box(3.5, y0, 16, 6.5, y0 + 1.5, 17.0))
+    return _concat(parts)
+
+
+def support_3mf(sp: Dict[str, Any]) -> bytes:
+    """Piatto della prova: una mensolina per distanza, ognuna con la sua."""
+    from .color_export import write_3mf_plate
+
+    groups, settings = [], []
+    for i, gap in enumerate(sp["values"]):
+        m = support_ledge(i + 1)
+        c = m.bounds[0][:2] + m.extents[:2] / 2
+        v = (m.vertices - [c[0], c[1], 0]).tolist()
+        name = f"mensola {i + 1} ({gap:.2f} mm)"
+        groups.append((name, [(name, 0, v, m.faces.tolist())], (0.0, i * 20.0)))
+        settings.append({"support_top_z_distance": f"{gap:.2f}"})
+    return write_3mf_plate(groups, {0: "#FFFFFF"}, object_settings=settings)
+
+
 def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
     """Impostazioni di processo per la prova: niente skirt/brim (i blocchi
     del flusso si riconoscono dalla posizione), torre cava del PA a pareti
@@ -224,6 +264,10 @@ def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
                     "top_shell_layers": "0", "bottom_shell_layers": "3"})
     if sp["test"] == "flusso":
         out.update({"top_shell_layers": "5", "sparse_infill_density": "20%"})
+    if sp["test"] == "supporti":
+        # supporti normali solo sotto i ripiani; l'interfaccia come di serie
+        out.update({"enable_support": "1", "support_type": "normal(auto)",
+                    "support_threshold_angle": "30"})
     return out
 
 
@@ -503,6 +547,8 @@ def result_value(sp: Dict[str, Any], choice: float, current: Dict[str, float]) -
     if not 0 <= i < len(sp["values"]):
         raise CalibrationError("scelta fuori dall'intervallo della prova")
     v = sp["values"][i]
+    if test == "supporti":
+        return {"support_top_z": float(v)}
     if test == "temperatura":
         return {"temperature": float(v)}
     if test == "retrazione":
@@ -608,6 +654,14 @@ def filament_overrides(saved: Dict[str, Any]) -> Dict[str, Any]:
     if saved.get("retraction_length"):
         out["filament_retraction_length"] = [_fmt(float(saved["retraction_length"]))]
     return out
+
+
+def process_overrides_saved(saved: Dict[str, Any]) -> Dict[str, str]:
+    """Valori salvati che vanno nel profilo di processo (non del filamento):
+    la distanza dei supporti trovata con la prova."""
+    if saved.get("support_top_z"):
+        return {"support_top_z_distance": _fmt(float(saved["support_top_z"]))}
+    return {}
 
 
 def current_values(f_preset: Dict[str, Any]) -> Dict[str, Optional[float]]:
