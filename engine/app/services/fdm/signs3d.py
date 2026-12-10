@@ -1446,3 +1446,5 @@ from . import bricks_catalog  # noqa: E402,F401
 from . import stencil  # noqa: E402,F401
 from . import relief3d  # noqa: E402,F401
 from . import photo_object  # noqa: E402,F401
+from . import makers3d  # noqa: E402,F401
+from . import workshop3d  # noqa: E402,F401

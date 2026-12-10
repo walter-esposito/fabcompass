@@ -1,0 +1,478 @@
+"""Generatori da officina e da regalo (2026-12-10, richiesta dell'utente
+dopo la ricerca su cosa manca rispetto ai generatori piu' usati). Codice
+originale.
+
+Fra le «Idee da stampare»: ingranaggi, orologio da parete, dadi da gioco,
+campionario dei filamenti, decorazioni di Natale. Le stesse misure (ruote,
+quadrante, sagome) servono anche al laser e alla CNC (laser/ideas.py,
+cnc/ideas.py).
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from typing import Dict, List, Tuple
+
+import numpy as np
+
+from . import gears as G
+from . import signs3d as S
+from .ideas3d import _model
+from .parametric3d import _from_mf, _mf, _view
+from .signs3d import FONT_FIELD, Canvas, Part, _choice, _Ctx, _f, check_text, erode, extrude, merge
+
+Pt = Tuple[float, float]
+
+MODULES = [("1", "1 mm (denti piccoli)"), ("1.5", "1,5 mm"), ("2", "2 mm (consigliato)"),
+           ("2.5", "2,5 mm"), ("3", "3 mm (denti grandi)")]
+QUARTZ_HOLE = 8.3       # foro per il perno del meccanismo al quarzo (8 mm + gioco)
+
+
+# ------------------------------------------------------------ comuni
+
+
+def _cs(pts):
+    mf = _mf()
+    return mf.CrossSection([[(float(x), float(y)) for x, y in pts]])
+
+
+def _circle(r: float, seg: int = 64):
+    return _mf().CrossSection.circle(r, seg)
+
+
+def _bore_cs(kind: str, d: float):
+    """Foro del mozzo: tondo, a D (albero dei motorini) o esagonale (dado)."""
+    mf = _mf()
+    if kind == "esagono":
+        r = d / math.sqrt(3)          # d = misura fra le facce
+        return _cs([(r * math.cos(a), r * math.sin(a)) for a in np.radians(np.arange(0, 360, 60))])
+    c = _circle(d / 2, 48)
+    if kind == "d":
+        cut = mf.CrossSection.square((d, d)).translate((d / 2 - d * 0.15, -d / 2))
+        c = c - cut
+    return c
+
+
+def _gear_solid(z: int, m: float, th: float, bore: float, bore_kind: str, backlash: float):
+    mf = _mf()
+    cs = _cs(G.gear_outline(z, m, backlash))
+    if bore > 0:
+        cs = cs - _bore_cs(bore_kind, bore)
+    r, _rb, _ra, rf = G.radii(z, m)
+    # alleggerimento: fori tondi nelle ruote grandi
+    if rf - bore / 2 > 18:
+        rh = (rf - bore / 2) * 0.22
+        rc = bore / 2 + (rf - bore / 2) * 0.5
+        n = 5 if rf > 40 else 4
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            cs = cs - _circle(rh, 40).translate((rc * math.cos(a), rc * math.sin(a)))
+    return cs.extrude(th)
+
+
+# ------------------------------------------------------------ ingranaggi
+
+
+def build_ingranaggi(p: dict, colors: List[str], preview: bool) -> S.Model:
+    ctx = _Ctx(0)
+    mf = _mf()
+    m = float(p["module"])
+    z1, z2 = int(p["teeth1"]), int(p["teeth2"])
+    th = float(p["thickness"])
+    bore = float(p["bore"])
+    bl = 0.15
+    ctx.notes += G.check_pair(z1, z2, m)
+    what = p["what"]
+    parts: List[Part] = []
+    labels = ["Ruota 1", "Ruota 2", "Base con i perni"]
+    r1 = G.radii(z1, m)
+    if bore >= 2 * r1[3] - 4:
+        raise ValueError("Il foro è più grande della ruota piccola: riduci il foro o aumenta i denti.")
+    g1 = _gear_solid(z1, m, th, bore, p["bore_kind"], bl)
+    parts.append(Part(f"Ruota da {z1} denti", 0, _from_mf(g1)))
+    if what in ("coppia", "base"):
+        d = G.center_distance(z1, z2, m)
+        g2 = _gear_solid(z2, m, th, bore, p["bore_kind"], bl)
+        # posate sul piatto lontane fra loro (si montano poi sulla base)
+        sep = r1[2] + G.radii(z2, m)[2] + 6
+        parts.append(Part(f"Ruota da {z2} denti", 1, _from_mf(g2.translate((sep, 0, 0)))))
+        ctx.notes.append(f"Distanza fra i centri: {d:.2f} mm (modulo {m:g} × ({z1} + {z2}) / 2). "
+                         f"Rapporto {z2}:{z1} = {z2 / z1:.2f}: la ruota piccola fa {z2 / z1:.2f} giri "
+                         "per ogni giro della grande.")
+        if what == "base":
+            pin_r = bore / 2 - 0.25
+            if p["bore_kind"] != "tondo" or pin_r < 1.5:
+                raise ValueError("La base con i perni vuole un foro tondo di almeno 4 mm.")
+            ra2 = G.radii(z2, m)[2]
+            W = r1[2] + d + ra2 + 12
+            Hh = 2 * max(r1[2], ra2) + 12
+            x0 = -(r1[2] + 6)
+            plate = mf.Manifold.cube((W, Hh, 3.0)).translate((x0, -Hh / 2, 0))
+            pins = [mf.Manifold.cylinder(th + 1.5, pin_r, pin_r * 0.85, 40).translate((cx, 0, 3.0))
+                    for cx in (0.0, d)]
+            base = mf.Manifold.batch_boolean([plate] + pins, mf.OpType.Add)
+            base = base.translate((0, -(Hh / 2 + max(r1[2], ra2) + 8), 0))
+            parts.append(Part("Base con i perni", 2, _from_mf(base)))
+            ctx.notes.append("Infila le ruote sui perni della base: girando la piccola, la grande gira al "
+                             "contrario. Se girano dure, passa il foro con una punta da trapano.")
+    elif what == "cremagliera":
+        n = max(4, int(p["rack_teeth"]))
+        h = 8.0 + 1.25 * m
+        rack = _cs(G.rack_outline(m, n, h, bl)).extrude(th)
+        rack = rack.translate((-n * math.pi * m / 2, -(r1[2] + h + m + 8), 0))
+        parts.append(Part(f"Cremagliera da {n} denti", 1, _from_mf(rack)))
+        ctx.notes.append(f"La cremagliera avanza di {math.pi * m * z1:.1f} mm per ogni giro della ruota.")
+        labels = ["Ruota", "Cremagliera", ""]
+    ctx.notes.append("Stampa in piano, con il 100% di riempimento per denti robusti (o 4 pareti). "
+                     "PETG o PLA vanno bene; un filo di grasso al silicone le fa girare più dolci.")
+    view = _view([(pt.color, pt.mesh) for pt in parts], 120)
+    return _model(parts, colors, labels, ctx.notes, view)
+
+
+# ------------------------------------------------------------ orologio
+
+
+ROMAN = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"]
+
+
+def clock_face(cv: Canvas, D: float, style: str, face: str, text: str, shape: str
+               ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(sagoma, segni in rilievo/incisi, foro) del quadrante, centrato in 0."""
+    R = D / 2
+    if shape == "quadrato":
+        body = cv.rect(-R, -R, R, R, D * 0.06)
+    elif shape == "esagono":
+        body = cv.polygon([(R * math.cos(a), R * math.sin(a)) for a in np.radians(np.arange(30, 390, 60))])
+    else:
+        body = cv.ellipse(0, 0, R)
+    marks = cv.blank()
+    rr = R * (0.80 if shape == "tondo" else 0.78)
+    for h in range(12):
+        a = math.pi / 2 - h * math.pi / 6
+        x, y = rr * math.cos(a), rr * math.sin(a)
+        if style == "tacche":
+            l, w = (D * 0.07, D * 0.018) if h % 3 == 0 else (D * 0.045, D * 0.012)
+            r0 = R * 0.9 - l
+            p0 = (r0 * math.cos(a), r0 * math.sin(a))
+            p1 = ((r0 + l) * math.cos(a), (r0 + l) * math.sin(a))
+            marks |= cv.stroke([p0, p1], w)
+        elif style == "punti":
+            marks |= cv.circles([(R * 0.86 * math.cos(a), R * 0.86 * math.sin(a), D * (0.022 if h % 3 else 0.034))])
+        else:
+            lab = ROMAN[h] if style == "romani" else str(12 if h == 0 else h)
+            hh = D * (0.085 if style == "romani" else 0.11)
+            hh = S.fit_height(lab, face, hh, D * 0.2)
+            marks |= cv.text(lab, face, hh, x, y)
+    if text.strip():
+        t = check_text(text, face, "Scritta")
+        hh = S.fit_height(t, face, D * 0.07, D * 0.45)
+        marks |= cv.text(t, face, hh, 0, R * 0.33)
+    hole = cv.ellipse(0, 0, QUARTZ_HOLE / 2)
+    marks &= erode(body, 2.0, cv.cell) & ~cv.ellipse(0, 0, QUARTZ_HOLE / 2 + 6)
+    return body, marks, hole
+
+
+CLOCK_FIELDS = [
+    _f("size", "Diametro (mm)", "number", 200, min=120, max=400, step=10),
+    _choice("shape", "Forma", "tondo", [("tondo", "Tondo"), ("quadrato", "Quadrato"), ("esagono", "Esagono")]),
+    _choice("style", "Numeri", "arabi", [("arabi", "1, 2, 3…"), ("romani", "Romani (XII, III…)"),
+                                          ("tacche", "Solo tacche"), ("punti", "Solo punti")]),
+    _f("text", "Scritta (facoltativa)", "text", "", max=24),
+    _f("face", "Carattere", FONT_FIELD, "pieno"),
+]
+
+
+def build_orologio(p: dict, colors: List[str], preview: bool) -> S.Model:
+    ctx = _Ctx(0)
+    D = float(p["size"])
+    cell = 0.35 if preview else 0.25
+    cv = Canvas(D + 4, D + 4, cell)
+    body, marks, hole = clock_face(cv, D, p["style"], p["face"], p["text"], p["shape"])
+    base = body & ~hole
+    th = 3.0
+    parts = [Part("Quadrante", 0, extrude(base, 0, th, cv)),
+             Part("Numeri", 1, extrude(marks & base, th, th + 0.8, cv))]
+    ctx.notes += [
+        "Serve un meccanismo al quarzo per orologi da parete (perno da 8 mm, filetto lungo almeno "
+        "5 mm) con le lancette: si avvita da dietro con il dado del perno.",
+        "Il quadrante è spesso 3 mm: va bene per i meccanismi più comuni. I numeri escono in rilievo di "
+        "0,8 mm, nel secondo colore se la stampante è multicolore (o cambia filamento a quell'altezza).",
+    ]
+    if D > 175:
+        ctx.notes.append(f"Un quadrante da {D:.0f} mm non sta su un piatto da 18 cm: scegli una "
+                         "stampante più grande, oppure fallo al laser o con la CNC.")
+    return _model(parts, colors, ["Quadrante", "Numeri"], ctx.notes, _view_masks(cv, [(0, base), (1, marks & base)]))
+
+
+def _view_masks(cv: Canvas, layers):
+    view = np.full((cv.ny, cv.nx), -1, np.int8)
+    for c, m in layers:
+        view[m] = c
+    return view
+
+
+# ------------------------------------------------------------ dadi
+
+
+PIPS = {1: [(0, 0)], 2: [(-1, -1), (1, 1)], 3: [(-1, -1), (0, 0), (1, 1)],
+        4: [(-1, -1), (1, -1), (-1, 1), (1, 1)], 5: [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)],
+        6: [(-1, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (1, 1)]}
+# faccia -> rotazione che porta la normale +z su quella faccia (opposte sommano 7)
+FACE_ROT = {1: (0, 0, 0), 6: (180, 0, 0), 2: (90, 0, 0), 5: (-90, 0, 0), 3: (0, 90, 0), 4: (0, -90, 0)}
+
+
+def build_dado(p: dict, colors: List[str], preview: bool) -> S.Model:
+    from .kitcard import _text_cs
+
+    ctx = _Ctx(0)
+    mf = _mf()
+    s = float(p["size"])
+    h = s / 2
+    r = s * 0.12
+    seg = 24 if preview else 40
+    # spigoli arrotondati: inviluppo di 8 sfere
+    spheres = [mf.Manifold.sphere(r, seg).translate((sx * (h - r), sy * (h - r), sz * (h - r)))
+               for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    cube = mf.Manifold.batch_hull(spheres)
+    depth = max(0.8, s * 0.05)
+    marks = []
+    faces = [p.get(f"face{i}", "") for i in range(1, 7)]
+    for n in range(1, 7):
+        label = faces[n - 1].strip() if p["kind"] == "scritte" else ""
+        if label:
+            t = check_text(label, "pieno", f"Faccia {n}")
+            size = min(s * 0.5, s * 0.75 / max(1, len(t)) * 1.6)
+            cs = _text_cs(t.upper(), 0, 0, size)
+            if cs is None:
+                continue
+            solid = cs.extrude(depth + 0.01)
+        else:
+            pr = s * 0.09
+            k = s * 0.26
+            solid = mf.Manifold.batch_boolean(
+                [mf.Manifold.cylinder(depth + 0.01, pr, pr, 32).translate((x * k, y * k, 0)) for x, y in PIPS[n]],
+                mf.OpType.Add)
+        solid = solid.translate((0, 0, h - depth)).rotate(FACE_ROT[n])
+        marks.append(solid)
+    allm = mf.Manifold.batch_boolean(marks, mf.OpType.Add)
+    body = cube - allm
+    inlay = cube ^ allm
+    # posato sulla faccia 6 (quella in basso): z da 0
+    body, inlay = body.translate((0, 0, h)), inlay.translate((0, 0, h))
+    parts = [Part("Dado", 0, _from_mf(body)), Part("Segni", 1, _from_mf(inlay))]
+    ctx.notes.append("Con due colori i segni escono pieni e a filo; con un colore solo restano incisi "
+                     "(puoi ripassarli con un pennarello o lo smalto).")
+    ctx.notes.append("Le facce opposte sommano 7, come nei dadi veri.")
+    view = _view([(0, parts[0].mesh), (1, parts[1].mesh)], s * 1.6)
+    return _model(parts, colors, ["Dado", "Segni"], ctx.notes, view)
+
+
+# ------------------------------------------------------------ campionario
+
+
+def build_campionario(p: dict, colors: List[str], preview: bool) -> S.Model:
+    ctx = _Ctx(0)
+    W, H = 75.0, 40.0
+    cell = 0.2
+    cv = Canvas(W + 4, H + 4, cell)
+    x0, y0 = -W / 2, -H / 2
+    card = cv.rect(x0, y0, x0 + W, y0 + H, 4)
+    hole = cv.ellipse(x0 + 7, y0 + H - 7, 2.6)
+    face = p["face"]
+    name = check_text(p["name"], face, "Nome")
+    l2 = " · ".join(t for t in (p["brand"].strip(), p["temp"].strip()) if t)
+    ink = cv.blank()
+    if name:
+        ink |= cv.text(name, face, S.fit_height(name, face, 8, W - 22), x0 + W / 2 + 4, y0 + H - 9)
+    if l2:
+        t2 = check_text(l2, face, "Marca e temperatura")
+        ink |= cv.text(t2, face, S.fit_height(t2, face, 5, W - 10), 0, y0 + H - 19)
+    # gradini di spessore: si vede come cambia il colore con lo spessore
+    steps = [0.4, 0.8, 1.2, 1.6, 2.0]
+    sw = (W - 8) / len(steps)
+    meshes = []
+    base_th = 2.4
+    top = card & ~hole
+    lower = cv.blank()
+    for i, t in enumerate(steps):
+        r = cv.rect(x0 + 4 + i * sw, y0 + 4, x0 + 4 + (i + 1) * sw, y0 + 14) & top
+        meshes.append(extrude(r, 0, t, cv))
+        lower |= r
+    rest = top & ~lower
+    meshes.append(extrude(rest & ~ink, 0, base_th, cv))
+    if p["text_mode"] == "rilievo":
+        meshes.append(extrude(ink & rest, 0, base_th + 0.6, cv))
+    else:
+        meshes.append(extrude(ink & rest, 0, base_th - 0.6, cv))
+    for i, t in enumerate(steps):
+        lab = f"{t:.1f}".replace(".", ",")
+        x = x0 + 4 + (i + 0.5) * sw
+        m = cv.text(lab, "pieno", 2.6, x, y0 + 17.5) & rest & ~ink
+        meshes.append(extrude(m, base_th, base_th + 0.4, cv))
+    parts = [Part("Tessera", 0, merge(meshes))]
+    ctx.notes.append("Stampa una tessera per ogni bobina, con il suo filamento: i gradini da 0,4 a 2 mm "
+                     "mostrano quanto è trasparente il colore. Il foro serve per tenerle in un anello.")
+    return _model(parts, colors, ["Tessera"], ctx.notes, _view_masks(cv, [(0, top)]))
+
+
+# ------------------------------------------------------------ decorazioni di Natale
+
+
+def snowflake(cv: Canvas, R: float, seed: int) -> np.ndarray:
+    """Fiocco di neve a 6 braccia, diverso per ogni numero."""
+    rng = random.Random(seed)
+    arm: List[Tuple[Pt, Pt, float]] = [((0.0, 0.0), (R, 0.0), R * 0.09)]
+    for _ in range(rng.randint(2, 4)):
+        t = rng.uniform(0.3, 0.85)
+        ln = R * rng.uniform(0.18, 0.4) * (1 - t * 0.5)
+        ang = math.radians(rng.choice((45, 55, 60)))
+        w = R * rng.uniform(0.05, 0.08)
+        base = (R * t, 0.0)
+        for sg in (1, -1):
+            arm.append((base, (base[0] + ln * math.cos(ang), sg * ln * math.sin(ang)), w))
+    m = cv.ellipse(0, 0, R * 0.2)
+    for k in range(6):
+        a = k * math.pi / 3
+        ca, sa = math.cos(a), math.sin(a)
+        for (x0, y0), (x1, y1), w in arm:
+            m |= cv.stroke([(x0 * ca - y0 * sa, x0 * sa + y0 * ca), (x1 * ca - y1 * sa, x1 * sa + y1 * ca)], w)
+    return m
+
+
+def ornament_shape(cv: Canvas, shape: str, size: float, seed: int = 1) -> np.ndarray:
+    R = size / 2
+    if shape == "pallina":
+        return cv.ellipse(0, -R * 0.08, R * 0.92) | cv.rect(-R * 0.18, R * 0.7, R * 0.18, R * 0.98, 1)
+    if shape == "stella":
+        return cv.polygon(S.star_pts(0, 0, R, 5, 0.45))
+    if shape == "albero":
+        return (cv.polygon([(0, R), (R * 0.75, -R * 0.55), (-R * 0.75, -R * 0.55)])
+                | cv.rect(-R * 0.14, -R, R * 0.14, -R * 0.5))
+    if shape == "fiocco":
+        return snowflake(cv, R, seed)
+    if shape == "cuore":
+        t = np.linspace(0, 2 * math.pi, 200)
+        k = size / 34.0
+        return cv.polygon(list(zip(16 * np.sin(t) ** 3 * k,
+                                   (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t)
+                                    - np.cos(4 * t) + 2.5) * k)))
+    return cv.ellipse(0, 0, R)
+
+
+def ornament_hole(cv: Canvas, body: np.ndarray, r: float = 2.0) -> Tuple[np.ndarray, np.ndarray]:
+    """Occhiello in cima (anello pieno attorno al foro)."""
+    rows = np.flatnonzero(body.any(axis=1))
+    top_row = int(rows[0])
+    cols = np.flatnonzero(body[top_row + int(2 / cv.cell)])
+    cx_px = (cols[0] + cols[-1]) / 2 if cols.size else cv.nx / 2
+    x = cx_px * cv.cell - cv.w / 2
+    y = cv.h / 2 - top_row * cv.cell
+    ring = cv.ellipse(x, y, r + 2.2)
+    hole = cv.ellipse(x, y, r)
+    return ring, hole
+
+
+ORNAMENT_SHAPES = [("pallina", "Pallina"), ("stella", "Stella"), ("albero", "Alberello"),
+                   ("fiocco", "Fiocco di neve"), ("cuore", "Cuore")]
+
+
+def build_decorazione(p: dict, colors: List[str], preview: bool) -> S.Model:
+    ctx = _Ctx(0)
+    size = float(p["size"])
+    cell = 0.2
+    cv = Canvas(size + 12, size + 12, cell)
+    body = ornament_shape(cv, p["shape"], size, int(p["seed"]))
+    ring, hole = ornament_hole(cv, body)
+    body = (body | ring) & ~hole
+    face = p["face"]
+    txt = p["text"].strip()
+    ink = cv.blank()
+    if txt and p["shape"] != "fiocco":
+        t = check_text(txt, face, "Nome")
+        hh = S.fit_height(t, face, size * 0.2, size * 0.62)
+        ink = cv.text(t, face, hh, 0, -size * 0.05) & erode(body, 1.5, cell)
+    th = 3.0
+    parts = [Part("Decorazione", 0, extrude(body, 0, th, cv))]
+    if ink.any():
+        parts.append(Part("Nome", 1, extrude(ink, th, th + 0.8, cv)))
+    ctx.notes.append("Passa un nastrino nel foro in cima. Con due colori il nome esce in rilievo "
+                     "nell'altro colore.")
+    if p["shape"] == "fiocco":
+        ctx.notes.append("Ogni «variante» dà un fiocco di neve diverso: provane qualcuna.")
+    return _model(parts, colors, ["Decorazione", "Nome"], ctx.notes, _view_masks(cv, [(0, body), (1, ink)]))
+
+
+NEW_KINDS: Dict[str, dict] = {
+    "ingranaggi": {
+        "label": "Ingranaggi", "group": "Officina",
+        "desc": "Ruote dentate che ingranano davvero (profilo a evolvente): una ruota, una coppia con la "
+                "base e i perni per vederle girare, o ruota e cremagliera.",
+        "colors": [("Ruota 1", "#e07a5f"), ("Ruota 2", "#3d85c6"), ("Base", "#9aa5b1")],
+        "fields": [
+            _choice("what", "Cosa stampare", "base",
+                    [("ruota", "Una ruota"), ("coppia", "Due ruote che ingranano"),
+                     ("base", "Due ruote con la base e i perni"), ("cremagliera", "Ruota e cremagliera")]),
+            _choice("module", "Modulo (grandezza dei denti)", "2", MODULES),
+            _f("teeth1", "Denti della ruota piccola", "number", 12, min=8, max=80, step=1),
+            _f("teeth2", "Denti della ruota grande", "number", 24, min=8, max=120, step=1,
+               show_if={"what": ["coppia", "base"]}),
+            _f("rack_teeth", "Denti della cremagliera", "number", 10, min=4, max=40, step=1,
+               show_if={"what": ["cremagliera"]}),
+            _f("thickness", "Spessore (mm)", "number", 8, min=3, max=30, step=1),
+            _f("bore", "Foro centrale (mm, 0 = nessuno)", "number", 5, min=0, max=30, step=0.5),
+            _choice("bore_kind", "Forma del foro", "tondo",
+                    [("tondo", "Tondo"), ("d", "A D (albero dei motorini)"), ("esagono", "Esagonale (per un dado)")],
+                    advanced=True),
+        ],
+    },
+    "orologio": {
+        "label": "Orologio da parete", "group": "Casa e ufficio",
+        "desc": "Quadrante con numeri, tacche o punti in rilievo e una scritta, con il foro per un "
+                "meccanismo al quarzo da 8 mm.",
+        "colors": [("Quadrante", "#f4f1ea"), ("Numeri", "#222222")],
+        "fields": CLOCK_FIELDS,
+    },
+    "dado": {
+        "label": "Dado da gioco", "group": "Giochi",
+        "desc": "Un dado a sei facce con i puntini o con le tue parole (nomi, azioni, numeri), "
+                "con i segni pieni in un secondo colore.",
+        "colors": [("Dado", "#f4f1ea"), ("Segni", "#c62828")],
+        "fields": [
+            _f("size", "Lato (mm)", "number", 20, min=12, max=40, step=1),
+            _choice("kind", "Sulle facce", "puntini", [("puntini", "Puntini da 1 a 6"), ("scritte", "Parole mie")]),
+            *[_f(f"face{i}", f"Faccia {i}", "text", str(i), max=6, show_if={"kind": ["scritte"]})
+              for i in range(1, 7)],
+        ],
+    },
+    "campionario": {
+        "label": "Campionario dei filamenti", "group": "Officina",
+        "desc": "Una tessera per ogni bobina con nome, marca e temperatura, e cinque gradini di "
+                "spessore per vedere quanto è trasparente il colore.",
+        "colors": [("Tessera", "#3d85c6")],
+        "fields": [
+            _f("name", "Nome del filamento", "text", "PLA Blu", max=20),
+            _f("brand", "Marca (facoltativa)", "text", "", max=16),
+            _f("temp", "Temperatura (facoltativa)", "text", "210°C", max=10),
+            _choice("text_mode", "Scritta", "rilievo", [("rilievo", "In rilievo"), ("incisa", "Incisa")]),
+            _f("face", "Carattere", FONT_FIELD, "pieno"),
+        ],
+    },
+    "decorazione": {
+        "label": "Decorazione di Natale", "group": "Stencil e decorazioni",
+        "desc": "Pallina, stella, alberello, cuore o fiocco di neve da appendere, con il nome in rilievo "
+                "nell'altro colore.",
+        "colors": [("Decorazione", "#c62828"), ("Nome", "#f4f1ea")],
+        "fields": [
+            _choice("shape", "Forma", "pallina", ORNAMENT_SHAPES),
+            _f("text", "Nome (facoltativo)", "text", "Giulia", max=12),
+            _f("size", "Grandezza (mm)", "number", 70, min=40, max=140, step=5),
+            _f("face", "Carattere", FONT_FIELD, "arrotondato"),
+            _f("seed", "Variante del fiocco", "number", 1, min=1, max=999, step=1, show_if={"shape": ["fiocco"]}),
+        ],
+    },
+}
+
+S.KINDS.update(NEW_KINDS)
+S.BUILDERS.update({"ingranaggi": build_ingranaggi, "orologio": build_orologio, "dado": build_dado,
+                   "campionario": build_campionario, "decorazione": build_decorazione})

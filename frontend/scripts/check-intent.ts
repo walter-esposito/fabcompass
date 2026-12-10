@@ -32,6 +32,9 @@ const CASES: [string, string, string?][] = [
   ["un timbro col logo", "fdm-timbro"],
   ["scrita incisa su legno", "laser-scritta"],
   ["supporto per il joypad", "fdm-controller"],
+  ["un drago articolato", "fdm-snodato"],
+  ["organizer per il cassetto delle viti", "fdm-gridfinity"],
+  ["mappa della mia citta incisa", "laser-mappa"],
   ["cornice per foto", "fdm-portafoto"],
   ["portachiavi con scritto Marco", "fdm-portachiavi", "Marco"],
   ["portachiavi in legno con la fresa", "cnc-portachiavi"],
@@ -45,10 +48,10 @@ for (const [q, want, text] of CASES) {
   if (!ok) bad++;
   console.log(`${ok ? "ok " : "NO "} ${q} -> ${got ?? "-"}${r.text ? ` [${r.text}]` : ""}${ok ? "" : `  (atteso ${want}${text ? ` [${text}]` : ""})`}`);
 }
-const none = understand("un drago articolato", [...ALL]);
+const none = understand("un astronauta che balla", [...ALL]);
 if (none.results.length) {
   bad++;
-  console.log("NO  un drago articolato -> deve proporre la Cerca, non uno strumento");
+  console.log("NO  un astronauta che balla -> deve proporre la Cerca, non uno strumento");
 }
 console.log(bad ? `${bad} frasi sbagliate` : `tutte le ${CASES.length + 1} frasi ok`);
 process.exit(bad ? 1 : 0);

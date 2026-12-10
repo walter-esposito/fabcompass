@@ -177,6 +177,9 @@ FAST = {
     "vassoio": {"width": 90, "height": 60, "depth": 6, "thickness": 12, "cols": 2},
     "scatola": {"width": 70, "depth": 60, "height": 40},
     "puzzle": {"width": 80, "height": 60, "cols": 3, "rows": 2},
+    "ingranaggi": {"module": 4, "teeth1": 12, "teeth2": 18},
+    "orologio": {"size": 140, "style": "tacche"},
+    "intarsio": {"size": 60, "shape": "cuore"},
 }
 
 

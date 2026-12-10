@@ -631,6 +631,32 @@ def main() -> None:
                                                        "thickness": 18}), "cnc"),
     }
     jobs["tool-rilievo"] = lambda: place(cnc("rilievo", {"image": cat_flat, "width": 120, "depth": 4}), "cnc")
+    # generatori del 2026-12-10 (le mappe scaricano i dati: serve internet)
+    F = lambda kind, params, **kw: (lambda: place(fdm_retro(kind, params, **kw), "fdm"))  # noqa: E731
+    Lz = lambda kind, params, **kw: (lambda: place(laser(kind, params, **kw), "laser"))  # noqa: E731
+    Cn = lambda kind, params, **kw: (lambda: place(cnc(kind, params, **kw), "cnc"))  # noqa: E731
+    jobs.update({
+        "fdm-ingranaggi": F("ingranaggi", {"what": "base"}, az=-30, el=40),
+        "fdm-orologio": F("orologio", {"size": 160}, el=55),
+        "fdm-dado": F("dado", {}, az=-35, el=30),
+        "fdm-campionario": F("campionario", {}, az=-25, el=40),
+        "fdm-decorazione": F("decorazione", {"shape": "stella"}, el=45),
+        "fdm-gridfinity": F("gridfinity", {"nx": 2, "ny": 1, "units": 4, "cols": 3}, az=-30, el=35),
+        "fdm-elettronica": F("elettronica", {}, az=-30, el=35),
+        "fdm-paralume": F("paralume", {"height": 120, "diameter": 120}, az=-30, el=25),
+        "fdm-snodato": F("snodato", {"source": "drago"}, el=50),
+        "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
+        "laser-ingranaggi": Lz("ingranaggi", {}),
+        "laser-orologio": Lz("orologio", {"size": 160, "style": "romani"}),
+        "laser-decorazione": Lz("decorazione", {"shape": "fiocco"}),
+        "laser-puzzle-nome": Lz("puzzle_nome", {"backing": "no"}),
+        "laser-scatola-cerniera": Lz("scatola_cerniera", {"width": 90, "depth": 70, "height": 50}),
+        "laser-mappa": Lz("mappa_citta", {"size_km": 1.5, "size": 140}),
+        "cnc-ingranaggi": Cn("ingranaggi", {}),
+        "cnc-orologio": Cn("orologio", {"size": 170}),
+        "cnc-intarsio": Cn("intarsio", {"shape": "stella"}),
+        "cnc-mappa": Cn("mappa", {"width": 140}),
+    })
     jobs.update(tool_jobs())
     only = set(sys.argv[1:])
     for rid, fn in jobs.items():

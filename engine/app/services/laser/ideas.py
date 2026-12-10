@@ -830,6 +830,229 @@ QUADRO_DESC = ("L'immagine divisa in lastre una dietro l'altra, che si infilano 
                "striscia LED. Con la stessa immagine e grandezza lastre e base combaciano, anche se "
                "una delle due la stampi in 3D.")
 
+# ------------------------------------------- officina e regali (2026-12-10)
+# Ingranaggi, orologio, decorazioni di Natale (stesse forme della stampa 3D,
+# fdm/makers3d.py e fdm/gears.py), puzzle col nome, scatola con la
+# cerniera flessibile. I contorni precisi (ruote, cerniera) sono vettori.
+
+
+def _cs_paths(cs) -> List[List[Tuple[float, float]]]:
+    out = []
+    for poly in cs.to_polygons():
+        pts = [(float(x), float(y)) for x, y in poly]
+        if len(pts) >= 3:
+            out.append(pts + [pts[0]])
+    return out
+
+
+def _vector_program(ctx: Ctx, cut_cs, lines: Optional[List] = None,
+                    engrave_cv: Optional[Tuple[Canvas, np.ndarray]] = None) -> R.Program:
+    """Taglio vettoriale (con il kerf) di una CrossSection, linee tagliate
+    prima (cerniera), incisione facoltativa dalla tela."""
+    import manifold3d as mf
+
+    ops: List[object] = []
+    if engrave_cv is not None and engrave_cv[1].any():
+        cv, ink = engrave_cv
+        rows = R.mask_to_rows(ink, cv.cell, -cv.w / 2, cv.h / 2, ctx.ep, ctx.es)
+        rows.sort(key=lambda r: -r[0][1])
+        ops.append(R.RasterOp(R.merge_rows(rows), "incisione"))
+    c = ctx.cut()
+    if c is None:
+        raise ValueError("Questo pezzo va tagliato: scegli un materiale che il tuo laser taglia "
+                         "(compensato, MDF, cartone…).")
+    cp, cs_, passes = c
+    grown = cut_cs.offset(ctx.kerf / 2, mf.JoinType.Round) if ctx.kerf > 0 else cut_cs
+    loops = R.order_cuts(_cs_paths(grown))
+    if lines:
+        ops.append(R.VectorOp(lines, cp, cs_, passes, "cerniera", "cut"))
+    ops.append(R.VectorOp(loops, cp, cs_, passes, "taglio", "cut"))
+    return R.Program(ops, ctx.notes).moved_to_origin()
+
+
+def build_ingranaggi_l(p: dict, ctx: Ctx) -> R.Program:
+    import manifold3d as mf
+
+    from ..fdm import gears as GR
+
+    m = float(p["module"])
+    z1, z2 = int(p["teeth1"]), int(p["teeth2"])
+    bore = float(p["bore"])
+    ctx.notes += GR.check_pair(z1, z2, m)
+    r1 = GR.radii(z1, m)
+    hole = lambda: mf.CrossSection.circle(bore / 2, 48)  # noqa: E731
+    g1 = mf.CrossSection([GR.gear_outline(z1, m)])
+    if bore > 0:
+        g1 = g1 - hole()
+    shapes = [g1]
+    if p["what"] in ("coppia", "base"):
+        d = GR.center_distance(z1, z2, m)
+        r2 = GR.radii(z2, m)
+        g2 = mf.CrossSection([GR.gear_outline(z2, m)])
+        if bore > 0:
+            g2 = g2 - hole()
+        shapes.append(g2.translate((r1[2] + r2[2] + 4, 0)))
+        ctx.notes.append(f"Distanza fra i centri: {d:.2f} mm. Rapporto {z2}:{z1}.")
+        if p["what"] == "base":
+            if bore <= 0:
+                raise ValueError("Per la base serve il foro centrale (per una vite o un tondino).")
+            W = r1[2] + d + r2[2] + 12
+            Hh = 2 * max(r1[2], r2[2]) + 12
+            plate = mf.CrossSection.square((W, Hh)).translate((-(r1[2] + 6), -Hh / 2))
+            plate = plate - hole() - hole().translate((d, 0))
+            shapes.append(plate.translate((0, -(Hh / 2 + max(r1[2], r2[2]) + 4))))
+            ctx.notes.append("Sulla base i fori sono della stessa misura di quelli delle ruote: infila "
+                             "una vite o un tondino in ogni foro e incollalo alla base.")
+    elif p["what"] == "cremagliera":
+        n = max(4, int(p["rack_teeth"]))
+        h = 8.0 + 1.25 * m
+        rack = mf.CrossSection([GR.rack_outline(m, n, h)])
+        shapes.append(rack.translate((-n * math.pi * m / 2, -(r1[2] + h + m + 6))))
+    cs = mf.CrossSection.batch_boolean(shapes, mf.OpType.Add)
+    ctx.notes.append("Le ruote tagliate dal compensato da 3 mm sono sottili: incollane due o tre una "
+                     "sull'altra per un ingranaggio più robusto.")
+    return _vector_program(ctx, cs)
+
+
+def build_orologio_l(p: dict, ctx: Ctx) -> R.Program:
+    from ..fdm import makers3d as MK
+
+    D = float(p["size"])
+    cv = Canvas(D + 6, D + 6, ctx.cell)
+    body, marks, hole = MK.clock_face(cv, D, p["style"], p["face"], p["text"], p["shape"])
+    ctx.notes.append("Serve un meccanismo al quarzo da parete con perno da 8 mm: il foro è già "
+                     "della misura giusta. Su compensato da 3-4 mm il dado del perno stringe bene.")
+    return _program(cv, ctx, engrave=marks & body, cut=body & ~hole)
+
+
+def build_decorazione_l(p: dict, ctx: Ctx) -> R.Program:
+    from ..fdm import makers3d as MK
+
+    size = float(p["size"])
+    cv = Canvas(size + 14, size + 14, ctx.cell)
+    body = MK.ornament_shape(cv, p["shape"], size, int(p["seed"]))
+    ring, hole = MK.ornament_hole(cv, body)
+    body = (body | ring) & ~hole
+    face = p["face"]
+    ink = cv.blank()
+    txt = p["text"].strip()
+    if txt and p["shape"] != "fiocco":
+        t = check_text(txt, face, "Nome")
+        ink = cv.text(t, face, S.fit_height(t, face, size * 0.2, size * 0.62), 0, -size * 0.05)
+        ink &= erode(body, 1.5, cv.cell)
+    if p["border"] == "si":
+        rim = erode(body, 2.0, cv.cell)
+        ink |= rim & ~erode(rim, 0.7, cv.cell) & ~dilate(hole, 2.0, cv.cell)
+    return _program(cv, ctx, engrave=ink, cut=body)
+
+
+def build_puzzle_nome(p: dict, ctx: Ctx) -> R.Program:
+    face = p["face"]
+    name = check_text(p["text"], face, "Nome").upper().strip()
+    if not name or len(name) > 10:
+        raise ValueError("Scrivi un nome da 1 a 10 lettere.")
+    hl = float(p["height"])
+    margin = max(12.0, hl * 0.25)
+    gap = max(5.0, hl * 0.1)
+    cell = ctx.cell
+    widths = []
+    for ch in name:
+        if ch == " ":
+            widths.append(hl * 0.4)
+            continue
+        tmp = Canvas(hl * 1.8, hl * 1.6, cell)
+        x0, _y0, x1, _y1 = bbox(tmp.text(ch, face, hl, 0, 0), tmp)
+        widths.append(x1 - x0)
+    W = sum(widths) + gap * (len(widths) - 1) + 2 * margin
+    H = hl + 2 * margin
+    back = p["backing"] == "si"
+    cv = Canvas(W + 4, (2 * H + 6 if back else H) + 4, cell)
+    by = (H + 6) / 2 if back else 0.0
+    board = cv.rect(-W / 2, by - H / 2, W / 2, by + H / 2, 8)
+    pieces = cv.blank()
+    x = -W / 2 + margin
+    for ch, w in zip(name, widths):
+        if ch != " ":
+            # lettera piena: i buchi di A, O, R restano attaccati alla lettera
+            pieces |= S.fill_holes(cv.text(ch, face, hl, x + w / 2, by))
+        x += w + gap
+    cut = board & ~pieces
+    if back:
+        cut |= cv.rect(-W / 2, -by - H / 2, W / 2, -by + H / 2, 8)
+        ctx.notes.append("Il secondo pannello è il fondo: incollalo sotto la tavola, così le lettere "
+                         "restano nelle loro tasche.")
+    ctx.notes.append("Smussa i bordi delle lettere con la carta vetro e usa vernici adatte ai "
+                     "bambini. Puoi incollare un pomello su ogni lettera per prenderla meglio.")
+    return _program(cv, ctx, cut=cut)
+
+
+def _hinge_lines(x0: float, length: float, y0: float, h: float, pitch: float = 1.6,
+                 gap: float = 3.0, seg: float = 14.0) -> List[List[Tuple[float, float]]]:
+    """Cerniera flessibile: righe di tagli sfalsati, perpendicolari alla striscia."""
+    lines = []
+    n = max(2, int(length / pitch))
+    for i in range(n + 1):
+        x = x0 + i * length / n
+        if i % 2 == 0:
+            y = y0 + gap
+            while y < y0 + h - gap:
+                y1 = min(y + seg, y0 + h - gap)
+                lines.append([(x, y), (x, y1)])
+                y = y1 + gap
+        else:
+            y = y0
+            first = True
+            while y < y0 + h:
+                ya = y0 - 1.0 if first else y
+                yb = min(y + seg / 2 if first else y + seg, y0 + h + 1.0)
+                if yb > ya:
+                    lines.append([(x, max(ya, y0 - 1.0)), (x, yb)])
+                y = yb + gap
+                first = False
+    return lines
+
+
+def build_scatola_cerniera(p: dict, ctx: Ctx) -> R.Program:
+    import manifold3d as mf
+
+    W, D, Hh, r = float(p["width"]), float(p["depth"]), float(p["height"]), float(p["radius"])
+    t = float(p["thickness"])
+    r = max(12.0, min(r, min(W, D) / 2))
+    def panel(w, d, rr):
+        return mf.CrossSection.square((w - 2 * rr, d)).translate((-(w / 2 - rr), -d / 2)) + \
+            mf.CrossSection.square((w, d - 2 * rr)).translate((-w / 2, -(d / 2 - rr))) + \
+            mf.CrossSection.batch_boolean([mf.CrossSection.circle(rr, 64).translate((sx * (w / 2 - rr), sy * (d / 2 - rr)))
+                                           for sx in (-1, 1) for sy in (-1, 1)], mf.OpType.Add)
+    base = panel(W, D, r)
+    # la parete gira attorno al fondo: lunghezza sulla linea media della parete
+    rm = r + t / 2
+    straight_w, straight_d = W - 2 * r, D - 2 * r
+    arc = math.pi * rm / 2
+    L = 2 * straight_w + 2 * straight_d + 4 * arc
+    strip = mf.CrossSection.square((L, Hh))
+    lines = []
+    x = 0.0
+    for seg_len in (straight_w, straight_d, straight_w, straight_d):
+        x += seg_len
+        lines += _hinge_lines(x - 2.0, arc + 4.0, 0.0, Hh)
+        x += arc
+    lid = panel(W, D, r)
+    lip = panel(W - 2 * t - 0.4, D - 2 * t - 0.4, max(2.0, r - t - 0.2))
+    gap = 6.0
+    shapes = [base.translate((W / 2, D / 2)),
+              lid.translate((W * 1.5 + gap, D / 2)),
+              lip.translate((W * 2.5 + 2 * gap, D / 2)),
+              strip.translate((0, D + gap))]
+    moved_lines = [[(a, b + D + gap) for a, b in ln] for ln in lines]
+    cs = mf.CrossSection.batch_boolean(shapes, mf.OpType.Add)
+    ctx.notes.append(f"La parete è una striscia lunga {L:.0f} mm: la cerniera la fa piegare negli angoli. "
+                     "Piegala piano, avvolgila attorno al fondo e incollala; incolla il pezzo più "
+                     "piccolo sotto il coperchio, così il coperchio sta fermo.")
+    ctx.notes.append("La cerniera funziona su compensato o MDF da 3 mm. Se la striscia è più lunga del "
+                     "piano del laser, riduci le misure.")
+    return _vector_program(ctx, cs, moved_lines)
+
+
 FACE = _f("face", "Carattere", FONT_FIELD, "pieno")
 MATERIAL_FIELD = "material"
 
@@ -941,6 +1164,68 @@ KINDS: Dict[str, dict] = {
     "quadro_base": {"label": "Quadro a strati: la base", "group": "Idee",
                     "desc": QUADRO_DESC + " Base in compensato o MDF a strati incollati.",
                     "fields": _quadro_fields(True), "material": "compensato_3"},
+    "ingranaggi": {"label": "Ingranaggi", "group": "Officina",
+                   "desc": "Ruote dentate che ingranano davvero (profilo a evolvente): una ruota, una coppia "
+                           "con la base, o ruota e cremagliera. Contorni tagliati precisi.",
+                   "fields": [
+                       _choice("what", "Cosa tagliare", "coppia",
+                               [("ruota", "Una ruota"), ("coppia", "Due ruote che ingranano"),
+                                ("base", "Due ruote con la base"), ("cremagliera", "Ruota e cremagliera")]),
+                       _choice("module", "Modulo (grandezza dei denti)", "3",
+                               [("2", "2 mm"), ("3", "3 mm (consigliato)"), ("4", "4 mm"), ("5", "5 mm")]),
+                       _f("teeth1", "Denti della ruota piccola", "number", 12, min=8, max=80, step=1),
+                       _f("teeth2", "Denti della ruota grande", "number", 24, min=8, max=120, step=1,
+                          show_if={"what": ["coppia", "base"]}),
+                       _f("rack_teeth", "Denti della cremagliera", "number", 10, min=4, max=40, step=1,
+                          show_if={"what": ["cremagliera"]}),
+                       _f("bore", "Foro centrale (mm, 0 = nessuno)", "number", 4, min=0, max=30, step=0.5),
+                   ]},
+    "orologio": {"label": "Orologio da parete", "group": "Idee",
+                 "desc": "Quadrante tondo, quadrato o esagonale con numeri, tacche o punti incisi, una "
+                         "scritta e il foro per il meccanismo al quarzo.",
+                 "fields": [
+                     _f("size", "Diametro (mm)", "number", 250, min=120, max=500, step=10),
+                     _choice("shape", "Forma", "tondo", [("tondo", "Tondo"), ("quadrato", "Quadrato"),
+                                                         ("esagono", "Esagono")]),
+                     _choice("style", "Numeri", "arabi", [("arabi", "1, 2, 3…"), ("romani", "Romani (XII, III…)"),
+                                                          ("tacche", "Solo tacche"), ("punti", "Solo punti")]),
+                     _f("text", "Scritta (facoltativa)", "text", "", max=24),
+                     _f("face", "Carattere", FONT_FIELD, "pieno"),
+                 ]},
+    "decorazione": {"label": "Decorazione di Natale", "group": "Idee",
+                    "desc": "Pallina, stella, alberello, cuore o fiocco di neve da appendere, con il nome "
+                            "inciso.",
+                    "fields": [
+                        _choice("shape", "Forma", "fiocco",
+                                [("pallina", "Pallina"), ("stella", "Stella"), ("albero", "Alberello"),
+                                 ("fiocco", "Fiocco di neve"), ("cuore", "Cuore")]),
+                        _f("text", "Nome (facoltativo)", "text", "", max=12),
+                        _f("size", "Grandezza (mm)", "number", 80, min=40, max=200, step=5),
+                        _f("face", "Carattere", FONT_FIELD, "corsivo"),
+                        _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")]),
+                        _f("seed", "Variante del fiocco", "number", 1, min=1, max=999, step=1,
+                           show_if={"shape": ["fiocco"]}),
+                    ]},
+    "puzzle_nome": {"label": "Puzzle col nome", "group": "Idee",
+                    "desc": "Tavoletta con il nome di un bambino: ogni lettera si stacca e torna al suo "
+                            "posto. Con il fondo da incollare le lettere restano nelle loro tasche.",
+                    "fields": [
+                        _f("text", "Nome", "text", "LUCA", max=10),
+                        _f("height", "Altezza delle lettere (mm)", "number", 60, min=30, max=120, step=5),
+                        _f("face", "Carattere", FONT_FIELD, "arrotondato"),
+                        _choice("backing", "Fondo da incollare sotto", "si", [("si", "Sì"), ("no", "No")]),
+                    ]},
+    "scatola_cerniera": {"label": "Scatola con cerniera flessibile", "group": "Idee",
+                         "desc": "Scatola con gli angoli tondi: la parete è una striscia sola che si piega "
+                                 "grazie a una cerniera di tagli, con fondo e coperchio.",
+                         "material": "compensato_3",
+                         "fields": [
+                             _f("width", "Larghezza (mm)", "number", 100, min=50, max=250, step=5),
+                             _f("depth", "Profondità (mm)", "number", 70, min=40, max=250, step=5),
+                             _f("height", "Altezza (mm)", "number", 50, min=20, max=150, step=5),
+                             _f("radius", "Raggio degli angoli (mm)", "number", 20, min=12, max=60, step=1),
+                             _f("thickness", "Spessore del materiale (mm)", "number", 3, min=2, max=4, step=0.5),
+                         ]},
     "prova": {"label": "Griglia di prova", "group": "Prove",
               "desc": "Prova potenza e velocità su un ritaglio del tuo materiale: poi usi i valori della "
                       "casella venuta meglio.",
@@ -972,7 +1257,9 @@ BUILDERS = {"foto": build_foto, "scritta": build_scritta, "portachiavi": build_p
             "targhetta": build_targhetta, "sottobicchiere": build_sottobicchiere,
             "segnalibro": build_segnalibro, "prova": build_prova, "disegno": build_disegno,
             "stencil": build_stencil, "quadro_lastre": build_quadro_lastre,
-            "quadro_base": build_quadro_base}
+            "quadro_base": build_quadro_base, "ingranaggi": build_ingranaggi_l,
+            "orologio": build_orologio_l, "decorazione": build_decorazione_l,
+            "puzzle_nome": build_puzzle_nome, "scatola_cerniera": build_scatola_cerniera}
 
 INTERVALS = {"fine": 0.08, "normale": 0.1, "veloce": 0.15}
 
@@ -1037,3 +1324,87 @@ def build(kind: str, params: Optional[dict], machine: dict, material: str = "com
         ctx.notes.append(export_note)
     prog = BUILDERS[kind](p, ctx)
     return prog
+
+
+# ------------------------------------------------------------ mappa della citta' (2026-12-10)
+
+
+def build_mappa_citta(p: dict, ctx: Ctx) -> R.Program:
+    from .. import maps
+    W = float(p["size"])
+    km = float(p["size_km"])
+    shape = p["shape"]
+    title = (p["title"] or "").strip()
+    face = p["face"]
+    th_h = W * 0.09 if title else 0.0
+    H = W + (th_h * 1.8 if title else 0)
+    cv = Canvas(W + 6, H + 6, ctx.cell)
+    lat, lon, name = maps.geocode(p["place"])
+    roads, water, rivers = maps.features(lat, lon, km * 1000.0, p["small"] == "si")
+    if not roads:
+        raise ValueError("In questa zona non trovo strade: controlla il luogo o allarga la zona.")
+    k = W / (km * 1000.0)                    # mm per metro
+    cy = th_h * 0.9 if title else 0.0         # centro della mappa (sopra il titolo)
+    if shape == "tondo":
+        frame = cv.ellipse(0, cy, W / 2)
+    elif shape == "cuore":
+        frame = _shape(cv, "cuore", W, W)
+        frame = np.roll(frame, -int(round(cy / cv.cell)), axis=0)
+    else:
+        frame = cv.rect(-W / 2, cy - W / 2, W / 2, cy + W / 2, 3)
+    lw = float(p["line"])
+    lines = [(pts, max(0.25, maps.ROAD_W[kind] * lw * 0.5)) for kind, pts in roads]
+    polys = []
+    if p["water"] == "si":
+        polys = water
+        lines += [(pts, wd * lw * 0.6) for wd, pts in rivers]
+
+    def draw(d):                       # tutto in una passata: migliaia di strade
+        for poly in polys:
+            if len(poly) > 2:
+                d.polygon([cv.px(x * k, y * k + cy) for x, y in poly], fill=255)
+        for pts, w in lines:
+            xy = [cv.px(x * k, y * k + cy) for x, y in pts]
+            wp = max(1, int(round(w / cv.cell)))
+            d.line(xy, fill=255, width=wp, joint="curve")
+            rp = w / 2 / cv.cell
+            for ex, ey in (xy[0], xy[-1]):
+                d.ellipse([ex - rp, ey - rp, ex + rp, ey + rp], fill=255)
+    ink = cv.draw(draw)
+    inner = erode(frame, 2.5, cv.cell)
+    ink &= inner
+    body = frame
+    if title:
+        lab = check_text(title, face, "Titolo")
+        tw = S.fit_height(lab, face, th_h, W * 0.9)
+        ty = cy - W / 2 - th_h * 0.85
+        tink = cv.text(lab, face, tw, 0, ty)
+        band = cv.rect(-W / 2, ty - th_h * 0.8, W / 2, cy, 3)
+        body = frame | band
+        ink |= tink
+    if p["border"] == "si":
+        ink |= frame & ~erode(frame, 1.0, cv.cell)
+    ctx.notes += [f"Luogo: {name}.", maps.ATTRIBUTION,
+                  "Le strade sono incise: su compensato chiaro o sughero vengono scure e nitide. "
+                  "Per un regalo: aggiungi il titolo con la data o le coordinate."]
+    return _program(cv, ctx, engrave=ink & body, cut=body)
+
+
+KINDS["mappa_citta"] = {
+    "label": "Mappa della città", "group": "Idee",
+    "desc": "Le strade della tua città, del quartiere o di un luogo del cuore incise nel legno, "
+            "tonda, quadrata o a cuore, con il titolo sotto. Serve internet.",
+    "fields": [
+        _f("place", "Luogo (o coordinate)", "text", "Piazza del Duomo, Milano", max=80),
+        _f("size_km", "Lato della zona (km)", "number", 2, min=0.3, max=15, step=0.1),
+        _f("size", "Lato della mappa (mm)", "number", 180, min=60, max=400, step=5),
+        _choice("shape", "Forma", "tondo", [("tondo", "Tonda"), ("quadrato", "Quadrata"), ("cuore", "Cuore")]),
+        _f("title", "Titolo sotto (facoltativo)", "text", "Milano", max=30),
+        _f("face", "Carattere", FONT_FIELD, "alto"),
+        _choice("water", "Fiumi e laghi", "si", [("si", "Sì"), ("no", "No")]),
+        _choice("small", "Anche vie piccole e sentieri", "si", [("si", "Sì"), ("no", "No: solo strade")]),
+        _f("line", "Spessore delle strade", "number", 1, min=0.4, max=3, step=0.1, advanced=True),
+        _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")]),
+    ],
+}
+BUILDERS["mappa_citta"] = build_mappa_citta

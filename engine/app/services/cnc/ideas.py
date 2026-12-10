@@ -896,3 +896,223 @@ def render_png(design: Design, ctx: Ctx, max_px: int = 760) -> bytes:
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     return buf.getvalue()
+
+
+# ===================================================== idee 2026-12-10
+# Ingranaggi, orologio da parete, intarsio (stessi disegni di FDM e laser).
+
+def build_ingranaggi_c(p: dict, ctx: Ctx) -> Design:
+    from ..fdm import gears as GR
+
+    m, th, bore = float(p["module"]), float(p["thickness"]), float(p["bore"])
+    z1, z2 = int(p["teeth1"]), int(p["teeth2"])
+    if m < ctx.tool_d * 1.1:
+        raise ValueError(f"Con la fresa da {ctx.tool_d:g} mm lo spazio fra i denti di modulo {m:g} è "
+                         f"troppo stretto: usa un modulo di almeno {math.ceil(ctx.tool_d * 1.1 * 2) / 2:g} "
+                         "o una fresa più piccola.")
+    if bore > 0:
+        _check_tool_fits(ctx, bore, "Il foro centrale")
+    ctx.notes += GR.check_pair(z1, z2, m)
+    r1 = GR.radii(z1, m)
+    pieces = [(GR.gear_outline(z1, m), 0.0, 0.0)]
+    if p["what"] == "coppia":
+        r2 = GR.radii(z2, m)
+        gap = r1[2] + r2[2] + ctx.tool_d * 2 + 4
+        pieces.append((GR.gear_outline(z2, m), gap, 0.0))
+        ctx.notes.append(f"Distanza fra i centri: {GR.center_distance(z1, z2, m):.2f} mm. Rapporto {z2}:{z1}.")
+    elif p["what"] == "cremagliera":
+        n = max(4, int(p["rack_teeth"]))
+        h = 8.0 + 1.25 * m
+        pieces.append((GR.rack_outline(m, n, h), -n * math.pi * m / 2, -(r1[2] + h + m + ctx.tool_d * 2 + 4)))
+    xs = [x + dx for pts, dx, _ in pieces for x, _ in pts]
+    ys = [y + dy for pts, _, dy in pieces for _, y in pts]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    cv = ctx.canvas(max(xs) - min(xs) + 10, max(ys) - min(ys) + 10)
+    part = cv.blank()
+    for i, (pts, dx, dy) in enumerate(pieces):
+        part |= cv.polygon([(x + dx - cx, y + dy - cy) for x, y in pts])
+        if bore > 0 and not (p["what"] == "cremagliera" and i == 1):
+            part &= ~cv.circles([(dx - cx, dy - cy, bore / 2)])
+    ctx.notes.append("Il fondo fra i denti resta arrotondato come la fresa: è normale e non disturba "
+                     "l'ingranamento. Per denti più precisi usa una fresa piccola (2 mm o meno).")
+    return Design(cv, th, [_cut(part, th, label="ingranaggi")], part=part)
+
+
+def build_orologio_c(p: dict, ctx: Ctx) -> Design:
+    from ..fdm import makers3d as MK
+
+    D, th = float(p["size"]), float(p["thickness"])
+    cv = ctx.canvas(D + 10, D + 10)
+    body, marks, hole = MK.clock_face(cv, D, p["style"], p["face"], p["text"], p["shape"])
+    _check_tool_fits(ctx, MK.QUARTZ_HOLE, "Il foro del perno")
+    ops = _text_ops(marks & body, p["text_mode"], 1.5, min(3.0, th * 0.4), "numeri")
+    part = body & ~hole
+    if p["chamfer"] == "si":
+        ops.append(_chamfer(body))
+    ops.append(_cut(part, th))
+    ctx.notes.append("Serve un meccanismo al quarzo da parete con perno da 8 mm: il foro è già della "
+                     "misura giusta.")
+    if th > 6:
+        ctx.notes.append(f"Il quadrante è spesso {th:g} mm: compra un meccanismo con il perno lungo "
+                         "(filetto di almeno " + f"{th + 2:g} mm), quelli normali arrivano a 5-6 mm.")
+    return Design(cv, th, ops, part=part)
+
+
+def _inlay_shape(cv: Canvas, p: dict) -> np.ndarray:
+    W = float(p["size"])
+    if p["shape"] == "scritta":
+        t = check_text(p["text"], p["face"], "Scritta")
+        if not t:
+            raise ValueError("Scrivi la scritta da intarsiare.")
+        h = S.fit_height(t, p["face"], W * 0.6, W)
+        return cv.text(t, p["face"], h, 0, 0)
+    if p["shape"] == "stella":
+        return cv.polygon(S.star_pts(0, 0, W / 2, 5, 0.45))
+    return _shape(cv, p["shape"], W, W)
+
+
+def build_intarsio(p: dict, ctx: Ctx) -> List[Design]:
+    """Intarsio piatto: la sagoma si scava nella tavola chiara e si ritaglia
+    dalla tavola scura. La fresa tonda arrotonda gli angoli della tasca:
+    la sagoma viene arrotondata PRIMA (dentro e fuori) con lo stesso raggio,
+    cosi' tasca e tassello hanno gli stessi angoli e si incastrano."""
+    W, depth, th, ith = float(p["size"]), float(p["depth"]), float(p["thickness"]), float(p["insert_th"])
+    clear = float(p["clearance"])
+    if depth > th - 2:
+        raise ValueError(f"La tasca ({depth:g} mm) deve lasciare almeno 2 mm di fondo nella tavola da {th:g} mm.")
+    if ith < depth + 0.5:
+        raise ValueError(f"Il tassello deve essere più spesso della tasca (almeno {depth + 0.5:g} mm): "
+                         "dopo averlo incollato si pialla o si carteggia a filo.")
+    r = ctx.r * 1.05
+    m = W * 0.18 + 10
+    cv = ctx.canvas(W + 2 * m, W + 2 * m)
+    raw = _inlay_shape(cv, p)
+    if not raw.any():
+        raise ValueError("La sagoma è vuota.")
+    shape = C.shrink(C.grow(raw, r, cv.cell), r, cv.cell)       # angoli interni tondi
+    shape = C.grow(C.shrink(shape, r, cv.cell), r, cv.cell)     # angoli esterni tondi
+    lost = 1 - shape.sum() / max(1, raw.sum())
+    if lost > 0.25 or not shape.any():
+        raise ValueError(f"La sagoma ha parti più sottili della fresa da {ctx.tool_d:g} mm: ingrandiscila "
+                         "o usa una fresa più piccola.")
+    if lost > 0.08:
+        ctx.notes.append("Alcuni dettagli sottili della sagoma sono stati arrotondati per stare nella fresa.")
+    plug = C.shrink(shape, clear, cv.cell)
+    x0, y0, x1, y1 = bbox(shape, cv)
+    pad = max(15.0, ctx.tool_d * 3)
+    board = cv.rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad, 4)
+    base_ops = [Op("pocket", "flat", mask=shape, depth=depth, label="tasca dell'intarsio")]
+    if p["cut"] == "si":
+        base_ops.append(_cut(board, th, label="ritaglio della tavola"))
+    base = Design(cv, th, base_ops, title="1 · tavola chiara con la tasca",
+                  part=(board if p["cut"] == "si" else None))
+    insert = Design(cv, ith, [_cut(plug, ith, label="tassello")], title="2 · tassello dalla tavola scura",
+                    part=plug)
+    ctx.notes += [
+        f"Due lavori: prima la tasca profonda {depth:g} mm nella tavola chiara, poi il tassello dalla "
+        f"tavola scura (spessa almeno {ith:g} mm). Il tassello è {clear:g} mm più piccolo per entrare.",
+        "Metti la colla vinilica nella tasca, infila il tassello e stringi con un morsetto. Quando è "
+        "asciutto pialla o carteggia finché tassello e tavola sono a filo.",
+        "Legni che fanno contrasto: acero o faggio con noce, ciliegio o wengé.",
+    ]
+    return [base, insert]
+
+
+INLAY_SHAPES = [("cuore", "Cuore"), ("stella", "Stella"), ("tondo", "Tondo"), ("esagono", "Esagono"),
+                ("scudo", "Scudo"), ("scritta", "Scritta")]
+
+KINDS.update({
+    "ingranaggi": {"label": "Ingranaggi", "group": "Officina",
+                   "desc": "Ruote dentate che ingranano davvero (profilo a evolvente), da sole, a coppia "
+                           "o con la cremagliera, in legno, plexiglass o alluminio.",
+                   "fields": [
+                       _choice("what", "Cosa fare", "coppia", [("ruota", "Una ruota"), ("coppia", "Due ruote"),
+                                                              ("cremagliera", "Ruota e cremagliera")]),
+                       _f("module", "Modulo (grandezza dei denti, mm)", "number", 4, min=1, max=10, step=0.5),
+                       _f("teeth1", "Denti della prima ruota", "number", 12, min=8, max=80, step=1),
+                       _f("teeth2", "Denti della seconda ruota", "number", 20, min=8, max=120, step=1,
+                          show_if={"what": ["coppia"]}),
+                       _f("rack_teeth", "Denti della cremagliera", "number", 10, min=4, max=40, step=1,
+                          show_if={"what": ["cremagliera"]}),
+                       _f("bore", "Foro centrale (mm, 0 = nessuno)", "number", 8, min=0, max=40, step=0.5),
+                       TH(12, 3, 40),
+                   ]},
+    "orologio": {"label": "Orologio da parete", "group": "Casa",
+                 "desc": "Quadrante con numeri o tacche incisi e il foro per il meccanismo al quarzo.",
+                 "fields": [
+                     _f("size", "Diametro (mm)", "number", 170, min=120, max=500, step=10),
+                     _choice("shape", "Forma", "tondo", [("tondo", "Tondo"), ("quadrato", "Quadrato"),
+                                                        ("esagono", "Esagono")]),
+                     _choice("style", "Numeri", "arabi", [("arabi", "1, 2, 3…"), ("romani", "Romani (XII, III…)"),
+                                                         ("tacche", "Solo tacche"), ("punti", "Solo punti")]),
+                     _f("text", "Scritta (facoltativa)", "text", "", max=24), FACE, TEXT_MODE,
+                     TH(6, 3, 20), CHAMFER,
+                 ]},
+    "intarsio": {"label": "Intarsio", "group": "Casa",
+                 "desc": "Una sagoma di legno scuro incastrata in una tavola chiara: la CNC scava la tasca "
+                         "e ritaglia il tassello che ci entra preciso.",
+                 "fields": [
+                     _choice("shape", "Sagoma", "cuore", INLAY_SHAPES),
+                     _f("text", "Scritta", "text", "Ciao", max=10, show_if={"shape": ["scritta"]}),
+                     FACE | {"show_if": {"shape": ["scritta"]}},
+                     _f("size", "Misura della sagoma (mm)", "number", 80, min=30, max=300, step=1),
+                     _f("depth", "Profondità della tasca (mm)", "number", 4, min=1.5, max=12, step=0.5),
+                     TH(18, 6, 50),
+                     _f("insert_th", "Spessore della tavola scura (mm)", "number", 6, min=2, max=20, step=0.5),
+                     _f("clearance", "Gioco del tassello (mm)", "number", 0.1, min=0, max=0.5, step=0.05,
+                        advanced=True),
+                     _choice("cut", "Ritaglia la tavola chiara", "si", [("si", "Sì"), ("no", "No, scavo su una tavola che ho")]),
+                 ]},
+})
+BUILDERS.update({"ingranaggi": build_ingranaggi_c, "orologio": build_orologio_c, "intarsio": build_intarsio})
+
+
+def build_mappa_c(p: dict, ctx: Ctx) -> Design:
+    from .. import maps
+    W, km, th, D = float(p["width"]), float(p["size_km"]), float(p["thickness"]), float(p["depth"])
+    if D > th - 1:
+        raise ValueError(f"Rilievo di {D:g} mm su un materiale da {th:g} mm: lascia almeno 1 mm di fondo.")
+    cv = ctx.canvas(W + 12, W + 12)
+    wpx = max(2, int(round(W / cv.cell)))
+    n = min(wpx, 500)
+    el, name, notes = maps.terrain(p["place"], km, n, n)
+    ctx.notes += notes
+    from scipy import ndimage as ndi
+    hgt = (el - el.min()) / max(1e-6, float(el.max() - el.min()))
+    hgt = np.clip(hgt * float(p["exag"]), 0, 1) if p["exag"] > 1 else hgt
+    hgt = ndi.zoom(hgt, wpx / n, order=1)[:wpx, :wpx]
+    c0, r0 = cv.px(-W / 2, W / 2)
+    c0, r0 = int(round(c0)), int(round(r0))
+    height = np.zeros((cv.ny, cv.nx), np.float32)
+    dep = ((1.0 - hgt) * D).astype(np.float32)
+    height[r0:r0 + dep.shape[0], c0:c0 + dep.shape[1]] = dep[:cv.ny - r0, :cv.nx - c0]
+    region = cv.rect(-W / 2, -W / 2, W / 2, W / 2, 0) if p["shape"] == "quadrato" else cv.ellipse(0, 0, W / 2)
+    finish = {"fine": 0.3, "normale": 0.5, "veloce": 0.9}[p["detail"]]
+    ops = [Op("relief", "flat", mask=region, height=height, depth=D, finish=finish, label="rilievo della mappa")]
+    if p["cut"] == "si":
+        frame = cv.rect(-W / 2 - 4, -W / 2 - 4, W / 2 + 4, W / 2 + 4, 3) if p["shape"] == "quadrato" \
+            else cv.ellipse(0, 0, W / 2 + 4)
+        ops.append(_cut(frame, th, label="ritaglio della mappa"))
+    ctx.notes.append("Le cime restano alla superficie del legno, le valli vengono scavate. Con una fresa a "
+                     "punta sferica il rilievo viene più liscio; alla fine carta vetro fine.")
+    return Design(cv, th, ops, part=region)
+
+
+KINDS["mappa"] = {
+    "label": "Mappa in rilievo", "group": "Casa",
+    "desc": "Scrivi un luogo (una montagna, un'isola, la tua valle): scarico le quote del terreno e la CNC "
+            "lo scava nel legno come un plastico. Serve internet.",
+    "fields": [
+        _f("place", "Luogo (o coordinate)", "text", "Monte Bianco", max=80),
+        _f("size_km", "Lato della zona (km)", "number", 15, min=0.5, max=300, step=0.5),
+        _f("width", "Lato della mappa (mm)", "number", 150, min=40, max=500, step=5),
+        _f("depth", "Profondità del rilievo (mm)", "number", 8, min=1, max=40, step=0.5),
+        _f("exag", "Contrasto delle altezze", "number", 1, min=1, max=3, step=0.25, advanced=True),
+        _choice("shape", "Forma", "quadrato", [("quadrato", "Quadrata"), ("tondo", "Tonda")]),
+        _choice("detail", "Finitura", "normale", [("fine", "Fine (lenta)"), ("normale", "Normale"),
+                                                  ("veloce", "Veloce (righe visibili)")]),
+        _choice("cut", "Ritaglia la mappa", "si", [("si", "Sì"), ("no", "No")]),
+        TH(18, 4, 60),
+    ],
+}
+BUILDERS["mappa"] = build_mappa_c

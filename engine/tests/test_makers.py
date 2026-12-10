@@ -1,0 +1,231 @@
+"""Generatori del 2026-12-10: ingranaggi, orologio, dado, campionario,
+decorazioni, Gridfinity, scatola per l'elettronica, paralume, snodato,
+mappe (FDM, laser, CNC). Le mappe usano dati finti: niente rete nei test."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+import trimesh
+
+from app.services import maps
+from app.services.fdm import gears as G
+from app.services.fdm import signs3d as S
+
+
+@pytest.fixture
+def no_network(monkeypatch):
+    """Luogo, quote e strade finte: una collina gaussiana e una griglia di vie."""
+    monkeypatch.setattr(maps, "geocode", lambda place: (45.0, 7.0, "Collina di prova"))
+
+    def elev(lat, lon, size_m, nx, ny):
+        yy, xx = np.mgrid[0:ny, 0:nx]
+        return (200 + 800 * np.exp(-(((xx - nx / 2) / (nx / 4)) ** 2 + ((yy - ny / 2) / (ny / 4)) ** 2))).astype(np.float32)
+    monkeypatch.setattr(maps, "elevation", elev)
+
+    def feats(lat, lon, size_m, small_roads=True):
+        h = size_m / 2
+        roads = [("residential", [(-h, y), (h, y)]) for y in np.linspace(-h, h, 9)]
+        roads += [("primary", [(x, -h), (x, h)]) for x in np.linspace(-h, h, 5)]
+        water = [[(-h * 0.3, -h * 0.3), (h * 0.1, -h * 0.3), (h * 0.1, 0), (-h * 0.3, 0)]]
+        rivers = [(3.0, [(-h, -h * 0.6), (h, -h * 0.5)])]
+        return roads, water, rivers
+    monkeypatch.setattr(maps, "features", feats)
+
+
+def _solid(m):
+    return [trimesh.Trimesh(*pt.mesh, process=True) for pt in m.parts]
+
+
+# ------------------------------------------------------------ ingranaggi
+
+
+def test_ingranaggi_si_toccano_senza_compenetrarsi():
+    """Alla distanza giusta i denti si sfiorano (gioco piccolo) ma non si sovrappongono."""
+    import manifold3d as mf
+    z1, z2, m = 12, 24, 2.0
+    d = G.center_distance(z1, z2, m)
+    assert d == pytest.approx(m * (z1 + z2) / 2)
+    a = mf.CrossSection([G.gear_outline(z1, m)])
+    b = mf.CrossSection([G.gear_outline(z2, m)]).rotate(180 + 180 / z2).translate((d, 0))
+    assert (a ^ b).area() < 0.5                       # nessuna compenetrazione
+    near = mf.CrossSection([G.gear_outline(z2, m, backlash=0.0)]).offset(0.4, mf.JoinType.Round)
+    assert (a ^ near.rotate(180 + 180 / z2).translate((d, 0))).area() > 0.5   # ma sono vicini
+
+
+def test_ingranaggi_fdm_base_e_cremagliera():
+    m = S.build("ingranaggi", {"what": "base"}, preview=True)
+    assert len(m.parts) == 3 and all(t.is_watertight for t in _solid(m))
+    assert any("Distanza fra i centri" in n for n in m.notes)
+    m = S.build("ingranaggi", {"what": "cremagliera"}, preview=True)
+    assert len(m.parts) == 2
+
+
+# ------------------------------------------------------------ oggetti FDM
+
+
+@pytest.mark.parametrize("kind,params", [
+    ("orologio", {"size": 150}), ("dado", {}), ("dado", {"kind": "scritte"}),
+    ("decorazione", {"shape": "fiocco"}), ("decorazione", {"shape": "pallina", "text": "Ada"}),
+    ("gridfinity", {}), ("gridfinity", {"nx": 2, "ny": 2, "units": 3, "cols": 2, "scoop": "si", "magnets": "si"}),
+    ("elettronica", {}), ("elettronica", {"board": "esp32", "port_right": "cavo", "lid_vents": "si"}),
+    ("elettronica", {"board": "mia", "pcb_w": 50, "pcb_d": 30}),
+    ("paralume", {}), ("paralume", {"pattern": "cuori", "holder": "led"}),
+    ("snodato", {}), ("snodato", {"source": "drago", "segments": 10}),
+])
+def test_idee_fdm_nuove_chiuse(kind, params):
+    m = S.build(kind, params, preview=True)
+    assert m.parts and all(t.is_watertight for t in _solid(m)), kind
+    assert m.notes
+
+
+def test_campionario_ha_cinque_gradini():
+    m = S.build("campionario", {}, preview=True)
+    v = m.parts[0].mesh[0]
+    zs = np.unique(np.round(v[:, 2], 2))
+    for z in (0.4, 0.8, 1.2, 1.6, 2.0):
+        assert any(abs(zz - z) < 0.05 for zz in zs)
+
+
+def test_gridfinity_misure_dello_standard():
+    m = S.build("gridfinity", {"nx": 2, "ny": 1, "units": 6}, preview=False)
+    t = _solid(m)[0]
+    w, d, h = t.extents
+    assert w == pytest.approx(83.5, abs=0.05) and d == pytest.approx(41.5, abs=0.05)
+    assert h == pytest.approx(42.0, abs=0.05)
+    # base divisa in pezzi che stanno sul piatto
+    m = S.build("gridfinity", {"what": "base", "bx": 7, "by": 3, "bed": 220}, preview=True)
+    assert len(m.parts) == 2
+    for tm in _solid(m):
+        assert max(tm.extents[:2]) <= 220
+
+
+def test_scatola_elettronica_colonnine_ai_fori_dell_arduino():
+    from app.services.fdm import workshop3d as WS
+    m = S.build("elettronica", {"board": "uno", "port_left": "nessuna", "vents": "no"}, preview=True)
+    import manifold3d as mf
+    from app.services.fdm.parametric3d import _to_mf
+    sec = _to_mf(m.parts[0].mesh).slice(5.0)          # sezione a 5 mm: colonnine e pareti
+    bw, bd, holes = WS.BOARDS["uno"]
+
+    def filled(x, y):
+        return (sec ^ mf.CrossSection.square((0.2, 0.2), True).translate((x, y))).area() > 0.03
+
+    for hx, hy in holes:
+        x, y = -bw / 2 + hx, -bd / 2 + hy
+        # dentro al foro della colonnina c'e' vuoto, appena fuori c'e' plastica
+        assert not filled(x, y)
+        assert filled(x + 2.2, y)
+
+
+def test_paralume_portalampada_troppo_largo():
+    with pytest.raises(ValueError, match="troppo stretta"):
+        S.build("paralume", {"diameter": 60, "top": 40, "holder": "e27"}, preview=True)
+
+
+def test_snodato_pezzi_separati_dal_gioco():
+    """Ogni segmento e' un pezzo a se', a distanza >= ~0,4 mm dagli altri."""
+    from scipy import ndimage as ndi
+    m = S.build("snodato", {"segments": 6, "eye": "no"}, preview=False)
+    view = m.view >= 0
+    lab, n = ndi.label(view)
+    assert n == 6
+    cell = 0.15
+    for k in range(1, n + 1):
+        grown = ndi.binary_dilation(lab == k, iterations=int(0.3 / cell))
+        others = (lab > 0) & (lab != k)
+        assert not (grown & others).any()
+
+
+# ------------------------------------------------------------ mappe
+
+
+def test_mappa_fdm_dai_dati_finti(no_network):
+    m = S.build("mappa", {"width": 80, "exag": 2, "base": 3}, preview=True)
+    t = _solid(m)[0]
+    assert t.is_watertight
+    assert t.extents[0] == pytest.approx(80, abs=0.5)
+    assert 3.0 < t.extents[2] <= 3 + 30 + 0.01
+    assert any("Collina di prova" in n for n in m.notes)
+    m = S.build("mappa", {"width": 80, "shape": "tondo"}, preview=True)
+    assert _solid(m)[0].is_watertight
+
+
+def test_mappa_cnc_e_laser_dai_dati_finti(no_network):
+    from app.main import MACHINES
+    from app.services.cnc import ideas as CI
+    from app.services.laser import ideas as LI
+    from test_cnc_cam import MAKERA
+    r = CI.build("mappa", {"width": 100, "depth": 6, "thickness": 12}, MAKERA, "compensato", 3.175)
+    assert r["steps"] and any(s["tool"] == "flat" for s in r["steps"])
+    md = MACHINES["mecpow_x5pro"].model_dump()
+    for shape in ("tondo", "cuore", "quadrato"):
+        prog = LI.build("mappa_citta", {"size": 120, "shape": shape, "title": "Casa"}, md, "compensato_3")
+        labels = [getattr(o, "label", "") for o in prog.ops]
+        assert "incisione" in labels and "taglio" in labels
+
+
+def test_mappa_luogo_vuoto_e_coordinate():
+    with pytest.raises(maps.MapError):
+        maps.geocode("  ")
+    assert maps.geocode("45.07, 7.68")[:2] == (45.07, 7.68)
+    with pytest.raises(maps.MapError, match="fuori dal mondo"):
+        maps.geocode("95, 7")
+
+
+# ------------------------------------------------------------ laser e CNC
+
+
+@pytest.mark.parametrize("kind,params", [
+    ("ingranaggi", {}), ("ingranaggi", {"what": "base"}), ("ingranaggi", {"what": "cremagliera"}),
+    ("orologio", {"size": 150, "style": "romani"}), ("decorazione", {"shape": "fiocco"}),
+    ("puzzle_nome", {"text": "Ada"}), ("scatola_cerniera", {"width": 80, "depth": 60, "height": 40}),
+])
+def test_idee_laser_nuove(kind, params):
+    from app.main import MACHINES
+    from app.services.laser import ideas as LI
+    from app.services.laser import raster as R
+    md = MACHINES["mecpow_x5pro"].model_dump()
+    prog = LI.build(kind, params, md, "compensato_3")
+    x0, y0, x1, y1 = prog.bounds()
+    assert x1 > x0 and y1 > y0
+    gcode, mins = R.program_gcode(prog, md)
+    assert mins > 0 and "M5" in gcode
+
+
+def test_scatola_cerniera_tagli_prima_dei_contorni():
+    from app.main import MACHINES
+    from app.services.laser import ideas as LI
+    md = MACHINES["mecpow_x5pro"].model_dump()
+    prog = LI.build("scatola_cerniera", {"width": 80, "depth": 60, "height": 40}, md, "compensato_3")
+    labels = [getattr(o, "label", "") for o in prog.ops]
+    assert labels.index("cerniera") < labels.index("taglio")
+
+
+def test_cnc_ingranaggi_modulo_troppo_piccolo_per_la_fresa():
+    from app.services.cnc import ideas as CI
+    from test_cnc_cam import MAKERA
+    with pytest.raises(ValueError, match="troppo stretto"):
+        CI.build("ingranaggi", {"module": 2}, MAKERA, "compensato", 3.175)
+
+
+def test_cnc_intarsio_tassello_entra_nella_tasca():
+    from app.services.cnc import ideas as CI
+    ctx = CI.Ctx({"bed": {"x": 400, "y": 400}}, 3.175, 60)
+    p = CI.parse("intarsio", {"shape": "stella", "size": 70})
+    base, plug = CI.build_intarsio(p, ctx)
+    pocket = base.ops[0].mask
+    assert plug.part.sum() < pocket.sum()
+    assert not (plug.part & ~pocket).any()           # il tassello sta tutto dentro la tasca
+    with pytest.raises(ValueError, match="più spesso della tasca"):
+        CI.build_intarsio(CI.parse("intarsio", {"depth": 6, "insert_th": 6}), ctx)
+
+
+def test_cnc_orologio_foro_del_perno():
+    from app.services.cnc import ideas as CI
+    from test_cnc_cam import MAKERA
+    r = CI.build("orologio", {"size": 150, "style": "tacche"}, MAKERA, "compensato", 3.175)
+    assert [s["tool"] for s in r["steps"]][0] == "v"
+    assert math.isclose(r["thickness"], 6.0)
