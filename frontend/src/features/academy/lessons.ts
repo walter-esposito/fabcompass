@@ -1930,4 +1930,53 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Calibra da zero un filamento nuovo seguendo l'ordine, poi stampa un modello che conosci e confrontalo con una stampa vecchia.",
   },
+  {
+    id: "fdm-16",
+    track: "fdm",
+    title: "Quadro a strati con la luce",
+    minutes: 10,
+    goal: "Fare un quadro con l'immagine divisa in lastre una dietro l'altra, illuminate da una striscia LED nella base: stampate in 3D o in plexiglass al laser.",
+    learn: [
+      "L'immagine viene divisa per toni: le parti chiare vanno sulla lastra dietro, le più scure su quella davanti. Guardando il quadro i toni stanno a profondità diverse e il disegno sembra in 3D.",
+      "Stampa 3D: ogni lastra è sottile (0,6 mm) dove passa la luce e spessa (1,6 mm) dove c'è il disegno. La lastra dietro ha tutto il soggetto, quella davanti solo le parti più scure: in controluce le zone scure attraversano più plastica e restano più scure, come in una litofania. Per questo le lastre vanno in filamento bianco o trasparente.",
+      "Laser: le lastre sono di plexiglass trasparente e ognuna ha incisa la sua parte. L'incisione è ruvida e cattura la luce che entra dal bordo di sotto: si accende, il resto resta trasparente.",
+      "Il plexiglass trasparente si lavora con un laser CO2 o UV. Il diodo blu e la fibra non lo lavorano: la loro luce lo attraversa.",
+      "La base ha le fessure passanti: le lastre poggiano alle estremità e in mezzo, sotto, c'è il canale per una striscia LED USB. La base stampata esce capovolta, senza supporti; quella al laser è fatta di strati di compensato incollati.",
+      "Le misure dipendono solo da immagine, numero di lastre, grandezza e distanza: con gli stessi valori puoi fare le lastre al laser e la base stampata, o il contrario.",
+      "Vengono meglio le immagini con forme nette e pochi toni separati: un'auto di profilo, un logo, un paesaggio a sagome. Nelle foto togli lo sfondo.",
+    ],
+    tool: { to: "/fdm?tab=strati", label: "Apri il «Quadro a strati con la luce»" },
+    steps: [
+      "Apri Stampa 3D → Idee da stampare → «Quadro a strati con la luce» e scegli un'immagine (o creala con l'IA).",
+      "Scegli 3 lastre e 100 mm: guarda come l'immagine si divide nei toni.",
+      "Stampa la base e poi le lastre in filamento bianco o trasparente, con il rilievo verso l'alto.",
+      "Infila la striscia LED nel canale, poi le lastre dalla 1 (dietro) all'ultima (davanti).",
+      "Se hai un laser CO2 o UV, prova le lastre in plexiglass: Laser → Idee → «Quadro a strati: le lastre», stessa immagine e stesse misure.",
+    ],
+    quiz: [
+      {
+        q: "Su quale lastra finiscono le parti più scure dell'immagine?",
+        options: ["Su quella davanti", "Su quella dietro", "Su tutte allo stesso modo"],
+        correct: 0,
+        explain: "Dietro le parti chiare, davanti le più scure: così i toni stanno a profondità diverse.",
+      },
+      {
+        q: "Vuoi le lastre in plexiglass trasparente ma hai solo un laser a diodo blu. Cosa fai?",
+        options: [
+          "Stampo le lastre in 3D in filamento bianco o trasparente, o le faccio fare a chi ha un laser CO2 o UV",
+          "Metto la potenza al 100%",
+          "Faccio più passate",
+        ],
+        correct: 0,
+        explain: "La luce blu attraversa il plexiglass trasparente senza scaldarlo: non incide e può bruciare il piano sotto. Con la stessa immagine e le stesse misure le lastre stampate entrano nella stessa base.",
+      },
+      {
+        q: "Perché le lastre stampate vanno in filamento bianco o trasparente?",
+        options: ["Perché la luce deve attraversarle", "Perché il nero non si stampa sottile", "Perché la base è bianca"],
+        correct: 0,
+        explain: "La luce passa dove la lastra è sottile e si ferma dove è spessa: con un filamento scuro non passerebbe da nessuna parte.",
+      },
+    ],
+    make: "Un quadro a 3 lastre da 100 mm con una striscia LED USB, da un'immagine che ti piace: la tua auto, il tuo animale, il logo del tuo gruppo.",
+  },
 ];

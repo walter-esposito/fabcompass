@@ -62,6 +62,7 @@ from .services import trace as img_trace
 from .services.fdm import split as fdm_split
 from .services.fdm import kitcard as fdm_kitcard
 from .services.fdm import kitcard_custom as fdm_kitcard_custom
+from .services.fdm import layered as fdm_layered
 from .services.fdm import colorsplit as fdm_colorsplit
 from .services.cnc import autolevel as cnc_autolevel
 from .services.cnc import simulate as cnc_simulate
@@ -1647,7 +1648,7 @@ def _laser_machine(machine_id: str) -> MachineProfile:
     return m
 
 
-def _laser_idea_program(body: LaserIdeaIn, machine: MachineProfile):
+def _laser_idea_program(body: LaserIdeaIn, machine: MachineProfile, for_export: bool = False):
     md = machine.model_dump()
     if not 1 <= body.copies <= 200:
         raise ValueError("Copie: da 1 a 200.")
@@ -1659,7 +1660,7 @@ def _laser_idea_program(body: LaserIdeaIn, machine: MachineProfile):
     if sw <= 0 or sh <= 0:
         raise ValueError("Misure del foglio non valide.")
     prog = laser_ideas.build(body.kind, body.params, md, body.material, body.overrides, body.quality,
-                             body.cut)
+                             body.cut, for_export=for_export)
     notes = list(prog.notes)
     x0, y0, x1, y1 = prog.bounds()
     if body.copies > 1:
@@ -1712,7 +1713,7 @@ def laser_ideas_svg(body: LaserIdeaIn) -> Response:
     lavorazione, vedi laser_raster.program_svg."""
     machine = _laser_machine(body.machine_id)
     try:
-        prog, _placed, _sheet = _laser_idea_program(body, machine)
+        prog, _placed, _sheet = _laser_idea_program(body, machine, for_export=True)
         svg = laser_raster.program_svg(prog, f"FabCompass - {body.kind}")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -3001,6 +3002,101 @@ async def fdm_kitcard_custom_job(body: _KitCustomJobBody) -> dict:
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest = DESIGNS_DIR / design_name
     await asyncio.to_thread(dest.write_bytes, cards[body.card]["stl"])
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
+    job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# ------------------------------------------------ quadro a strati (2026-12-10)
+# Immagine divisa in lastre che si infilano in una base con la striscia LED
+# (services/fdm/layered.py). preview: anteprime, montato, piatti da stampare
+# (lastre e base); il risultato resta in memoria (id) per preparare ogni
+# piatto con job. La versione laser e' fra le idee laser (quadro_lastre,
+# quadro_base).
+
+_LAYERED_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+
+
+class _LayeredBody(BaseModel):
+    image_b64: str
+    layers: int = 3
+    size: float = 100.0
+    spacing: float = 8.0
+    background: str = "tieni"
+    invert: bool = False
+    plates: str = "stampate"      # "stampate" | "plexiglass" (solo la base)
+    acrylic_t: float = 3.0
+    machine_id: Optional[str] = None
+
+
+@app.post("/api/fdm/layered/preview")
+async def fdm_layered_preview(body: _LayeredBody) -> dict:
+    if len(body.image_b64) > 30_000_000:
+        raise HTTPException(status_code=413, detail="Immagine troppo grande (al massimo 20 MB).")
+    if body.plates not in ("stampate", "plexiglass") or body.background not in ("tieni", "togli"):
+        raise HTTPException(status_code=422, detail="Opzione non valida.")
+    bed = (180.0, 180.0)
+    if body.machine_id:
+        bed = _split_bed(body.machine_id)[:2]
+    try:
+        data = base64.b64decode(body.image_b64)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Immagine non leggibile.") from exc
+    try:
+        r = await asyncio.to_thread(fdm_layered.build_fdm, data, body.layers, body.size, body.spacing,
+                                    body.background, body.invert, body.plates, body.acrylic_t, bed)
+    except fdm_layered.LayeredError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rid = uuid.uuid4().hex[:10]
+    _LAYERED_CACHE[rid] = r
+    while len(_LAYERED_CACHE) > 4:
+        _LAYERED_CACHE.popitem(last=False)
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    prints = []
+    for i, p in enumerate(r["prints"]):
+        if p["what"] == "base":
+            name = "quadro_strati_base.stl"
+        else:
+            ks = p["plates"]
+            name = f"quadro_strati_lastre_{ks[0]}-{ks[-1]}.stl" if len(ks) > 1 else f"quadro_strati_lastra_{ks[0]}.stl"
+        prints.append({"what": p["what"], "plates": p["plates"], "size": p["size"], "filename": name,
+                       "stl_b64": b64(p["stl"])})
+    return {"id": rid, "dims": r["dims"], "notes": r["notes"], "composite_png_b64": b64(r["composite_png"]),
+            "layer_pngs_b64": [b64(x) for x in r["layer_pngs"]],
+            "assembled_stl_b64": b64(r["assembled_stl"]), "prints": prints}
+
+
+class _LayeredJobBody(BaseModel):
+    id: str
+    index: int = 0
+    machine_id: str
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/layered/job", status_code=202)
+async def fdm_layered_job(body: _LayeredJobBody) -> dict:
+    _split_bed(body.machine_id)
+    r = _LAYERED_CACHE.get(body.id)
+    if r is None:
+        raise HTTPException(status_code=410, detail="Il quadro non c'è più (FabCompass è stato riavviato): "
+                                                    "torna al primo passo e rifallo.")
+    if not 0 <= body.index < len(r["prints"]):
+        raise HTTPException(status_code=404, detail="Piatto non trovato.")
+    p = r["prints"][body.index]
+    machine = MACHINES[body.machine_id]
+    overrides = await asyncio.to_thread(_with_presets, machine, None, None, body.filament_preset)
+    job_id = uuid.uuid4().hex[:8]
+    what = "base" if p["what"] == "base" else "lastre_" + "-".join(str(k) for k in p["plates"])
+    design_name = f"fdm_{job_id}_quadro_strati_{what}.stl"
+    DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, p["stl"])
     job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
               machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides

@@ -5,6 +5,7 @@ import CalibrationPanel from "./CalibrationPanel";
 import KitCardGenerator from "./KitCardGenerator";
 import ColorSplitGenerator from "./ColorSplitGenerator";
 import BrickArtGenerator from "./BrickArtGenerator";
+import LayeredGenerator from "./LayeredGenerator";
 import SplitModel from "./SplitModel";
 import { api, type FdmChecks, type FilamentColor, type FilamentColorsResponse } from "../../api/client";
 import type { Preview, SiteFileMeta, SupportType, SupportsMode } from "../../types";
@@ -48,8 +49,8 @@ export default function FdmPage() {
   // file OpenSCAD scelto: le sue misure si cambiano prima di stampare
   const [scadFile, setScadFile] = useState<File | null>(null);
   const [machineId, setMachineId] = useState("");
-  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra" | "kit" | "percolore" | "mattoncini">("stampa");
-  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra", "kit", "percolore", "mattoncini"] as const, setTab);
+  const [tab, setTab] = useState<"stampa" | "qr" | "card" | "coaster" | "foto" | "retro" | "piatto" | "gcodegen" | "texture" | "colori" | "calibra" | "kit" | "percolore" | "mattoncini" | "strati">("stampa");
+  const idea = useDeepLink(["stampa", "qr", "card", "coaster", "foto", "retro", "piatto", "gcodegen", "texture", "colori", "calibra", "kit", "percolore", "mattoncini", "strati"] as const, setTab);
   const [file, setFile] = useState<File | null>(null);
   const [sourceMeta, setSourceMeta] = useState<SiteFileMeta | null>(null);
   const [supports, setSupports] = useState<SupportsMode>("auto");
@@ -290,6 +291,8 @@ export default function FdmPage() {
               ? t("Un modello a più colori diviso in un pezzo per colore: ogni pezzo si stampa con un filamento solo, senza cambi colore, e poi si monta a incastro.")
               : tab === "mattoncini"
               ? t("Da una foto a un set di piastrine da costruzione: istruzioni strato per strato e i pezzi da stampare, un colore alla volta.")
+              : tab === "strati"
+              ? t("Un'immagine divisa in lastre una dietro l'altra, infilate in una base con la luce: stampate in 3D o in plexiglass al laser.")
               : tab === "piatto"
               ? t("Metti insieme oggetti diversi (idee di FabCompass e i tuoi file 3D) in una sola stampa: FabCompass li dispone da solo sul piatto della stampante.")
               : tab === "foto"
@@ -314,7 +317,7 @@ export default function FdmPage() {
       </div>
       <ToolTabs
         label={t("Strumenti di stampa 3D")}
-        value={tab === "kit" || tab === "mattoncini" ? "retro" : tab}
+        value={tab === "kit" || tab === "mattoncini" || tab === "strati" ? "retro" : tab}
         onChange={setTab}
         items={[
           { id: "stampa", label: "Stampa un modello", thumb: "tool-stampa" },
@@ -332,12 +335,12 @@ export default function FdmPage() {
         ]}
       />
 
-      {tab === "kit" || tab === "mattoncini" ? (
+      {tab === "kit" || tab === "mattoncini" || tab === "strati" ? (
         <button type="button" className="link-btn" onClick={() => setTab("retro")}>
           ← {t("Torna alle idee da stampare")}
         </button>
       ) : null}
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} onOpenTool={setTab} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "mattoncini" ? <BrickArtGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} onOpenTool={setTab} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "mattoncini" ? <BrickArtGenerator /> : tab === "strati" ? <LayeredGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
         <>
           {/* Passi in alto, uno alla volta (2026-11-25): modello, stampante,
               supporti; poi prepara e stampa. */}

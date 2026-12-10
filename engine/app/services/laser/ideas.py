@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from ..fdm import cutout
+from ..fdm import layered as LY
 from ..fdm import stencil as ST
 from ..fdm import signs3d as S
 from ..fdm.signs3d import Canvas, _choice, _f, FONT_FIELD, bbox, check_text, dilate, erode, star_pts
@@ -717,6 +718,118 @@ def build_disegno(p: dict, ctx: Ctx) -> R.Program:
 
 # ================================================================ schema
 
+# ------------------------------------------- quadro a strati (2026-12-10)
+# fdm/layered.py: l'immagine divisa in lastre che si infilano nelle fessure
+# di una base con la striscia LED. Due idee: le lastre (plexiglass
+# trasparente inciso, si illumina dal bordo) e la base (compensato a strati
+# incollati). Stessa immagine, grandezza e lastre = misure che combaciano,
+# anche con le lastre o la base stampate in 3D.
+
+
+def _layout(sizes: List[Tuple[float, float]], max_w: float, gap: float = 3.0
+            ) -> Tuple[List[Tuple[float, float]], float, float]:
+    """Pezzi in file da sinistra a destra (in basso a sinistra di ognuno)."""
+    pos, x, y, row_h, tot_w = [], 0.0, 0.0, 0.0, 0.0
+    for w, h in sizes:
+        if x > 0 and x + w > max_w:
+            x, y, row_h = 0.0, y + row_h + gap, 0.0
+        pos.append((x, y))
+        x += w + gap
+        row_h = max(row_h, h)
+        tot_w = max(tot_w, x - gap)
+    return pos, tot_w, y + row_h
+
+
+def _quadro_common(p: dict, ctx: Ctx, plate_t: float) -> Tuple["LY.Source", "LY.Dims"]:
+    src = LY.load(_img_bytes(p), p["background"])
+    ctx.notes += src.notes
+    return src, LY.dims(src.aspect, p["size"], int(p["layers"]), p["spacing"], plate_t, LY.CLEAR_LASER)
+
+
+def build_quadro_lastre(p: dict, ctx: Ctx) -> R.Program:
+    src, dm = _quadro_common(p, ctx, 3.0)
+    cell = ctx.cell
+    n = dm.n
+    nx, ny = max(1, int(round(dm.img_w / cell))), max(1, int(round(dm.img_h / cell)))
+    b, notes = LY.bands(src, n, nx, ny, invert=p["glow"] == "chiare", cell=cell)
+    ctx.notes += notes
+    masks = LY.layer_masks(b, n, cell, cumulative=False)
+    bed_w = float((ctx.machine.get("bed") or {}).get("x") or 300)
+    pos, tw, th = _layout([(dm.plate_w, dm.plate_h)] * n, max(bed_w - 10, dm.plate_w))
+    cv = Canvas(tw, th, cell, margin=2.0)
+    engrave, cut = cv.blank(), cv.blank()
+    for k, ((x, y), m) in enumerate(zip(pos, masks), start=1):
+        X, Y = x - tw / 2, y - th / 2
+        cut |= cv.rect(X, Y, X + dm.plate_w, Y + dm.plate_h, 1.0)
+        c0, r0 = cv.px(X + LY.MARGIN, Y + dm.img_y1)
+        c0, r0 = int(round(c0)), int(round(r0))
+        engrave[r0:r0 + ny, c0:c0 + nx] |= m[:cv.ny - r0, :cv.nx - c0]
+        engrave |= cv.text(str(k), "pieno", LY.NUM_SIZE, X + dm.plate_w / 2, Y + LY.SLOT_ZONE / 2)
+    ctx.notes.append(f"{n} lastre da {dm.plate_w:.1f} x {dm.plate_h:.1f} mm: la 1 va dietro, la {n} "
+                     "davanti (il numero è inciso in basso, dove entra nella fessura).")
+    ctx.notes.append("Lascia la pellicola protettiva sul lato sotto; incidi sul lato sopra e poi "
+                     "togli tutto. Una lastra sola alla volta va bene uguale: i numeri dicono l'ordine.")
+    return _program(cv, ctx, engrave=engrave, cut=cut)
+
+
+def build_quadro_base(p: dict, ctx: Ctx) -> R.Program:
+    src, dm = _quadro_common(p, ctx, p["plate_t"])
+    t = p["sheet_t"]
+    n_ch, n_sl = LY.laser_base_layers(dm, t)
+    bw, bd = dm.base_w, dm.base_d
+    cell = ctx.cell
+    bed_w = float((ctx.machine.get("bed") or {}).get("x") or 300)
+    pos, tw, th = _layout([(bw, bd)] * (n_ch + n_sl), max(bed_w - 10, bw))
+    cv = Canvas(tw, th, cell, margin=2.0)
+    engrave, cut = cv.blank(), cv.blank()
+    cx0, cy0, cx1, cy1 = dm.channel
+    for i, (x, y) in enumerate(pos):
+        X, Y = x - tw / 2, y - th / 2
+        piece = cv.rect(X, Y, X + bw, Y + bd, 1.5)
+        if i < n_sl:
+            for k in range(1, dm.n + 1):
+                sy = Y + dm.slot_y(k)
+                piece &= ~cv.rect(X + LY.SIDE, sy - dm.slot_w / 2, X + LY.SIDE + dm.slot_len, sy + dm.slot_w / 2)
+                if i == 0:
+                    engrave |= cv.text(str(k), "pieno", min(LY.NUM_SIZE, dm.spacing - dm.slot_w - 1),
+                                       X + LY.SIDE / 2, sy)
+        else:
+            piece &= ~cv.rect(X + cx0, Y + cy0, X + cx1, Y + bd + 2)
+        cut |= piece
+    ctx.notes.append(f"Base {bw:.0f} x {bd:.0f} mm: {n_sl} strati con le fessure (quello con i numeri "
+                     f"sopra) e {n_ch} a U, aperti dietro per il cavo. Incollali allineando i bordi: "
+                     "prima le U, poi quelli con le fessure.")
+    ctx.notes.append(f"Fessure per lastre da {dm.plate_t:g} mm: misura il tuo plexiglass con il calibro, "
+                     "può essere 2,8 o 3,2 mm.")
+    ctx.notes.append(f"Striscia LED (USB) lunga al massimo {dm.channel[2] - dm.channel[0] - 2:.0f} mm: va "
+                     "sul tavolo, dentro il canale, con i LED verso l'alto.")
+    return _program(cv, ctx, engrave=engrave, cut=cut)
+
+
+def _quadro_fields(base: bool) -> List[dict]:
+    out = [
+        _f("image", "Immagine (PNG o JPEG)", "image", "", assist="disegno", required=True),
+        _choice("layers", "Quante lastre", "3", [("2", "2"), ("3", "3"), ("4", "4"), ("5", "5")]),
+        _f("size", "Lato più lungo dell'immagine (mm)", "number", 100, min=40, max=250, step=5),
+        _choice("background", "Sfondo", "tieni", [("tieni", "Tienilo (il bianco resta vuoto)"),
+                                                  ("togli", "Toglilo (IA sul PC)")]),
+        _f("spacing", "Distanza fra le lastre (mm)", "number", 8, min=4, max=25, step=1),
+    ]
+    if base:
+        out += [_f("plate_t", "Spessore delle lastre (mm)", "number", 3.0, min=1, max=6, step=0.1),
+                _f("sheet_t", "Spessore del materiale della base (mm)", "number", 3.0, min=1.5, max=6,
+                   step=0.5)]
+    else:
+        out.append(_choice("glow", "Cosa si illumina", "scure",
+                           [("scure", "Le parti scure (disegni, loghi)"),
+                            ("chiare", "Le parti chiare (foto al buio)")]))
+    return out
+
+
+QUADRO_DESC = ("L'immagine divisa in lastre una dietro l'altra, che si infilano in una base con la "
+               "striscia LED. Con la stessa immagine e grandezza lastre e base combaciano, anche se "
+               "una delle due la stampi in 3D.")
+
 FACE = _f("face", "Carattere", FONT_FIELD, "pieno")
 MATERIAL_FIELD = "material"
 
@@ -822,6 +935,12 @@ KINDS: Dict[str, dict] = {
     # si taglia in fretta; sul compensato lo stencil verrebbe lento e rigido)
     "stencil": {"label": "Stencil", "group": "Idee", "desc": ST.DESC, "fields": ST.fields(laser=True),
                 "material": "cartoncino"},
+    "quadro_lastre": {"label": "Quadro a strati: le lastre", "group": "Idee",
+                      "desc": QUADRO_DESC + " Lastre in plexiglass trasparente: serve un laser CO2 o UV.",
+                      "fields": _quadro_fields(False), "material": "acrilico_trasparente"},
+    "quadro_base": {"label": "Quadro a strati: la base", "group": "Idee",
+                    "desc": QUADRO_DESC + " Base in compensato o MDF a strati incollati.",
+                    "fields": _quadro_fields(True), "material": "compensato_3"},
     "prova": {"label": "Griglia di prova", "group": "Prove",
               "desc": "Prova potenza e velocità su un ritaglio del tuo materiale: poi usi i valori della "
                       "casella venuta meglio.",
@@ -852,7 +971,8 @@ KINDS: Dict[str, dict] = {
 BUILDERS = {"foto": build_foto, "scritta": build_scritta, "portachiavi": build_portachiavi,
             "targhetta": build_targhetta, "sottobicchiere": build_sottobicchiere,
             "segnalibro": build_segnalibro, "prova": build_prova, "disegno": build_disegno,
-            "stencil": build_stencil}
+            "stencil": build_stencil, "quadro_lastre": build_quadro_lastre,
+            "quadro_base": build_quadro_base}
 
 INTERVALS = {"fine": 0.08, "normale": 0.1, "veloce": 0.15}
 
@@ -883,11 +1003,14 @@ def parse(kind: str, raw: Optional[dict]) -> dict:
 
 def build(kind: str, params: Optional[dict], machine: dict, material: str = "compensato_3",
           overrides: Optional[dict] = None, quality: str = "normale",
-          do_cut: bool = True) -> R.Program:
+          do_cut: bool = True, for_export: bool = False) -> R.Program:
+    """for_export: solo per scaricare l'SVG (2026-12-10): un materiale che
+    questo laser non lavora non blocca, il file serve per un altro laser."""
     p = parse(kind, params)
     pre = preset_for(machine, material)
-    if pre["blocked"]:
+    if pre["blocked"] and not for_export:
         raise ValueError(pre["fit_note"])
+    export_note = ("Questo file è per un altro laser: " + pre["fit_note"]) if pre["blocked"] else None
     fit_note = pre["fit_note"] if pre["fit"] == W.TRICK else None
     ov = overrides or {}
     pre = {"engrave": dict(pre["engrave"]), "cut": dict(pre["cut"]) if pre["cut"] else None,
@@ -910,5 +1033,7 @@ def build(kind: str, params: Optional[dict], machine: dict, material: str = "com
     ctx = Ctx(machine, pre, INTERVALS[quality], kerf, do_cut)
     if fit_note:
         ctx.notes.append(fit_note)
+    if export_note:
+        ctx.notes.append(export_note)
     prog = BUILDERS[kind](p, ctx)
     return prog

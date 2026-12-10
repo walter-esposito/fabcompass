@@ -1196,3 +1196,9 @@
 .brick-color input[type="color"] { width: 36px; height: 28px; padding: 0; border: none; background: none; }
 .brick-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
 .brick-map { width: 100%; max-width: 560px; image-rendering: pixelated; border-radius: 6px; background: #fff; display: block; margin: 6px 0; }
+
+/* quadro a strati (2026-12-10): toni e lastre in fila */
+.layered-layers { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.layered-layers figure { margin: 0; width: 120px; }
+.layered-layers img { width: 100%; border: 1px solid var(--border, #ccc); border-radius: 4px; background: #fff; display: block; }
+.layered-layers figcaption { margin-top: 2px; }

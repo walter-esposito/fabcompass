@@ -30,6 +30,7 @@ const THUMBS: Record<string, Record<string, string>> = {
     pupazzetto: "tool-fdm-pupazzetto",
     tool_kit: "tool-kitcard",
     tool_mattoncini: "tool-mattoncini",
+    tool_strati: "tool-strati",
   },
   cnc: {
     scritta: "cnc-insegna",
@@ -52,6 +53,8 @@ const THUMBS: Record<string, Record<string, string>> = {
     stencil: "tool-laser-stencil",
     prova: "laser-prova",
     disegno: "tool-laser-disegno",
+    quadro_lastre: "tool-strati",
+    quadro_base: "tool-strati",
   },
 };
 

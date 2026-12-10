@@ -292,6 +292,43 @@ export interface KitCustomPreview extends KitCardPreview {
   notes: string[];
   cards: { filename: string; size: number[]; parts: number[]; stl_b64: string }[];
 }
+/** Quadro a strati (2026-12-10): immagine divisa in lastre in una base con i LED. */
+export interface LayeredRequest {
+  image_b64: string;
+  layers: number;
+  size: number;
+  spacing: number;
+  background: "tieni" | "togli";
+  plates: "stampate" | "plexiglass";
+  acrylic_t: number;
+  machine_id?: string;
+}
+export interface LayeredPrint {
+  what: "lastre" | "base";
+  plates: number[];
+  size: number[];
+  filename: string;
+  stl_b64: string;
+}
+export interface LayeredPreview {
+  id: string;
+  dims: {
+    plate_w: number;
+    plate_h: number;
+    plate_t: number;
+    base_w: number;
+    base_d: number;
+    base_h: number;
+    channel_w: number;
+    spacing: number;
+    n: number;
+  };
+  notes: string[];
+  composite_png_b64: string;
+  layer_pngs_b64: string[];
+  assembled_stl_b64: string;
+  prints: LayeredPrint[];
+}
 export interface CalibValues {
   temperature?: number | null;
   flow_ratio?: number | null;
@@ -1220,6 +1257,13 @@ export const api = {
     http<FdmJob>("/api/fdm/kitcard/custom/job", {
       method: "POST",
       body: JSON.stringify({ id, card, machine_id: machineId, filament_preset: filamentPreset }),
+    }),
+  layeredPreview: (body: LayeredRequest) =>
+    http<LayeredPreview>("/api/fdm/layered/preview", { method: "POST", body: JSON.stringify(body) }),
+  layeredJob: (id: string, index: number, machineId: string, filamentPreset?: string) =>
+    http<FdmJob>("/api/fdm/layered/job", {
+      method: "POST",
+      body: JSON.stringify({ id, index, machine_id: machineId, filament_preset: filamentPreset }),
     }),
   kitcardPreview: (model: string, scale: number) =>
     http<KitCardPreview>("/api/fdm/kitcard/preview", { method: "POST", body: JSON.stringify({ model, scale }) }),

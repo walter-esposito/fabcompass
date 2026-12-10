@@ -468,6 +468,15 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                 {t(preset.fit_note)}
               </div>
             )}
+            {preset?.blocked && request && (
+              <div className="muted small">
+                {t("Hai un altro laser che lo lavora (per esempio un CO2)? Scarica il file e aprilo nel suo programma.")}
+                <BambuSuiteExport
+                  getSvg={() => api.laserIdeaSvg(request)}
+                  filename={`orcaforge_${request.kind.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase() || "laser"}.svg`}
+                />
+              </div>
+            )}
             {cutsSomething && (
               <label>
                 {t("Ritaglia il pezzo con il laser")}

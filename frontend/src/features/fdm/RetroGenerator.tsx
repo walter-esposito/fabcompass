@@ -60,10 +60,11 @@ function visible(f: RetroField, values: Values): boolean {
 
 // Strumenti con una scheda tutta loro ma elencati fra le idee, nel gruppo
 // «Giochi» (2026-12-10, richiesta dell'utente: meno schede in alto).
-export type RetroTool = "kit" | "mattoncini";
-const TOOL_IDEAS: { id: RetroTool; label: string; desc: string }[] = [
-  { id: "kit", label: "Kit card da montare", desc: "Un modellino con i pezzi attaccati alla cornice: li stacchi e li incastri. Pronti o fatti da te." },
-  { id: "mattoncini", label: "Mattoncini da una foto", desc: "Da una foto a un set di piastrine da costruzione, con le istruzioni." },
+export type RetroTool = "kit" | "mattoncini" | "strati";
+const TOOL_IDEAS: { id: RetroTool; label: string; desc: string; group: string }[] = [
+  { id: "kit", label: "Kit card da montare", desc: "Un modellino con i pezzi attaccati alla cornice: li stacchi e li incastri. Pronti o fatti da te.", group: "Giochi" },
+  { id: "mattoncini", label: "Mattoncini da una foto", desc: "Da una foto a un set di piastrine da costruzione, con le istruzioni.", group: "Giochi" },
+  { id: "strati", label: "Quadro a strati con la luce", desc: "Un'immagine divisa in lastre una dietro l'altra, in una base con la striscia LED.", group: "Casa e ufficio" },
 ];
 
 export default function RetroGenerator({ initialKind, onOpenTool }: { initialKind?: string; onOpenTool?: (t: RetroTool) => void } = {}) {
@@ -580,8 +581,8 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
                 <IdeaThumb process="fdm" id={k.id} />{t(k.label)}
               </button>
             ))}
-            {g.name === "Giochi" && onOpenTool
-              ? TOOL_IDEAS.map((x) => (
+            {onOpenTool
+              ? TOOL_IDEAS.filter((x) => x.group === g.name).map((x) => (
                   <button key={x.id} type="button" className="retro-kind" title={t(x.desc)} onClick={() => onOpenTool(x.id)}>
                     <IdeaThumb process="fdm" id={"tool_" + x.id} />{t(x.label)}
                   </button>
