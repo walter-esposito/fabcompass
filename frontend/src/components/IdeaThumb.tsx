@@ -28,6 +28,8 @@ const THUMBS: Record<string, Record<string, string>> = {
     rilievo: "tool-fdm-rilievo",
     oggetto3d: "tool-fdm-oggetto3d",
     pupazzetto: "tool-fdm-pupazzetto",
+    tool_kit: "tool-kitcard",
+    tool_mattoncini: "tool-mattoncini",
   },
   cnc: {
     scritta: "cnc-insegna",

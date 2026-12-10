@@ -58,7 +58,15 @@ function visible(f: RetroField, values: Values): boolean {
   return Object.entries(f.show_if).every(([k, opts]) => opts.includes(String(values[k])));
 }
 
-export default function RetroGenerator({ initialKind }: { initialKind?: string } = {}) {
+// Strumenti con una scheda tutta loro ma elencati fra le idee, nel gruppo
+// «Giochi» (2026-12-10, richiesta dell'utente: meno schede in alto).
+export type RetroTool = "kit" | "mattoncini";
+const TOOL_IDEAS: { id: RetroTool; label: string; desc: string }[] = [
+  { id: "kit", label: "Kit card da montare", desc: "Un modellino con i pezzi attaccati alla cornice: li stacchi e li incastri. Pronti o fatti da te." },
+  { id: "mattoncini", label: "Mattoncini da una foto", desc: "Da una foto a un set di piastrine da costruzione, con le istruzioni." },
+];
+
+export default function RetroGenerator({ initialKind, onOpenTool }: { initialKind?: string; onOpenTool?: (t: RetroTool) => void } = {}) {
   const { t } = useTranslation();
   const prefill = useDeepText();
   const [kinds, setKinds] = useState<RetroKind[]>([]);
@@ -379,8 +387,9 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
     const st = g.findIndex((x) => x.name === "Stencil e decorazioni");
     const cu = g.findIndex((x) => x.name === "Cucina");
     if (st > cu + 1 && cu >= 0) g.splice(cu + 1, 0, ...g.splice(st, 1));
+    if (onOpenTool && g.length && !g.some((x) => x.name === "Giochi")) g.push({ name: "Giochi", items: [] });
     return g;
-  }, [kinds]);
+  }, [kinds, onOpenTool]);
 
   const shown = kind ? kind.fields.filter((f) => visible(f, values) && !f.hidden) : [];
   const basic = shown.filter((f) => !f.advanced);
@@ -571,6 +580,13 @@ export default function RetroGenerator({ initialKind }: { initialKind?: string }
                 <IdeaThumb process="fdm" id={k.id} />{t(k.label)}
               </button>
             ))}
+            {g.name === "Giochi" && onOpenTool
+              ? TOOL_IDEAS.map((x) => (
+                  <button key={x.id} type="button" className="retro-kind" title={t(x.desc)} onClick={() => onOpenTool(x.id)}>
+                    <IdeaThumb process="fdm" id={"tool_" + x.id} />{t(x.label)}
+                  </button>
+                ))
+              : null}
           </div>
         </div>
       ))}

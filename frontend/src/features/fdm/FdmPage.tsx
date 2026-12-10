@@ -309,15 +309,13 @@ export default function FdmPage() {
       </div>
       <ToolTabs
         label={t("Strumenti di stampa 3D")}
-        value={tab}
+        value={tab === "kit" || tab === "mattoncini" ? "retro" : tab}
         onChange={setTab}
         items={[
           { id: "stampa", label: "Stampa un modello", thumb: "tool-stampa" },
           { id: "retro", label: "Idee da stampare", thumb: "fdm-vaso" },
           { id: "piatto", label: "Piatto con più oggetti", thumb: "fdm-piatto" },
-          { id: "kit", label: "Kit card da montare", thumb: "tool-kitcard" },
           { id: "percolore", label: "Un colore per pezzo", thumb: "tool-colorsplit" },
-          { id: "mattoncini", label: "Mattoncini da una foto", thumb: "tool-mattoncini" },
           { id: "foto", label: "Foto", thumb: "fdm-foto-litofania" },
           { id: "coaster", label: "Portachiavi", thumb: "fdm-portachiavi" },
           { id: "qr", label: "QR 3D", thumb: "tool-qr" },
@@ -329,7 +327,12 @@ export default function FdmPage() {
         ]}
       />
 
-      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "mattoncini" ? <BrickArtGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
+      {tab === "kit" || tab === "mattoncini" ? (
+        <button type="button" className="link-btn" onClick={() => setTab("retro")}>
+          ← {t("Torna alle idee da stampare")}
+        </button>
+      ) : null}
+      {tab === "retro" ? <RetroGenerator key={idea ?? "retro"} initialKind={idea} onOpenTool={setTab} /> : tab === "piatto" ? <PlatePanel /> : tab === "kit" ? <KitCardGenerator key={idea ?? "kit"} initial={idea} /> : tab === "percolore" ? <ColorSplitGenerator /> : tab === "mattoncini" ? <BrickArtGenerator /> : tab === "foto" ? <PhotoGenerator key={idea ?? "foto"} initialKind={idea} /> : tab === "texture" ? <BumpGenerator /> : tab === "coaster" ? <CoasterGenerator /> : tab === "gcodegen" ? <GcodegenGenerator /> : tab === "card" ? <CardGenerator /> : tab === "qr" ? <QrGenerator /> : tab === "colori" ? <FilamentColorsPanel /> : tab === "calibra" ? <CalibrationPanel initial={idea} /> : (
         <>
           {/* Passi in alto, uno alla volta (2026-11-25): modello, stampante,
               supporti; poi prepara e stampa. */}
