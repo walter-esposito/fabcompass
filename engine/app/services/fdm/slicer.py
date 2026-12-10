@@ -402,8 +402,12 @@ def _apply_support_overrides(preset: Dict[str, Any],
     mode = process_overrides.get("supports")
     if mode == "on":
         preset["enable_support"] = "1"
-        preset["support_type"] = str(
-            process_overrides.get("support_type") or "normal")
+        # "normal"/"tree" da soli OrcaSlicer li legge come "(manual)": solo
+        # dove l'utente ha dipinto i supporti, quindi nessun supporto su un
+        # modello normale (verificato nel G-code il 2026-12-10). Servono le
+        # forme "(auto)".
+        kind = str(process_overrides.get("support_type") or "normal")
+        preset["support_type"] = kind if "(" in kind else f"{kind}(auto)"
     elif mode == "off":
         preset["enable_support"] = "0"
     # "auto": nessuna modifica (default del profilo).

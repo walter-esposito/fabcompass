@@ -731,7 +731,7 @@ def test_process_preset_supports_on_normal():
     m = _machine()
     p = slicer._process_preset(m, _sup("on", "normal"))
     assert p["enable_support"] == "1"
-    assert p["support_type"] == "normal"
+    assert p["support_type"] == "normal(auto)"
 
 
 def test_process_preset_supports_on_tree():
@@ -739,7 +739,7 @@ def test_process_preset_supports_on_tree():
     m = _machine()
     p = slicer._process_preset(m, _sup("on", "tree"))
     assert p["enable_support"] == "1"
-    assert p["support_type"] == "tree"
+    assert p["support_type"] == "tree(auto)"
 
 
 def test_process_preset_supports_off():
@@ -777,7 +777,7 @@ def test_process_preset_support_overrides_beat_profile_extra():
                                      "support_type": "tree"}})
     p = slicer._process_preset(m, _sup("on", "normal"))
     assert p["enable_support"] == "1"
-    assert p["support_type"] == "normal"
+    assert p["support_type"] == "normal(auto)"
 
 
 @pytest.fixture()
