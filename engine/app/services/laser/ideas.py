@@ -929,17 +929,11 @@ def build_decorazione_l(p: dict, ctx: Ctx) -> R.Program:
     from ..fdm import makers3d as MK
 
     size = float(p["size"])
-    cv = Canvas(size + 14, size + 14, ctx.cell)
+    cv = Canvas(size + 18, size + 18, ctx.cell)
     body = MK.ornament_shape(cv, p["shape"], size, int(p["seed"]))
     ring, hole = MK.ornament_hole(cv, body)
     body = (body | ring) & ~hole
-    face = p["face"]
-    ink = cv.blank()
-    txt = p["text"].strip()
-    if txt and p["shape"] != "fiocco":
-        t = check_text(txt, face, "Nome")
-        ink = cv.text(t, face, S.fit_height(t, face, size * 0.2, size * 0.62), 0, -size * 0.05)
-        ink &= erode(body, 1.5, cv.cell)
+    ink = MK.ornament_ink(cv, p, body, size, img_bytes=_img_bytes)
     if p["border"] == "si":
         rim = erode(body, 2.0, cv.cell)
         ink |= rim & ~erode(rim, 0.7, cv.cell) & ~dilate(hole, 2.0, cv.cell)
@@ -1063,6 +1057,11 @@ def build_stencil(p: dict, ctx: Ctx) -> R.Program:
     ctx.notes.append("Per gli stencil usa carta, cartoncino o cartone sottile: si tagliano bene e "
                      "restano piatti. Fissa il foglio al piano perché non si sollevi durante il taglio.")
     return _program(cv, ctx, cut=material)
+
+
+def MK_ornament_fields() -> List[dict]:
+    from ..fdm import makers3d as MK
+    return MK.ornament_content_fields("", "corsivo")
 
 
 KINDS: Dict[str, dict] = {
@@ -1193,15 +1192,16 @@ KINDS: Dict[str, dict] = {
                      _f("face", "Carattere", FONT_FIELD, "pieno"),
                  ]},
     "decorazione": {"label": "Decorazione di Natale", "group": "Idee",
-                    "desc": "Pallina, stella, alberello, cuore o fiocco di neve da appendere, con il nome "
-                            "inciso.",
+                    "desc": "Pallina, stella, alberello, cuore o fiocco di neve da appendere, con un nome "
+                            "o un disegno inciso.",
                     "fields": [
                         _choice("shape", "Forma", "fiocco",
                                 [("pallina", "Pallina"), ("stella", "Stella"), ("albero", "Alberello"),
                                  ("fiocco", "Fiocco di neve"), ("cuore", "Cuore")]),
-                        _f("text", "Nome (facoltativo)", "text", "", max=12),
+                        *MK_ornament_fields(),
                         _f("size", "Grandezza (mm)", "number", 80, min=40, max=200, step=5),
-                        _f("face", "Carattere", FONT_FIELD, "corsivo"),
+                        _f("face", "Carattere", FONT_FIELD, "corsivo",
+                           show_if={"shape": ["pallina", "stella", "albero", "cuore"], "content": ["nome"]}),
                         _choice("border", "Bordino inciso", "si", [("si", "Sì"), ("no", "No")]),
                         _f("seed", "Variante del fiocco", "number", 1, min=1, max=999, step=1,
                            show_if={"shape": ["fiocco"]}),

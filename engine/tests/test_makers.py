@@ -325,3 +325,47 @@ def test_cnc_orologio_foro_del_perno():
     r = CI.build("orologio", {"size": 150, "style": "tacche"}, MAKERA, "compensato", 3.175)
     assert [s["tool"] for s in r["steps"]][0] == "v"
     assert math.isclose(r["thickness"], 6.0)
+
+
+@pytest.mark.parametrize("shape,seed", [("pallina", 1), ("stella", 1), ("albero", 1), ("cuore", 1),
+                                        ("fiocco", 1), ("fiocco", 7), ("fiocco", 42)])
+def test_decorazione_un_pezzo_solo(shape, seed):
+    """L'occhiello tocca la forma: nel cuore e nel fiocco restava staccato
+    (cadeva nel vuoto fra due punte, 2026-12-11)."""
+    from scipy import ndimage
+
+    from app.services.fdm import makers3d as MK
+    for size in (40, 70, 140):
+        cv = S.Canvas(size + 18, size + 18, 0.2)
+        body = MK.ornament_shape(cv, shape, size, seed)
+        ring, hole = MK.ornament_hole(cv, body)
+        full = (body | ring) & ~hole
+        assert ndimage.label(full)[1] == 1
+        assert not (full[0].any() or full[-1].any() or full[:, 0].any() or full[:, -1].any())
+
+
+def test_decorazione_a_testa_in_giu():
+    """A testa in giu' il nome sta nei primi strati (a filo, a specchio);
+    di serie sta sopra, in rilievo. Anche con un disegno al posto del nome."""
+    m = S.build("decorazione", {"shape": "pallina", "text": "Ada"}, preview=True)
+    t = _solid(m)
+    assert t[1].bounds[0][2] == pytest.approx(3.0, abs=0.01)
+    m = S.build("decorazione", {"shape": "pallina", "text": "Ada", "side": "giu"}, preview=True)
+    t = _solid(m)
+    assert all(x.is_watertight for x in t)
+    assert t[1].bounds[1][2] == pytest.approx(0.6, abs=0.01)
+    assert t[0].extents[2] == pytest.approx(3.0, abs=0.01)
+    m = S.build("decorazione", {"shape": "cuore", "content": "immagine", "image": _logo_b64(),
+                                "side": "giu"}, preview=True)
+    assert _solid(m)[1].volume > 10
+    with pytest.raises(ValueError):
+        S.build("decorazione", {"shape": "stella", "content": "immagine"}, preview=True)
+
+
+def test_decorazione_laser_con_disegno():
+    from app.main import MACHINES
+    from app.services.laser import ideas as LI
+    md = MACHINES["mecpow_x5pro"].model_dump()
+    prog = LI.build("decorazione", {"shape": "cuore", "content": "immagine", "image": _logo_b64()},
+                    md, "compensato_3")
+    assert [getattr(o, "label", "") for o in prog.ops] == ["incisione", "taglio"]

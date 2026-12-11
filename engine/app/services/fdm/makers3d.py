@@ -384,28 +384,42 @@ def draw_paths(cv: Canvas, paths: List[List[Pt]], width: float) -> np.ndarray:
     return cv.draw(fn)
 
 
-def decor_image(cv: Canvas, D: float, data: bytes) -> np.ndarray:
-    """Disegno o logo (nero su bianco o PNG trasparente) dentro il giro degli indici."""
+def image_in_box(cv: Canvas, data: bytes, W: float, H: float, cx: float = 0.0, cy: float = 0.0,
+                 what: str = "nell'immagine") -> np.ndarray:
+    """Disegno o logo (nero su bianco o PNG trasparente) adattato al
+    riquadro W x H centrato in (cx, cy), senza deformarlo."""
     from PIL import Image
 
     from . import cutout
     ink = cutout.ink_mask(data)
     rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
     if rows.size == 0:
-        raise ValueError("Nell'immagine dello sfondo non trovo niente di scuro: usa un disegno nero "
+        raise ValueError(f"{what[0].upper() + what[1:]} non trovo niente di scuro: usa un disegno nero "
                          "su fondo bianco (o un PNG trasparente).")
     ink = ink[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
     h, w = ink.shape
-    diag = 2 * D / 2 * 0.66
-    s = diag / math.hypot(w, h)                     # mm per pixel dell'immagine
+    s = min(W / w, H / h)                           # mm per pixel dell'immagine
     W, H = w * s, h * s
     nx, ny = max(1, int(round(W / cv.cell))), max(1, int(round(H / cv.cell)))
     part = np.asarray(Image.fromarray(ink.astype(np.uint8) * 255).resize((nx, ny), Image.BILINEAR)) > 127
     out = cv.blank()
-    c0, r0 = (int(round(v)) for v in cv.px(-W / 2, H / 2))
+    c0, r0 = (int(round(v)) for v in cv.px(cx - W / 2, cy + H / 2))
     rs, cs_ = slice(max(0, r0), min(cv.ny, r0 + ny)), slice(max(0, c0), min(cv.nx, c0 + nx))
     out[rs, cs_] = part[rs.start - r0:rs.stop - r0, cs_.start - c0:cs_.stop - c0]
     return out
+
+
+def decor_image(cv: Canvas, D: float, data: bytes) -> np.ndarray:
+    """Disegno o logo dentro il giro degli indici: diagonale 0,66 D."""
+    from . import cutout
+    ink = cutout.ink_mask(data)
+    rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
+    if rows.size == 0:
+        raise ValueError("Nell'immagine dello sfondo non trovo niente di scuro: usa un disegno nero "
+                         "su fondo bianco (o un PNG trasparente).")
+    h, w = rows[-1] - rows[0] + 1, cols[-1] - cols[0] + 1
+    k = D * 0.66 / math.hypot(w, h)
+    return image_in_box(cv, data, w * k, h * k)
 
 
 def watch_decor(cv: Canvas, D: float, p: dict, body: np.ndarray, marks: np.ndarray,
@@ -647,7 +661,7 @@ def snowflake(cv: Canvas, R: float, seed: int) -> np.ndarray:
             arm.append((base, (base[0] + ln * math.cos(ang), sg * ln * math.sin(ang)), w))
     m = cv.ellipse(0, 0, R * 0.2)
     for k in range(6):
-        a = k * math.pi / 3
+        a = math.pi / 2 + k * math.pi / 3           # un braccio in alto: ci va l'occhiello
         ca, sa = math.cos(a), math.sin(a)
         for (x0, y0), (x1, y1), w in arm:
             m |= cv.stroke([(x0 * ca - y0 * sa, x0 * sa + y0 * ca), (x1 * ca - y1 * sa, x1 * sa + y1 * ca)], w)
@@ -675,13 +689,19 @@ def ornament_shape(cv: Canvas, shape: str, size: float, seed: int = 1) -> np.nda
 
 
 def ornament_hole(cv: Canvas, body: np.ndarray, r: float = 2.0) -> Tuple[np.ndarray, np.ndarray]:
-    """Occhiello in cima (anello pieno attorno al foro)."""
-    rows = np.flatnonzero(body.any(axis=1))
-    top_row = int(rows[0])
-    cols = np.flatnonzero(body[top_row + int(2 / cv.cell)])
+    """Occhiello in cima (anello pieno attorno al foro), sull'asse della
+    forma e appoggiato al punto piu' alto di quell'asse: nel cuore sta
+    nell'incavo, nel fiocco sulla punta del braccio. Prima si prendeva la
+    riga piu' alta della forma e il suo centro, che nel cuore e nel fiocco
+    cade nel vuoto fra due punte: l'occhiello restava staccato (2026-12-11)."""
+    cols = np.flatnonzero(body.any(axis=0))
     cx_px = (cols[0] + cols[-1]) / 2 if cols.size else cv.nx / 2
+    band = max(1, int(round(0.8 / cv.cell)))
+    c = int(round(cx_px))
+    rows = np.flatnonzero(body[:, max(0, c - band):c + band + 1].any(axis=1))
+    top_row = int(rows[0]) if rows.size else int(np.flatnonzero(body.any(axis=1))[0])
     x = cx_px * cv.cell - cv.w / 2
-    y = cv.h / 2 - top_row * cv.cell
+    y = cv.h / 2 - top_row * cv.cell + r + 0.6     # l'anello entra 1,6 mm nella forma
     ring = cv.ellipse(x, y, r + 2.2)
     hole = cv.ellipse(x, y, r)
     return ring, hole
@@ -691,30 +711,78 @@ ORNAMENT_SHAPES = [("pallina", "Pallina"), ("stella", "Stella"), ("albero", "Alb
                    ("fiocco", "Fiocco di neve"), ("cuore", "Cuore")]
 
 
+ORNAMENT_TH = 3.0
+ORNAMENT_FACE = 0.6     # a testa in giu': nome a filo nei primi 3 strati
+
+
+def ornament_ink(cv: Canvas, p: dict, body: np.ndarray, size: float, img_bytes=None) -> np.ndarray:
+    """Nome o disegno al centro della decorazione (niente nel fiocco di neve)."""
+    if p["shape"] == "fiocco":
+        return cv.blank()
+    inside = erode(body, 1.5, cv.cell)
+    if p.get("content", "nome") == "immagine":
+        data = img_bytes(p, "image") if img_bytes else None
+        if not data:
+            raise ValueError("Carica il disegno da mettere sulla decorazione.")
+        return image_in_box(cv, data, size * 0.55, size * 0.45, 0, -size * 0.05, "nel disegno") & inside
+    txt = p["text"].strip()
+    if not txt:
+        return cv.blank()
+    face = p["face"]
+    t = check_text(txt, face, "Nome")
+    hh = S.fit_height(t, face, size * 0.2, size * 0.62)
+    return cv.text(t, face, hh, 0, -size * 0.05) & inside
+
+
 def build_decorazione(p: dict, colors: List[str], preview: bool) -> S.Model:
+    from .ideas3d import _img
+
     ctx = _Ctx(0)
     size = float(p["size"])
     cell = 0.2
-    cv = Canvas(size + 12, size + 12, cell)
+    cv = Canvas(size + 18, size + 18, cell)
     body = ornament_shape(cv, p["shape"], size, int(p["seed"]))
     ring, hole = ornament_hole(cv, body)
     body = (body | ring) & ~hole
-    face = p["face"]
-    txt = p["text"].strip()
-    ink = cv.blank()
-    if txt and p["shape"] != "fiocco":
-        t = check_text(txt, face, "Nome")
-        hh = S.fit_height(t, face, size * 0.2, size * 0.62)
-        ink = cv.text(t, face, hh, 0, -size * 0.05) & erode(body, 1.5, cell)
-    th = 3.0
-    parts = [Part("Decorazione", 0, extrude(body, 0, th, cv))]
-    if ink.any():
-        parts.append(Part("Nome", 1, extrude(ink, th, th + 0.8, cv)))
-    ctx.notes.append("Passa un nastrino nel foro in cima. Con due colori il nome esce in rilievo "
-                     "nell'altro colore.")
+    ink = ornament_ink(cv, p, body, size, img_bytes=lambda q, k: _img(q, k))
+    th = ORNAMENT_TH
+    if p.get("side") == "giu" and ink.any():
+        # stampata a testa in giu': il nome sta sul piatto, a filo e liscio.
+        # Visto da sotto e' a specchio: fliplr specchia attorno al centro
+        # della tela (le forme sono simmetriche, il nome e' centrato in x=0)
+        mink = np.fliplr(ink) & body
+        plate = _to_mf(extrude(body, 0, th, cv)) - _to_mf(extrude(mink, -0.05, ORNAMENT_FACE, cv))
+        parts = [Part("Decorazione", 0, _from_mf(plate)),
+                 Part("Nome", 1, extrude(mink, 0, ORNAMENT_FACE, cv))]
+        ctx.notes.append("Si stampa a testa in giù: il nome (o il disegno) è sul lato del piatto, a filo, "
+                         "liscio come la superficie del piatto (lucida o ruvida). Con due colori esce "
+                         "nell'altro colore; con un colore solo resta inciso. Nel file è a specchio: "
+                         "girata, si legge dritto.")
+    else:
+        parts = [Part("Decorazione", 0, extrude(body, 0, th, cv))]
+        if ink.any():
+            parts.append(Part("Nome", 1, extrude(ink, th, th + 0.8, cv)))
+        ctx.notes.append("Con due colori il nome esce in rilievo nell'altro colore. Per averlo "
+                         "piatto e liscio scegli «a testa in giù».")
+    ctx.notes.insert(0, "Passa un nastrino nel foro in cima.")
     if p["shape"] == "fiocco":
         ctx.notes.append("Ogni «variante» dà un fiocco di neve diverso: provane qualcuna.")
     return _model(parts, colors, ["Decorazione", "Nome"], ctx.notes, _view_masks(cv, [(0, body), (1, ink)]))
+
+
+NOT_FLAKE = ["pallina", "stella", "albero", "cuore"]
+
+
+def ornament_content_fields(text_default: str, face_default: str) -> List[dict]:
+    return [
+        _choice("content", "Al centro", "nome",
+                [("nome", "Un nome o una scritta"), ("immagine", "Un disegno o un logo")],
+                show_if={"shape": NOT_FLAKE}),
+        _f("text", "Nome (facoltativo)", "text", text_default, max=12,
+           show_if={"shape": NOT_FLAKE, "content": ["nome"]}),
+        _f("image", "Disegno (nero su bianco)", "image", "", assist="disegno", required=True,
+           show_if={"shape": NOT_FLAKE, "content": ["immagine"]}),
+    ]
 
 
 NEW_KINDS: Dict[str, dict] = {
@@ -782,14 +850,18 @@ NEW_KINDS: Dict[str, dict] = {
     },
     "decorazione": {
         "label": "Decorazione di Natale", "group": "Stencil e decorazioni",
-        "desc": "Pallina, stella, alberello, cuore o fiocco di neve da appendere, con il nome in rilievo "
-                "nell'altro colore.",
+        "desc": "Pallina, stella, alberello, cuore o fiocco di neve da appendere, con un nome o un disegno "
+                "nell'altro colore: in rilievo, oppure piatto e liscio stampandola a testa in giù.",
         "colors": [("Decorazione", "#c62828"), ("Nome", "#f4f1ea")],
         "fields": [
             _choice("shape", "Forma", "pallina", ORNAMENT_SHAPES),
-            _f("text", "Nome (facoltativo)", "text", "Giulia", max=12),
+            *ornament_content_fields("Giulia", "arrotondato"),
+            _choice("side", "Come stamparla", "su",
+                    [("su", "Nome in rilievo, sopra"),
+                     ("giu", "A testa in giù: nome piatto e liscio, sul lato del piatto")],
+                    show_if={"shape": NOT_FLAKE}),
             _f("size", "Grandezza (mm)", "number", 70, min=40, max=140, step=5),
-            _f("face", "Carattere", FONT_FIELD, "arrotondato"),
+            _f("face", "Carattere", FONT_FIELD, "arrotondato", show_if={"shape": NOT_FLAKE, "content": ["nome"]}),
             _f("seed", "Variante del fiocco", "number", 1, min=1, max=999, step=1, show_if={"shape": ["fiocco"]}),
         ],
     },

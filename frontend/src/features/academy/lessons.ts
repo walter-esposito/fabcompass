@@ -2141,6 +2141,7 @@ export const LESSONS: Lesson[] = [
       "Nel paralume usa solo lampadine LED: scaldano poco. Le lampadine a incandescenza e le alogene deformano il PLA. Niente candele vere.",
       "Il paralume si stampa con la bocca larga sul piatto, senza supporti: i fori piccoli fanno il ponte da soli.",
       "Le decorazioni e il campionario dei filamenti sono piccoli e veloci: ottimi per provare un filamento nuovo o il secondo colore.",
+      "Una decorazione con il nome si può stampare a testa in giù: il nome (o il disegno) sta sul piatto, piatto e a filo, e viene liscio come il piatto. Nel file è a specchio, così girata si legge dritto. È lo stesso trucco dei QR code a filo.",
     ],
     tool: { to: "/fdm?tab=retro&idea=orologio", label: "Apri l'«Orologio da parete»" },
     steps: [
@@ -2161,6 +2162,12 @@ export const LESSONS: Lesson[] = [
         options: ["Compro un meccanismo con il perno lungo, o faccio il quadrante più sottile", "Allargo il foro", "Incollo il meccanismo davanti"],
         correct: 0,
         explain: "Il filetto del perno deve attraversare tutto il quadrante per avvitare il dado davanti.",
+      },
+      {
+        q: "Vuoi il nome sulla pallina di Natale piatto e liscio, non in rilievo. Cosa scegli?",
+        options: ["«A testa in giù»: il nome si stampa sul piatto, a filo", "Un nome più alto", "Un carattere più sottile"],
+        correct: 0,
+        explain: "Stampata a testa in giù, la faccia col nome è quella sul piatto: viene liscia e il nome è a filo, nell'altro colore. Nel file è a specchio, girata si legge dritto.",
       },
     ],
     make: "Un orologio con il nome di famiglia per la cucina, o una pallina di Natale per ogni persona di casa.",
