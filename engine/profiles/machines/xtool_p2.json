@@ -1,0 +1,17 @@
+{
+  "id": "xtool_p2",
+  "name": "xTool P2",
+  "brand": "xTool",
+  "model": "P2",
+  "process": "laser",
+  "bed": {"x": 600.0, "y": 308.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "xtool_xcs",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 55, "wavelength_nm": 10600, "source": "co2", "power_unit": "percent", "default_power": 50},
+  "heads": [{"id": "co2", "name": "Tubo CO2 55 W", "source": "co2", "power_w": 55}],
+  "connection": {"type": "handoff", "app": "xTool Creative Space o LightBurn", "port": null},
+  "file_extension": ".gcode",
+  "notes": "Laser CO2 da 55 W chiuso, area 600 x 308 mm. Da FabCompass solo file. Specifiche dai siti xTool (2026-12-11); protocollo di rete ricostruito da xTool-Connect (1RandomDev, GPL-3.0) e raydriver PR #29: MAI provato su una xTool vera."
+}

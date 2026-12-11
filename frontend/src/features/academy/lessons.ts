@@ -633,6 +633,7 @@ export const LESSONS: Lesson[] = [
       "Il laser lavora da un'origine: se il materiale non è centrato, il pezzo esce spostato o tagliato nel punto sbagliato.",
       "Il test di centratura ha una croce al centro e quattro segni negli angoli: misurandoli verifici dove sono finiti taglio e incisione.",
       "L'origine (lo zero) si sceglie in \"Dove si trova lo zero?\": o sull'angolo in basso a sinistra del materiale, o sullo zero del disegno.",
+      "Le xTool D1 e D1 Pro mandate in Wi‑Fi partono invece da dove si trova la testa: prima di tutto porti la croce rossa sull'angolo in alto a sinistra del pezzo.",
     ],
     sample: "laser_centraggio",
     steps: [
@@ -658,6 +659,12 @@ export const LESSONS: Lesson[] = [
         options: ["3 mm", "15 mm", "5 mm"],
         correct: 0,
         explain: "I quattro segni sono a 3 mm dai bordi: misurandoli da ogni angolo controlli che taglio e incisione siano centrati e alla giusta scala.",
+      },
+      {
+        q: "Mandi un lavoro a una xTool D1 Pro in Wi‑Fi. Dove metti la testa prima di partire?",
+        options: ["Con la croce rossa sull'angolo in alto a sinistra del pezzo", "Al centro del piano", "Non importa, sa da sola dov'è il pezzo"],
+        correct: 0,
+        explain: "Sulla xTool il lavoro parte dalla posizione della testa: l'angolo in alto a sinistra del disegno cade sotto la croce rossa. Il riquadro ti fa vedere dove andrà.",
       },
     ],
     make: "Centra un foglio, esegui il test di centratura e misura: croce al centro e segni a 3 mm dai bordi.",

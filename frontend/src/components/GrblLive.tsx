@@ -76,6 +76,7 @@ export default function GrblLive({ machineId, process }: { machineId: string; pr
               </button>
             )}
           </div>
+          {s.overrides !== false && (
           <div className="grbl-ov">
             <span className="small">
               {t("Velocità {{v}}%", { v: s.feed_ov ?? 100 })}
@@ -90,6 +91,7 @@ export default function GrblLive({ machineId, process }: { machineId: string; pr
             <button type="button" className="btn btn-ghost" onClick={() => void ctrl("power0")}>100%</button>
             <button type="button" className="btn btn-ghost" onClick={() => void ctrl("power+")}>+10%</button>
           </div>
+          )}
           <div className="muted small">
             {t("La pausa ferma i movimenti; lo STOP ferma tutto subito (poi rifai lo zero se vuoi ripartire).")}
           </div>

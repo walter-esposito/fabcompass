@@ -1,0 +1,18 @@
+{
+  "id": "xtool_d1",
+  "name": "xTool D1",
+  "brand": "xTool",
+  "model": "D1",
+  "process": "laser",
+  "bed": {"x": 430.0, "y": 400.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "xtool_grbl",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 10, "wavelength_nm": 455, "max_speed": 10000, "power_unit": "percent", "s_max": 1000, "default_power": 60, "laser_on": "M4", "laser_off": "M5"},
+  "heads": [{"id": "d5", "name": "Modulo a diodo 5 W", "source": "diode", "power_w": 5}, {"id": "d10", "name": "Modulo a diodo 10 W", "source": "diode", "power_w": 10}],
+  "connection": {"type": "xtool", "host": null, "port": 8080},
+  "file_extension": ".gcode",
+  "limits": {"max_feed": 10000, "max_rapid": 6000},
+  "notes": "Come la D1 Pro, piu' lenta; moduli da 5 e 10 W. Area e velocita' da verificare sulla tua macchina. Specifiche dai siti xTool (2026-12-11); protocollo di rete ricostruito da xTool-Connect (1RandomDev, GPL-3.0) e raydriver PR #29: MAI provato su una xTool vera."
+}

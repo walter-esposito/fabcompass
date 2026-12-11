@@ -76,6 +76,8 @@ export interface GrblStream {
   mpos: number[] | null;
   feed_ov: number | null;
   power_ov: number | null;
+  // false: macchina senza velocità/potenza in diretta (xTool in rete)
+  overrides?: boolean;
   elapsed_s: number;
   error: string | null;
 }
@@ -868,6 +870,13 @@ export const api = {
     if (!res.ok) throw new Error(await parseError(res));
     return res.blob();
   },
+  // xTool D1 / D1 Pro in rete (2026-12-11)
+  xtoolInfo: (machineId: string) => http<{ host: string | null }>(`/api/laser/xtool/${encodeURIComponent(machineId)}`),
+  xtoolHost: (machineId: string, host: string) =>
+    http<{ host: string; ok: boolean; type: string | null; detail: string | null }>(
+      `/api/laser/xtool/${encodeURIComponent(machineId)}/host`,
+      { method: "POST", body: JSON.stringify({ host }) },
+    ),
   galvoState: (machineId: string) => http<GalvoState>(`/api/galvo/${machineId}/state`),
   galvoConnect: (machineId: string, sim: boolean) =>
     http<GalvoState>(`/api/galvo/${machineId}/connect`, { method: "POST", body: JSON.stringify({ sim }) }),

@@ -49,6 +49,7 @@ from .services.cnc import pcbgen
 from .services.cnc import pipeline as cnc_pipeline
 from .services.laser import boxgen
 from .services.laser import machine as laser_machine
+from .services.laser import xtool as laser_xtool
 from .services.laser import pipeline as laser_pipeline
 from .services.laser import ideas as laser_ideas
 from .services.laser import raster as laser_raster
@@ -1624,8 +1625,14 @@ def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) 
     if not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="job gcode not available")
     gcode = Path(job.gcode_path).read_text(encoding="utf-8")
+    if machine.gcode_dialect == "xtool_xcs" and not dry_run:
+        raise HTTPException(status_code=422, detail=_XTOOL_FILE_ONLY.format(m=machine.name))
     try:
-        out = laser_machine.send_gcode(machine, gcode, dry_run=dry_run)
+        if laser_xtool.is_xtool(machine.model_dump()) and not dry_run:
+            # xTool D1 / D1 Pro in rete (2026-12-11, services/laser/xtool.py)
+            out = laser_xtool.send(_effective_machine(machine_id), gcode)
+        else:
+            out = laser_machine.send_gcode(machine, gcode, dry_run=dry_run)
     except Exception as exc:  # pragma: no cover
         job.status = JobStatus.FAILED
         raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc
@@ -1773,6 +1780,38 @@ async def create_laser_idea_job(body: LaserIdeaIn) -> dict:
     return _job_payload(job, include_preview=True)
 
 
+_XTOOL_FILE_ONLY = ("{m}: da FabCompass non si manda ancora (il suo protocollo di rete è poco "
+                    "conosciuto). Scarica il disegno (SVG) e aprilo in xTool Creative Space o LightBurn.")
+
+
+class _XToolHost(BaseModel):
+    host: str
+
+
+@app.get("/api/laser/xtool/{machine_id}")
+def xtool_info(machine_id: str) -> dict:
+    """Indirizzo salvato della xTool (D1 / D1 Pro)."""
+    m = _effective_machine(machine_id)
+    if not laser_xtool.is_xtool(m):
+        raise HTTPException(status_code=422, detail="non è una xTool che si comanda in rete")
+    return {"host": (m.get("connection") or {}).get("host") or None}
+
+
+@app.post("/api/laser/xtool/{machine_id}/host")
+def xtool_host(machine_id: str, body: _XToolHost) -> dict:
+    """Salva l'indirizzo e prova se risponde (anche se non risponde si
+    salva: magari il laser e' spento)."""
+    m = _effective_machine(machine_id)
+    if not laser_xtool.is_xtool(m):
+        raise HTTPException(status_code=422, detail="non è una xTool che si comanda in rete")
+    host = body.host.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.\-]{1,253}", host):
+        raise HTTPException(status_code=422, detail="indirizzo non valido (per esempio 192.168.1.50)")
+    conn_store.save_config(machine_id, {"type": "xtool", "host": host, "port": laser_xtool.PORT})
+    _mine_add(machine_id)
+    return {"host": host, **laser_xtool.check(host)}
+
+
 @app.post("/api/laser/jobs/{job_id}/frame")
 def laser_frame(job_id: str, machine_id: str = "", mode: str = "spento",
                 dry_run: bool = True) -> dict:
@@ -1786,6 +1825,21 @@ def laser_frame(job_id: str, machine_id: str = "", mode: str = "spento",
     b = (job.preview or {}).get("bounds") or {}
     if not b or b.get("max_x") is None:
         raise HTTPException(status_code=422, detail="il lavoro non ha un ingombro")
+    if machine.gcode_dialect == "xtool_xcs" and not dry_run:
+        raise HTTPException(status_code=422, detail=_XTOOL_FILE_ONLY.format(m=machine.name))
+    if laser_xtool.is_xtool(machine.model_dump()):
+        # xTool: riquadro con la croce rossa, da dove e' la testa
+        jg = Path(job.gcode_path).read_text(encoding="utf-8") if job.gcode_path else ""
+        if dry_run:
+            fr = laser_xtool.frame(laser_xtool.adapt(jg, machine.model_dump()), machine.model_dump())
+            return {"dry_run": True, "gcode": fr, "bounds": b,
+                    "message": "Dry-run: nessun comando inviato alla macchina."}
+        try:
+            out = laser_xtool.send_frame(_effective_machine(machine.id), jg)
+        except Exception as exc:  # pragma: no cover
+            raise HTTPException(status_code=502, detail=f"invio non riuscito: {exc}") from exc
+        out["bounds"] = b
+        return out
     gcode = laser_raster.frame_gcode((b["min_x"], b["min_y"], b["max_x"], b["max_y"]),
                                      machine.model_dump(), mode)
     try:
@@ -8248,10 +8302,16 @@ def list_connections() -> dict:
         if is_makera:
             type_ = "makera"
             configured = bool(conn.get("host"))
+        if conn_type == "xtool":
+            # xTool D1 / D1 Pro: indirizzo salvato dalla pagina Laser
+            type_ = "xtool"
+            configured = bool(conn.get("host"))
         port = (_as_port(conn.get("port")) if type_ in ("moonraker", "makera", *_HTTP_SECRET_TYPES)
                 else None)
         conn_uuid = (conn.get("uuid") or None) if type_ == "bambu_lan" else None
-        if is_makera and not configured:
+        if conn_type == "xtool" and not configured:
+            detail = "scrivi l'indirizzo della xTool nella pagina Laser, al momento dell'invio"
+        elif is_makera and not configured:
             detail = (_MAKERA_CNC_DETAIL if m.get("process") == "cnc" else _MAKERA_LASER_DETAIL)
         elif configured:
             detail = None

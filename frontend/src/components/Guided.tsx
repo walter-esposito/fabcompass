@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { Process, SiteFileMeta } from "../types";
 import SendPanel, { SendStagesWaiting, type SendStages } from "./SendPanel";
+import XToolSetup from "./XToolSetup";
 import HandoffPanel from "./HandoffPanel";
 
 // File in arrivo da un'altra pagina (es. "Apri nella CNC" dalla Cerca):
@@ -255,6 +256,7 @@ export function RunPanel({
             : t("Scarica {{file}}", { file: filename })}
         </button>
       </div>}
+      {process === "laser" && <XToolSetup machineId={machineId} />}
       <Checklist items={checklist} onComplete={setReady} />
       {ready && handoffApp ? (
         <HandoffPanel jobId={jobId} app={handoffApp} />

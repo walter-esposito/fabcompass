@@ -1,0 +1,18 @@
+{
+  "id": "xtool_d1pro",
+  "name": "xTool D1 Pro",
+  "brand": "xTool",
+  "model": "D1 Pro",
+  "process": "laser",
+  "bed": {"x": 430.0, "y": 390.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "xtool_grbl",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 20, "wavelength_nm": 455, "max_speed": 24000, "power_unit": "percent", "s_max": 1000, "default_power": 60, "laser_on": "M4", "laser_off": "M5"},
+  "heads": [{"id": "d10", "name": "Modulo a diodo 10 W", "source": "diode", "power_w": 10}, {"id": "d20", "name": "Modulo a diodo 20 W", "source": "diode", "power_w": 20}, {"id": "d40", "name": "Modulo a diodo 40 W", "source": "diode", "power_w": 40}, {"id": "ir", "name": "Modulo infrarosso 1064 nm", "source": "fiber", "power_w": 2}],
+  "connection": {"type": "xtool", "host": null, "port": 8080},
+  "file_extension": ".gcode",
+  "limits": {"max_feed": 24000, "max_rapid": 6000},
+  "notes": "Laser a diodo a portale, area 430 x 390 mm (430 x 400 con i moduli da 5/10 W), 400 mm/s. Invio in Wi-Fi (HTTP 8080): il lavoro parte da dov'e' la testa (croce rossa sull'angolo in alto a sinistra del pezzo, Y ribaltata). Specifiche dai siti xTool (2026-12-11); protocollo di rete ricostruito da xTool-Connect (1RandomDev, GPL-3.0) e raydriver PR #29: MAI provato su una xTool vera."
+}

@@ -1,0 +1,17 @@
+{
+  "id": "xtool_s1",
+  "name": "xTool S1",
+  "brand": "xTool",
+  "model": "S1",
+  "process": "laser",
+  "bed": {"x": 498.0, "y": 319.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "xtool_xcs",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 20, "wavelength_nm": 455, "max_speed": 36000, "power_unit": "percent", "s_max": 1000, "default_power": 60},
+  "heads": [{"id": "d10", "name": "Modulo a diodo 10 W", "source": "diode", "power_w": 10}, {"id": "d20", "name": "Modulo a diodo 20 W", "source": "diode", "power_w": 20}, {"id": "d40", "name": "Modulo a diodo 40 W", "source": "diode", "power_w": 40}, {"id": "ir", "name": "Modulo infrarosso 1064 nm", "source": "fiber", "power_w": 2}],
+  "connection": {"type": "handoff", "app": "xTool Creative Space o LightBurn", "port": null},
+  "file_extension": ".gcode",
+  "notes": "Laser a diodo chiuso, area 498 x 319 mm, moduli da 10/20/40 W e infrarosso 1064 nm. Da FabCompass solo file (SVG da xTool Creative Space o LightBurn): il suo protocollo di rete fa partire i lavori solo dal tasto sulla macchina ed e' documentato poco. Specifiche dai siti xTool (2026-12-11); protocollo di rete ricostruito da xTool-Connect (1RandomDev, GPL-3.0) e raydriver PR #29: MAI provato su una xTool vera."
+}

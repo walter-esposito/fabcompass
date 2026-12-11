@@ -1,0 +1,17 @@
+{
+  "id": "xtool_f1_ultra",
+  "name": "xTool F1 Ultra",
+  "brand": "xTool",
+  "model": "F1 Ultra",
+  "process": "laser",
+  "bed": {"x": 220.0, "y": 220.0, "z": 0.0},
+  "home_origin": "center",
+  "gcode_dialect": "xtool_xcs",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 20, "wavelength_nm": 1064, "source": "fiber", "power_unit": "percent", "default_power": 50},
+  "heads": [{"id": "fibra", "name": "Fibra 20 W (1064 nm)", "source": "fiber", "power_w": 20}, {"id": "diodo", "name": "Diodo blu 20 W", "source": "diode", "power_w": 20}],
+  "connection": {"type": "handoff", "app": "xTool Creative Space o LightBurn", "port": null},
+  "file_extension": ".gcode",
+  "notes": "Laser galvo con fibra 20 W e diodo blu 20 W, campo 220 x 220 mm. FabCompass tratta la fibra come normale (non MOPA): i colori sul metallo non sono verificati. Da FabCompass solo file. Specifiche dai siti xTool (2026-12-11); protocollo di rete ricostruito da xTool-Connect (1RandomDev, GPL-3.0) e raydriver PR #29: MAI provato su una xTool vera."
+}

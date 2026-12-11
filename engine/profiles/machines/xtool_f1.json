@@ -1,0 +1,17 @@
+{
+  "id": "xtool_f1",
+  "name": "xTool F1",
+  "brand": "xTool",
+  "model": "F1",
+  "process": "laser",
+  "bed": {"x": 115.0, "y": 115.0, "z": 0.0},
+  "home_origin": "center",
+  "gcode_dialect": "xtool_xcs",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 10, "wavelength_nm": 455, "power_unit": "percent", "default_power": 50},
+  "heads": [{"id": "diodo", "name": "Diodo blu 10 W", "source": "diode", "power_w": 10}, {"id": "ir", "name": "Infrarosso 1064 nm 2 W", "source": "fiber", "power_w": 2}],
+  "connection": {"type": "handoff", "app": "xTool Creative Space o LightBurn", "port": null},
+  "file_extension": ".gcode",
+  "notes": "Laser galvo portatile con due sorgenti (diodo blu e infrarosso), campo 115 x 115 mm. Da FabCompass solo file. Specifiche dai siti xTool (2026-12-11); protocollo di rete ricostruito da xTool-Connect (1RandomDev, GPL-3.0) e raydriver PR #29: MAI provato su una xTool vera."
+}

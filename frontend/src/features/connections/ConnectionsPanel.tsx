@@ -39,6 +39,7 @@ const TYPE_LABEL: Record<string, string> = {
   usb: "USB",
   handoff: "slicer del produttore",
   makera: "Makera (Wi-Fi)",
+  xtool: "xTool (Wi-Fi)",
   none: "nessuna",
 };
 
@@ -159,7 +160,7 @@ function ConnectionRow({
   // 409 {detail} a ogni ciclo di polling.
   // Makera (Z1 Pro / Carvera): si comanda dalla pagina CNC, qui niente
   // stato da stampante né pausa/annulla (sulla CNC li dà l'utente).
-  const isMakera = conn.type === "makera";
+  const isMakera = conn.type === "makera" || conn.type === "xtool";   // xTool: dalla pagina Laser
 
   useEffect(() => {
     if (!conn.configured || isMakera) {
@@ -221,6 +222,24 @@ function ConnectionRow({
   }
 
   const st = status?.state ?? null;
+
+  if (conn.type === "xtool") {
+    return (
+      <div className="conn-row">
+        <div className="conn-row-head">
+          <strong>{conn.name}</strong> <span className="badge">{t(TYPE_LABEL.xtool)}</span>{" "}
+          <span className={conn.configured ? "badge badge-ok" : "badge badge-muted"}>
+            {conn.configured ? t("Configurata") : t("Non configurata")}
+          </span>
+        </div>
+        <div className="muted">
+          {conn.configured
+            ? t("Indirizzo {{host}}. Si invia dalla pagina Laser, nel passo «Prima di avviare il lavoro».", { host: conn.host ?? "" })
+            : t("L'indirizzo si scrive nella pagina Laser, nel passo «Prima di avviare il lavoro».")}
+        </div>
+      </div>
+    );
+  }
 
   if (isMakera) {
     return (
