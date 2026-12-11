@@ -512,7 +512,7 @@ NEW_KINDS: Dict[str, dict] = {
         ],
     },
     "paralume": {
-        "label": "Paralume traforato", "group": "Casa e ufficio",
+        "label": "Paralume traforato", "group": "Arredo e luci",
         "desc": "Paralume con i fori a stelle, cuori, esagoni o rombi che disegnano la luce sulle "
                 "pareti, per portalampada E27/E14 o per un lumino LED.",
         "colors": [("Paralume", "#f4f1ea")],
@@ -592,7 +592,7 @@ def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
 
 
 S.KINDS["mappa"] = {
-    "label": "Mappa in rilievo", "group": "Casa e ufficio",
+    "label": "Mappa in rilievo", "group": "Arredo e luci",
     "desc": "Scrivi un luogo (la tua città, una montagna, un'isola): scarico le quote del terreno e "
             "diventa un rilievo 3D da stampare. Serve internet.",
     "colors": [("Mappa", "#8d9f6a")],

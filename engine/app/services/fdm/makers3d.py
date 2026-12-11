@@ -427,7 +427,7 @@ NEW_KINDS: Dict[str, dict] = {
         ],
     },
     "orologio": {
-        "label": "Orologio da parete", "group": "Casa e ufficio",
+        "label": "Orologio da parete", "group": "Arredo e luci",
         "desc": "Quadrante con numeri, tacche o punti in rilievo e una scritta, con il foro per un "
                 "meccanismo al quarzo da 8 mm.",
         "colors": [("Quadrante", "#f4f1ea"), ("Numeri", "#222222")],

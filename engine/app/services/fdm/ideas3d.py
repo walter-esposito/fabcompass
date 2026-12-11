@@ -760,7 +760,7 @@ NEW_KINDS: Dict[str, dict] = {
         ],
     },
     "portafoto": {
-        "label": "Portafoto", "group": "Casa e ufficio",
+        "label": "Portafoto", "group": "Arredo e luci",
         "desc": "Cornice per una foto stampata, con scritta e decorazioni e un supporto per tenerla in piedi.",
         "colors": [("Cornice", "#f4f1ea"), ("Scritta e decorazioni", "#c0392b")],
         "fields": [

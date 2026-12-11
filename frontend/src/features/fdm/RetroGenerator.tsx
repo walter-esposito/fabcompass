@@ -64,7 +64,7 @@ export type RetroTool = "kit" | "mattoncini" | "strati";
 const TOOL_IDEAS: { id: RetroTool; label: string; desc: string; group: string }[] = [
   { id: "kit", label: "Kit card da montare", desc: "Un modellino con i pezzi attaccati alla cornice: li stacchi e li incastri. Pronti o fatti da te.", group: "Giochi" },
   { id: "mattoncini", label: "Mattoncini da una foto", desc: "Da una foto a un set di piastrine da costruzione, con le istruzioni.", group: "Giochi" },
-  { id: "strati", label: "Quadro a strati con la luce", desc: "Un'immagine divisa in lastre una dietro l'altra, in una base con la striscia LED.", group: "Casa e ufficio" },
+  { id: "strati", label: "Quadro a strati con la luce", desc: "Un'immagine divisa in lastre una dietro l'altra, in una base con la striscia LED.", group: "Arredo e luci" },
 ];
 
 export default function RetroGenerator({ initialKind, onOpenTool }: { initialKind?: string; onOpenTool?: (t: RetroTool) => void } = {}) {
