@@ -7,13 +7,17 @@ import {
   type MetalGrid,
   type MetalGridResult,
   type MetalImageResult,
+  type MetalMachine,
 } from "../../api/client";
+import MetalSend from "./MetalSend";
 
 // Immagini a colori sul metallo con un laser a fibra MOPA (2026-12-11,
 // richiesta dell'utente). Il colore e' un velo di ossido: dipende dalla
 // macchina, dalla lente e dall'acciaio, quindi si parte da una griglia di
 // prova e i colori ottenuti diventano la tavolozza della macchina.
 // Engine: services/laser/metal_color.py, routes_metalcolor.py.
+// Stesso giorno: anche i diodi potenti (ricottura dell'inox), la testa
+// montata sulle macchine che la cambiano e l'invio diretto (MetalSend).
 
 const num = (s: string) => Number(s.replace(",", "."));
 // valori separati da punto e virgola o spazi (la virgola e' il decimale)
@@ -35,7 +39,8 @@ function download(blob: Blob, name: string) {
 
 export default function MetalColorPanel() {
   const { t } = useTranslation();
-  const [machines, setMachines] = useState<{ id: string; name: string }[] | null>(null);
+  const [machines, setMachines] = useState<MetalMachine[] | null>(null);
+  const [headId, setHeadId] = useState("");
   const [materials, setMaterials] = useState<Record<string, string>>({});
   const [machineId, setMachineId] = useState("");
   const [grid, setGrid] = useState<MetalGrid | null>(null);
@@ -60,16 +65,33 @@ export default function MetalColorPanel() {
       .then((r) => {
         setMachines(r.machines);
         setMaterials(r.materials);
-        setMachineId((cur) => cur || r.machines[0]?.id || "");
+        // di serie il primo laser che colora (il B4, se c'e')
+        setMachineId((cur) => cur || (r.machines.find((m) => m.can_color) ?? r.machines[0])?.id || "");
       })
       .catch(() => setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const machine = machines?.find((m) => m.id === machineId) ?? null;
+  const head = machine?.heads.find((h) => h.id === headId) ?? null;
+  const kind = head?.kind ?? null;
+  const diode = kind === "diodo";
+
   useEffect(() => {
-    if (!machineId) return;
+    // macchina nuova: la testa la sceglie l'utente se ce n'e' piu' d'una
+    if (!machine) return;
+    setHeadId(machine.heads.length === 1 ? machine.heads[0].id : "");
+    setGrid(null);
+    setColors([]);
+    setGridRes(null);
+    setResult(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machineId, machines]);
+
+  useEffect(() => {
+    if (!machineId || !headId || !kind) return;
     api
-      .metalColorPalette(machineId)
+      .metalColorPalette(machineId, headId)
       .then((p) => {
         setGrid(p.grid);
         setRowsText(p.grid.row_values.join("; "));
@@ -79,7 +101,7 @@ export default function MetalColorPanel() {
         setCell(null);
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [machineId]);
+  }, [machineId, headId, kind]);
 
   const curGrid: MetalGrid | null = grid ? { ...grid, row_values: list(rowsText), col_values: list(colsText) } : null;
 
@@ -98,18 +120,18 @@ export default function MetalColorPanel() {
 
   async function showGrid() {
     if (!curGrid) return;
-    const r = await run(() => api.metalColorGrid(machineId, curGrid));
+    const r = await run(() => api.metalColorGrid(machineId, headId, curGrid));
     if (r) {
       setGridRes(r);
       setCell(null);
       // la griglia mostrata e' quella da ricordare per i colori
-      void api.metalColorSave(machineId, r.grid, colors).catch(() => undefined);
+      void api.metalColorSave(machineId, headId, r.grid, colors).catch(() => undefined);
     }
   }
 
   async function saveColors(next: MetalColor[]) {
     setColors(next);
-    const r = await run(() => api.metalColorSave(machineId, gridRes?.grid ?? null, next));
+    const r = await run(() => api.metalColorSave(machineId, headId, gridRes?.grid ?? null, next));
     if (r) setColors(r.colors);
   }
 
@@ -135,7 +157,11 @@ export default function MetalColorPanel() {
     reader.readAsDataURL(f);
   }
 
-  const imgBody = () => ({ machine_id: machineId, image_b64: image, width: num(width), colors: chosen });
+  const imgBody = () => ({ machine_id: machineId, head: headId, image_b64: image, width: num(width), colors: chosen });
+  const unit = (c: { power: number; speed: number; freq: number; pulse: number; interval: number }) =>
+    diode
+      ? t("{{p}}% · {{s}} mm/s · righe {{i}} mm", { p: c.power, s: c.speed, i: c.interval })
+      : t("{{p}}% · {{s}} mm/s · {{f}} kHz · {{n}} ns · righe {{i}} mm", { p: c.power, s: c.speed, f: c.freq, n: c.pulse, i: c.interval });
 
   if (machines === null) return error ? <div className="status-err">{error}</div> : null;
 
@@ -146,39 +172,89 @@ export default function MetalColorPanel() {
         <ul>
           <li>{t("Il laser a fibra MOPA scalda l'acciaio inox (o il titanio) quanto basta per fare un velo sottilissimo di ossido: a seconda dello spessore lo vedi oro, rosso, viola, blu o verde. Non è inchiostro: non si consuma.")}</li>
           <li>{t("Il colore lo decidono insieme frequenza, durata dell'impulso, velocità, potenza e distanza fra le righe, e cambia da una macchina all'altra, con la lente, la messa a fuoco e il tipo di acciaio. Per questo si parte da una griglia di prova.")}</li>
-          <li>{t("Funziona solo con i laser MOPA. I laser a diodo e quelli a fibra normale sul metallo fanno solo grigio o nero.")}</li>
-          <li>{t("Occhiali di protezione per 1064 nm sempre: il raggio non si vede.")}</li>
+          <li>{t("Funziona con i laser a fibra MOPA (tanti colori, veloce) e con i laser a diodo potenti, da 20 W in su, sull'acciaio inox: col diodo si va piano e i colori sono meno (oro, marrone, viola, blu). I diodi piccoli e i laser a fibra normale sul metallo fanno solo grigio o nero.")}</li>
+          <li>{t("Col diodo usa piastrine spesse almeno 1 mm: quelle sottili con il calore si imbarcano.")}</li>
+          <li>{t("Occhiali di protezione per la lunghezza d'onda del tuo laser, sempre: il raggio del MOPA non si vede.")}</li>
+          <li>{t("Il colore cambia tantissimo con la distanza: prima di tutto fai bene il fuoco (c'è una guida nella scheda «Fuoco del laser»).")}</li>
         </ul>
       </details>
 
-      <div className="status-warn">
-        {t("Il B4 da FabCompass non incide ancora: il collegamento diretto è stato provato solo senza laser acceso. Per ora scarichi uno ZIP con il disegno a livelli per LightBurn, un'immagine per colore per EZCAD e la tabella dei parametri.")}
-      </div>
+      <details className="panel guided-intro">
+        <summary>{t("Le parole che trovi qui")}</summary>
+        <ul>
+          <li>{t("MOPA: un tipo di laser a fibra (come il B4) che può cambiare la durata dei suoi lampi di luce. È questo che gli fa fare tanti colori.")}</li>
+          <li>{t("Laser a diodo: il modulo laser blu delle macchine a portale (come il Mecpow). Se è potente scalda il metallo abbastanza per colorarlo.")}</li>
+          <li>{t("Testa o modulo: la parte che fa la luce laser. Su alcune macchine si cambia: la potenza è scritta sull'etichetta del modulo.")}</li>
+          <li>{t("Ricottura: scaldare piano l'acciaio finché in superficie cambia colore, come la lama di un coltello passata sul fuoco.")}</li>
+          <li>{t("Potenza (%): quanta energia usa il laser. Velocità (mm/s): quanto corre sul pezzo; più piano = più calore.")}</li>
+          <li>{t("Frequenza (kHz) e durata dell'impulso (ns): solo MOPA. Quanti lampi al secondo e quanto dura ognuno. Non serve capirli: li prova la griglia per te.")}</li>
+          <li>{t("Distanza fra le righe: il laser riempie ogni colore a righe parallele; più sono vicine, più il metallo si scalda.")}</li>
+          <li>{t("Griglia di prova: tanti quadretti, ognuno con valori diversi. Guardi quali colori sono venuti e scegli quelli che ti piacciono.")}</li>
+          <li>{t("Tavolozza: i colori che hai scelto dalla griglia, con i loro valori. FabCompass li ricorda per questa macchina e questa testa.")}</li>
+          <li>{t("Lente: sul B4 la lente decide quanto è grande l'area di lavoro. FabCompass controlla quale è montata con un quadrato di luce rossa da misurare.")}</li>
+        </ul>
+      </details>
 
       {machines.length === 0 ? (
-        <div className="panel">{t("Fra le tue macchine non c'è un laser MOPA. Aggiungilo da Profili (per esempio il ComMarker B4 MOPA).")}</div>
+        <div className="panel">{t("Fra le tue macchine non c'è un laser. Aggiungilo da Profili.")}</div>
       ) : (
         <>
           <div className="panel guided-step">
             <h3>
-              <span className="guided-n">1</span> {t("La griglia di prova")}
+              <span className="guided-n">0</span> {t("Il laser e la testa montata")}
             </h3>
-            {machines.length > 1 && (
+            <label>
+              {t("Laser")}
+              <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
+                {machines.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                    {m.can_color ? "" : " — " + t("non colora il metallo")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {machine && machine.heads.length > 1 && (
               <label>
-                {t("Laser")}
-                <select value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-                  {machines.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
+                {t("Che testa è montata adesso?")}
+                <select value={headId} onChange={(e) => setHeadId(e.target.value)}>
+                  <option value="">{t("Scegli…")}</option>
+                  {machine.heads.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {t(h.name)}
                     </option>
                   ))}
                 </select>
               </label>
             )}
-            {grid && (
+            {machine && machine.heads.length > 1 && (
+              <p className="muted small">
+                {t("Questa macchina può montare teste diverse: guarda l'etichetta sul modulo. Griglia e colori si salvano per ogni testa, perché con un'altra testa cambiano.")}
+              </p>
+            )}
+            {head && !kind && <div className="status-warn">{t(head.why ?? "")}</div>}
+            {head && kind && (
+              <div className="muted small">
+                {diode
+                  ? t("Laser a diodo da {{w}} W: colori per ricottura sull'acciaio inox. Si manda come un lavoro normale. Il diodo va piano: la griglia può richiedere più di un'ora, è normale.", { w: head.power_w })
+                  : machine?.galvo
+                  ? t("Laser a fibra MOPA: puoi mandare il lavoro direttamente (dopo la verifica della lente) o scaricare i file per LightBurn/EZCAD.")
+                  : t("Laser a fibra MOPA.")}
+              </div>
+            )}
+          </div>
+
+          {kind && grid && (
+          <>
+          <div className="panel guided-step">
+            <h3>
+              <span className="guided-n">1</span> {t("La griglia di prova")}
+            </h3>
               <>
                 <p className="muted small">
-                  {t("Ogni quadretto ha parametri diversi: nelle colonne cambia la frequenza, nelle righe quello che scegli qui sotto. Incidila su un ritaglio dello stesso metallo del lavoro.")}
+                  {diode
+                    ? t("Ogni quadretto ha parametri diversi: nelle colonne cambia la potenza, nelle righe la velocità. Incidila su un ritaglio dello stesso acciaio del lavoro, ben a fuoco.")
+                    : t("Ogni quadretto ha parametri diversi: nelle colonne cambia la frequenza, nelle righe quello che scegli qui sotto. Incidila su un ritaglio dello stesso metallo del lavoro.")}
                 </p>
                 <div className="guided-row">
                   <label>
@@ -191,30 +267,34 @@ export default function MetalColorPanel() {
                       ))}
                     </select>
                   </label>
-                  <label>
-                    {t("Nelle righe cambia")}
-                    <select value={grid.rows} onChange={(e) => setGrid({ ...grid, rows: e.target.value as MetalGrid["rows"] })}>
-                      <option value="speed">{t("La velocità (mm/s)")}</option>
-                      <option value="pulse">{t("La durata dell'impulso (ns)")}</option>
-                    </select>
-                  </label>
+                  {!diode && (
+                    <label>
+                      {t("Nelle righe cambia")}
+                      <select value={grid.rows} onChange={(e) => setGrid({ ...grid, rows: e.target.value as MetalGrid["rows"] })}>
+                        <option value="speed">{t("La velocità (mm/s)")}</option>
+                        <option value="pulse">{t("La durata dell'impulso (ns)")}</option>
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <label>
                   {grid.rows === "speed" ? t("Velocità delle righe (mm/s)") : t("Durata dell'impulso delle righe (ns)")}
                   <input value={rowsText} onChange={(e) => setRowsText(e.target.value)} />
                 </label>
                 <label>
-                  {t("Frequenza delle colonne (kHz)")}
+                  {diode ? t("Potenza delle colonne (%)") : t("Frequenza delle colonne (kHz)")}
                   <input value={colsText} onChange={(e) => setColsText(e.target.value)} />
                 </label>
                 <details>
                   <summary>{t("Gli altri parametri, uguali per tutti i quadretti")}</summary>
                   <div className="guided-row">
-                    <label>
-                      {t("Potenza (%)")}
-                      <input type="number" value={grid.power} onChange={(e) => setGrid({ ...grid, power: num(e.target.value) })} />
-                    </label>
-                    {grid.rows === "speed" ? (
+                    {!diode && (
+                      <label>
+                        {t("Potenza (%)")}
+                        <input type="number" value={grid.power} onChange={(e) => setGrid({ ...grid, power: num(e.target.value) })} />
+                      </label>
+                    )}
+                    {diode ? null : grid.rows === "speed" ? (
                       <label>
                         {t("Durata dell'impulso (ns)")}
                         <input type="number" value={grid.pulse} onChange={(e) => setGrid({ ...grid, pulse: num(e.target.value) })} />
@@ -231,7 +311,9 @@ export default function MetalColorPanel() {
                     </label>
                   </div>
                   <p className="muted small">
-                    {t("Se escono pochi colori rifai la griglia con un'altra durata dell'impulso o un'altra potenza: è il modo normale di trovarli.")}
+                    {diode
+                      ? t("Col diodo il colore viene dal calore: se è tutto scuro vai più veloce o abbassa la potenza, se non cambia nulla vai più piano. Righe più fitte = più calore.")
+                      : t("Se escono pochi colori rifai la griglia con un'altra durata dell'impulso o un'altra potenza: è il modo normale di trovarli.")}
                   </p>
                 </details>
                 <div className="gen-print-actions">
@@ -243,7 +325,7 @@ export default function MetalColorPanel() {
                     disabled={busy || !curGrid}
                     onClick={() =>
                       void run(async () =>
-                        download(await api.metalColorZip("grid", { machine_id: machineId, grid: curGrid }), "griglia_colori_metallo.zip"),
+                        download(await api.metalColorZip("grid", { machine_id: machineId, head: headId, grid: curGrid }), "griglia_colori_metallo.zip"),
                       )
                     }
                   >
@@ -256,12 +338,19 @@ export default function MetalColorPanel() {
                   </div>
                 )}
               </>
-            )}
           </div>
+          {machine && curGrid && (
+            <MetalSend
+              machine={machine}
+              n={2}
+              title={t("Incidi la griglia")}
+              work={{ machine_id: machineId, head: headId, what: "grid", grid: curGrid }}
+            />
+          )}
 
           <div className="panel guided-step">
             <h3>
-              <span className="guided-n">2</span> {t("I colori che hai ottenuto")}
+              <span className="guided-n">3</span> {t("I colori che hai ottenuto")}
             </h3>
             {!gridRes ? (
               <p className="muted small">{t("Premi «Mostra la griglia»: poi tocca il quadretto che ti è piaciuto e scegli il colore che vedi sul metallo.")}</p>
@@ -273,9 +362,9 @@ export default function MetalColorPanel() {
                     <tr>
                       <th />
                       {gridRes.grid.col_values.map((f, c) => (
-                        <th key={c} title={`${f} kHz`}>
+                        <th key={c} title={diode ? `${f} %` : `${f} kHz`}>
                           {c + 1}
-                          <div className="muted small">{f} kHz</div>
+                          <div className="muted small">{diode ? `${f} %` : `${f} kHz`}</div>
                         </th>
                       ))}
                     </tr>
@@ -338,7 +427,7 @@ export default function MetalColorPanel() {
                     </label>{" "}
                     <span className="muted small">
                       {c.cell ? `${c.cell} · ` : ""}
-                      {t("{{p}}% · {{s}} mm/s · {{f}} kHz · {{n}} ns · righe {{i}} mm", { p: c.power, s: c.speed, f: c.freq, n: c.pulse, i: c.interval })}
+                      {unit(c)}
                     </span>{" "}
                     <button className="btn btn-ghost" onClick={() => void saveColors(colors.filter((_, k) => k !== i))}>
                       {t("Togli")}
@@ -351,7 +440,7 @@ export default function MetalColorPanel() {
 
           <div className="panel guided-step">
             <h3>
-              <span className="guided-n">3</span> {t("La tua immagine a colori")}
+              <span className="guided-n">4</span> {t("La tua immagine a colori")}
             </h3>
             {colors.length === 0 ? (
               <p className="muted small">{t("Prima aggiungi almeno un colore dalla griglia di prova.")}</p>
@@ -400,6 +489,16 @@ export default function MetalColorPanel() {
               </>
             )}
           </div>
+          {machine && image && chosen.length > 0 && (
+            <MetalSend
+              machine={machine}
+              n={5}
+              title={t("Incidi l'immagine")}
+              work={{ machine_id: machineId, head: headId, what: "image", image_b64: image, width: num(width), colors: chosen }}
+            />
+          )}
+          </>
+          )}
         </>
       )}
       {error && <div className="status-err">{error}</div>}

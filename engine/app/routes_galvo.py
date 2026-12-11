@@ -117,7 +117,9 @@ def galvo_state(machine_id: str) -> dict:
 def galvo_connect(machine_id: str, body: ConnectIn) -> dict:
     m = _machine(machine_id)
     try:
-        S.open_session(m, sim=body.sim, fire=False)
+        from .services.laser import metal_color as MC   # lente verificata col quadrato di luce rossa
+
+        S.open_session(m, sim=body.sim, fire=False, lens_mm=MC.get_lens(machine_id)["lens_mm"])
     except ImportError as exc:
         raise HTTPException(status_code=500, detail="manca il supporto USB (pyusb)") from exc
     except Exception as exc:

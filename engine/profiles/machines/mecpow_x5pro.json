@@ -19,6 +19,7 @@
     "laser_on": "M3",
     "laser_off": "M5"
   },
+  "heads": [{"id": "orig33", "name": "Modulo originale 33 W", "source": "diode", "power_w": 33}, {"id": "b40w", "name": "Modulo B40W 40 W", "source": "diode", "power_w": 40}],
   "connection": {"type": "usb", "driver": "CH341 (CH341SER, driver ufficiale Mecpow)", "port": null, "baud": 115200, "wifi": true, "tf_card": true},
   "file_extension": ".nc",
   "limits": {"max_feed": 28000, "max_rapid": 800},

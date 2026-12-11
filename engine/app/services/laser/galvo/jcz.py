@@ -361,6 +361,52 @@ class JczBoard:
             lb.add(L_FIBER_MO, 0)
         return self.send_list(lb)
 
+    # -- marcatura a righe (colori sul metallo con il MOPA, 2026-12-11)
+    def mark_hatch(self, segments: Sequence[Tuple[float, float, float, float]], power: float, speed_mm_s: float,
+                   freq_khz: float, pulse_ns: Optional[float] = None, jump_mm_s: float = 3000.0,
+                   on_delay_us: int = 100, off_delay_us: int = 100, poly_delay_us: int = 100) -> int:
+        """Righe marcate (x0, y0, x1, y1 in mm) con i parametri di un colore.
+        Sui MOPA anche la durata dell'impulso (listFiberYLPMPulseWidth, in
+        ns, come MeerK40t). Rifiutato se il collegamento non e' stato aperto
+        con allow_fire=True. Codici e unita' dal driver balormk di MeerK40t:
+        mai provati sul B4 vero."""
+        if not self.allow_fire:
+            raise FireBlocked("comando laser rifiutato: collegamento solo luce rossa")
+        if not 0 < power <= 100:
+            raise ValueError("potenza fra 1 e 100 %")
+        if not 1 <= freq_khz <= 4000:
+            raise ValueError("frequenza fra 1 e 4000 kHz")
+        lb = ListBuilder().add(L_READY)
+        if self.source == "fiber":
+            lb.add(L_FIBER_MO, 1)
+            lb.add(L_QSWITCH, int(round(20000.0 / freq_khz)) & 0xFFFF)
+            lb.add(L_MARK_CURRENT, int(round(power * 0xFFF / 100.0)))
+            if pulse_ns:
+                if not 1 <= pulse_ns <= 500:
+                    raise ValueError("durata dell'impulso fra 1 e 500 ns")
+                lb.add(L_PULSE_WIDTH, int(round(pulse_ns)))
+        else:
+            lb.add(L_MARK_FREQ, int(round(10000.0 / freq_khz)) & 0xFFFF)
+            lb.add(L_POWER_RATIO, int(round(200 * power / freq_khz)))
+        lb.add(L_LASER_ON_DELAY, int(on_delay_us) & 0xFFFF, 0)
+        lb.add(L_LASER_OFF_DELAY, int(off_delay_us) & 0xFFFF, 0)
+        lb.add(L_POLY_DELAY, int(poly_delay_us // 10) & 0xFFFF)
+        lb.add(L_MARK_SPEED, self.lens.speed(speed_mm_s))
+        lb.add(L_JUMP_SPEED, self.lens.speed(jump_mm_s))
+        lb.add(L_WRITE_PORT, (self.port | (1 << LASER_BIT)) & ~(1 << LIGHT_BIT))
+        cur = None
+        for x0, y0, x1, y1 in segments:
+            a, b = self.lens.units(x0, y0), self.lens.units(x1, y1)
+            if cur != a:
+                d = int(abs(complex(a[0] - (cur or a)[0], a[1] - (cur or a)[1])))
+                lb.add(L_JUMP, a[0], a[1], 0, d & 0xFFFF)
+            lb.add(L_MARK, b[0], b[1], 0, int(abs(complex(b[0] - a[0], b[1] - a[1]))) & 0xFFFF)
+            cur = b
+        lb.add(L_WRITE_PORT, self.port & ~(1 << LASER_BIT))
+        if self.source == "fiber":
+            lb.add(L_FIBER_MO, 0)
+        return self.send_list(lb)
+
     def stop(self) -> None:
         """Ferma subito: lista interrotta, laser e luce spenti (comandi che
         spengono: i blocchi non li fermano mai)."""

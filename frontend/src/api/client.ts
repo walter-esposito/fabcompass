@@ -514,9 +514,10 @@ export interface GalvoState {
   fire: boolean;
   tracing: boolean;
   info: { serial: string; version: number[] } | null;
-  job: { phase: string; layer?: number; layers?: number; points?: number; done?: number; error?: string };
+  job: { phase: string; kind?: string; current?: string; layer?: number; layers?: number; points?: number; done?: number; error?: string };
+  lens_mm?: number | null;
   driver?: { present: boolean | null; driver: string | null; ok: boolean | null; name: string | null };
-  sim_state?: { light: boolean; jumps: number; fired: number };
+  sim_state?: { light: boolean; jumps: number; fired: number; marked?: number };
 }
 
 export const api = {
@@ -818,15 +819,46 @@ export const api = {
   },
   // colori sul metallo con il laser MOPA (2026-12-11)
   metalColorMachines: () => http<MetalColorMachines>("/api/laser/metalcolor/machines"),
-  metalColorPalette: (machineId: string) =>
-    http<MetalPalette>(`/api/laser/metalcolor/palette?machine_id=${encodeURIComponent(machineId)}`),
-  metalColorSave: (machineId: string, grid: MetalGrid | null, colors: MetalColor[]) =>
+  metalColorPalette: (machineId: string, head: string) =>
+    http<MetalPalette>(
+      `/api/laser/metalcolor/palette?machine_id=${encodeURIComponent(machineId)}&head=${encodeURIComponent(head)}`,
+    ),
+  metalColorSave: (machineId: string, head: string, grid: MetalGrid | null, colors: MetalColor[]) =>
     http<MetalPalette>("/api/laser/metalcolor/palette", {
       method: "PUT",
-      body: JSON.stringify({ machine_id: machineId, grid, colors }),
+      body: JSON.stringify({ machine_id: machineId, head, grid, colors }),
     }),
-  metalColorGrid: (machineId: string, grid: MetalGrid) =>
-    http<MetalGridResult>("/api/laser/metalcolor/grid", { method: "POST", body: JSON.stringify({ machine_id: machineId, grid }) }),
+  metalColorGrid: (machineId: string, head: string, grid: MetalGrid) =>
+    http<MetalGridResult>("/api/laser/metalcolor/grid", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, head, grid }),
+    }),
+  // laser a diodo: lavoro G-code (griglia, immagine o prova del fuoco)
+  metalColorJob: (body: MetalWork) => http<Job>("/api/laser/metalcolor/job", { method: "POST", body: JSON.stringify(body) }),
+  focusZip: async (body: MetalWork): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/laser/metalcolor/focus.zip`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
+  // B4: verifica della lente e invio diretto
+  metalLensSquare: (machineId: string) =>
+    http<GalvoState>("/api/laser/metalcolor/lens/square", { method: "POST", body: JSON.stringify({ machine_id: machineId }) }),
+  metalLensCheck: (machineId: string, measured: number) =>
+    http<{ ok: boolean; diff: number; lens_mm: number; suggest: number | null; state: GalvoState }>(
+      "/api/laser/metalcolor/lens/check",
+      { method: "POST", body: JSON.stringify({ machine_id: machineId, measured }) },
+    ),
+  metalLensUse: (machineId: string, lensMm: number) =>
+    http<GalvoState>("/api/laser/metalcolor/lens/use", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, lens_mm: lensMm }),
+    }),
+  metalGalvoFrame: (body: MetalWork) =>
+    http<GalvoState & { bounds: number[] }>("/api/laser/metalcolor/galvo/frame", { method: "POST", body: JSON.stringify(body) }),
+  metalGalvoStart: (body: MetalWork & { confirmations: string[]; sim: boolean }) =>
+    http<GalvoState>("/api/laser/metalcolor/galvo/start", { method: "POST", body: JSON.stringify(body) }),
   metalColorPreview: (body: MetalImageRequest) =>
     http<MetalImageResult>("/api/laser/metalcolor/preview", { method: "POST", body: JSON.stringify(body) }),
   metalColorZip: async (what: "grid" | "image", body: object): Promise<Blob> => {
@@ -2751,6 +2783,7 @@ export interface MetalParams {
   passes: number;
 }
 export interface MetalGrid {
+  kind?: "mopa" | "diodo";
   rows: "speed" | "pulse";
   row_values: number[];
   col_values: number[];
@@ -2776,10 +2809,42 @@ export interface MetalPalette {
   grid: MetalGrid;
   colors: MetalColor[];
 }
+export interface MetalHead {
+  id: string;
+  name: string;
+  source: string;
+  power_w: number;
+  kind: "mopa" | "diodo" | null;
+  why: string | null;
+}
+export interface MetalMachine {
+  id: string;
+  name: string;
+  galvo: boolean;
+  heads: MetalHead[];
+  can_color: boolean;
+  lens: { lens_mm: number | null; lens_checked: string | null } | null;
+  lens_profile: number | null;
+}
 export interface MetalColorMachines {
-  machines: { id: string; name: string }[];
+  machines: MetalMachine[];
   materials: Record<string, string>;
   default_grid: MetalGrid;
+  default_diode_grid: MetalGrid;
+  min_diode_w: number;
+  checks: string[];
+  lens_square: number;
+}
+// un lavoro: griglia di prova, immagine o prova del fuoco
+export interface MetalWork {
+  machine_id: string;
+  head?: string;
+  what: "grid" | "image" | "fuoco";
+  grid?: MetalGrid;
+  image_b64?: string;
+  width?: number;
+  colors?: MetalColor[];
+  length?: number;
 }
 export interface MetalGridResult {
   grid: MetalGrid;
@@ -2790,6 +2855,7 @@ export interface MetalGridResult {
 }
 export interface MetalImageRequest {
   machine_id: string;
+  head?: string;
   image_b64: string;
   width: number;
   colors: MetalColor[];

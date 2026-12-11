@@ -50,13 +50,14 @@ def _source(machine: dict) -> str:
 
 
 class Session:
-    def __init__(self, machine: dict, sim: bool, fire: bool):
+    def __init__(self, machine: dict, sim: bool, fire: bool, lens_mm: Optional[float] = None):
         self.machine_id = machine.get("id") or "galvo"
         self.sim = sim
         self.fire = fire
         self.link = SimBoard(source=_source(machine)) if sim else _usb()
         g = galvo_conf(machine)
-        self.board = J.JczBoard(self.link, J.Lens(float(g["lens_mm"])), _source(machine), allow_fire=fire)
+        self.lens_mm = float(lens_mm or g["lens_mm"])
+        self.board = J.JczBoard(self.link, J.Lens(self.lens_mm), _source(machine), allow_fire=fire)
         self.info = self.board.init()
         self.tracing: Optional[threading.Thread] = None
         self.stop_evt = threading.Event()
@@ -77,7 +78,8 @@ def _usb():
     return usb_link.UsbLink()
 
 
-def open_session(machine: dict, sim: bool = False, fire: bool = False) -> Session:
+def open_session(machine: dict, sim: bool = False, fire: bool = False,
+                 lens_mm: Optional[float] = None) -> Session:
     if not is_galvo(machine):
         raise ValueError("questa macchina non è un laser galvo con scheda JCZ")
     mid = machine.get("id") or "galvo"
@@ -85,7 +87,7 @@ def open_session(machine: dict, sim: bool = False, fire: bool = False) -> Sessio
         old = _SESSIONS.pop(mid, None)
         if old is not None:
             old.close()
-        s = Session(machine, sim, fire)
+        s = Session(machine, sim, fire, lens_mm)
         _SESSIONS[mid] = s
         return s
 
@@ -107,11 +109,12 @@ def state(machine: dict) -> dict:
     s = get(machine.get("id") or "")
     out = {"connected": s is not None, "sim": bool(s and s.sim), "fire": bool(s and s.fire),
            "info": s.info if s else None, "tracing": bool(s and s.tracing and s.tracing.is_alive()),
-           "job": s.job if s else {"phase": "idle"}}
+           "job": s.job if s else {"phase": "idle"}, "lens_mm": s.lens_mm if s else None}
     if not (s and s.sim):
         out["driver"] = usb_link.driver_state()
     if s and s.sim:
-        out["sim_state"] = {"light": s.link.light_on, "jumps": len(s.link.jumps), "fired": len(s.link.fired)}
+        out["sim_state"] = {"light": s.link.light_on, "jumps": len(s.link.jumps), "fired": len(s.link.fired),
+                            "marked": len(s.link.marked)}
     return out
 
 
@@ -226,6 +229,94 @@ def run_job(machine: dict, job: CrystalJob, dwell_us: int, power: float, freq_kh
         finally:
             s.job["ended"] = time.time()
             # finito il lavoro il collegamento torna "solo luce rossa"
+            s.board.allow_fire = False
+            s.fire = False
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+# --------------------------------------------------------- colori sul metallo (2026-12-11)
+
+# la prova della lente: la luce rossa disegna un quadrato di questo lato
+LENS_SQUARE = 50.0
+LENS_TOL = 1.0
+COLOR_CHECKS = (
+    "occhiali",        # occhiali per 1064 nm (OD 5+), anche per chi guarda
+    "coperchio",       # schermo/carter montato, nessuno nel raggio
+    "fuoco",           # fuoco fatto (doppia luce rossa o distanziale)
+    "lente",           # lente verificata col quadrato di luce rossa
+    "centrato",        # piastrina centrata col contorno di luce rossa
+    "presente",        # resto vicino alla macchina, mano su Stop
+)
+
+
+def lens_check(lens_mm: float, measured: float, side: float = LENS_SQUARE) -> dict:
+    """Il quadrato di luce rossa doveva essere `side` mm: misurato diverso
+    vuol dire che nel profilo c'e' una lente diversa da quella montata."""
+    if not 5 <= measured <= 400:
+        raise ValueError("misura del quadrato fra 5 e 400 mm")
+    diff = measured - side
+    ok = abs(diff) <= LENS_TOL
+    guess = lens_mm * measured / side
+    return {"ok": ok, "diff": round(diff, 2), "lens_mm": lens_mm,
+            "suggest": None if ok else round(guess, 0)}
+
+
+def color_checks(machine: dict, layers: list, confirmations: List[str], lens_ok: bool,
+                 lens_mm: float) -> List[str]:
+    why = []
+    if W.family(machine) != "infrarosso" or (machine.get("laser") or {}).get("source") != "mopa":
+        why.append("I colori sul metallo con l'invio diretto si fanno solo con un laser a fibra MOPA.")
+    if not lens_ok:
+        why.append("Prima verifica la lente: la luce rossa disegna un quadrato di 50 mm e tu lo misuri.")
+    miss = [c for c in COLOR_CHECKS if c not in (confirmations or [])]
+    if miss:
+        why.append("mancano le conferme di sicurezza: " + ", ".join(miss))
+    half = lens_mm / 2 - 1
+    for name, _p, segs in layers:
+        if any(max(abs(v) for v in sg) > half for sg in segs):
+            why.append(f"«{name}» esce dal campo della lente ({lens_mm:g} mm)")
+            break
+    if not layers:
+        why.append("non c'è niente da incidere")
+    return why
+
+
+def run_hatch_job(machine: dict, layers: list) -> None:
+    """Un colore alla volta: righe con i suoi parametri (passate comprese).
+    Va chiamata su una sessione aperta in modo "lavoro" (fire=True); alla
+    fine il collegamento torna solo luce rossa."""
+    mid = machine.get("id") or "galvo"
+    s = get(mid)
+    if s is None or not s.fire:
+        raise RuntimeError("collegamento non aperto per il lavoro")
+    total = sum(len(segs) * int(p.get("passes", 1)) for _n, p, segs in layers)
+    s.job = {"phase": "running", "kind": "colori", "layer": 0, "layers": len(layers), "points": total,
+             "done": 0, "current": layers[0][0] if layers else "", "started": time.time()}
+    s.stop_evt = threading.Event()
+
+    def run(evt=s.stop_evt):
+        try:
+            for i, (name, p, segs) in enumerate(layers):
+                s.job["current"] = name
+                for _ in range(int(p.get("passes", 1))):
+                    for k in range(0, len(segs), 4000):
+                        if evt.is_set():
+                            return
+                        chunk = segs[k:k + 4000]
+                        with _LOCK:
+                            s.board.mark_hatch(chunk, float(p["power"]), float(p["speed"]),
+                                               float(p["freq"]), float(p.get("pulse") or 0) or None)
+                            s.board.wait(J.BUSY, timeout=900.0)
+                        s.job["done"] += len(chunk)
+                s.job["layer"] = i + 1
+            s.job["phase"] = "done"
+        except Exception as exc:
+            s.job.update(phase="error", error=str(exc))
+            with _LOCK:
+                s.board.stop()
+        finally:
+            s.job["ended"] = time.time()
             s.board.allow_fire = False
             s.fire = False
 

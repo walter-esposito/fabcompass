@@ -31,6 +31,8 @@ class SimBoard:
         self.jumps: List[Tuple[int, int, bool]] = []     # x, y, luce rossa accesa
         self.fired: List[Tuple[int, int, int]] = []      # x, y, durata (us)
         self.laser_cmds = 0                               # comandi laser ricevuti (anche a vuoto)
+        self.params: dict = {}                            # ultimi parametri di marcatura (lista)
+        self.marked: List[Tuple[int, int, int, int, dict]] = []   # righe marcate col raggio aperto
         self._reply = b"\x00" * 8
 
     # -- trasporto
@@ -101,7 +103,11 @@ class SimBoard:
                 self.port = a
             elif op == J.L_FIBER_MO:
                 self.mo = a
+            elif op in (J.L_QSWITCH, J.L_MARK_CURRENT, J.L_PULSE_WIDTH, J.L_MARK_SPEED):
+                self.params[op] = a
             elif op in (J.L_LASER_ON_POINT, J.L_MARK):
+                if op == J.L_MARK and self._beam_open():
+                    self.marked.append((self.pos[0], self.pos[1], a, b, dict(self.params)))
                 self.laser_cmds += 1
                 if self._beam_open():
                     self.fired.append((self.pos[0], self.pos[1], a))

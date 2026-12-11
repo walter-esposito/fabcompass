@@ -29,6 +29,7 @@ import BusyIndicator from "../../components/BusyIndicator";
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import CrystalPanel from "./CrystalPanel";
 import MetalColorPanel from "./MetalColorPanel";
+import FocusPanel from "./FocusPanel";
 import BoxGenerator from "./BoxGenerator";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -79,8 +80,8 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo" | "metallo">("disegno");
-  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo", "metallo"] as const, setTab);
+  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo" | "metallo" | "fuoco">("disegno");
+  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo", "metallo", "fuoco"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   // anteprima della foto trasformata in linee (ImageToLines), nel riquadro grande
@@ -234,8 +235,10 @@ export default function LaserPage() {
               ? t("Metti insieme oggetti diversi (idee, foto e i tuoi disegni) sullo stesso foglio: FabCompass li incastra da solo per usare meno materiale.")
               : tab === "prova"
               ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
+              : tab === "fuoco"
+              ? t("Mettere a fuoco il laser passo passo, con la prova a rampa che dice di quanto spostare la testa.")
               : tab === "metallo"
-              ? t("Immagini a colori sull'acciaio inox o sul titanio con un laser a fibra MOPA: prima la griglia di prova, poi i tuoi colori.")
+              ? t("Immagini a colori sull'acciaio inox o sul titanio con un laser a fibra MOPA o un diodo potente: prima la griglia di prova, poi i tuoi colori.")
               : tab === "cristallo"
               ? t("Una foto dentro un blocco di cristallo K9, a puntini, con un laser verde o UV collegato direttamente: niente EZCAD.")
               : tab === "casse"
@@ -257,6 +260,7 @@ export default function LaserPage() {
           { id: "prova", label: "Prova materiale", thumb: "laser-prova" },
           { id: "cristallo", label: "Cristallo", thumb: "laser-cristallo" },
           { id: "metallo", label: "Colori sul metallo", thumb: "laser-metallo-colori" },
+          { id: "fuoco", label: "Fuoco del laser", thumb: "laser-fuoco" },
         ]}
       />
 
@@ -277,6 +281,8 @@ export default function LaserPage() {
         <CrystalPanel />
       ) : tab === "metallo" ? (
         <MetalColorPanel />
+      ) : tab === "fuoco" ? (
+        <FocusPanel />
       ) : tab === "casse" ? <BoxGenerator /> : (
         <>
         {/* Passi in alto, uno alla volta (2026-11-25): disegno, laser,

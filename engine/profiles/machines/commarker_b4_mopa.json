@@ -11,6 +11,7 @@
   "spindle": {},
   "laser": {"max_power_w": 30, "wavelength_nm": 1064, "source": "mopa", "power_unit": "percent", "default_power": 50},
   "galvo": {"board": "jcz_lmc", "lens_mm": 110.0, "z_axis": null},
+  "heads": [{"id": "mopa30", "name": "Sorgente MOPA 30 W (fissa: si cambia solo la lente)", "source": "mopa", "power_w": 30}],
   "connection": {"type": "usb_galvo", "vid": "0x9588", "pid": "0x9899"},
   "file_extension": ".ply",
   "notes": "Laser a fibra MOPA 1064 nm con specchi (galvo) e scheda JCZ LMC (EZCAD2), lente 110 x 110 mm di serie (lenti 150/200/300 opzionali: cambia galvo.lens_mm). Collegamento diretto via USB (protocollo dal driver balormk di MeerK40t, MIT): serve il driver WinUSB al posto di quello di EZCAD. Da FabCompass per ora SOLO luce rossa e specchi (contorno del lavoro): nessun comando laser. Dentro il cristallo K9 la luce a 1064 nm non va bene: servono laser verdi o UV."

@@ -15,9 +15,17 @@ potenze), quindi il flusso e' quello che si usa in officina:
 3. l'immagine si riduce ai colori della tavolozza (piu' il metallo non
    inciso) e diventa un livello per colore, con i suoi parametri.
 
-Il B4 da FabCompass per ora non spara (collegamento mai provato col laser
-acceso): si scarica uno ZIP con l'SVG a livelli (LightBurn), un'immagine
-per colore (EZCAD) e la tabella dei parametri.
+File: ZIP con l'SVG a livelli (LightBurn), un'immagine per colore (EZCAD)
+e la tabella dei parametri. Invio diretto (stesso giorno, richiesta
+dell'utente): sui galvo JCZ (B4) righe marcate con i parametri MOPA dopo la
+verifica della lente con la luce rossa (galvo/session.run_hatch_job); sui
+laser a diodo un lavoro G-code normale.
+
+Teste (stesso giorno): con un diodo potente (dai 20 W ottici) l'acciaio
+inox si colora per ricottura, piu' lento e con meno colori (Snapmaker, Ray
+40 W). Le macchine che cambiano modulo (Mecpow X5 Pro: modulo originale o
+B40W; Makera: testa laser da 5 W) dicono quale testa e' montata: tavolozza
+e griglia sono di quella testa. Diodo: griglia velocita' x potenza.
 """
 
 from __future__ import annotations
@@ -48,8 +56,9 @@ LB_COLORS = ["#000000", "#0000FF", "#FF0000", "#00E000", "#D0D000", "#FF8000", "
              "#808080", "#7D87B9", "#BB7784", "#4A6FE3", "#D33F6A", "#8CD78C", "#F0B98D", "#F6C4E1",
              "#FA9ED4", "#500A78", "#B45A00", "#004754", "#86FA88", "#FFDB66"]
 
-LIMITS = {"power": (1, 100), "speed": (5, 5000), "freq": (1, 4000), "pulse": (2, 500),
-          "interval": (0.001, 0.1), "passes": (1, 10)}
+LIMITS = {"power": (1, 100), "speed": (0.5, 5000), "freq": (1, 4000), "pulse": (2, 500),
+          "interval": (0.001, 0.3), "passes": (1, 10)}
+MIN_DIODE_W = 20.0          # sotto, l'acciaio non si scalda abbastanza per colorarsi
 
 DEFAULT_GRID: Dict[str, Any] = {
     "rows": "speed",                       # cosa cambia da una riga all'altra
@@ -59,7 +68,57 @@ DEFAULT_GRID: Dict[str, Any] = {
     "material": "inox",
 }
 
+# diodo (ricottura): righe = velocita' (mm/s), colonne = potenza (%)
+DEFAULT_DIODE_GRID: Dict[str, Any] = {
+    "kind": "diodo", "rows": "speed",
+    "row_values": [2, 4, 7, 10, 15],
+    "col_values": [30, 50, 70, 85, 100],
+    "power": 100, "speed": 5, "pulse": 0, "interval": 0.08, "passes": 1,
+    "material": "inox",
+}
+
 MATERIALS = {"inox": "Acciaio inox", "titanio": "Titanio"}
+
+
+# ---------------------------------------------------------------- teste
+
+def heads(m: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Teste che la macchina puo' montare (profilo «heads»), o quella sola
+    del profilo. Ognuna: id, name, source, power_w e se colora il metallo."""
+    las = m.get("laser") or {}
+    hs = m.get("heads") or [{"id": "base", "name": f"{las.get('max_power_w', '?')} W",
+                             "source": las.get("source") or "diode",
+                             "power_w": las.get("max_power_w") or 0}]
+    out = []
+    for h in hs:
+        h = dict(h)
+        src, w = h.get("source") or "diode", float(h.get("power_w") or 0)
+        if src == "mopa":
+            h["kind"], h["why"] = "mopa", None
+        elif src == "diode" and w >= MIN_DIODE_W:
+            h["kind"], h["why"] = "diodo", None
+        elif src == "diode":
+            h["kind"], h["why"] = None, (f"Con {w:g} W l'acciaio non si scalda abbastanza per colorarsi: "
+                                         f"serve un laser MOPA o una testa a diodo da almeno {MIN_DIODE_W:g} W.")
+        else:
+            h["kind"], h["why"] = None, ("Questa sorgente sul metallo fa solo grigio o nero: per i colori "
+                                         "serve un laser MOPA o un diodo potente.")
+        out.append(h)
+    return out
+
+
+def head_of(m: Dict[str, Any], head_id: Optional[str]) -> Dict[str, Any]:
+    hs = heads(m)
+    for h in hs:
+        if h["id"] == (head_id or hs[0]["id"]):
+            return h
+    raise ValueError("Testa sconosciuta per questa macchina.")
+
+
+def key(m: Dict[str, Any], head_id: Optional[str]) -> str:
+    """Dove si salvano tavolozza e griglia: per testa, se la macchina ne
+    puo' montare piu' d'una."""
+    return m["id"] if len(heads(m)) < 2 else f"{m['id']}:{head_of(m, head_id)['id']}"
 
 
 def _num(v: Any, key: str) -> float:
@@ -76,20 +135,29 @@ def _num(v: Any, key: str) -> float:
     return f
 
 
-def params(p: Dict[str, Any]) -> Dict[str, float]:
-    """Parametri di un livello, controllati."""
+def params(p: Dict[str, Any], kind: str = "mopa") -> Dict[str, float]:
+    """Parametri di un livello, controllati. Col diodo frequenza e impulso
+    non esistono (restano 0)."""
+    mopa = kind == "mopa"
     return {"power": _num(p.get("power"), "power"), "speed": _num(p.get("speed"), "speed"),
-            "freq": _num(p.get("freq"), "freq"), "pulse": _num(p.get("pulse"), "pulse"),
+            "freq": _num(p.get("freq"), "freq") if mopa else 0.0,
+            "pulse": _num(p.get("pulse"), "pulse") if mopa else 0.0,
             "interval": _num(p.get("interval"), "interval"),
             "passes": int(_num(p.get("passes", 1), "passes"))}
 
 
-def check_grid(g: Dict[str, Any]) -> Dict[str, Any]:
-    g = {**DEFAULT_GRID, **(g or {})}
+def default_grid(kind: str) -> Dict[str, Any]:
+    return dict(DEFAULT_DIODE_GRID if kind == "diodo" else {**DEFAULT_GRID, "kind": "mopa"})
+
+
+def check_grid(g: Dict[str, Any], kind: str = "mopa") -> Dict[str, Any]:
+    g = {**default_grid(kind), **(g or {}), "kind": kind}
+    if kind == "diodo":
+        g["rows"] = "speed"
     if g["rows"] not in ("speed", "pulse"):
         raise ValueError("Le righe cambiano la velocità o la durata dell'impulso.")
     rows = [_num(v, g["rows"]) for v in g["row_values"]]
-    cols = [_num(v, "freq") for v in g["col_values"]]
+    cols = [_num(v, "freq" if kind == "mopa" else "power") for v in g["col_values"]]
     if not (2 <= len(rows) <= 8 and 2 <= len(cols) <= 8):
         raise ValueError("Da 2 a 8 righe e da 2 a 8 colonne.")
     if len(rows) * len(cols) > MAX_LAYERS:
@@ -97,9 +165,13 @@ def check_grid(g: Dict[str, Any]) -> Dict[str, Any]:
                          "una colonna.")
     if g.get("material") not in MATERIALS:
         raise ValueError("Materiale non valido.")
-    base = params({**g, "freq": cols[0]})
+    base = params({**g, "freq": cols[0]}, kind)
     return {**g, "row_values": rows, "col_values": cols, **{k: base[k] for k in
             ("power", "speed", "pulse", "interval", "passes")}}
+
+
+def col_key(g: Dict[str, Any]) -> str:
+    return "power" if g.get("kind") == "diodo" else "freq"
 
 
 def grid_cells(g: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -108,9 +180,10 @@ def grid_cells(g: Dict[str, Any]) -> List[Dict[str, Any]]:
     for r, rv in enumerate(g["row_values"]):
         for c, fv in enumerate(g["col_values"]):
             p = {k: g[k] for k in ("power", "speed", "pulse", "interval", "passes")}
+            p["freq"] = 0
             p[g["rows"]] = rv
-            p["freq"] = fv
-            out.append({"id": f"{chr(65 + r)}{c + 1}", "row": r, "col": c, **params(p)})
+            p[col_key(g)] = fv
+            out.append({"id": f"{chr(65 + r)}{c + 1}", "row": r, "col": c, **params(p, g.get("kind", "mopa"))})
     return out
 
 
@@ -138,9 +211,11 @@ def grid_layers(g: Dict[str, Any], size: float = 5.0, gap: float = 2.0) -> Tuple
         p = {k: cell[k] for k in ("power", "speed", "freq", "pulse", "interval", "passes")}
         layers.append((cell["id"], LB_COLORS[(len(layers) + 1) % len(LB_COLORS)], p,
                        cv.rect(x, y - size, x + size, y)))
-    # lettere e numeri: segno scuro sottile, bassa frequenza
-    layers.insert(0, ("scritte", LB_COLORS[0], {"power": 30.0, "speed": 800.0, "freq": 40.0, "pulse": 200.0,
-                                                 "interval": 0.03, "passes": 1}, text))
+    # lettere e numeri: segno scuro sottile (MOPA: bassa frequenza)
+    lab_p = ({"power": 30.0, "speed": 800.0, "freq": 40.0, "pulse": 200.0, "interval": 0.03, "passes": 1}
+             if g.get("kind", "mopa") == "mopa" else
+             {"power": 100.0, "speed": 3.0, "freq": 0.0, "pulse": 0.0, "interval": 0.08, "passes": 1})
+    layers.insert(0, ("scritte", LB_COLORS[0], lab_p, text))
     return cv, layers
 
 
@@ -160,7 +235,7 @@ def _hex_rgb(h: str) -> Tuple[int, int, int]:
 
 
 def image_layers(data: bytes, width: float, colors: Sequence[Dict[str, Any]], metal: str = METAL,
-                 clean: float = 0.3) -> Tuple[Canvas, List[Layer], np.ndarray]:
+                 clean: float = 0.3, kind: str = "mopa") -> Tuple[Canvas, List[Layer], np.ndarray]:
     """Immagine -> un livello per colore della tavolozza (piu' il metallo
     non inciso, dove l'immagine e' trasparente o del colore del metallo).
     clean: le macchioline piu' piccole di questi mm prendono il colore
@@ -212,7 +287,7 @@ def image_layers(data: bytes, width: float, colors: Sequence[Dict[str, Any]], me
     for i, c in enumerate(colors, start=1):
         m = full == i
         if m.any():
-            layers.append((str(c.get("name") or f"colore {i}"), c["color"].upper(), params(c), m))
+            layers.append((str(c.get("name") or f"colore {i}"), c["color"].upper(), params(c, kind), m))
     if not layers:
         raise ValueError("L'immagine resta tutta del colore del metallo: scegli altri colori.")
     preview = np.array(pal, dtype=np.uint8)[full]
@@ -256,8 +331,9 @@ def _layer_name(i: int, name: str) -> str:
 
 
 def _ptext(p: Dict[str, float]) -> str:
-    return (f"potenza {p['power']:g}%, velocità {p['speed']:g} mm/s, frequenza {p['freq']:g} kHz, "
-            f"impulso {p['pulse']:g} ns, righe ogni {p['interval']:g} mm, passate {int(p['passes'])}")
+    mopa = f", frequenza {p['freq']:g} kHz, impulso {p['pulse']:g} ns" if p.get("freq") else ""
+    return (f"potenza {p['power']:g}%, velocità {p['speed']:g} mm/s{mopa}, "
+            f"righe ogni {p['interval']:g} mm, passate {int(p['passes'])}")
 
 
 def seconds(layers: Sequence[Layer], cell: float = CELL) -> float:
@@ -275,7 +351,7 @@ def table(layers: Sequence[Layer], cell: float = CELL) -> List[Dict[str, Any]]:
             for i, (n, c, p, m) in enumerate(layers)]
 
 
-README = """FabCompass - colori sul metallo con il laser MOPA
+README = """FabCompass - colori sul metallo con il laser (MOPA o diodo potente)
 
 Contenuto:
 - disegno.svg: tutti i livelli già allineati. In LightBurn: Importa, ogni
@@ -283,8 +359,8 @@ Contenuto:
 - livelli/NN_nome.png: un'immagine per colore, tutte della stessa misura
   ({w} x {h} mm, {dpi} DPI). In EZCAD importale una per volta e allineale
   al centro: ognuna ha la sua penna.
-- parametri.csv: per ogni livello potenza, velocità, frequenza, durata
-  dell'impulso, distanza fra le righe e passate.
+- parametri.csv: per ogni livello potenza, velocità, frequenza e durata
+  dell'impulso (solo MOPA), distanza fra le righe e passate.
 - anteprima.png: come dovrebbe venire.
 
 Riempimento: righe parallele alla distanza indicata. Se il programma lo
@@ -293,7 +369,9 @@ permette, alterna l'angolo delle righe fra le passate.
 Prima di tutto:
 - metti a fuoco con cura: il colore cambia molto con la distanza;
 - pulisci il metallo (alcool), senza impronte;
-- occhiali di protezione per 1064 nm, sempre, anche se il raggio non si vede.
+- occhiali di protezione per la lunghezza d'onda del TUO laser (1064 nm
+  il MOPA, 445-455 nm i diodi blu), sempre;
+- col diodo: piastrine spesse almeno 1 mm (quelle sottili si imbarcano).
 
 I parametri vengono dalla TUA griglia di prova: valgono per questa
 macchina, questa lente e questo metallo. Se cambi qualcosa rifai la prova.
@@ -357,12 +435,33 @@ def _load() -> Dict[str, Any]:
         return {}
 
 
-def get_palette(machine_id: str) -> Dict[str, Any]:
+def get_palette(k: str, kind: str = "mopa") -> Dict[str, Any]:
+    e = _load().get(k) or {}
+    return {"grid": e.get("grid") or default_grid(kind), "colors": e.get("colors") or []}
+
+
+def _save(d: Dict[str, Any]) -> None:
+    p = config.LASER_COLORS_PATH
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def get_lens(machine_id: str) -> Dict[str, Any]:
     e = _load().get(machine_id) or {}
-    return {"grid": e.get("grid") or DEFAULT_GRID, "colors": e.get("colors") or []}
+    return {"lens_mm": e.get("lens_mm"), "lens_checked": e.get("lens_checked")}
 
 
-def save_palette(machine_id: str, grid: Optional[Dict[str, Any]], colors: List[Dict[str, Any]]) -> Dict[str, Any]:
+def set_lens(k: str, lens_mm: float, checked: Optional[str]) -> None:
+    d = _load()
+    e = d.setdefault(k, {})
+    e["lens_mm"], e["lens_checked"] = float(lens_mm), checked
+    _save(d)
+
+
+def save_palette(k: str, grid: Optional[Dict[str, Any]], colors: List[Dict[str, Any]],
+                 kind: str = "mopa") -> Dict[str, Any]:
     import re
     if len(colors) > 40:
         raise ValueError("Al massimo 40 colori nella tavolozza.")
@@ -373,20 +472,108 @@ def save_palette(machine_id: str, grid: Optional[Dict[str, Any]], colors: List[D
         name = str(c.get("name") or "").strip()[:30] or "colore"
         clean.append({"name": name, "color": c["color"].upper(), "cell": str(c.get("cell") or "")[:4],
                       "material": c.get("material") if c.get("material") in MATERIALS else "inox",
-                      **params(c)})
+                      **params(c, kind)})
     d = _load()
-    d[machine_id] = {"grid": check_grid(grid) if grid else (d.get(machine_id) or {}).get("grid"),
-                     "colors": clean}
-    p = config.LASER_COLORS_PATH
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(p)
-    return get_palette(machine_id)
+    e = d.setdefault(k, {})
+    e["grid"] = check_grid(grid, kind) if grid else e.get("grid")
+    e["colors"] = clean
+    _save(d)
+    return get_palette(k, kind)
 
 
 def mopa_machine(m: Dict[str, Any]) -> bool:
     return ((m.get("laser") or {}).get("source") == "mopa")
+
+
+def can_color(m: Dict[str, Any]) -> bool:
+    return any(h["kind"] for h in heads(m))
+
+
+# ---------------------------------------------------------------- invio
+
+def hatch(mask: np.ndarray, cell: float, interval: float, x_left: float, y_top: float
+          ) -> List[Tuple[float, float, float, float]]:
+    """Righe orizzontali ogni `interval` mm dentro la maschera, a zig-zag."""
+    out: List[Tuple[float, float, float, float]] = []
+    ny = mask.shape[0]
+    n = int(ny * cell / interval)
+    flip = False
+    for k in range(n):
+        y = y_top - (k + 0.5) * interval
+        r = int((y_top - y) / cell)
+        if not 0 <= r < ny:
+            continue
+        row = mask[r]
+        if not row.any():
+            continue
+        d = np.diff(np.concatenate([[0], row.astype(np.int8), [0]]))
+        starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+        segs = [(x_left + a * cell, y, x_left + b * cell, y) for a, b in zip(starts, ends)]
+        if flip:
+            segs = [(x1, yy, x0, yy) for x0, yy, x1, _ in reversed(segs)]
+        out += segs
+        flip = not flip
+    return out
+
+
+def galvo_layers(cv: Canvas, layers: Sequence[Layer]) -> List[Tuple[str, Dict[str, float], list]]:
+    """Livelli -> righe in mm col centro del disegno al centro della lente."""
+    out = []
+    for name, _c, p, m in layers:
+        segs = hatch(m, cv.cell, p["interval"], -cv.w / 2, cv.h / 2)
+        if segs:
+            out.append((name, p, segs))
+    return out
+
+
+def diode_program(cv: Canvas, layers: Sequence[Layer]):
+    """Livelli -> programma G-code del laser a diodo (una incisione per
+    colore, con la sua potenza e velocita'; le righe alla distanza scelta)."""
+    from PIL import Image as _I
+    from . import raster as R
+    ops = []
+    for name, _c, p, m in layers:
+        step = float(p["interval"])
+        k = cv.cell / step
+        nx, ny = max(1, int(round(m.shape[1] * k))), max(1, int(round(m.shape[0] * k)))
+        mm = np.asarray(_I.fromarray(m.astype(np.uint8) * 255).resize((nx, ny), _I.BILINEAR)) > 127
+        rows = R.mask_to_rows(mm, step, -cv.w / 2, cv.h / 2, float(p["power"]), float(p["speed"]) * 60.0)
+        if rows:
+            for _ in range(int(p["passes"])):
+                ops.append(R.RasterOp(R.merge_rows(rows), name))
+    if not ops:
+        raise ValueError("Non c'è niente da incidere.")
+    return R.Program(ops, []).moved_to_origin()
+
+
+# ---------------------------------------------------------------- prova del fuoco
+
+def focus_ramp(length: float, kind: str) -> Tuple[Canvas, List[Layer]]:
+    """Prova del fuoco «a rampa»: una riga lunga con una tacca e un numero
+    ogni 10 mm. Si incide su un ritaglio inclinato (un capo sul piano,
+    l'altro rialzato): dove la riga e' piu' sottile e netta c'e' il fuoco."""
+    if not 30 <= length <= 300:
+        raise ValueError("Lunghezza della rampa: da 30 a 300 mm.")
+    cv = Canvas(length + 6, 14, CELL, margin=1.0)
+    x0 = -length / 2
+    m = cv.rect(x0, 1.6, x0 + length, 1.9)
+    for i in range(int(length // 10) + 1):
+        x = x0 + i * 10
+        m |= cv.rect(x - 0.15, 1.9, x + 0.15, 4.5)
+        m |= cv.text(str(i * 10), "pieno", 2.2, x, -1.5)
+    p = ({"power": 30.0, "speed": 300.0, "freq": 40.0, "pulse": 200.0, "interval": 0.03, "passes": 1}
+         if kind == "mopa" else
+         {"power": 40.0, "speed": 30.0, "freq": 0.0, "pulse": 0.0, "interval": 0.1, "passes": 1})
+    return cv, [("prova del fuoco", "#000000", p, m)]
+
+
+def focus_offset(pos: float, length: float, rise: float) -> float:
+    """Rampa da 0 (sul piano) a `rise` mm (all'altro capo), con il fuoco
+    messo a meta' altezza: + = il fuoco vero e' piu' in alto, abbassa la
+    testa di tanto; - = alzala."""
+    if not (0 <= pos <= length and rise > 0):
+        raise ValueError("Posizione fra 0 e la lunghezza della rampa, rialzo maggiore di 0.")
+    return rise * pos / length - rise / 2
 
 
 def fmt_time(s: float) -> str:

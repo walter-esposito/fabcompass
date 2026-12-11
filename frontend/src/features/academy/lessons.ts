@@ -2269,22 +2269,24 @@ export const LESSONS: Lesson[] = [
   {
     id: "laser-14",
     track: "laser",
-    title: "Colori sul metallo con il laser MOPA",
+    title: "Colori sul metallo con il laser (MOPA o diodo potente)",
     minutes: 8,
-    goal: "Trovare i colori del tuo laser MOPA sull'acciaio inox con una griglia di prova e usarli per un'immagine a colori.",
+    goal: "Trovare i colori del tuo laser sull'acciaio inox con una griglia di prova e usarli per un'immagine a colori.",
     learn: [
       "Il laser MOPA scalda la superficie dell'acciaio inox o del titanio e fa crescere un velo sottilissimo di ossido. A seconda dello spessore lo vedi oro, rosso, viola, blu o verde: è luce che si riflette, come nelle bolle di sapone.",
       "Lo spessore lo decidono insieme frequenza, durata dell'impulso, velocità, potenza e distanza fra le righe. Le tabelle che si trovano in rete valgono per un'altra macchina: cambiano con la sorgente, la lente, la messa a fuoco e l'acciaio.",
       "Per questo si parte da una griglia di prova: tanti quadretti con parametri diversi. Quelli belli diventano la tua tavolozza.",
       "L'immagine poi si riduce ai colori della tavolozza: ogni colore è un livello con i suoi parametri. Vengono meglio disegni e loghi a colori pieni che le foto.",
-      "Funziona solo con i laser MOPA: i diodi e i laser a fibra normale sul metallo fanno solo grigio o nero. Gli occhiali per 1064 nm servono sempre.",
+      "Il MOPA fa tanti colori e va veloce. Anche un diodo potente, da 20 W in su, colora l'inox scaldandolo piano (ricottura): meno colori e più tempo, su piastrine spesse almeno 1 mm. I diodi piccoli e i laser a fibra normale fanno solo grigio o nero.",
+      "Se la tua macchina cambia testa, griglia e colori valgono per la testa montata: FabCompass te lo chiede e li salva per ogni testa.",
+      "Occhiali per la lunghezza d'onda del tuo laser sempre: 1064 nm il MOPA (il raggio non si vede), 445-455 nm i diodi blu.",
     ],
     tool: { to: "/laser?tab=metallo", label: "Apri «Colori sul metallo»" },
     steps: [
       "Pulisci con l'alcool un ritaglio dello stesso acciaio inox del lavoro e mettilo a fuoco con cura.",
-      "Apri Laser → «Colori sul metallo», scarica la griglia di prova e incidila con LightBurn o EZCAD, un livello per quadretto.",
+      "Apri Laser → «Colori sul metallo», scegli il laser e la testa montata e incidi la griglia di prova: col B4 direttamente (dopo aver verificato la lente con il quadrato di luce rossa), col diodo come un lavoro normale, oppure scarica i file per LightBurn o EZCAD.",
       "Guarda la piastrina alla luce del giorno: tocca in FabCompass i quadretti che ti piacciono e scegli il colore che vedi.",
-      "Carica un disegno a colori pieni, guarda l'anteprima e scarica i file del lavoro.",
+      "Carica un disegno a colori pieni, guarda l'anteprima e incidilo (o scarica i file).",
     ],
     quiz: [
       {
@@ -2295,9 +2297,9 @@ export const LESSONS: Lesson[] = [
       },
       {
         q: "Con quale laser puoi fare il blu sull'acciaio inox?",
-        options: ["Con un laser a fibra MOPA", "Con un laser a diodo blu", "Con qualsiasi laser, cambiando la velocità"],
+        options: ["Con un MOPA, o con un diodo potente (20 W e più) andando piano", "Con un modulo a diodo da 5 W", "Con qualsiasi laser, cambiando la velocità"],
         correct: 0,
-        explain: "Serve poter cambiare la durata dell'impulso: lo fa il MOPA. Diodi e fibre normali sul metallo fanno solo grigio o nero.",
+        explain: "Il MOPA regola la durata dell'impulso e fa tanti colori; un diodo potente scalda l'inox abbastanza per i colori di ricottura. Un diodo da 5 W non ce la fa.",
       },
       {
         q: "Hai rifocalizzato male e i colori sono diversi dalla griglia. Cosa fai?",
@@ -2307,6 +2309,48 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Una medaglietta d'acciaio con un logo a tre colori, o una piastrina con la griglia da appendere vicino al laser.",
+  },
+  {
+    id: "laser-15",
+    track: "laser",
+    title: "Mettere a fuoco il laser (e la prova a rampa)",
+    minutes: 6,
+    goal: "Mettere a fuoco il tuo laser e controllare con una prova dove è davvero il fuoco.",
+    learn: [
+      "Il raggio è più stretto in un solo punto a una certa distanza dalla lente: il fuoco. Lì il puntino è piccolissimo; fuori fuoco si allarga e l'incisione viene debole e sfocata.",
+      "I laser a diodo hanno quasi sempre il fuoco fisso: si regola l'altezza del modulo con il distanziale dato con la macchina. Se cambi modulo cambia anche la distanza.",
+      "I laser galvo come il B4 hanno una lente F-theta: il fuoco è a una distanza fissa sotto la lente. Con la doppia luce rossa sei a fuoco quando i due puntini diventano uno.",
+      "La prova a rampa: una riga con le tacche incisa su un ritaglio inclinato. Dove la riga è più sottile, lì c'è il fuoco vero; FabCompass calcola di quanto spostare la testa.",
+      "Rifai il fuoco ogni volta che cambi spessore del pezzo o testa. Sul metallo colorato il fuoco cambia il colore: va fatto con cura.",
+    ],
+    tool: { to: "/laser?tab=fuoco", label: "Apri «Fuoco del laser»" },
+    steps: [
+      "Apri Laser → «Fuoco del laser», scegli il tuo laser e segui i passi per metterlo a fuoco.",
+      "Appoggia un ritaglio dritto con il capo dello 0 sul piano e uno spessore sotto l'altro capo; metti a fuoco sulla tacca di metà.",
+      "Incidi la prova e guarda la riga con la lente o col telefono in macro.",
+      "Scrivi il numero dove la riga è più sottile: FabCompass ti dice se alzare o abbassare la testa, e di quanto.",
+    ],
+    quiz: [
+      {
+        q: "Fuori fuoco, cosa succede al puntino del laser?",
+        options: ["Si allarga: l'incisione viene più debole e sfocata", "Diventa più potente", "Non cambia nulla"],
+        correct: 0,
+        explain: "La stessa energia su un puntino più largo scalda meno: righe grosse e deboli, tagli che non passano.",
+      },
+      {
+        q: "Hai messo a fuoco a metà rampa, ma la riga è più sottile verso il capo alto. Cosa vuol dire?",
+        options: ["Il fuoco vero è più in alto: va abbassata la testa", "Il fuoco vero è più in basso: va alzata la testa", "Il laser è rotto"],
+        correct: 0,
+        explain: "La riga è sottile dove la superficie passa per il fuoco: se succede più in alto, il fuoco è più in alto di dove pensavi, quindi la testa va avvicinata al pezzo.",
+      },
+      {
+        q: "Hai montato un modulo a diodo più potente. Devi rifare il fuoco?",
+        options: ["Sì: con un'altra testa cambiano distanziale e distanza", "No, il fuoco è uguale per tutte le teste", "Solo se cambio materiale"],
+        correct: 0,
+        explain: "Ogni modulo ha la sua lente e la sua distanza di fuoco: si rifà, meglio con la prova a rampa.",
+      },
+    ],
+    make: "Un ritaglio di compensato con la prova a rampa e la distanza giusta scritta sopra, da tenere vicino al laser.",
   },
   {
     id: "cnc-13",

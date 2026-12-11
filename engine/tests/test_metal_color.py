@@ -64,7 +64,8 @@ def test_api_solo_mopa_e_tavolozza(tmp_path, monkeypatch):
     from app import config, main
     monkeypatch.setattr(config, "LASER_COLORS_PATH", tmp_path / "laser_colors.json")
     c = TestClient(main.app)
-    assert c.get("/api/laser/metalcolor/palette", params={"machine_id": "mecpow_x5pro"}).status_code == 422
+    r = c.get("/api/laser/metalcolor/palette", params={"machine_id": "makera_z1pro_laser"})
+    assert r.status_code == 422 and "20 W" in r.json()["detail"]
     r = c.put("/api/laser/metalcolor/palette", json={"machine_id": "commarker_b4_mopa", "colors": COLS})
     assert r.status_code == 200 and [x["name"] for x in r.json()["colors"]] == ["oro", "blu"]
     assert c.get("/api/laser/metalcolor/palette", params={"machine_id": "commarker_b4_mopa"}).json()["colors"][1]["freq"] == 100
@@ -75,3 +76,123 @@ def test_api_solo_mopa_e_tavolozza(tmp_path, monkeypatch):
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
     bad = {**COLS[0], "pulse": 900}
     assert c.put("/api/laser/metalcolor/palette", json={"machine_id": "commarker_b4_mopa", "colors": [bad]}).status_code == 422
+
+
+# ---------------------------------------------------------------- teste e diodo
+
+def test_teste_delle_macchine():
+    from app import main
+    x5 = main._effective_machine("mecpow_x5pro")
+    hs = {h["id"]: h for h in MC.heads(x5)}
+    assert hs["orig33"]["kind"] == "diodo" and hs["b40w"]["kind"] == "diodo"
+    assert MC.key(x5, "b40w") == "mecpow_x5pro:b40w"
+    carv = main._effective_machine("makera_carvera_laser")
+    assert not MC.can_color(carv) and all("20 W" in h["why"] for h in MC.heads(carv))
+    b4 = main._effective_machine("commarker_b4_mopa")
+    assert MC.heads(b4)[0]["kind"] == "mopa" and MC.key(b4, None) == "commarker_b4_mopa"
+    with pytest.raises(ValueError):
+        MC.head_of(x5, "laser_fantasma")
+
+
+def test_griglia_diodo_e_lavoro_gcode(tmp_path, monkeypatch):
+    g = MC.check_grid({}, "diodo")
+    cells = MC.grid_cells(g)
+    assert cells[0]["power"] == 30 and cells[-1]["power"] == 100 and cells[0]["freq"] == 0
+    assert cells[5]["speed"] == 4                                       # B1
+    cv, layers = MC.grid_layers(g)
+    prog = MC.diode_program(cv, layers)
+    assert len(prog.ops) == 26
+    from app import config, main
+    monkeypatch.setattr(config, "LASER_COLORS_PATH", tmp_path / "laser_colors.json")
+    c = TestClient(main.app)
+    r = c.post("/api/laser/metalcolor/job", json={"machine_id": "mecpow_x5pro", "head": "b40w", "what": "grid",
+                                                   "grid": {"row_values": [5, 10], "col_values": [60, 100]}})
+    assert r.status_code == 200, r.text
+    gcode = open(main._JOBS[r.json()["id"]].gcode_path, encoding="utf-8").read()
+    assert "S1000" in gcode and "F600" in gcode                       # 100 % a 10 mm/s
+    # la palette e' della testa: l'altra resta vuota
+    c.put("/api/laser/metalcolor/palette", json={"machine_id": "mecpow_x5pro", "head": "b40w",
+                                                  "colors": [{"name": "giallo", "color": "#C8A040", "power": 100,
+                                                              "speed": 6, "interval": 0.08}]})
+    assert c.get("/api/laser/metalcolor/palette", params={"machine_id": "mecpow_x5pro", "head": "orig33"}).json()["colors"] == []
+    # prova del fuoco anche sui laser che non colorano
+    r = c.post("/api/laser/metalcolor/job", json={"machine_id": "makera_z1pro_laser", "what": "fuoco", "length": 80})
+    assert r.status_code == 200, r.text
+    assert c.post("/api/laser/metalcolor/job", json={"machine_id": "commarker_b4_mopa", "what": "fuoco"}).status_code == 422
+
+
+def test_rampa_del_fuoco():
+    cv, layers = MC.focus_ramp(100, "diodo")
+    assert layers[0][3].any()
+    assert MC.focus_offset(50, 100, 10) == 0
+    assert MC.focus_offset(100, 100, 10) == 5 and MC.focus_offset(0, 100, 10) == -5
+    with pytest.raises(ValueError):
+        MC.focus_ramp(10, "mopa")
+
+
+def test_righe_hatch():
+    m = np.zeros((20, 40), bool)
+    m[5:15, 10:30] = True
+    segs = MC.hatch(m, 0.05, 0.1, -1.0, 0.5)
+    assert len(segs) == 5
+    assert all(abs(abs(s[2] - s[0]) - 1.0) < 1e-9 for s in segs)
+    assert segs[0][0] < segs[0][2] and segs[1][0] > segs[1][2]        # zig-zag
+
+
+# ---------------------------------------------------------------- B4: invio diretto (simulato)
+
+def test_b4_lente_conferme_e_invio_simulato(tmp_path, monkeypatch):
+    import time as _t
+    from app import config, main
+    from app.services.laser.galvo import jcz as J
+    from app.services.laser.galvo import session as S
+    monkeypatch.setattr(config, "LASER_COLORS_PATH", tmp_path / "laser_colors.json")
+    c = TestClient(main.app)
+    mid = "commarker_b4_mopa"
+    work = {"machine_id": mid, "what": "grid", "grid": {"row_values": [300, 800], "col_values": [100, 400]}}
+    try:
+        # senza collegamento niente quadrato
+        assert c.post("/api/laser/metalcolor/lens/square", json={"machine_id": mid}).status_code == 409
+        assert c.post(f"/api/galvo/{mid}/connect", json={"sim": True}).status_code == 200
+        assert c.post("/api/laser/metalcolor/lens/square", json={"machine_id": mid}).status_code == 200
+        s = S.get(mid)
+        assert not s.fire and s.link.fired == []
+        # lente sbagliata nel profilo: 50 mm diventano 68 -> suggerisce un'altra lente
+        r = c.post("/api/laser/metalcolor/lens/check", json={"machine_id": mid, "measured": 68}).json()
+        assert not r["ok"] and r["suggest"] == round(s.lens_mm * 68 / 50)
+        all_ok = list(S.COLOR_CHECKS)
+        r = c.post("/api/laser/metalcolor/galvo/start", json={**work, "confirmations": all_ok, "sim": True})
+        assert r.status_code == 422 and "lente" in r.json()["detail"]
+        assert c.post("/api/laser/metalcolor/lens/use", json={"machine_id": mid, "lens_mm": 150}).status_code == 200
+        assert S.get(mid).lens_mm == 150
+        assert c.post("/api/laser/metalcolor/lens/square", json={"machine_id": mid}).status_code == 200
+        assert c.post("/api/laser/metalcolor/lens/check", json={"machine_id": mid, "measured": 50.4}).json()["ok"]
+        c.post(f"/api/galvo/{mid}/stop")
+        # contorno con la luce rossa
+        r = c.post("/api/laser/metalcolor/galvo/frame", json=work)
+        assert r.status_code == 200 and r.json()["bounds"][2] > 0
+        c.post(f"/api/galvo/{mid}/stop")
+        # mancano conferme
+        r = c.post("/api/laser/metalcolor/galvo/start", json={**work, "confirmations": ["occhiali"], "sim": True})
+        assert r.status_code == 422 and "coperchio" in r.json()["detail"]
+        r = c.post("/api/laser/metalcolor/galvo/start", json={**work, "confirmations": all_ok, "sim": True})
+        assert r.status_code == 200, r.text
+        for _ in range(200):
+            st = c.get(f"/api/galvo/{mid}/state").json()
+            if st["job"]["phase"] != "running":
+                break
+            _t.sleep(0.05)
+        assert st["job"]["phase"] == "done" and st["job"]["layers"] == 5
+        s = S.get(mid)
+        assert not s.fire and not s.board.allow_fire                 # torna solo luce rossa
+        marked = s.link.marked
+        assert marked
+        # i parametri delle celle arrivano alla scheda: 400 kHz -> 50, 100 kHz -> 200
+        qs = {p[J.L_QSWITCH] for *_xy, p in marked}
+        assert {50, 200} <= qs
+        assert {p[J.L_PULSE_WIDTH] for *_xy, p in marked} == {200}
+        # dopo il lavoro un comando laser e' rifiutato
+        with pytest.raises(J.FireBlocked):
+            s.board.mark_hatch([(0, 0, 1, 0)], 40, 500, 100)
+    finally:
+        S.close(mid)

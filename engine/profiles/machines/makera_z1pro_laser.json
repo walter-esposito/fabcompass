@@ -11,6 +11,7 @@
   "makera_model": "Z1P",
   "spindle": {},
   "laser": {"max_power_w": 5, "power_unit": "percent", "default_power": 50},
+  "heads": [{"id": "m5", "name": "Modulo laser 5 W", "source": "diode", "power_w": 5}],
   "connection": {"type": "tcp", "host": null, "port": 2222, "wifi_ssid": "Makera Z1", "bluetooth": true},
   "file_extension": ".nc",
   "notes": "Dialetto Makera laser (M321..M325) IMPLEMENTATO (2026-10-31, fase 2b): MakeraLaserPost in engine/app/services/laser/laser_post.py, selezionato da make_post (engine/app/services/laser/pipeline.py) su postprocessor 'makera_laser'; fallback Grbl-laser rimosso. Fonte semantica: firmware MakeraInc/MakeraZ1Firmware src/modules/tools/laser/Laser.cpp + Makera Wiki supported-codes e speeds-and-feeds, verificato 2026-10-31. Apertura (non bloccante): laser_module_maximum_s_value default firmware 1.0; l'ipotesi 'S = 0-100%' e' sostenuta da wiki Speeds & Feeds espresso in %, M325 S = % 0-100 e LightBurn che emette %: laser.power_unit/default_power resta il punto di taratura sul legno. Bed: 200x200 mm, piano laser z=0 (stesso chassis Z1 Pro, area 200x200x100 mm, FAQ ufficiale makera.com 2026-10; verificare su macchina). TODO: potenza modulo laser (Wiki: Carvera 2.5 W / Carvera Air 5 W - modulo Z1 Pro da confermare) e kerf (da taglio reale). Fase 1 (2026-11-09): invio e comandi via protocollo framed TCP (reference OpenSpindle, MIT); al primo collegamento immettere connection.host (IP della macchina, porta 2222)."

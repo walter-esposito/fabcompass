@@ -11,6 +11,7 @@
   "makera_model": "C1",
   "spindle": {},
   "laser": {"max_power_w": 2.5, "wavelength_nm": 450, "source": "diode", "power_unit": "percent", "default_power": 50},
+  "heads": [{"id": "m2_5", "name": "Modulo laser 2,5 W", "source": "diode", "power_w": 2.5}, {"id": "m10", "name": "Modulo laser 10 W", "source": "diode", "power_w": 10}],
   "connection": {"type": "tcp", "host": null, "port": 2222, "wifi_ssid": "Carvera", "bluetooth": false},
   "file_extension": ".nc",
   "notes": "Modulo laser a diodo blu della Carvera (2,5 W; esiste anche da 10 W: cambia max_power_w). Stessi comandi della Z1 (M321 entra in modo laser, M322 esce, M325 potenza: Laser.cpp di MakeraInc/CarveraFirmware v1.0.9, verificato 2026-12-06 senza macchina vera). Area come la fresatura; da confermare su una Carvera vera."
