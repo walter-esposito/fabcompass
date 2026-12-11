@@ -28,6 +28,7 @@ import BusyIndicator from "../../components/BusyIndicator";
 // ToolpathViewer vive ancora in features/cnc: in fase 1 si sposterà in ui/ condivisa.
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import CrystalPanel from "./CrystalPanel";
+import MetalColorPanel from "./MetalColorPanel";
 import BoxGenerator from "./BoxGenerator";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -78,8 +79,8 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo">("disegno");
-  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo"] as const, setTab);
+  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo" | "metallo">("disegno");
+  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo", "metallo"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   // anteprima della foto trasformata in linee (ImageToLines), nel riquadro grande
@@ -233,6 +234,8 @@ export default function LaserPage() {
               ? t("Metti insieme oggetti diversi (idee, foto e i tuoi disegni) sullo stesso foglio: FabCompass li incastra da solo per usare meno materiale.")
               : tab === "prova"
               ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
+              : tab === "metallo"
+              ? t("Immagini a colori sull'acciaio inox o sul titanio con un laser a fibra MOPA: prima la griglia di prova, poi i tuoi colori.")
               : tab === "cristallo"
               ? t("Una foto dentro un blocco di cristallo K9, a puntini, con un laser verde o UV collegato direttamente: niente EZCAD.")
               : tab === "casse"
@@ -253,6 +256,7 @@ export default function LaserPage() {
           { id: "casse", label: "Casse", thumb: "laser-scatola" },
           { id: "prova", label: "Prova materiale", thumb: "laser-prova" },
           { id: "cristallo", label: "Cristallo", thumb: "laser-cristallo" },
+          { id: "metallo", label: "Colori sul metallo", thumb: "laser-metallo-colori" },
         ]}
       />
 
@@ -271,6 +275,8 @@ export default function LaserPage() {
         <LaserIdeas key="prova" only={["prova"]} intro={t("Ogni casella è incisa con una potenza (righe) e una velocità (colonne) diverse: guarda quale viene meglio e usa quei valori.")} />
       ) : tab === "cristallo" ? (
         <CrystalPanel />
+      ) : tab === "metallo" ? (
+        <MetalColorPanel />
       ) : tab === "casse" ? <BoxGenerator /> : (
         <>
         {/* Passi in alto, uno alla volta (2026-11-25): disegno, laser,

@@ -237,6 +237,32 @@ from .routes_galvo import router as _galvo_router  # noqa: E402
 
 app.include_router(_galvo_router)
 
+# colori sul metallo con il laser MOPA (2026-12-11)
+from .routes_metalcolor import router as _metalcolor_router  # noqa: E402
+
+app.include_router(_metalcolor_router)
+
+# Colore misto o sfumato per ogni pezzo (2026-12-11, fdm/partmix.py): i
+# generatori a colori hanno ognuno il suo endpoint .../job; la scelta dei
+# colori misti arriva a tutti nello stesso modo, nell'intestazione
+# X-Color-Mix (JSON), e la usa _run_fdm_job prima dello slicing. Il task
+# di slicing nasce dentro la richiesta e ne eredita il contesto.
+import contextvars  # noqa: E402
+
+_COLOR_MIX: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("color_mix", default=None)
+
+
+@app.middleware("http")
+async def _color_mix_header(request: Request, call_next):
+    raw = request.headers.get("x-color-mix")
+    if raw and request.method == "POST" and request.url.path.startswith("/api/fdm/"):
+        token = _COLOR_MIX.set(raw)
+        try:
+            return await call_next(request)
+        finally:
+            _COLOR_MIX.reset(token)
+    return await call_next(request)
+
 
 def _load_profiles(kind: str) -> dict:
     out: dict = {}
@@ -2084,7 +2110,13 @@ async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile,
     job = _JOBS.get(job_id)
     if job is None:
         return  # job evitto dal retention mentre il worker era in coda
+    mix_raw = _COLOR_MIX.get()
     try:
+        if mix_raw:
+            dest, overrides = await asyncio.to_thread(_apply_part_mix, mix_raw, dest, machine, overrides)
+            job.design_file = str(dest)
+            job.name = dest.name
+            job.process_overrides = overrides
         async with _get_slice_sem():
             result = await asyncio.to_thread(
                 fdm_pipeline.generate, dest, machine, overrides)
@@ -2094,6 +2126,40 @@ async def _run_fdm_job(job_id: str, dest: Path, machine: MachineProfile,
     except Exception as exc:  # slicer assente/fallito: mai 500, errore nel job
         job.status = JobStatus.ERROR
         job.error = str(exc)
+
+
+def _apply_part_mix(raw: str, dest: Path, machine, overrides: Optional[dict]) -> Tuple[Path, Optional[dict]]:
+    """Riscrive il progetto con i colori misti scelti (fdm/partmix.py).
+    Solo stampanti a piu' testine: con l'AMS sarebbe un cambio di
+    filamento (con lo spurgo) a ogni strato."""
+    from .services.fdm import partmix
+    try:
+        spec_in = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError("colori misti: richiesta non valida") from exc
+    info = _mixing_info(machine)
+    if not (info.get("available") and info.get("toolchanger")):
+        raise ValueError(info.get("detail") or _NO_MIX_AMS)
+    spec = partmix.validate(spec_in, int(info.get("tools") or 1))
+    if not partmix.used(spec):
+        return dest, overrides
+    if dest.suffix.lower() == ".3mf":
+        data = partmix.rewrite_3mf(dest.read_bytes(), spec)
+    elif dest.suffix.lower() in (".stl", ".obj"):
+        data = partmix.from_mesh(dest.read_bytes(), dest.stem, spec)
+    else:
+        raise ValueError("I colori misti si fanno su un progetto a colori o su un modello STL/OBJ.")
+    out = dest.with_name(dest.stem + "_misto.3mf")
+    out.write_bytes(data)
+    ov = dict(overrides or {})
+    ov["process_set"] = {**(ov.get("process_set") or {}), **partmix.PROCESS_SET}
+    ov["part_mix"] = spec
+    return out, ov
+
+
+_NO_MIX_AMS = ("I colori misti e le sfumature si fanno solo con le stampanti a più testine (come la "
+               "Snapmaker U1): con un solo ugello e l'AMS a ogni strato si cambierebbe filamento, con "
+               "tanto spreco e tanto tempo.")
 
 
 def _machine_system(machine) -> Optional[dict]:
@@ -3866,8 +3932,7 @@ def _mixing_info(machine) -> dict:
                 "detail": "Questa stampante ha una sola testina e nessun cambio filamento automatico."}
     return {"available": True, "tools": max(tools, 4 if single_mm and tools < 2 else tools),
             "toolchanger": tools >= 2,
-            "detail": None if tools >= 2 else
-            "Con un solo ugello (AMS / cambio filamento) a ogni strato si cambia filamento: tanto spreco e tempo."}
+            "detail": None if tools >= 2 else _NO_MIX_AMS}
 
 
 # ------------------------------------------------ spurgo al cambio colore (2026-12-02)
@@ -4047,8 +4112,8 @@ async def create_fdm_job(
         if Path(dest).suffix.lower() not in (".stl", ".obj"):
             raise HTTPException(status_code=422, detail="i colori misti si fanno su un modello STL o OBJ")
         info = await asyncio.to_thread(_mixing_info, machine)
-        if not info["available"]:
-            raise HTTPException(status_code=422, detail=info["detail"])
+        if not (info["available"] and info.get("toolchanger")):
+            raise HTTPException(status_code=422, detail=info["detail"] or _NO_MIX_AMS)
     # Upload streamato a blocchi (non blocca l'event loop; cap MAX_UPLOAD_MB).
     await asyncio.to_thread(_stream_upload, file.file, dest)
     if mix_spec is not None:

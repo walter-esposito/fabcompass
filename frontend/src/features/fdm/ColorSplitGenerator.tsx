@@ -490,6 +490,7 @@ export default function ColorSplitGenerator() {
             </div>
             {mode !== "colore" && mp && preview && (
               <GeneratorPrint
+                colorMix={false}
                 key={`${preview.id}-${mode}-${mixedPlate}`}
                 step={5}
                 fixedMachineId={machineId}
@@ -504,6 +505,7 @@ export default function ColorSplitGenerator() {
             )}
             {mode === "colore" && cur && preview && (
               <GeneratorPrint
+                colorMix={false}
                 key={`${preview.id}-${cur.key}`}
                 step={5}
                 fixedMachineId={machineId}

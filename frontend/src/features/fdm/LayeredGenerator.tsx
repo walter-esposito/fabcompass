@@ -19,10 +19,6 @@ const LAYERS = [2, 3, 4, 5];
 const SIZES = [60, 80, 100, 120, 150];
 const SPACINGS = [6, 8, 10, 12];
 
-function b64ToFile(b64: string, name: string): File {
-  return new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: "model/stl" });
-}
-
 function readB64(f: File): Promise<string> {
   return new Promise((res, rej) => {
     const r = new FileReader();
@@ -365,10 +361,6 @@ export default function LayeredGenerator() {
               colors={null}
               fixedMachineId={machineId || undefined}
               createJob={(mid, fp) => (preview ? api.layeredJob(preview.id, pick, mid, fp) : Promise.reject(new Error("")))}
-              mixModel={{
-                name: cur?.filename ?? "quadro_strati.stl",
-                get: () => (cur ? b64ToFile(cur.stl_b64, cur.filename) : null),
-              }}
             />
           </>
         ),

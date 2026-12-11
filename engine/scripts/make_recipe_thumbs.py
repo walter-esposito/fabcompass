@@ -657,6 +657,7 @@ def main() -> None:
         "cnc-ingranaggi": Cn("ingranaggi", {}),
         "cnc-orologio": Cn("orologio", {"size": 170}),
         "cnc-polso": Cn("polso", {"decor": "onde", "top": "MAKER"}, tool_d=1.0),
+        "cnc-decorazione": Cn("decorazione", {"shape": "stella", "text": "Ada", "border": "si"}),
         "cnc-intarsio": Cn("intarsio", {"shape": "stella"}),
         "cnc-mappa": Cn("mappa", {"width": 140}),
     })

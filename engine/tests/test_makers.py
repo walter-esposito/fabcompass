@@ -369,3 +369,17 @@ def test_decorazione_laser_con_disegno():
     prog = LI.build("decorazione", {"shape": "cuore", "content": "immagine", "image": _logo_b64()},
                     md, "compensato_3")
     assert [getattr(o, "label", "") for o in prog.ops] == ["incisione", "taglio"]
+
+
+def test_decorazione_cnc():
+    """CNC: nome con la V e ritaglio; con la fresa grande gli spazi stretti
+    del fiocco restano pieni (avviso); foro del nastrino da 4 mm tagliato."""
+    from app.services.cnc import ideas as CI
+    from test_cnc_cam import MAKERA
+    r = CI.build("decorazione", {"shape": "stella", "text": "Ada", "border": "si"}, MAKERA, "compensato", 3.175)
+    assert [s["tool"] for s in r["steps"]] == ["v", "flat"]
+    assert not any("crocetta" in n for n in r["notes"])
+    r = CI.build("decorazione", {"shape": "fiocco"}, MAKERA, "compensato", 3.175)
+    assert any("non entra negli spazi" in n for n in r["notes"])
+    r = CI.build("decorazione", {"shape": "fiocco", "size": 150}, MAKERA, "compensato", 6.0)
+    assert any("crocetta" in n for n in r["notes"])

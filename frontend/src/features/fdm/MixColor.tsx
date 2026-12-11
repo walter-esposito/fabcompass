@@ -73,7 +73,8 @@ export default function MixColor({
 
   const tools = Math.min(4, Math.max(2, info?.tools ?? 2));
   const okFile = !fileName || /\.(stl|obj)$/i.test(fileName);
-  const usable = !!info?.available && okFile;
+  // solo stampanti a piu' testine: con l'AMS sarebbe un cambio per strato
+  const usable = !!info?.available && !!info?.toolchanger && okFile;
   const spec: MixSpec | null =
     !usable || mode === "off" || a === b || a > tools || b > tools
       ? null
@@ -105,7 +106,7 @@ export default function MixColor({
   }, [key]);
 
   if (!info) return null;
-  if (!info.available) {
+  if (!info.available || !info.toolchanger) {
     return (
       <details className="mix-box">
         <summary>{t("Colore misto o sfumatura")}</summary>

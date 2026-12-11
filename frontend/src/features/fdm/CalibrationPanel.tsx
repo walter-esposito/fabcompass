@@ -369,6 +369,7 @@ function CalibTestCard({
               filamentChoice={false}
               createJob={() => api.calibJob({ ...req, test: ts.id })}
               colors={null}
+              colorMix={false}
               fixedMachineId={req.machine_id}
             />
           ),

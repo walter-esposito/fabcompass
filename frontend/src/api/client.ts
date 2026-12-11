@@ -38,9 +38,20 @@ async function parseError(res: Response): Promise<string> {
   return `HTTP ${res.status} ${res.statusText}`.trim();
 }
 
+// Colore misto o sfumato per ogni pezzo (2026-12-11, motore fdm/partmix.py):
+// GeneratorPrint lo imposta solo mentre crea il lavoro e va nell'intestazione
+// X-Color-Mix delle richieste POST /api/fdm/.../job, cosi' vale per tutti i
+// generatori senza toccare i loro parametri.
+let colorMixHeader: string | null = null;
+export function setColorMix(spec: PartMixSpec | null) {
+  colorMixHeader = spec ? JSON.stringify(spec) : null;
+}
+
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const mixHeader: Record<string, string> =
+    colorMixHeader && init?.method === "POST" && /^\/api\/fdm\/.+job$/.test(path) ? { "X-Color-Mix": colorMixHeader } : {};
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...mixHeader },
     ...init,
   });
   if (!res.ok) throw new Error(await parseError(res));
@@ -801,6 +812,26 @@ export const api = {
   crystalPly: async (p: CrystalParams): Promise<Blob> => {
     const res = await fetch(`${BASE}/api/laser/crystal/ply`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.blob();
+  },
+  // colori sul metallo con il laser MOPA (2026-12-11)
+  metalColorMachines: () => http<MetalColorMachines>("/api/laser/metalcolor/machines"),
+  metalColorPalette: (machineId: string) =>
+    http<MetalPalette>(`/api/laser/metalcolor/palette?machine_id=${encodeURIComponent(machineId)}`),
+  metalColorSave: (machineId: string, grid: MetalGrid | null, colors: MetalColor[]) =>
+    http<MetalPalette>("/api/laser/metalcolor/palette", {
+      method: "PUT",
+      body: JSON.stringify({ machine_id: machineId, grid, colors }),
+    }),
+  metalColorGrid: (machineId: string, grid: MetalGrid) =>
+    http<MetalGridResult>("/api/laser/metalcolor/grid", { method: "POST", body: JSON.stringify({ machine_id: machineId, grid }) }),
+  metalColorPreview: (body: MetalImageRequest) =>
+    http<MetalImageResult>("/api/laser/metalcolor/preview", { method: "POST", body: JSON.stringify(body) }),
+  metalColorZip: async (what: "grid" | "image", body: object): Promise<Blob> => {
+    const res = await fetch(`${BASE}/api/laser/metalcolor/${what}.zip`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(await parseError(res));
     return res.blob();
@@ -2710,11 +2741,83 @@ export interface VinishCategory {
   count: number;
 }
 
+// Colori sul metallo (laser MOPA)
+export interface MetalParams {
+  power: number;
+  speed: number;
+  freq: number;
+  pulse: number;
+  interval: number;
+  passes: number;
+}
+export interface MetalGrid {
+  rows: "speed" | "pulse";
+  row_values: number[];
+  col_values: number[];
+  power: number;
+  speed: number;
+  pulse: number;
+  interval: number;
+  passes: number;
+  material: string;
+}
+export interface MetalCell extends MetalParams {
+  id: string;
+  row: number;
+  col: number;
+}
+export interface MetalColor extends MetalParams {
+  name: string;
+  color: string;
+  cell?: string;
+  material?: string;
+}
+export interface MetalPalette {
+  grid: MetalGrid;
+  colors: MetalColor[];
+}
+export interface MetalColorMachines {
+  machines: { id: string; name: string }[];
+  materials: Record<string, string>;
+  default_grid: MetalGrid;
+}
+export interface MetalGridResult {
+  grid: MetalGrid;
+  cells: MetalCell[];
+  size: [number, number];
+  time: string;
+  preview_png: string;
+}
+export interface MetalImageRequest {
+  machine_id: string;
+  image_b64: string;
+  width: number;
+  colors: MetalColor[];
+  clean?: number;
+}
+export interface MetalImageResult {
+  size: [number, number];
+  time: string;
+  preview_png: string;
+  layers: (MetalParams & { layer: string; name: string; color: string; lightburn: string; area_mm2: number })[];
+}
+
 export interface MixInfo {
   available: boolean;
   tools: number;
   toolchanger?: boolean;
   detail: string | null;
+}
+
+// Colori misti per pezzo: testine (colori caricati) e, per ogni colore del
+// lavoro, colore pieno, misto o sfumatura (indici di testina da 1)
+export type PartMixSlot =
+  | { tool: number }
+  | { mix: [number, number]; ratio: number }
+  | { gradient: [number, number]; range: [number, number] };
+export interface PartMixSpec {
+  tools: string[];
+  slots: PartMixSlot[];
 }
 
 export interface MixSpec {

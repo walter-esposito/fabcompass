@@ -1431,6 +1431,7 @@ export const LESSONS: Lesson[] = [
       "Con un solo ugello, a ogni cambio colore il vecchio filamento va spurgato: la torre di spurgo e i grammi sprecati crescono con i cambi. Con più testine (come la U1) si spreca molto meno.",
       "Scritte in rilievo: sporgono e si vedono anche con un colore solo. Scritte a filo: la faccia resta liscia e i colori sono negli stessi strati.",
       "Faccia sul piatto: la parte con le scritte nasce sul piatto, viene liscia e lucida, e i cambi colore restano nei primi strati.",
+      "Colori misti e sfumature: con più testine (come la U1) ogni colore può essere un misto di due filamenti, a strati sottilissimi alternati, o una sfumatura dal basso verso l'alto. Con l'AMS no: a ogni strato cambierebbe filamento, con tanto spreco.",
     ],
     tool: { to: "/fdm?tab=coaster", label: "Apri il generatore «Portachiavi»" },
     steps: [
@@ -1451,6 +1452,12 @@ export const LESSONS: Lesson[] = [
         options: ["Perché le scritte stanno tutte nei primi strati", "Perché stampa più lento", "Non li riduce"],
         correct: 0,
         explain: "Le scritte a filo sono profonde pochi decimi: con la faccia sul piatto finiscono nei primi strati, poi stampa un colore solo fino in cima.",
+      },
+      {
+        q: "Vuoi le lettere arancioni ma hai solo filamento rosso e giallo, su una stampante con l'AMS. Il misto conviene?",
+        options: ["No: con l'AMS a ogni strato cambierebbe filamento, meglio comprare l'arancione", "Sì, è uguale a una stampante a più testine", "Sì, ma solo con il PETG"],
+        correct: 0,
+        explain: "Il misto alterna i filamenti a ogni strato: con più testine è un cambio di testina, con l'AMS uno spurgo ogni volta. FabCompass lo propone solo sulle stampanti a più testine.",
       },
       {
         q: "Hai una stampante con un solo filamento. Quale scritta si legge comunque?",
@@ -2258,6 +2265,48 @@ export const LESSONS: Lesson[] = [
       },
     ],
     make: "Una scatolina tonda per i gioielli, o il puzzle col nome per un nipote.",
+  },
+  {
+    id: "laser-14",
+    track: "laser",
+    title: "Colori sul metallo con il laser MOPA",
+    minutes: 8,
+    goal: "Trovare i colori del tuo laser MOPA sull'acciaio inox con una griglia di prova e usarli per un'immagine a colori.",
+    learn: [
+      "Il laser MOPA scalda la superficie dell'acciaio inox o del titanio e fa crescere un velo sottilissimo di ossido. A seconda dello spessore lo vedi oro, rosso, viola, blu o verde: è luce che si riflette, come nelle bolle di sapone.",
+      "Lo spessore lo decidono insieme frequenza, durata dell'impulso, velocità, potenza e distanza fra le righe. Le tabelle che si trovano in rete valgono per un'altra macchina: cambiano con la sorgente, la lente, la messa a fuoco e l'acciaio.",
+      "Per questo si parte da una griglia di prova: tanti quadretti con parametri diversi. Quelli belli diventano la tua tavolozza.",
+      "L'immagine poi si riduce ai colori della tavolozza: ogni colore è un livello con i suoi parametri. Vengono meglio disegni e loghi a colori pieni che le foto.",
+      "Funziona solo con i laser MOPA: i diodi e i laser a fibra normale sul metallo fanno solo grigio o nero. Gli occhiali per 1064 nm servono sempre.",
+    ],
+    tool: { to: "/laser?tab=metallo", label: "Apri «Colori sul metallo»" },
+    steps: [
+      "Pulisci con l'alcool un ritaglio dello stesso acciaio inox del lavoro e mettilo a fuoco con cura.",
+      "Apri Laser → «Colori sul metallo», scarica la griglia di prova e incidila con LightBurn o EZCAD, un livello per quadretto.",
+      "Guarda la piastrina alla luce del giorno: tocca in FabCompass i quadretti che ti piacciono e scegli il colore che vedi.",
+      "Carica un disegno a colori pieni, guarda l'anteprima e scarica i file del lavoro.",
+    ],
+    quiz: [
+      {
+        q: "Perché si fa la griglia di prova invece di copiare una tabella da internet?",
+        options: ["Perché il colore cambia con la macchina, la lente, la messa a fuoco e l'acciaio", "Perché le tabelle sono a pagamento", "Perché la griglia fa colori più brillanti"],
+        correct: 0,
+        explain: "Lo stesso numero dà colori diversi su un'altra sorgente o un altro acciaio: la griglia ti dice cosa fa il TUO laser.",
+      },
+      {
+        q: "Con quale laser puoi fare il blu sull'acciaio inox?",
+        options: ["Con un laser a fibra MOPA", "Con un laser a diodo blu", "Con qualsiasi laser, cambiando la velocità"],
+        correct: 0,
+        explain: "Serve poter cambiare la durata dell'impulso: lo fa il MOPA. Diodi e fibre normali sul metallo fanno solo grigio o nero.",
+      },
+      {
+        q: "Hai rifocalizzato male e i colori sono diversi dalla griglia. Cosa fai?",
+        options: ["Rimetto a fuoco come per la griglia, o rifaccio la prova", "Alzo la potenza a caso", "Cambio l'immagine"],
+        correct: 0,
+        explain: "Il colore dipende dall'energia sul punto: con un altro fuoco cambia tutto. Stesse condizioni della prova, stessi colori.",
+      },
+    ],
+    make: "Una medaglietta d'acciaio con un logo a tre colori, o una piastrina con la griglia da appendere vicino al laser.",
   },
   {
     id: "cnc-13",

@@ -1201,3 +1201,78 @@ def _polso_cnc_fields() -> List[dict]:
 
 KINDS["polso"]["fields"] = _polso_cnc_fields()
 BUILDERS["polso"] = build_polso_c
+
+
+# ------------------------------------------------------------ decorazione di Natale
+# (2026-12-11, richiesta dell'utente): stessa sagoma della stampa 3D e del
+# laser, nome o disegno incisi, contorno con la fresa piatta.
+
+def build_decorazione_c(p: dict, ctx: Ctx) -> Design:
+    from ..fdm import makers3d as MK
+    from ..laser.ideas import _img_bytes
+
+    size, th = float(p["size"]), float(p["thickness"])
+    cv = ctx.canvas(size + 18 + 2 * ctx.tool_d, size + 18 + 2 * ctx.tool_d)
+    shape = MK.ornament_shape(cv, p["shape"], size, int(p["seed"]))
+    ring, hole = MK.ornament_hole(cv, shape)
+    body = shape | ring
+    ink = MK.ornament_ink(cv, p, body & ~hole, size, img_bytes=_img_bytes)
+    ops: List[Op] = _text_ops(ink, p["text_mode"], 1.0, min(2.0, th * 0.4), "nome")
+    if p["border"] == "si":
+        rim = C.loops(MK.erode(body & ~MK.dilate(hole, 2.0, cv.cell), 2.0, cv.cell), cv)
+        if rim:
+            ops.append(Op("line", "v", paths=[list(lp) for lp in rim], depth=0.4, label="bordino inciso"))
+    part = body.copy()
+    hole_d = 4.0
+    if hole_d >= ctx.tool_d + 0.3:
+        part &= ~hole
+    else:
+        ys, xs = np.nonzero(hole)
+        cx = (xs.mean() + 0.5) * cv.cell - cv.w / 2
+        cy = cv.h / 2 - (ys.mean() + 0.5) * cv.cell
+        ops.append(Op("line", "v", paths=[[(cx - 1, cy), (cx + 1, cy)], [(cx, cy - 1), (cx, cy + 1)]],
+                      depth=0.3, label="segno per il foro"))
+        ctx.notes.append(f"Il foro per il nastrino (4 mm) è più piccolo della fresa da {ctx.tool_d:g} mm: "
+                         "ho inciso una crocetta, foralo dopo con una punta da 4 mm.")
+    # la fresa tonda non entra negli spazi stretti (fiocco di neve, punte):
+    # il ritaglio li lascia pieni. Si avvisa se la sagoma cambia parecchio.
+    r = ctx.tool_d / 2
+    closed = C.shrink(C.grow(shape, r, cv.cell), r, cv.cell)
+    extra = (closed & ~shape).sum() / max(1, shape.sum())
+    if extra > 0.04:
+        ctx.notes.append(f"La fresa da {ctx.tool_d:g} mm non entra negli spazi più stretti della sagoma, "
+                         "che restano pieni: per un fiocco di neve più traforato fallo più grande o usa una "
+                         "fresa da 2 mm o meno.")
+    if p["chamfer"] == "si":
+        ops.append(_chamfer(part))
+    ops.append(_cut(part, th, label="ritaglio della decorazione"))
+    ctx.notes += [
+        "Usa compensato o legno da 4-6 mm: le decorazioni restano leggere sull'albero.",
+        "Alla fine la decorazione resta attaccata al pannello con qualche ponticello: staccala con un "
+        "cutter e carteggia il segno.",
+        "Le lettere incise si possono riempire di vernice o di colore acrilico, poi si carteggia a filo.",
+    ]
+    return Design(cv, th, ops, part=part)
+
+
+def _decorazione_cnc_fields() -> List[dict]:
+    from ..fdm import makers3d as MK
+    return [
+        _choice("shape", "Forma", "stella", MK.ORNAMENT_SHAPES),
+        *MK.ornament_content_fields("Giulia", "pieno"),
+        _f("size", "Grandezza (mm)", "number", 100, min=50, max=300, step=5),
+        FACE | {"show_if": {"shape": MK.NOT_FLAKE, "content": ["nome"]}},
+        TEXT_MODE,
+        _choice("border", "Bordino inciso", "no", [("si", "Sì"), ("no", "No")]),
+        _f("seed", "Variante del fiocco", "number", 1, min=1, max=999, step=1, show_if={"shape": ["fiocco"]}),
+        TH(5, 3, 20), CHAMFER,
+    ]
+
+
+KINDS["decorazione"] = {
+    "label": "Decorazione di Natale", "group": "Casa",
+    "desc": "Pallina, stella, alberello, cuore o fiocco di neve di legno da appendere, con un nome o un "
+            "disegno inciso.",
+    "fields": _decorazione_cnc_fields(),
+}
+BUILDERS["decorazione"] = build_decorazione_c

@@ -103,3 +103,44 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Colori sul metallo (MetalColorPanel, 2026-12-11) */
+.metal-grid {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.metal-grid th,
+.metal-grid td {
+  padding: 3px;
+  text-align: center;
+  font-weight: 600;
+}
+.metal-cell {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: #b9bcc0;
+  color: #222;
+  font-weight: 700;
+  cursor: pointer;
+}
+.metal-cell.active {
+  outline: 3px solid var(--accent, #e8833a);
+  outline-offset: 1px;
+}
+.metal-palette {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.metal-preview {
+  max-width: 100%;
+  max-height: 420px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  margin-top: 8px;
+  image-rendering: auto;
+}

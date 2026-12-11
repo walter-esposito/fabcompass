@@ -699,6 +699,24 @@
 .mix-tools > span {
   flex-basis: 100%;
 }
+.mix-tools > .legend-item {
+  flex-basis: auto;
+}
+/* Colori misti per pezzo (PartMix, 2026-12-11) */
+.part-mix {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+.part-mix-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.part-mix-head .mix-swatch {
+  width: 28px;
+  height: 28px;
+}
 
 /* Calibrazioni guidate (2026-11-21) */
 .calib-row { flex-wrap: wrap; gap: 12px; }

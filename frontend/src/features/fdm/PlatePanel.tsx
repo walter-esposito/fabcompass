@@ -487,6 +487,7 @@ export default function PlatePanel() {
                     : t("Aspetta l'anteprima dei piatti.")
               }
               colors={cur.colors.length > 1 && !cur.pause ? cur.colors : null}
+              colorMix={!cur.pause}
               colorNote={t("Stampa a {{n}} colori: carica i filamenti negli slot da 1 a {{n}}, nell'ordine qui sopra.", { n: cur.colors.length })}
               colorLabels={cur.colors.map((_c, i) =>
                 t("filamento {{n}}", { n: i + 1 }),
