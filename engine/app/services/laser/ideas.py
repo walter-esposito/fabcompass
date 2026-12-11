@@ -1408,3 +1408,66 @@ KINDS["mappa_citta"] = {
     ],
 }
 BUILDERS["mappa_citta"] = build_mappa_citta
+
+
+# ------------------------------------------------------------ quadrante da polso (2026-12-11)
+
+
+def build_polso_l(p: dict, ctx: Ctx) -> R.Program:
+    """Stesso quadrante della stampa 3D: indici e immagine incisi a righe,
+    il motivo dello sfondo a vettori (linee nitide anche a 0,1 mm)."""
+    from ..fdm import makers3d as MK
+
+    D = float(p["size"])
+    cv = Canvas(D + 4, D + 4, ctx.cell, margin=3.0)
+    body, marks, holes, warn = MK.watch_parts(cv, p)
+    lines, img = MK.watch_decor(cv, D, p, body, marks, holes, step=0.5, gap=0.3, edge=0.4,
+                                img_bytes=_img_bytes)
+    disc = body & ~holes
+    engrave = disc & (marks | img)
+    x_left, y_top = -cv.w / 2, cv.h / 2
+    ops: List[object] = []
+    rows = R.mask_to_rows(engrave, cv.cell, x_left, y_top, ctx.ep, ctx.es) if engrave.any() else []
+    if rows:
+        rows.sort(key=lambda r: -r[0][1])
+        ops.append(R.RasterOp(R.merge_rows(rows), "incisione"))
+    if lines:
+        ops.append(R.VectorOp(lines, ctx.ep, ctx.es, 1, "motivo dello sfondo", "line"))
+    c = ctx.cut()
+    if c:
+        cp, cs_, passes = c
+        grown = dilate(disc, ctx.kerf / 2, cv.cell) if ctx.kerf > 0 else disc
+        loops = R.mask_contours(grown, cv.cell, x_left, y_top)
+        ops.append(R.VectorOp(R.order_cuts(loops), cp, cs_, passes, "taglio", "cut"))
+        ctx.notes.append("Per un quadrante tagliato serve materiale sottile (0,3-0,8 mm): impiallacciatura "
+                         "di legno, cartoncino o pelle sottile. Il compensato da 3 mm è troppo spesso per "
+                         "stare sotto le lancette.")
+    else:
+        ctx.notes.append("Sul metallo il laser a diodo incide soltanto: usa un quadrante grezzo già forato "
+                         f"da {D:g} mm (si trovano per NH35/NH36) o un disco anodizzato, e centralo bene "
+                         "con il contorno prima di incidere. La finestra della data va poi aperta a mano.")
+    ctx.notes += [
+        "Il quadrante non ha i piedini: si fissa sul movimento con i bollini biadesivi per quadranti "
+        "(«dial dots»).",
+        "Foro centrale e finestra della data cambiano da un movimento all'altro: prova prima su un "
+        "cartoncino, appoggialo sul movimento e correggi le misure fra le impostazioni avanzate.",
+        "Il motivo dello sfondo sono linee sottili: se si vedono poco, abbassa la velocità o fai una "
+        "seconda passata.",
+    ] + warn
+    if not ops:
+        raise ValueError("Non c'è niente da incidere o tagliare.")
+    return R.Program(ops, ctx.notes).moved_to_origin()
+
+
+def _polso_laser_fields() -> List[dict]:
+    from ..fdm import makers3d as MK
+    return MK.WATCH_BASE_FIELDS + MK.decor_fields() + MK.WATCH_ADV_FIELDS
+
+
+KINDS["polso"] = {
+    "label": "Quadrante per orologio da polso", "group": "Idee",
+    "desc": "Quadrante da 28,5 mm (movimenti NH35/NH36) con indici, scritte, uno sfondo a raggi, onde o "
+            "quadretti o una tua immagine: inciso su alluminio anodizzato o tagliato da materiale sottile.",
+    "fields": _polso_laser_fields(),
+}
+BUILDERS["polso"] = build_polso_l

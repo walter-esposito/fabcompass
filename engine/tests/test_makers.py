@@ -106,6 +106,77 @@ def test_quadrante_polso_sottile_con_foro_e_data():
     assert len(m.parts) == 1 and _solid(m)[0].extents[2] == pytest.approx(0.8, abs=0.01)
 
 
+def _logo_b64():
+    import base64
+    import io
+
+    from PIL import Image, ImageDraw
+    im = Image.new("L", (120, 120), 255)
+    ImageDraw.Draw(im).polygon([(60, 5), (115, 60), (60, 115), (5, 60)], fill=0)
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return base64.b64encode(b.getvalue()).decode()
+
+
+@pytest.mark.parametrize("decor", ["raggi", "cerchi", "onde", "quadretti", "righe", "immagine"])
+def test_quadrante_polso_sfondi(decor):
+    """Ogni sfondo scava l'ultimo strato (meno volume del liscio) e resta chiuso;
+    nel colore degli indici passa al secondo pezzo."""
+    extra = {"decor_img": _logo_b64()} if decor == "immagine" else {}
+    plain = _solid(S.build("polso", {}, preview=True))
+    m = S.build("polso", {"decor": decor, **extra}, preview=True)
+    t = _solid(m)
+    assert all(x.is_watertight for x in t)
+    assert t[0].volume < plain[0].volume - 1.0
+    assert t[1].volume == pytest.approx(plain[1].volume, rel=0.02)
+    m = S.build("polso", {"decor": decor, "decor_color": "colore", **extra}, preview=True)
+    assert _solid(m)[1].volume > plain[1].volume + 1.0
+
+
+def test_sfondo_lontano_da_indici_e_foro():
+    from app.services.fdm import makers3d as MK
+    from app.services.fdm.signs3d import Canvas, dilate
+    cv = Canvas(30, 30, 0.05, margin=2)
+    p = {"size": 28.5, "style": "bastoncini", "face": "pieno", "hole": 2.5, "date": "3", "date_r": 10.8,
+         "decor": "raggi"}
+    body, marks, holes, _ = MK.watch_parts(cv, p)
+    lines, img = MK.watch_decor(cv, 28.5, p, body, marks, holes, step=1.3, gap=0.5, edge=0.6)
+    assert lines and not img.any()
+    ink = MK.draw_paths(cv, lines, 0.1)
+    assert not (ink & dilate(marks, 0.4, cv.cell)).any()
+    assert not (ink & dilate(holes, 0.6, cv.cell)).any()
+    assert not (ink & ~body).any()
+
+
+def test_quadrante_polso_laser():
+    from app.main import MACHINES
+    from app.services.laser import ideas as LI
+    md = MACHINES["mecpow_x5pro"].model_dump()
+    prog = LI.build("polso", {"decor": "onde", "date": "3"}, md, "alluminio_anod")
+    labels = [getattr(o, "label", "") for o in prog.ops]
+    assert labels == ["incisione", "motivo dello sfondo"]              # metallo: niente taglio
+    x0, y0, x1, y1 = prog.bounds()
+    assert x1 - x0 < 28.5 and y1 - y0 < 28.5
+    prog = LI.build("polso", {"decor": "immagine", "decor_img": _logo_b64()}, md, "cartoncino")
+    labels = [getattr(o, "label", "") for o in prog.ops]
+    assert labels == ["incisione", "taglio"]
+    x0, y0, x1, y1 = prog.bounds()
+    assert x1 - x0 == pytest.approx(28.5, abs=0.4)
+
+
+def test_quadrante_polso_cnc_fresa_grande_e_piccola():
+    from app.services.cnc import ideas as CI
+    from test_cnc_cam import MAKERA
+    r = CI.build("polso", {"decor": "raggi", "date": "3"}, MAKERA, "alluminio", 3.175)
+    assert [s["tool"] for s in r["steps"]] == ["v", "flat"]
+    assert any("crocetta" in n for n in r["notes"]) and any("contorno" in n for n in r["notes"])
+    assert any("motivo dello sfondo" in w for w in r["steps"][0]["what"])
+    r = CI.build("polso", {"decor": "quadretti", "date": "3"}, MAKERA, "alluminio", 0.8)
+    assert not any("crocetta" in n for n in r["notes"])
+    assert any("angoli tondi" in n for n in r["notes"])
+    assert all(s["stock"][0] < 45 for s in r["steps"])
+
+
 def test_campionario_ha_cinque_gradini():
     m = S.build("campionario", {}, preview=True)
     v = m.parts[0].mesh[0]

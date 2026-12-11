@@ -1116,3 +1116,88 @@ KINDS["mappa"] = {
     ],
 }
 BUILDERS["mappa"] = build_mappa_c
+
+
+# ------------------------------------------------------------ quadrante da polso (2026-12-11)
+
+
+def build_polso_c(p: dict, ctx: Ctx) -> Design:
+    """Quadrante in alluminio, ottone o legno sottile: indici con la V,
+    motivo dello sfondo a linee con la V (poco profondo), ritaglio con la
+    fresa piatta. Foro e finestra solo se la fresa ci entra, altrimenti un
+    segno da seguire a mano."""
+    from ..fdm import makers3d as MK
+    from ..laser.ideas import _img_bytes
+
+    D, th = float(p["size"]), float(p["thickness"])
+    cv = ctx.canvas(D + 6, D + 6)
+    body, marks, holes, warn = MK.watch_parts(cv, p)
+    lines, img = MK.watch_decor(cv, D, p, body, marks, holes, step=0.8, gap=0.4, edge=0.6,
+                                img_bytes=_img_bytes)
+    disc = body & ~holes
+    ops: List[Op] = []
+    if (disc & marks).any():
+        ops.append(Op("vcarve", "v", mask=disc & marks, depth=float(p["mark_depth"]), label="indici e scritte"))
+    if img.any():
+        ops.append(Op("vcarve", "v", mask=img, depth=float(p["mark_depth"]) * 0.6, label="immagine dello sfondo"))
+    dd = float(p["decor_depth"])
+    if lines:
+        ops.append(Op("line", "v", paths=lines, depth=dd, label="motivo dello sfondo"))
+    # foro e finestra: solo se la fresa piatta ci entra
+    hole_d = float(p["hole"])
+    part = body.copy()
+    guides: List[List[Point]] = []
+    if hole_d >= ctx.tool_d + 0.3:
+        part &= ~cv.circles([(0.0, 0.0, hole_d / 2)])
+    else:
+        guides += [[(-0.8, 0.0), (0.8, 0.0)], [(0.0, -0.8), (0.0, 0.8)]]
+        ctx.notes.append(f"Il foro centrale da {hole_d:g} mm è più piccolo della fresa da {ctx.tool_d:g} mm: "
+                         f"ho inciso una crocetta al centro, foralo dopo con una punta da {hole_d:g} mm.")
+    win = holes & ~cv.circles([(0.0, 0.0, hole_d / 2 + 0.05)])
+    if win.any():
+        if ctx.tool_d <= 1.0:
+            part &= ~win
+            ctx.notes.append("La finestra della data esce con gli angoli tondi come la fresa: se serve, "
+                             "squadrali con una limetta.")
+        else:
+            lps = C.loops(win, cv)
+            guides += [list(lp) for lp in lps]
+            ctx.notes.append(f"La finestra della data è troppo piccola per la fresa da {ctx.tool_d:g} mm: "
+                             "ho inciso il contorno, aprila con un trapanino e una limetta (o usa una "
+                             "fresa da 1 mm).")
+    if guides:
+        ops.append(Op("line", "v", paths=guides, depth=0.15, label="segni per foro e finestra"))
+    ops.append(_cut(part, th, label="ritaglio del quadrante"))
+    ctx.notes += [
+        "Fissa bene il foglio sottile (nastro biadesivo su un piano spianato): il motivo dello sfondo è "
+        f"profondo solo {dd:g} mm, se il foglio non è piano viene a tratti.",
+        "Prima di tutto rifai lo zero Z sulla superficie del foglio, vicino al centro del quadrante.",
+        "Il quadrante non ha i piedini: si fissa sul movimento con i bollini biadesivi per quadranti "
+        "(«dial dots»). Gli indici incisi si possono riempire di vernice o di pasta luminescente.",
+        f"Spesso {th:g} mm: un quadrante di metallo vero è circa 0,4 mm. Più è spesso, più si avvicina "
+        "alle lancette: controlla prima di chiudere la cassa.",
+    ] + warn
+    return Design(cv, th, ops, part=part)
+
+
+KINDS["polso"] = {
+    "label": "Quadrante per orologio da polso", "group": "Casa",
+    "desc": "Quadrante da 28,5 mm (movimenti NH35/NH36) in alluminio, ottone o legno sottile, con indici "
+            "incisi con la fresa a V e uno sfondo a raggi, onde, quadretti o una tua immagine.",
+    "fields": None,     # riempiti sotto (servono i campi della stampa 3D)
+}
+
+
+def _polso_cnc_fields() -> List[dict]:
+    from ..fdm import makers3d as MK
+    return MK.WATCH_BASE_FIELDS + MK.decor_fields() + [
+        _f("thickness", "Spessore del foglio (mm)", "number", 1.5, min=0.4, max=6, step=0.1),
+        _f("mark_depth", "Profondità degli indici (mm)", "number", 0.3, min=0.05, max=1.5, step=0.05,
+           advanced=True),
+        _f("decor_depth", "Profondità del motivo (mm)", "number", 0.1, min=0.02, max=0.5, step=0.01,
+           advanced=True, show_if={"decor": MK.PATTERNS}),
+    ] + MK.WATCH_ADV_FIELDS
+
+
+KINDS["polso"]["fields"] = _polso_cnc_fields()
+BUILDERS["polso"] = build_polso_c

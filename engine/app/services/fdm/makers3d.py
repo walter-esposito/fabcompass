@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -217,6 +217,17 @@ WATCH_STYLES = [("bastoncini", "Bastoncini"), ("quattro", "12, 3, 6, 9 e bastonc
 WATCH_DATES = [("no", "Nessuna"), ("3", "A ore 3 (NH35/NH36 normale)"), ("430", "A ore 4 e mezza")]
 
 
+def _capsule(cv: Canvas, p0: Pt, p1: Pt, w: float) -> np.ndarray:
+    """Bastoncino con le punte tonde come sagoma piena (le linee spesse di
+    Pillow in obliquo escono a «osso» con le celle grandi del laser)."""
+    (x0, y0), (x1, y1) = p0, p1
+    a = math.atan2(y1 - y0, x1 - x0)
+    r = w / 2
+    pts = [(x1 + r * math.cos(a + t), y1 + r * math.sin(a + t)) for t in np.linspace(-math.pi / 2, math.pi / 2, 12)]
+    pts += [(x0 + r * math.cos(a + t), y0 + r * math.sin(a + t)) for t in np.linspace(math.pi / 2, 3 * math.pi / 2, 12)]
+    return cv.polygon(pts)
+
+
 def watch_face(cv: Canvas, D: float, style: str, face: str, top: str, bottom: str,
                hole_d: float, date: str, date_r: float
                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, List[str]]:
@@ -257,9 +268,9 @@ def watch_face(cv: Canvas, D: float, style: str, face: str, top: str, bottom: st
             if big and h == 0 and style == "bastoncini":
                 for off in (-0.75, 0.75):   # a ore 12 due bastoncini affiancati
                     ox, oy = off * wd * sa, -off * wd * ca
-                    marks |= cv.stroke([(r0 * ca + ox, r0 * sa + oy), (r_out * ca + ox, r_out * sa + oy)], wd)
+                    marks |= _capsule(cv, (r0 * ca + ox, r0 * sa + oy), (r_out * ca + ox, r_out * sa + oy), wd)
             else:
-                marks |= cv.stroke([(r0 * ca, r0 * sa), (r_out * ca, r_out * sa)], wd)
+                marks |= _capsule(cv, (r0 * ca, r0 * sa), (r_out * ca, r_out * sa), wd)
     for txt, y, campo in ((top, R * 0.38, "Scritta in alto"), (bottom, -R * 0.36, "Scritta in basso")):
         if txt.strip():
             t = check_text(txt, face, campo)
@@ -272,42 +283,214 @@ def watch_face(cv: Canvas, D: float, style: str, face: str, top: str, bottom: st
     return body, marks, holes, warn
 
 
-WATCH_FIELDS = [
+# Sfondo del quadrante (2026-12-11, richiesta dell'utente): motivi come
+# quelli dei quadranti veri (soleil, guilloché, clous de Paris) o
+# un'immagine. I motivi sono linee (polilinee in mm): la stampante le scava
+# nell'ultimo strato, il laser le incide a vettori, la CNC le segue con la
+# fresa a V. Lo stesso disegno per i tre processi.
+
+WATCH_DECORS = [("liscio", "Liscio"), ("raggi", "Raggi (soleil)"), ("cerchi", "Cerchi concentrici"),
+                ("onde", "Onde (guilloché)"), ("quadretti", "Quadretti (clous de Paris)"),
+                ("righe", "Righe"), ("immagine", "Un'immagine mia")]
+PATTERNS = [k for k, _ in WATCH_DECORS if k not in ("liscio", "immagine")]
+DECOR_DENSITY = {"fitto": 0.75, "normale": 1.0, "largo": 1.4}
+
+
+def _ring(r: float, wob: float = 0.0, k: int = 0, ph: float = 0.0) -> List[Pt]:
+    n = max(48, int(2 * math.pi * r / 0.25))
+    t = np.linspace(0, 2 * math.pi, n + 1)
+    rr = r + wob * np.sin(k * t + ph)
+    return list(zip((rr * np.cos(t)).tolist(), (rr * np.sin(t)).tolist()))
+
+
+def decor_paths(D: float, kind: str, step: float) -> List[List[Pt]]:
+    """Linee del motivo su tutto il disco (poi si tagliano con clip_paths)."""
+    R = D / 2 + step
+    out: List[List[Pt]] = []
+    if kind == "raggi":
+        r0 = max(2.0, R * 0.12)
+        n0 = max(8, int(2 * math.pi * r0 / step))
+        lv = max(0, int(math.log2(R / r0)))
+        n = n0 * 2 ** lv
+        for j in range(n):
+            k = next(i for i in range(lv + 1) if j % (2 ** (lv - i)) == 0)
+            a = 2 * math.pi * j / n
+            r = r0 * 2 ** k
+            out.append([(r * math.cos(a), r * math.sin(a)), (R * math.cos(a), R * math.sin(a))])
+    elif kind == "cerchi":
+        r = step * 1.5
+        while r < R:
+            out.append(_ring(r))
+            r += step
+    elif kind == "onde":
+        r, i = step * 3.0, 0
+        while r < R:
+            k = max(6, int(round(2 * math.pi * r / (step * 4.5))))
+            out.append(_ring(r, step * 0.28, k, i * 0.35))
+            r += step
+            i += 1
+    elif kind in ("quadretti", "righe"):
+        dirs = [45.0, -45.0] if kind == "quadretti" else [90.0]
+        s = step * (1.6 if kind == "quadretti" else 1.0)
+        for deg in dirs:
+            a = math.radians(deg)
+            ux, uy = math.cos(a), math.sin(a)
+            nx_, ny_ = -uy, ux
+            o = -R
+            while o <= R:
+                out.append([(o * nx_ - R * ux, o * ny_ - R * uy), (o * nx_ + R * ux, o * ny_ + R * uy)])
+                o += s
+    return out
+
+
+def clip_paths(paths: List[List[Pt]], allowed: np.ndarray, cv: Canvas, keep: float = 0.2
+               ) -> List[List[Pt]]:
+    """Pezzi delle linee che cadono dentro la maschera (campionate fitte,
+    poi un punto ogni ~keep mm)."""
+    out: List[List[Pt]] = []
+    ds = cv.cell * 0.7
+    for pth in paths:
+        pts = np.asarray(pth, float)
+        dense = [pts[:1]]
+        for p0, p1 in zip(pts[:-1], pts[1:]):
+            n = max(1, int(math.ceil(float(np.hypot(*(p1 - p0))) / ds)))
+            dense.append(p0 + (p1 - p0) * (np.arange(1, n + 1)[:, None] / n))
+        q = np.concatenate(dense)
+        cx = np.floor((q[:, 0] + cv.w / 2) / cv.cell).astype(int)
+        cy = np.floor((cv.h / 2 - q[:, 1]) / cv.cell).astype(int)
+        ok = (cx >= 0) & (cx < cv.nx) & (cy >= 0) & (cy < cv.ny)
+        ins = np.zeros(len(q), bool)
+        ins[ok] = allowed[cy[ok], cx[ok]]
+        edges = np.flatnonzero(np.diff(np.r_[0, ins.astype(np.int8), 0]))
+        every = max(1, int(keep / ds))
+        for s, e in zip(edges[::2], edges[1::2]):
+            if (e - s) * ds < 0.4:
+                continue
+            idx = list(range(s, e - 1, every)) + [e - 1]
+            out.append([(float(q[i, 0]), float(q[i, 1])) for i in idx])
+    return out
+
+
+def draw_paths(cv: Canvas, paths: List[List[Pt]], width: float) -> np.ndarray:
+    wp = max(1, int(round(width / cv.cell)))
+    r = width / 2 / cv.cell
+
+    def fn(d):
+        for pth in paths:
+            px = [cv.px(x, y) for x, y in pth]
+            d.line(px, fill=255, width=wp, joint="curve")
+            for x, y in (px[0], px[-1]):
+                d.ellipse([x - r, y - r, x + r, y + r], fill=255)
+    return cv.draw(fn)
+
+
+def decor_image(cv: Canvas, D: float, data: bytes) -> np.ndarray:
+    """Disegno o logo (nero su bianco o PNG trasparente) dentro il giro degli indici."""
+    from PIL import Image
+
+    from . import cutout
+    ink = cutout.ink_mask(data)
+    rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
+    if rows.size == 0:
+        raise ValueError("Nell'immagine dello sfondo non trovo niente di scuro: usa un disegno nero "
+                         "su fondo bianco (o un PNG trasparente).")
+    ink = ink[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    h, w = ink.shape
+    diag = 2 * D / 2 * 0.66
+    s = diag / math.hypot(w, h)                     # mm per pixel dell'immagine
+    W, H = w * s, h * s
+    nx, ny = max(1, int(round(W / cv.cell))), max(1, int(round(H / cv.cell)))
+    part = np.asarray(Image.fromarray(ink.astype(np.uint8) * 255).resize((nx, ny), Image.BILINEAR)) > 127
+    out = cv.blank()
+    c0, r0 = (int(round(v)) for v in cv.px(-W / 2, H / 2))
+    rs, cs_ = slice(max(0, r0), min(cv.ny, r0 + ny)), slice(max(0, c0), min(cv.nx, c0 + nx))
+    out[rs, cs_] = part[rs.start - r0:rs.stop - r0, cs_.start - c0:cs_.stop - c0]
+    return out
+
+
+def watch_decor(cv: Canvas, D: float, p: dict, body: np.ndarray, marks: np.ndarray,
+                holes: np.ndarray, step: float, gap: float, edge: float, img_bytes=None
+                ) -> Tuple[List[List[Pt]], np.ndarray]:
+    """(linee del motivo, maschera dell'immagine), gia' tenute lontane da
+    bordo, indici, scritte, foro e finestra."""
+    kind = p.get("decor", "liscio")
+    allowed = erode(body, edge, cv.cell) & ~dilate(marks, gap, cv.cell) & ~dilate(holes, gap + 0.3, cv.cell)
+    if kind == "immagine":
+        data = img_bytes(p, "decor_img") if img_bytes else None
+        if not data:
+            raise ValueError("Carica l'immagine per lo sfondo.")
+        return [], decor_image(cv, D, data) & allowed
+    if kind not in PATTERNS:
+        return [], cv.blank()
+    st = step * DECOR_DENSITY.get(p.get("decor_step", "normale"), 1.0)
+    return clip_paths(decor_paths(D, kind, st), allowed, cv), cv.blank()
+
+
+def decor_fields() -> List[dict]:
+    return [
+        _choice("decor", "Sfondo", "liscio", WATCH_DECORS),
+        _f("decor_img", "Immagine dello sfondo (disegno nero su bianco)", "image", "", assist="disegno",
+           required=True, show_if={"decor": ["immagine"]}),
+        _choice("decor_step", "Righe del motivo", "normale",
+                [("fitto", "Fitte"), ("normale", "Normali"), ("largo", "Larghe")],
+                show_if={"decor": PATTERNS}),
+    ]
+
+
+WATCH_BASE_FIELDS = [
     _f("size", "Diametro del quadrante (mm)", "number", 28.5, min=20, max=45, step=0.1),
     _choice("style", "Indici", "bastoncini", WATCH_STYLES),
     _f("top", "Scritta in alto (facoltativa)", "text", "", max=14),
     _f("bottom", "Scritta in basso (facoltativa)", "text", "", max=16),
     _f("face", "Carattere", FONT_FIELD, "pieno"),
     _choice("date", "Finestra della data", "no", WATCH_DATES),
-    _choice("marks", "Indici e scritte", "colore", [("colore", "A filo, in un secondo colore"),
-                                                   ("incisi", "Incisi (un colore solo)")]),
-    _choice("thickness", "Spessore", "0.6", [("0.6", "0,6 mm (consigliato)"), ("0.8", "0,8 mm"),
-                                            ("1.0", "1 mm")], advanced=True),
+]
+WATCH_ADV_FIELDS = [
     _f("hole", "Foro centrale (mm)", "number", 2.5, min=1.2, max=5, step=0.1, advanced=True),
     _f("date_r", "Distanza della finestra dal centro (mm)", "number", 10.8, min=6, max=18, step=0.1,
        advanced=True, show_if={"date": ["3", "430"]}),
 ]
+WATCH_FIELDS = WATCH_BASE_FIELDS + decor_fields() + [
+    _choice("marks", "Indici e scritte", "colore", [("colore", "A filo, in un secondo colore"),
+                                                   ("incisi", "Incisi (un colore solo)")]),
+    _choice("decor_color", "Lo sfondo", "inciso", [("inciso", "Inciso"), ("colore", "Nel colore degli indici")],
+            show_if={"marks": ["colore"], "decor": [k for k, _ in WATCH_DECORS if k != "liscio"]}),
+    _choice("thickness", "Spessore", "0.6", [("0.6", "0,6 mm (consigliato)"), ("0.8", "0,8 mm"),
+                                            ("1.0", "1 mm")], advanced=True),
+] + WATCH_ADV_FIELDS
+
+
+def watch_parts(cv: Canvas, p: dict):
+    """watch_face con i campi dell'idea."""
+    return watch_face(cv, float(p["size"]), p["style"], p["face"], p.get("top", ""), p.get("bottom", ""),
+                      float(p["hole"]), p["date"], float(p.get("date_r", 10.8)))
 
 
 def build_polso(p: dict, colors: List[str], preview: bool) -> S.Model:
+    from .ideas3d import _img
+
     ctx = _Ctx(0)
     D = float(p["size"])
     cell = 0.05 if preview else 0.03
     cv = Canvas(D + 2, D + 2, cell, margin=2.0)
-    body, marks, holes, warn = watch_face(cv, D, p["style"], p["face"], p.get("top", ""),
-                                          p.get("bottom", ""), float(p["hole"]), p["date"],
-                                          float(p.get("date_r", 10.8)))
+    body, marks, holes, warn = watch_parts(cv, p)
+    lines, img = watch_decor(cv, D, p, body, marks, holes, step=1.3, gap=0.5, edge=0.6,
+                             img_bytes=lambda q, k: _img(q, k))
+    deco = img | (draw_paths(cv, lines, 0.45) if lines else cv.blank())
     th = float(p["thickness"])
     disc = body & ~holes
     z1 = th - WATCH_TOP
     inlay = p["marks"] == "colore"
-    m = disc & marks
+    deco_col = inlay and p.get("decor_color") == "colore"
+    deco &= disc & ~marks
+    top2 = disc & (marks | (deco if deco_col else False))       # secondo colore nell'ultimo strato
+    dig = disc & (marks | deco)                                 # tutto quello che non e' quadrante
     plate = _to_mf(extrude(disc, 0, th, cv))
-    if m.any():
-        plate = plate - _to_mf(extrude(m, z1, th + 0.05, cv))
+    if dig.any():
+        plate = plate - _to_mf(extrude(dig, z1, th + 0.05, cv))
     parts = [Part("Quadrante", 0, _from_mf(plate))]
-    if inlay:
-        parts.append(Part("Indici", 1, extrude(disc & marks, z1, th, cv)))
+    if inlay and top2.any():
+        parts.append(Part("Indici", 1, extrude(top2, z1, th, cv)))
     ctx.notes += [
         "Il quadrante non ha i piedini: si fissa sul movimento con i bollini biadesivi per quadranti "
         "(«dial dots»), come si fa spesso nei mod.",
@@ -326,13 +509,15 @@ def build_polso(p: dict, colors: List[str], preview: bool) -> S.Model:
     else:
         ctx.notes.append(f"Indici e scritte sono incisi profondi {WATCH_TOP:.1f} mm: puoi riempirli "
                          "con un pennarello a vernice e pulire la superficie.")
+    if deco.any() and not deco_col:
+        ctx.notes.append("Lo sfondo è inciso nell'ultimo strato (0,2 mm): si vede quando la luce lo "
+                         "prende di lato, come i quadranti veri. Con la stiratura attiva resta più netto.")
     if p["date"] == "430":
         ctx.notes.append("Con la finestra a ore 4 e mezza i numeri della data si leggono inclinati: "
                          "è normale nei movimenti montati con la corona a ore 4.")
     ctx.notes += warn
-    view = _view_masks(cv, [(0, disc), (1, disc & marks)])
+    view = _view_masks(cv, [(0, disc), (1, top2)])
     return _model(parts, colors, ["Quadrante", "Indici"], ctx.notes, view)
-
 
 def _view_masks(cv: Canvas, layers):
     view = np.full((cv.ny, cv.nx), -1, np.int8)
@@ -565,7 +750,8 @@ NEW_KINDS: Dict[str, dict] = {
     "polso": {
         "label": "Quadrante per orologio da polso", "group": "Arredo e luci",
         "desc": "Quadrante sottile per un orologio da polso (di serie 28,5 mm, per i movimenti NH35/NH36) "
-                "con indici, scritte e la finestra della data.",
+                "con indici, scritte, uno sfondo a raggi, onde o quadretti (o una tua immagine) e la finestra "
+                "della data.",
         "colors": [("Quadrante", "#1c2833"), ("Indici", "#f4f1ea")],
         "fields": WATCH_FIELDS,
     },

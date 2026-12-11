@@ -638,7 +638,7 @@ def main() -> None:
     jobs.update({
         "fdm-ingranaggi": F("ingranaggi", {"what": "base"}, az=-30, el=40),
         "fdm-orologio": F("orologio", {"size": 160}, el=55),
-        "fdm-polso": F("polso", {"style": "quattro", "top": "MAKER", "date": "3"}, el=55),
+        "fdm-polso": F("polso", {"style": "quattro", "top": "MAKER", "date": "3", "decor": "raggi"}, el=55),
         "fdm-dado": F("dado", {}, az=-35, el=30),
         "fdm-campionario": F("campionario", {}, az=-25, el=40),
         "fdm-decorazione": F("decorazione", {"shape": "stella"}, el=45),
@@ -649,12 +649,14 @@ def main() -> None:
         "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
         "laser-ingranaggi": Lz("ingranaggi", {}),
         "laser-orologio": Lz("orologio", {"size": 160, "style": "romani"}),
+        "laser-polso": Lz("polso", {"decor": "raggi", "decor_step": "largo", "style": "romani"}, material="alluminio_anod"),
         "laser-decorazione": Lz("decorazione", {"shape": "fiocco"}),
         "laser-puzzle-nome": Lz("puzzle_nome", {"backing": "no"}),
         "laser-scatola-cerniera": Lz("scatola_cerniera", {"width": 90, "depth": 70, "height": 50}),
         "laser-mappa": Lz("mappa_citta", {"size_km": 1.5, "size": 140}),
         "cnc-ingranaggi": Cn("ingranaggi", {}),
         "cnc-orologio": Cn("orologio", {"size": 170}),
+        "cnc-polso": Cn("polso", {"decor": "onde", "top": "MAKER"}, tool_d=1.0),
         "cnc-intarsio": Cn("intarsio", {"shape": "stella"}),
         "cnc-mappa": Cn("mappa", {"width": 140}),
     })
