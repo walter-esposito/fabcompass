@@ -638,6 +638,7 @@ def main() -> None:
     jobs.update({
         "fdm-ingranaggi": F("ingranaggi", {"what": "base"}, az=-30, el=40),
         "fdm-orologio": F("orologio", {"size": 160}, el=55),
+        "fdm-polso": F("polso", {"style": "quattro", "top": "MAKER", "date": "3"}, el=55),
         "fdm-dado": F("dado", {}, az=-35, el=30),
         "fdm-campionario": F("campionario", {}, az=-25, el=40),
         "fdm-decorazione": F("decorazione", {"shape": "stella"}, el=45),

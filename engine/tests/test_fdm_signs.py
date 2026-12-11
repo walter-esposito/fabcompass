@@ -150,7 +150,7 @@ def client():
 
 def test_api_tipi_e_anteprima(client):
     kinds = client.get("/api/fdm/retro/kinds").json()["kinds"]
-    assert [k["id"] for k in kinds] == list(S.KINDS) and len(kinds) == 34  # + stencil, rilievo, oggetto3d (2026-11-23), pupazzetto (2026-12-01), mattoncino e pezzo_catalogo (2026-12-04), 10 generatori (2026-12-10)
+    assert [k["id"] for k in kinds] == list(S.KINDS) and len(kinds) == 35  # + stencil, rilievo, oggetto3d (2026-11-23), pupazzetto (2026-12-01), mattoncino e pezzo_catalogo (2026-12-04), 10 generatori (2026-12-10), quadrante da polso (2026-12-11)
     neon = kinds[0]
     face = next(f for f in neon["fields"] if f["key"] == "face")
     assert face["type"] == "choice" and ["corsivo", "Corsivo"] in face["options"]

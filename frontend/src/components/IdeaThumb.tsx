@@ -33,6 +33,7 @@ const THUMBS: Record<string, Record<string, string>> = {
     tool_strati: "tool-strati",
     ingranaggi: "fdm-ingranaggi",
     orologio: "fdm-orologio",
+    polso: "fdm-polso",
     dado: "fdm-dado",
     campionario: "fdm-campionario",
     decorazione: "fdm-decorazione",

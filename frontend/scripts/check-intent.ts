@@ -28,6 +28,8 @@ const CASES: [string, string, string?][] = [
   ["organizzare gli attrezzi in officina", "cnc-attrezzi"],
   ["sfumatura arcobaleno", "fdm-misto"],
   ["qr del wifi", "fdm-qr"],
+  ["quadrante per il mio orologio da polso seiko", "fdm-polso"],
+  ["orologio da parete per la cucina", "fdm-orologio"],
   ["segnalibro per mia figlia", "laser-segnalibro"],
   ["un timbro col logo", "fdm-timbro"],
   ["scrita incisa su legno", "laser-scritta"],

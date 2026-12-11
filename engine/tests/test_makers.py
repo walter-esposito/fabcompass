@@ -81,6 +81,31 @@ def test_idee_fdm_nuove_chiuse(kind, params):
     assert m.notes
 
 
+def test_quadrante_polso_sottile_con_foro_e_data():
+    """Disco da 28,5 x 0,6 mm; indici a filo nell'ultimo strato; foro e finestra della data passanti."""
+    from app.services.fdm.parametric3d import _to_mf
+    m = S.build("polso", {"date": "3", "top": "MAKER"}, preview=False)
+    dial, ind = _solid(m)
+    assert dial.is_watertight and ind.is_watertight
+    assert dial.extents[0] == pytest.approx(28.5, abs=0.1) and dial.extents[2] == pytest.approx(0.6, abs=0.01)
+    assert ind.bounds[0][2] == pytest.approx(0.4, abs=0.01) and ind.bounds[1][2] == pytest.approx(0.6, abs=0.01)
+    # indici e quadrante non si compenetrano: nell'ultimo strato si completano
+    sec = _to_mf(m.parts[0].mesh).slice(0.5)
+    assert (sec ^ _to_mf(m.parts[1].mesh).slice(0.5)).area() < 0.05
+    low = _to_mf(m.parts[0].mesh).slice(0.2)
+    disc = math.pi * 14.25 ** 2
+    hole = math.pi * 1.25 ** 2
+    assert disc - low.area() == pytest.approx(hole + 2.6 * 2.2, rel=0.1)
+    # a ore 3 c'è la finestra e non l'indice
+    import manifold3d as mf
+    box = mf.CrossSection.square((2.6, 2.2)).translate((10.8 - 1.3, -1.1))
+    assert (low ^ box).area() < 0.2
+    assert (_to_mf(m.parts[1].mesh).slice(0.5) ^ box).area() < 0.01
+    # incisi: un pezzo solo, con gli indici scavati
+    m = S.build("polso", {"marks": "incisi", "thickness": "0.8"}, preview=True)
+    assert len(m.parts) == 1 and _solid(m)[0].extents[2] == pytest.approx(0.8, abs=0.01)
+
+
 def test_campionario_ha_cinque_gradini():
     m = S.build("campionario", {}, preview=True)
     v = m.parts[0].mesh[0]

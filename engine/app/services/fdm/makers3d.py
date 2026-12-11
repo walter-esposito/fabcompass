@@ -19,8 +19,8 @@ import numpy as np
 from . import gears as G
 from . import signs3d as S
 from .ideas3d import _model
-from .parametric3d import _from_mf, _mf, _view
-from .signs3d import FONT_FIELD, Canvas, Part, _choice, _Ctx, _f, check_text, erode, extrude, merge
+from .parametric3d import _from_mf, _mf, _to_mf, _view
+from .signs3d import FONT_FIELD, Canvas, Part, _choice, _Ctx, _f, check_text, dilate, erode, extrude, merge
 
 Pt = Tuple[float, float]
 
@@ -203,6 +203,135 @@ def build_orologio(p: dict, colors: List[str], preview: bool) -> S.Model:
         ctx.notes.append(f"Un quadrante da {D:.0f} mm non sta su un piatto da 18 cm: scegli una "
                          "stampante più grande, oppure fallo al laser o con la CNC.")
     return _model(parts, colors, ["Quadrante", "Numeri"], ctx.notes, _view_masks(cv, [(0, base), (1, marks & base)]))
+
+
+# ------------------------------------------------------------ quadrante da polso
+# (2026-12-11, richiesta dell'utente). Misure di partenza del movimento piu'
+# usato per i «mod» (Seiko NH35/NH36: quadrante da 28,5 mm, data a ore 3).
+# Foro centrale e posizione della data non hanno una misura ufficiale
+# pubblica: sono campi da correggere con una stampa di prova.
+
+WATCH_TOP = 0.2         # ultimo strato: indici e scritte a filo (o incisi)
+WATCH_STYLES = [("bastoncini", "Bastoncini"), ("quattro", "12, 3, 6, 9 e bastoncini"),
+                ("romani", "XII, III, VI, IX e bastoncini"), ("punti", "Punti")]
+WATCH_DATES = [("no", "Nessuna"), ("3", "A ore 3 (NH35/NH36 normale)"), ("430", "A ore 4 e mezza")]
+
+
+def watch_face(cv: Canvas, D: float, style: str, face: str, top: str, bottom: str,
+               hole_d: float, date: str, date_r: float
+               ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, List[str]]:
+    """(disco, indici e scritte, buchi, avvisi) del quadrante da polso, centrato in 0."""
+    R = D / 2
+    warn: List[str] = []
+    body = cv.ellipse(0, 0, R)
+    holes = cv.ellipse(0, 0, hole_d / 2)
+    date_a = None
+    if date in ("3", "430"):
+        date_a = 0.0 if date == "3" else -math.pi / 4
+        w, h = 2.6, 2.2     # finestra: larga in direzione del raggio, alta di traverso
+        ca, sa = math.cos(date_a), math.sin(date_a)
+        rect = [(date_r - w / 2, -h / 2), (date_r + w / 2, -h / 2),
+                (date_r + w / 2, h / 2), (date_r - w / 2, h / 2)]
+        holes |= cv.polygon([(x * ca - y * sa, x * sa + y * ca) for x, y in rect])
+    marks = cv.blank()
+    r_out = R * 0.88
+    for h in range(12):
+        a = math.pi / 2 - h * math.pi / 6
+        ca, sa = math.cos(a), math.sin(a)
+        if date_a is not None and abs(math.remainder(a - date_a, 2 * math.pi)) < 0.2:
+            continue        # la finestra della data prende il posto dell'indice
+        big = h % 3 == 0
+        if style in ("quattro", "romani") and big:
+            lab = (["XII", "III", "VI", "IX"] if style == "romani" else ["12", "3", "6", "9"])[h // 3]
+            hh = S.fit_height(lab, face, max(3.0, D * 0.11), D * 0.2)
+            rr = r_out - hh * 0.62
+            marks |= cv.text(lab, face, hh, rr * ca, rr * sa)
+        elif style == "punti":
+            rd = D * (0.04 if big else 0.028)
+            rr = r_out - rd
+            marks |= cv.circles([(rr * ca, rr * sa, max(rd, 0.45))])
+        else:
+            ln = R * (0.2 if big else 0.14)
+            wd = max(0.7, D * (0.05 if big else 0.032))
+            r0 = r_out - ln
+            if big and h == 0 and style == "bastoncini":
+                for off in (-0.75, 0.75):   # a ore 12 due bastoncini affiancati
+                    ox, oy = off * wd * sa, -off * wd * ca
+                    marks |= cv.stroke([(r0 * ca + ox, r0 * sa + oy), (r_out * ca + ox, r_out * sa + oy)], wd)
+            else:
+                marks |= cv.stroke([(r0 * ca, r0 * sa), (r_out * ca, r_out * sa)], wd)
+    for txt, y, campo in ((top, R * 0.38, "Scritta in alto"), (bottom, -R * 0.36, "Scritta in basso")):
+        if txt.strip():
+            t = check_text(txt, face, campo)
+            hh = S.fit_height(t, face, D * 0.075, D * 0.42)
+            if hh < 1.6:
+                warn.append(f"«{t}» viene alta solo {hh:.1f} mm: con un ugello da 0,4 si legge male. "
+                            "Accorciala, o stampa con un ugello da 0,2.")
+            marks |= cv.text(t, face, hh, 0, y)
+    marks &= erode(body, 0.5, cv.cell) & ~dilate(holes, 0.6, cv.cell)
+    return body, marks, holes, warn
+
+
+WATCH_FIELDS = [
+    _f("size", "Diametro del quadrante (mm)", "number", 28.5, min=20, max=45, step=0.1),
+    _choice("style", "Indici", "bastoncini", WATCH_STYLES),
+    _f("top", "Scritta in alto (facoltativa)", "text", "", max=14),
+    _f("bottom", "Scritta in basso (facoltativa)", "text", "", max=16),
+    _f("face", "Carattere", FONT_FIELD, "pieno"),
+    _choice("date", "Finestra della data", "no", WATCH_DATES),
+    _choice("marks", "Indici e scritte", "colore", [("colore", "A filo, in un secondo colore"),
+                                                   ("incisi", "Incisi (un colore solo)")]),
+    _choice("thickness", "Spessore", "0.6", [("0.6", "0,6 mm (consigliato)"), ("0.8", "0,8 mm"),
+                                            ("1.0", "1 mm")], advanced=True),
+    _f("hole", "Foro centrale (mm)", "number", 2.5, min=1.2, max=5, step=0.1, advanced=True),
+    _f("date_r", "Distanza della finestra dal centro (mm)", "number", 10.8, min=6, max=18, step=0.1,
+       advanced=True, show_if={"date": ["3", "430"]}),
+]
+
+
+def build_polso(p: dict, colors: List[str], preview: bool) -> S.Model:
+    ctx = _Ctx(0)
+    D = float(p["size"])
+    cell = 0.05 if preview else 0.03
+    cv = Canvas(D + 2, D + 2, cell, margin=2.0)
+    body, marks, holes, warn = watch_face(cv, D, p["style"], p["face"], p.get("top", ""),
+                                          p.get("bottom", ""), float(p["hole"]), p["date"],
+                                          float(p.get("date_r", 10.8)))
+    th = float(p["thickness"])
+    disc = body & ~holes
+    z1 = th - WATCH_TOP
+    inlay = p["marks"] == "colore"
+    m = disc & marks
+    plate = _to_mf(extrude(disc, 0, th, cv))
+    if m.any():
+        plate = plate - _to_mf(extrude(m, z1, th + 0.05, cv))
+    parts = [Part("Quadrante", 0, _from_mf(plate))]
+    if inlay:
+        parts.append(Part("Indici", 1, extrude(disc & marks, z1, th, cv)))
+    ctx.notes += [
+        "Il quadrante non ha i piedini: si fissa sul movimento con i bollini biadesivi per quadranti "
+        "(«dial dots»), come si fa spesso nei mod.",
+        f"È spesso {str(th).replace('.', ',')} mm, più di un quadrante di metallo (circa 0,4): prima di chiudere la cassa "
+        "controlla che la lancetta delle ore non lo tocchi. Indici e scritte sono a filo, quindi non "
+        "sporgono sotto le lancette.",
+        "Il foro centrale e la finestra della data cambiano da un movimento all'altro: stampa prima "
+        "una prova, appoggiala sul movimento e correggi le misure fra le impostazioni avanzate.",
+        "Stampa a 0,1-0,12 mm per strato se puoi, con la stiratura (ironing) per una faccia liscia. "
+        "Un ugello da 0,2 rende le scritte molto più nitide.",
+    ]
+    if inlay:
+        ctx.notes.append("Gli indici sono nell'ultimo strato, nel secondo colore: con un filamento che "
+                         "si illumina al buio si leggono anche di notte. Senza stampante multicolore, "
+                         "cambia filamento all'ultimo strato.")
+    else:
+        ctx.notes.append(f"Indici e scritte sono incisi profondi {WATCH_TOP:.1f} mm: puoi riempirli "
+                         "con un pennarello a vernice e pulire la superficie.")
+    if p["date"] == "430":
+        ctx.notes.append("Con la finestra a ore 4 e mezza i numeri della data si leggono inclinati: "
+                         "è normale nei movimenti montati con la corona a ore 4.")
+    ctx.notes += warn
+    view = _view_masks(cv, [(0, disc), (1, disc & marks)])
+    return _model(parts, colors, ["Quadrante", "Indici"], ctx.notes, view)
 
 
 def _view_masks(cv: Canvas, layers):
@@ -433,6 +562,13 @@ NEW_KINDS: Dict[str, dict] = {
         "colors": [("Quadrante", "#f4f1ea"), ("Numeri", "#222222")],
         "fields": CLOCK_FIELDS,
     },
+    "polso": {
+        "label": "Quadrante per orologio da polso", "group": "Arredo e luci",
+        "desc": "Quadrante sottile per un orologio da polso (di serie 28,5 mm, per i movimenti NH35/NH36) "
+                "con indici, scritte e la finestra della data.",
+        "colors": [("Quadrante", "#1c2833"), ("Indici", "#f4f1ea")],
+        "fields": WATCH_FIELDS,
+    },
     "dado": {
         "label": "Dado da gioco", "group": "Giochi",
         "desc": "Un dado a sei facce con i puntini o con le tue parole (nomi, azioni, numeri), "
@@ -474,5 +610,6 @@ NEW_KINDS: Dict[str, dict] = {
 }
 
 S.KINDS.update(NEW_KINDS)
-S.BUILDERS.update({"ingranaggi": build_ingranaggi, "orologio": build_orologio, "dado": build_dado,
+S.BUILDERS.update({"ingranaggi": build_ingranaggi, "orologio": build_orologio, "polso": build_polso,
+                   "dado": build_dado,
                    "campionario": build_campionario, "decorazione": build_decorazione})
