@@ -1,0 +1,18 @@
+{
+  "id": "atomstack_s20pro",
+  "name": "Atomstack S20 Pro",
+  "brand": "Atomstack",
+  "model": "S20 Pro",
+  "process": "laser",
+  "bed": {"x": 400.0, "y": 400.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "grbl_laser",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 20, "wavelength_nm": 455, "max_speed": 12000, "power_unit": "percent", "s_max": 1000, "default_power": 60, "laser_on": "M4", "laser_off": "M5"},
+  "heads": [{"id": "d20", "name": "Modulo a diodo 20 W", "source": "diode", "power_w": 20}],
+  "connection": {"type": "usb", "driver": "CH340 / CH341 (di solito)", "port": null, "baud": 115200},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 12000, "max_rapid": 6000},
+  "notes": "Laser a diodo a portale con Grbl via USB, area 400 x 400 mm, 12000 mm/min (rivenditore). Area e velocità dai siti del produttore e dei rivenditori (2026-12-11), spesso discordanti: controlla con $130/$131 (area) e $110/$111 (velocità) della tua macchina. Mai provato da FabCompass su questa macchina."
+}

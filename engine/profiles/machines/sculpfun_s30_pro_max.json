@@ -1,0 +1,18 @@
+{
+  "id": "sculpfun_s30_pro_max",
+  "name": "Sculpfun S30 Pro Max",
+  "brand": "Sculpfun",
+  "model": "S30 Pro Max",
+  "process": "laser",
+  "bed": {"x": 400.0, "y": 400.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "grbl_laser",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 20, "wavelength_nm": 455, "max_speed": 10000, "power_unit": "percent", "s_max": 1000, "default_power": 60, "laser_on": "M4", "laser_off": "M5"},
+  "heads": [{"id": "d5", "name": "Modulo a diodo 5 W", "source": "diode", "power_w": 5}, {"id": "d10", "name": "Modulo a diodo 10 W", "source": "diode", "power_w": 10}, {"id": "d20", "name": "Modulo a diodo 20 W", "source": "diode", "power_w": 20}],
+  "connection": {"type": "usb", "driver": "CH340 / CH341 (di solito)", "port": null, "baud": 115200},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 10000, "max_rapid": 6000},
+  "notes": "Laser a diodo a portale con Grbl via USB (scheda 32 bit), 455 nm, area 400 x 400 mm (alcuni rivenditori 410 x 400), aria compressa automatica. Area e velocità dai siti del produttore e dei rivenditori (2026-12-11), spesso discordanti: controlla con $130/$131 (area) e $110/$111 (velocità) della tua macchina. Mai provato da FabCompass su questa macchina."
+}

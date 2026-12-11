@@ -1,0 +1,18 @@
+{
+  "id": "longer_ray5",
+  "name": "Longer Ray5",
+  "brand": "Longer",
+  "model": "Ray5 5/10/20 W",
+  "process": "laser",
+  "bed": {"x": 375.0, "y": 375.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "grbl_laser",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 10, "wavelength_nm": 455, "max_speed": 10000, "power_unit": "percent", "s_max": 1000, "default_power": 60, "laser_on": "M4", "laser_off": "M5"},
+  "heads": [{"id": "d5", "name": "Modulo a diodo 5 W", "source": "diode", "power_w": 5}, {"id": "d10", "name": "Modulo a diodo 10 W", "source": "diode", "power_w": 10}, {"id": "d20", "name": "Modulo a diodo 20 W", "source": "diode", "power_w": 20}],
+  "connection": {"type": "usb", "driver": "CH340 / CH341 (di solito)", "port": null, "baud": 115200},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 10000, "max_rapid": 6000},
+  "notes": "Laser a diodo a portale con Grbl via USB. Area 400 x 400 mm con i moduli da 5/10 W, 375 x 375 col 20 W (sito Longer): qui la più piccola. Area e velocità dai siti del produttore e dei rivenditori (2026-12-11), spesso discordanti: controlla con $130/$131 (area) e $110/$111 (velocità) della tua macchina. Mai provato da FabCompass su questa macchina."
+}

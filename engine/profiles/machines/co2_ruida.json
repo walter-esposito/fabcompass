@@ -1,0 +1,17 @@
+{
+  "id": "co2_ruida",
+  "name": "Laser CO2 con scheda Ruida",
+  "brand": "Generico",
+  "model": "CO2 a tubo, scheda Ruida (OMTech, Thunder e simili)",
+  "process": "laser",
+  "bed": {"x": 600.0, "y": 400.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "file_only",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 60, "wavelength_nm": 10600, "source": "co2", "power_unit": "percent", "default_power": 50},
+  "heads": [{"id": "t50", "name": "Tubo CO2 50 W", "source": "co2", "power_w": 50}, {"id": "t60", "name": "Tubo CO2 60 W", "source": "co2", "power_w": 60}, {"id": "t80", "name": "Tubo CO2 80 W", "source": "co2", "power_w": 80}, {"id": "t100", "name": "Tubo CO2 100 W", "source": "co2", "power_w": 100}],
+  "connection": {"type": "handoff", "app": "LightBurn o RDWorks", "port": null},
+  "file_extension": ".nc",
+  "notes": "Le schede Ruida non leggono G-code: FabCompass prepara il disegno (SVG) da aprire in LightBurn o RDWorks. Area tipica 600 x 400 mm: cambiala con la tua."
+}

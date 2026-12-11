@@ -366,9 +366,19 @@ def open_url(body: OpenUrlIn, request: Request) -> dict:
     return {"ok": True}
 
 
+def _machine_ids_mine_first() -> List[str]:
+    """Prima le macchine dell'utente, poi le altre: con tanti profili (i
+    laser piu' diffusi, 2026-12-11) le schede scelgono di serie la SUA."""
+    try:
+        mine = [i for i in (my_machines.load() or []) if i in MACHINES]
+    except OSError:
+        mine = []
+    return mine + [i for i in MACHINES if i not in mine]
+
+
 @app.get("/api/machines")
 def list_machines() -> List[dict]:
-    return [m.model_dump() for m in MACHINES.values()]
+    return [MACHINES[i].model_dump() for i in _machine_ids_mine_first()]
 
 
 @app.get("/api/tools")
@@ -1625,8 +1635,8 @@ def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) 
     if not job.gcode_path or not Path(job.gcode_path).exists():
         raise HTTPException(status_code=404, detail="job gcode not available")
     gcode = Path(job.gcode_path).read_text(encoding="utf-8")
-    if machine.gcode_dialect == "xtool_xcs" and not dry_run:
-        raise HTTPException(status_code=422, detail=_XTOOL_FILE_ONLY.format(m=machine.name))
+    if machine.gcode_dialect in _FILE_ONLY_DIALECTS and not dry_run:
+        raise HTTPException(status_code=422, detail=_file_only_detail(machine))
     try:
         if laser_xtool.is_xtool(machine.model_dump()) and not dry_run:
             # xTool D1 / D1 Pro in rete (2026-12-11, services/laser/xtool.py)
@@ -1780,8 +1790,14 @@ async def create_laser_idea_job(body: LaserIdeaIn) -> dict:
     return _job_payload(job, include_preview=True)
 
 
-_XTOOL_FILE_ONLY = ("{m}: da FabCompass non si manda ancora (il suo protocollo di rete è poco "
-                    "conosciuto). Scarica il disegno (SVG) e aprilo in xTool Creative Space o LightBurn.")
+# laser che da FabCompass ricevono solo il file (xTool S1/F1/P2, CO2 Ruida, K40)
+_FILE_ONLY_DIALECTS = ("xtool_xcs", "file_only")
+
+
+def _file_only_detail(machine: MachineProfile) -> str:
+    app_name = (machine.connection or {}).get("app") or "il programma della macchina"
+    return (f"{machine.name}: da FabCompass non si manda (la sua scheda non legge questo G-code o il "
+            f"protocollo è poco conosciuto). Scarica il disegno (SVG) e aprilo in {app_name}.")
 
 
 class _XToolHost(BaseModel):
@@ -1825,8 +1841,8 @@ def laser_frame(job_id: str, machine_id: str = "", mode: str = "spento",
     b = (job.preview or {}).get("bounds") or {}
     if not b or b.get("max_x") is None:
         raise HTTPException(status_code=422, detail="il lavoro non ha un ingombro")
-    if machine.gcode_dialect == "xtool_xcs" and not dry_run:
-        raise HTTPException(status_code=422, detail=_XTOOL_FILE_ONLY.format(m=machine.name))
+    if machine.gcode_dialect in _FILE_ONLY_DIALECTS and not dry_run:
+        raise HTTPException(status_code=422, detail=_file_only_detail(machine))
     if laser_xtool.is_xtool(machine.model_dump()):
         # xTool: riquadro con la croce rossa, da dove e' la testa
         jg = Path(job.gcode_path).read_text(encoding="utf-8") if job.gcode_path else ""

@@ -1,0 +1,17 @@
+{
+  "id": "k40",
+  "name": "K40 (laser CO2 da 40 W, scheda M2 Nano)",
+  "brand": "Generico",
+  "model": "K40, scheda Lihuiyu M2 Nano",
+  "process": "laser",
+  "bed": {"x": 300.0, "y": 200.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "file_only",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 40, "wavelength_nm": 10600, "source": "co2", "power_unit": "percent", "default_power": 40},
+  "heads": [{"id": "t40", "name": "Tubo CO2 «40 W» (davvero circa 30-35 W)", "source": "co2", "power_w": 35}],
+  "connection": {"type": "handoff", "app": "MeerK40t o K40 Whisperer", "port": null},
+  "file_extension": ".nc",
+  "notes": "La scheda M2 Nano non legge G-code: FabCompass prepara il disegno (SVG) da aprire in MeerK40t o K40 Whisperer (gratis). Area utile circa 300 x 200 mm."
+}

@@ -110,7 +110,7 @@ async def mc_machines() -> dict:
     vede il perche' (e puo' comunque usare la prova del fuoco)."""
     from . import main as M
     out = []
-    for mid in M.MACHINES:
+    for mid in M._machine_ids_mine_first():
         m = M._effective_machine(mid)
         if m.get("process") != "laser":
             continue

@@ -1,0 +1,18 @@
+{
+  "id": "ortur_lm3",
+  "name": "Ortur Laser Master 3",
+  "brand": "Ortur",
+  "model": "Laser Master 3",
+  "process": "laser",
+  "bed": {"x": 400.0, "y": 380.0, "z": 0.0},
+  "home_origin": "min",
+  "gcode_dialect": "grbl_laser",
+  "postprocessor": "grbl_laser",
+  "spindle": {},
+  "laser": {"max_power_w": 10, "wavelength_nm": 455, "max_speed": 20000, "power_unit": "percent", "s_max": 1000, "default_power": 60, "laser_on": "M4", "laser_off": "M5"},
+  "heads": [{"id": "d10", "name": "Modulo a diodo 10 W", "source": "diode", "power_w": 10}, {"id": "d20", "name": "Modulo a diodo 20 W", "source": "diode", "power_w": 20}, {"id": "d40", "name": "Modulo a diodo 40 W", "source": "diode", "power_w": 40}],
+  "connection": {"type": "usb", "driver": "CH340 / CH341 (di solito)", "port": null, "baud": 115200},
+  "file_extension": ".nc",
+  "limits": {"max_feed": 20000, "max_rapid": 6000},
+  "notes": "Laser a diodo a portale con Grbl via USB. Area 400 x 400 mm col modulo LU2-10A da 10 W, 400 x 380 con 20/40 W (FAQ Ortur): qui la più piccola. Area e velocità dai siti del produttore e dei rivenditori (2026-12-11), spesso discordanti: controlla con $130/$131 (area) e $110/$111 (velocità) della tua macchina. Mai provato da FabCompass su questa macchina."
+}

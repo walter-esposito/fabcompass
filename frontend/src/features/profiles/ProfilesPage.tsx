@@ -199,6 +199,12 @@ export default function ProfilesPage() {
                             {m.process === "laser" && m.laser?.max_power_w ? ` · ${m.laser.max_power_w} W` : ""}
                           </div>
                           {st.hint && <div className="muted small prof-hint">{t(st.hint)}</div>}
+                          {m.process === "laser" && m.gcode_dialect === "grbl_laser" && !m.user_added && (
+                            <details className="muted small prof-hint">
+                              <summary>{t("Le misure sono giuste per la tua?")}</summary>
+                              {t("Area e velocità vengono dal sito del produttore, e i siti non sempre sono d'accordo. Per controllarle: collega il laser con LaserGRBL o LightBurn, apri la console, scrivi $$ e premi Invio. $130 è la larghezza dell'area e $131 la profondità (mm), $110 e $111 le velocità massime (mm/min). Se sono diverse, aggiungi il laser con «Non c'è? Inserisci le sue misure».")}
+                            </details>
+                          )}
                           <div className="prof-actions">
                             <Link className="btn btn-secondary small" to={gr.to}>
                               {t(gr.open)}

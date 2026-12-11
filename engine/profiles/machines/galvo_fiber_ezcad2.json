@@ -1,0 +1,18 @@
+{
+  "id": "galvo_fiber_ezcad2",
+  "name": "Laser a fibra galvo (scheda EZCAD2)",
+  "brand": "Generico",
+  "model": "fibra Q-switch, scheda JCZ/EZCAD2",
+  "process": "laser",
+  "bed": {"x": 110.0, "y": 110.0, "z": 0.0},
+  "home_origin": "center",
+  "gcode_dialect": "jcz_galvo",
+  "postprocessor": "jcz_galvo",
+  "spindle": {},
+  "laser": {"max_power_w": 30, "wavelength_nm": 1064, "source": "fiber", "power_unit": "percent", "default_power": 50},
+  "galvo": {"board": "jcz_lmc", "lens_mm": 110.0, "z_axis": null},
+  "heads": [{"id": "f20", "name": "Sorgente a fibra 20 W", "source": "fiber", "power_w": 20}, {"id": "f30", "name": "Sorgente a fibra 30 W", "source": "fiber", "power_w": 30}, {"id": "f50", "name": "Sorgente a fibra 50 W", "source": "fiber", "power_w": 50}],
+  "connection": {"type": "usb_galvo", "vid": "0x9588", "pid": "0x9899"},
+  "file_extension": ".ply",
+  "notes": "Per i tanti laser a fibra da banco con scheda JCZ/EZCAD2 (USB 9588:9899: Cloudray, OMTech, ComMarker, Raycus e simili). Stesso collegamento diretto del B4 (driver WinUSB). Le schede EZCAD3 (DLC) usano un altro protocollo e non vanno. Lente: cambia galvo.lens_mm o verificala col quadrato di luce rossa. Mai provato."
+}

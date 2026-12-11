@@ -6626,5 +6626,21 @@
   "Con la croce rossa sull'angolo in alto a sinistra del pezzo": "With the red cross on the top-left corner of the piece",
   "Al centro del piano": "In the middle of the bed",
   "Non importa, sa da sola dov'è il pezzo": "It doesn't matter, it knows where the piece is",
-  "Sulla xTool il lavoro parte dalla posizione della testa: l'angolo in alto a sinistra del disegno cade sotto la croce rossa. Il riquadro ti fa vedere dove andrà.": "On the xTool the job starts from the head position: the top-left corner of the drawing lands under the red cross. Framing shows you where it will go."
+  "Sulla xTool il lavoro parte dalla posizione della testa: l'angolo in alto a sinistra del disegno cade sotto la croce rossa. Il riquadro ti fa vedere dove andrà.": "On the xTool the job starts from the head position: the top-left corner of the drawing lands under the red cross. Framing shows you where it will go.",
+  "Modulo a diodo 5,5 W": "5.5 W diode module",
+  "Modulo a diodo 22 W": "22 W diode module",
+  "Tubo CO2 «40 W» (davvero circa 30-35 W)": "«40 W» CO2 tube (really about 30-35 W)",
+  "Sorgente a fibra 20 W": "20 W fibre source",
+  "Sorgente a fibra 30 W": "30 W fibre source",
+  "Sorgente a fibra 50 W": "50 W fibre source",
+  "Sorgente MOPA 20 W": "20 W MOPA source",
+  "Sorgente MOPA 30 W": "30 W MOPA source",
+  "Sorgente MOPA 60 W": "60 W MOPA source",
+  "Sorgente MOPA 100 W": "100 W MOPA source",
+  "Tubo CO2 50 W": "50 W CO2 tube",
+  "Tubo CO2 60 W": "60 W CO2 tube",
+  "Tubo CO2 80 W": "80 W CO2 tube",
+  "Tubo CO2 100 W": "100 W CO2 tube",
+  "Le misure sono giuste per la tua?": "Are the sizes right for yours?",
+  "Area e velocità vengono dal sito del produttore, e i siti non sempre sono d'accordo. Per controllarle: collega il laser con LaserGRBL o LightBurn, apri la console, scrivi $$ e premi Invio. $130 è la larghezza dell'area e $131 la profondità (mm), $110 e $111 le velocità massime (mm/min). Se sono diverse, aggiungi il laser con «Non c'è? Inserisci le sue misure».": "Area and speed come from the maker's site, and the sites don't always agree. To check them: connect the laser with LaserGRBL or LightBurn, open the console, type $$ and press Enter. $130 is the area width and $131 the depth (mm), $110 and $111 the maximum speeds (mm/min). If they differ, add the laser with «Not listed? Enter its measurements»."
 }

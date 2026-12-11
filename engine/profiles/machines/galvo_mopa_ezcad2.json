@@ -1,0 +1,18 @@
+{
+  "id": "galvo_mopa_ezcad2",
+  "name": "Laser MOPA galvo (scheda EZCAD2)",
+  "brand": "Generico",
+  "model": "fibra MOPA, scheda JCZ/EZCAD2",
+  "process": "laser",
+  "bed": {"x": 110.0, "y": 110.0, "z": 0.0},
+  "home_origin": "center",
+  "gcode_dialect": "jcz_galvo",
+  "postprocessor": "jcz_galvo",
+  "spindle": {},
+  "laser": {"max_power_w": 60, "wavelength_nm": 1064, "source": "mopa", "power_unit": "percent", "default_power": 50},
+  "galvo": {"board": "jcz_lmc", "lens_mm": 110.0, "z_axis": null},
+  "heads": [{"id": "m20", "name": "Sorgente MOPA 20 W", "source": "mopa", "power_w": 20}, {"id": "m30", "name": "Sorgente MOPA 30 W", "source": "mopa", "power_w": 30}, {"id": "m60", "name": "Sorgente MOPA 60 W", "source": "mopa", "power_w": 60}, {"id": "m100", "name": "Sorgente MOPA 100 W", "source": "mopa", "power_w": 100}],
+  "connection": {"type": "usb_galvo", "vid": "0x9588", "pid": "0x9899"},
+  "file_extension": ".ply",
+  "notes": "Per i laser MOPA da banco con scheda JCZ/EZCAD2 (USB 9588:9899). Colori sul metallo con invio diretto come il B4, dopo la verifica della lente. Le schede EZCAD3 non vanno. Mai provato."
+}
