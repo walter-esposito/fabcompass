@@ -31,9 +31,13 @@ protezioni.
 
 | Macchine | Collegamento | Livello | Cosa fa FabCompass |
 |---|---|---|---|
-| Laser a diodo Grbl (Mecpow X5 Pro, Ortur, Sculpfun, Atomstack, Two Trees, Neje) | G-code Grbl laser, USB seriale | G-code + invio USB base | Taglio/incisione con potenza e velocità dai profili materiale; invio USB di base, oppure LaserGRBL / LightBurn / scheda TF. Invio non ancora provato su macchina reale. |
+| Laser a diodo Grbl (Mecpow X5 Pro, Ortur, Sculpfun, Atomstack, Creality Falcon, Longer, Snapmaker Ray, Two Trees, Neje) | G-code Grbl laser, USB seriale | G-code + invio USB base | Taglio/incisione con potenza e velocità dai profili materiale; invio USB di base, oppure LaserGRBL / LightBurn / scheda TF. Invio non ancora provato su macchina reale. |
 | Makera Z1 Pro modulo laser | G-code laser Makera | G-code + invio USB base | G-code formato modulo laser Makera; invio con Makera Controller o chiavetta. |
-| xTool, Glowforge e laser proprietari | nessuna interfaccia aperta | Prepara il file | Esporta SVG/DXF da aprire nel programma del produttore. |
+| xTool D1 / D1 Pro | G-code xTool, Wi-Fi (HTTP porta 8080) | G-code + invio Wi-Fi | Riquadro con la croce rossa, invio, avanzamento, pausa e stop. Protocollo preso da progetti open source; mai provato su una xTool vera. |
+| xTool S1, F1, F1 Ultra, P2 | protocollo proprietario | Prepara il file | File da aprire in xTool Creative Space o LightBurn. |
+| Galvo fibra/MOPA con scheda JCZ EZCAD2 (ComMarker B4 e simili) | USB diretto, comandi JCZ (da MeerK40t) | Invio diretto | Luce rossa, contorno, verifica lente, colori sul metallo. Provato solo col simulatore della scheda; EZCAD3 non supportata. |
+| CO2 con scheda Ruida, K40 | protocolli proprietari | Prepara il file | File da aprire in LightBurn / RDWorks o MeerK40t / K40 Whisperer. |
+| Glowforge e altri laser chiusi | nessuna interfaccia aperta | Prepara il file | Esporta SVG/DXF da aprire nel programma del produttore. |
 
 ## Aggiungere la propria macchina (2026-11-21)
 

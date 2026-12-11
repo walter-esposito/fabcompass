@@ -13,14 +13,14 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.5.0-beta), Windows.** Le funzioni principali sono
+> **Stato: beta pubblica (0.6.0-beta), Windows.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 
 ## Cosa puoi fare
 
 **Partire da un'idea, non da un file.** La pagina *Cosa vuoi fare?* raccoglie
-34 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
+70 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
 ricambio, un'incisione) e ti porta allo strumento giusto.
 
 **Stampa 3D**
