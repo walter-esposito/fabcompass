@@ -203,6 +203,8 @@ export interface Health {
   ok: boolean;
   service: string;
   machines: string[];
+  version?: string;
+  desktop?: boolean;
 }
 // Sites (wave F): ricerca combinata Snapmaker Space + MakerOnline +
 // Thingiverse + SVGRepo (engine /api/sites/*): risultati mescolati,

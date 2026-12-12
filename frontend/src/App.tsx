@@ -58,6 +58,37 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+// Versione nuova (2026-12-12): l'aggiornamento lo fa la finestra di
+// FabCompass all'avvio; qui solo l'avviso per chi la tiene aperta a lungo.
+function UpdateNotice() {
+  const { t } = useTranslation();
+  const [info, setInfo] = useState<{ latest: string | null; available: boolean; url: string } | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    const check = () =>
+      api
+        .updateCheck()
+        .then((r) => mounted && setInfo(r))
+        .catch(() => undefined);
+    void check();
+    const id = setInterval(check, 6 * 3600 * 1000);
+    return () => {
+      mounted = false;
+      clearInterval(id);
+    };
+  }, []);
+  if (!info?.available || !info.latest) return null;
+  return (
+    <div className="update-notice" role="status">
+      <strong>{t("È uscita FabCompass {{v}}", { v: info.latest })}</strong>
+      <span>{t("Chiudi e riapri FabCompass: ti chiederà di aggiornare. Oppure scaricala dalla pagina del rilascio.")}</span>
+      <a href={info.url} target="_blank" rel="noreferrer">
+        {t("Pagina del rilascio")}
+      </a>
+    </div>
+  );
+}
+
 function EngineStatus() {
   const { t } = useTranslation();
   const [alive, setAlive] = useState<boolean | null>(null);
@@ -149,6 +180,7 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <EngineStatus />
+          <UpdateNotice />
           <NavLink to="/il-progetto" className={({ isActive }) => (isActive ? "free-link active" : "free-link")}>
             ♥ {t("Gratis, per sempre")}
           </NavLink>

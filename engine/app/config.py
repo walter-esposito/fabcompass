@@ -26,6 +26,11 @@ FDM_PREFS_PATH = DATA_DIR / "fdm_prefs.json"
 LASER_COLORS_PATH = DATA_DIR / "laser_colors.json"
 # Le macchine dell'utente mostrate in Profili (services/my_machines.py)
 MY_MACHINES_PATH = DATA_DIR / "my_machines.json"
+# Correzioni dell'utente ai profili (area, velocita', potenza max lette dalla
+# macchina: services/machine_tweaks.py)
+MACHINE_TWEAKS_PATH = DATA_DIR / "machine_tweaks.json"
+# «Com'e' andata?» dopo un lavoro (services/outcomes.py)
+OUTCOMES_PATH = DATA_DIR / "outcomes.json"
 # Mappe del piano CNC (cnc/autolevel.py): <machine_id>.json
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto

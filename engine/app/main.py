@@ -301,6 +301,28 @@ def _load_user_machines() -> None:
 
 
 _load_user_machines()
+
+
+# Correzioni dell'utente (2026-12-12, services/machine_tweaks.py): area,
+# velocita' e potenza massima lette dalla macchina vera. _PROFILE_ORIGINALS
+# tiene i profili come sono nei file, per poter togliere la correzione.
+from .services import machine_tweaks as _tweaks  # noqa: E402
+
+_PROFILE_ORIGINALS: dict[str, MachineProfile] = dict(MACHINES)
+
+
+def _apply_tweak(machine_id: str) -> None:
+    base = _PROFILE_ORIGINALS.get(machine_id) or MACHINES.get(machine_id)
+    if base is None:
+        return
+    _PROFILE_ORIGINALS.setdefault(machine_id, base)
+    tw = _tweaks.get(machine_id)
+    MACHINES[machine_id] = MachineProfile(**_tweaks.apply(base.model_dump(), tw)) if tw else base
+
+
+for _mid in list(_tweaks.load()):
+    if _mid in MACHINES:
+        _apply_tweak(_mid)
 TOOLS: dict[str, Tool] = {k: Tool(**v) for k, v in _load_profiles("tools").items()}
 MATERIALS: dict[str, Material] = {k: Material(**v) for k, v in _load_profiles("materials").items()}
 
@@ -327,8 +349,18 @@ def _job_payload(job: Job, include_preview: bool = False) -> dict:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "service": "orcaforge-engine", "machines": list(MACHINES),
+    from . import __version__
+    return {"ok": True, "service": "orcaforge-engine", "version": __version__, "machines": list(MACHINES),
             "desktop": bool(getattr(sys, "frozen", False))}
+
+
+@app.get("/api/update")
+def update_check(force: bool = False) -> dict:
+    """C'e' una versione nuova? (2026-12-12, services/updates.py). L'aggiornamento
+    vero lo fa la finestra di FabCompass all'avvio."""
+    from . import __version__
+    from .services import updates
+    return updates.check(__version__, force=force)
 
 
 @app.get("/health/video")
@@ -994,7 +1026,8 @@ def send_machine(machine_id: str, job_id: str = "", dry_run: bool = True) -> dic
         raise HTTPException(status_code=404, detail="job gcode not available")
     gcode = Path(job.gcode_path).read_text(encoding="utf-8")
     try:
-        out = cnc_machine.send_gcode(machine, gcode, dry_run=dry_run)
+        target = _effective_machine(machine_id) if _is_grbl_usb(machine) else machine
+        out = cnc_machine.send_gcode(target, gcode, dry_run=dry_run)
     except Exception as exc:  # pragma: no cover
         job.status = JobStatus.FAILED
         raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc
@@ -1642,7 +1675,8 @@ def send_laser_machine(machine_id: str, job_id: str = "", dry_run: bool = True) 
             # xTool D1 / D1 Pro in rete (2026-12-11, services/laser/xtool.py)
             out = laser_xtool.send(_effective_machine(machine_id), gcode)
         else:
-            out = laser_machine.send_gcode(machine, gcode, dry_run=dry_run)
+            target = _effective_machine(machine_id) if _is_grbl_usb(machine) else machine
+            out = laser_machine.send_gcode(target, gcode, dry_run=dry_run)
     except Exception as exc:  # pragma: no cover
         job.status = JobStatus.FAILED
         raise HTTPException(status_code=502, detail=f"send failed: {exc}") from exc
@@ -3856,6 +3890,209 @@ def _mine_payload() -> dict:
     if ids is None:
         ids = my_machines.save(_initial_mine())
     return {"ids": [i for i in ids if i in MACHINES]}
+
+
+# ---------------------------------------------------------------------------
+# Laser e CNC Grbl via USB (2026-12-12, services/cnc/grbl_setup.py): porta
+# USB, lettura delle impostazioni ($$) e controlli; correzioni del profilo
+# (services/machine_tweaks.py).
+#   GET    /api/grbl/ports                porte seriali del PC
+#   GET    /api/grbl/{id}                 porta salvata, correzioni, ultima lettura
+#   POST   /api/grbl/{id}/connect         {port, baud} salva e legge
+#   POST   /api/grbl/{id}/probe           rilegge
+#   POST   /api/grbl/{id}/setting         {key, value} solo $32 e $30
+#   POST   /api/grbl/{id}/adopt           {patch} corregge il profilo
+#   DELETE /api/grbl/{id}/tweaks          toglie le correzioni
+# ---------------------------------------------------------------------------
+
+_GRBL_DIALECTS = ("grbl", "grbl_laser")
+_GRBL_LAST: Dict[str, dict] = {}
+
+
+def _is_grbl_usb(machine) -> bool:
+    md = machine if isinstance(machine, dict) else machine.model_dump()
+    return (md.get("gcode_dialect") in _GRBL_DIALECTS
+            and ((md.get("connection") or {}).get("type") or "usb") == "usb")
+
+
+def _grbl_machine(machine_id: str) -> MachineProfile:
+    m = MACHINES.get(machine_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="machine not found")
+    if not _is_grbl_usb(m):
+        raise HTTPException(status_code=422, detail=f"{m.name} non si collega con Grbl via USB")
+    return m
+
+
+def _grbl_port(machine_id: str) -> tuple:
+    conn = conn_store.effective_connection(MACHINES[machine_id].model_dump())
+    return conn.get("port"), int(conn.get("baud") or 115200)
+
+
+def _grbl_busy(machine_id: str) -> None:
+    from .services.cnc import grbl_stream
+    s = grbl_stream.get(machine_id)
+    if s is not None and s.is_alive():
+        raise HTTPException(status_code=409, detail="La macchina sta lavorando: aspetta la fine o fermala.")
+
+
+def _grbl_read(machine_id: str, port: Optional[str] = None, baud: Optional[int] = None) -> dict:
+    from .services.cnc import grbl_setup
+    if port is None:
+        port, baud = _grbl_port(machine_id)
+    baud = int(baud or 115200)
+    if not port:
+        raise HTTPException(status_code=409, detail="Scegli prima la porta USB della macchina.")
+    _grbl_busy(machine_id)
+    try:
+        r = grbl_setup.probe(str(port), baud)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "port": port, "baud": baud,
+                "detail": f"non riesco ad aprire {port}: {exc}. Chiudi LightBurn, LaserGRBL o il programma "
+                          "del produttore (tengono occupata la porta) e controlla il cavo."}
+    if not r["grbl"]:
+        return {"ok": False, "port": port, "baud": baud, "raw": r["raw"],
+                "detail": f"Su {port} non risponde Grbl. Prova un'altra porta, controlla che la macchina sia "
+                          "accesa e la velocità (di solito 115200)."}
+    md = MACHINES[machine_id].model_dump()
+    out = {"ok": True, "port": port, "baud": baud, **r,
+           "checks": grbl_setup.checks(r["settings"], md)}
+    out.pop("raw", None)
+    _GRBL_LAST[machine_id] = out
+    return out
+
+
+class _GrblConnect(BaseModel):
+    port: str
+    baud: int = 115200
+
+
+class _GrblSetting(BaseModel):
+    key: int
+    value: float
+
+
+class _GrblAdopt(BaseModel):
+    patch: Dict[str, Any]
+
+
+@app.get("/api/grbl/ports")
+def grbl_ports() -> dict:
+    from .services.cnc import grbl_setup
+    return {"ports": grbl_setup.ports()}
+
+
+@app.get("/api/grbl/{machine_id}")
+def grbl_info(machine_id: str) -> dict:
+    _grbl_machine(machine_id)
+    port, baud = _grbl_port(machine_id)
+    return {"port": port, "baud": baud, "tweaks": _tweaks.get(machine_id),
+            "last": _GRBL_LAST.get(machine_id)}
+
+
+@app.post("/api/grbl/{machine_id}/connect")
+def grbl_connect(machine_id: str, body: _GrblConnect) -> dict:
+    from .services.cnc import grbl_setup
+    _grbl_machine(machine_id)
+    port = body.port.strip()
+    if not grbl_setup.PORT_RE.match(port):
+        raise HTTPException(status_code=422, detail="Porta non valida: scegline una dall'elenco (per esempio COM3).")
+    if body.baud not in (9600, 19200, 38400, 57600, 115200, 230400, 250000):
+        raise HTTPException(status_code=422, detail="Velocità della porta non valida.")
+    out = _grbl_read(machine_id, port, body.baud)
+    if out.get("ok"):
+        # si salva solo se risponde Grbl: una porta sbagliata non resta
+        stored = conn_store.get_stored(machine_id) or {}
+        stored.update({"type": "usb", "port": port, "baud": body.baud})
+        conn_store.save_config(machine_id, stored)
+        _mine_add(machine_id)
+    return out
+
+
+@app.post("/api/grbl/{machine_id}/probe")
+def grbl_probe(machine_id: str) -> dict:
+    _grbl_machine(machine_id)
+    return _grbl_read(machine_id)
+
+
+@app.post("/api/grbl/{machine_id}/setting")
+def grbl_setting(machine_id: str, body: _GrblSetting) -> dict:
+    from .services.cnc import grbl_setup
+    m = _grbl_machine(machine_id)
+    if body.key == 32 and m.process != Process.LASER:
+        raise HTTPException(status_code=422, detail="$32 serve solo ai laser.")
+    port, baud = _grbl_port(machine_id)
+    if not port:
+        raise HTTPException(status_code=409, detail="Scegli prima la porta USB della macchina.")
+    _grbl_busy(machine_id)
+    try:
+        grbl_setup.write_setting(str(port), baud, body.key, body.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return _grbl_read(machine_id)
+
+
+@app.post("/api/grbl/{machine_id}/adopt")
+def grbl_adopt(machine_id: str, body: _GrblAdopt) -> dict:
+    from .services.cnc import grbl_setup
+    _grbl_machine(machine_id)
+    try:
+        tw = _tweaks.update(machine_id, body.patch)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _apply_tweak(machine_id)
+    last = _GRBL_LAST.get(machine_id)
+    if last:
+        last["checks"] = grbl_setup.checks(last["settings"], MACHINES[machine_id].model_dump())
+    return {"tweaks": tw, "last": last}
+
+
+@app.delete("/api/grbl/{machine_id}/tweaks")
+def grbl_tweaks_clear(machine_id: str) -> dict:
+    from .services.cnc import grbl_setup
+    _grbl_machine(machine_id)
+    _tweaks.clear(machine_id)
+    _apply_tweak(machine_id)
+    last = _GRBL_LAST.get(machine_id)
+    if last:
+        last["checks"] = grbl_setup.checks(last["settings"], MACHINES[machine_id].model_dump())
+    return {"tweaks": {}, "last": last}
+
+
+# ---------------------------------------------------------------------------
+# «Com'è andata?» dopo un lavoro (2026-12-12, services/outcomes.py): diario
+# locale delle prove; la pagina prepara anche la segnalazione su GitHub.
+# ---------------------------------------------------------------------------
+
+class _OutcomeIn(BaseModel):
+    process: str
+    machine_id: str
+    rating: str
+    note: str = ""
+    job_id: str = ""
+    what: str = ""
+
+
+@app.post("/api/outcomes", status_code=201)
+def outcome_add(body: _OutcomeIn) -> dict:
+    from .services import outcomes
+    if body.machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    try:
+        return outcomes.add(body.model_dump(), MACHINES[body.machine_id].name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/outcomes")
+def outcome_list(machine_id: Optional[str] = None) -> dict:
+    from .services import outcomes
+    items = outcomes.load()
+    if machine_id:
+        items = [o for o in items if o.get("machine_id") == machine_id]
+    return {"items": items[-50:][::-1], "summary": outcomes.summary(items)}
 
 
 class _MineBody(BaseModel):

@@ -2360,6 +2360,48 @@ export const LESSONS: Lesson[] = [
     make: "Un ritaglio di compensato con la prova a rampa e la distanza giusta scritta sopra, da tenere vicino al laser.",
   },
   {
+    id: "laser-16",
+    track: "laser",
+    title: "Collegare un laser a diodo via USB (e le impostazioni da controllare)",
+    minutes: 6,
+    goal: "Collegare il tuo laser al PC con il cavo USB e controllare le tre impostazioni che rovinano i primi lavori.",
+    learn: [
+      "Quasi tutti i laser a diodo a portale (Ortur, Atomstack, Sculpfun, Creality Falcon, Longer, Mecpow) hanno dentro Grbl: un programma che riceve il G-code dal cavo USB. Il PC lo vede come una porta COM (COM3, COM4…).",
+      "Se non compare nessuna porta manca il driver del cavo, quasi sempre CH340 o CP210x: si scarica dal sito del produttore. Se la porta c'è ma non risponde, di solito è occupata da LightBurn o LaserGRBL aperti.",
+      "$32 è la modalità laser: con $32=1 il laser si spegne nei movimenti veloci e la potenza segue la velocità. Con $32=0 resta acceso anche mentre la testa rallenta negli angoli, e lascia punti bruciati.",
+      "$30 dice quale numero S vale piena potenza (di solito 1000, a volte 255). FabCompass e la macchina devono usare lo stesso: se no le incisioni vengono troppo scure o troppo chiare.",
+      "$130 e $131 sono le misure dell'area di lavoro, $110 e $111 le velocità massime. I siti dei produttori spesso non vanno d'accordo: le misure vere sono quelle della macchina.",
+    ],
+    tool: { to: "/laser?tab=collega", label: "Apri «Collega il laser»" },
+    steps: [
+      "Collega il cavo USB, accendi il laser e chiudi gli altri programmi per laser.",
+      "Apri Laser → «Collega il laser», scegli il tuo modello e la porta, premi «Collega e controlla».",
+      "Leggi i controlli: dove c'è il triangolo giallo, usa il pulsante proposto (per $32 cambia la macchina; per area, velocità e potenza massima FabCompass usa i valori della macchina).",
+      "Poi metti a fuoco, fai la prova del materiale e alla fine segna «Com'è andata?».",
+    ],
+    quiz: [
+      {
+        q: "Il laser lascia punti bruciati negli angoli e fra una lettera e l'altra. Quale impostazione controlli per prima?",
+        options: ["$32, la modalità laser: deve essere 1", "$130, la larghezza dell'area", "La velocità della porta USB"],
+        correct: 0,
+        explain: "Con $32=0 Grbl tratta il laser come un mandrino: resta acceso alla stessa potenza anche quando la testa rallenta o si ferma, e brucia.",
+      },
+      {
+        q: "La macchina ha $30=255, FabCompass manda fino a S1000. Cosa succede?",
+        options: ["Tutto sopra S255 va a piena potenza: incisioni troppo scure", "Niente, Grbl converte da solo", "Il laser non si accende"],
+        correct: 0,
+        explain: "Grbl considera S255 il 100%: S600 o S1000 sono comunque piena potenza. Si risolve facendo usare a FabCompass il valore della macchina.",
+      },
+      {
+        q: "Nell'elenco delle porte non compare niente. Qual è la causa più probabile?",
+        options: ["Manca il driver del cavo USB (CH340 o CP210x)", "Il laser è fuori fuoco", "Il file è troppo grande"],
+        correct: 0,
+        explain: "Senza il driver Windows non crea la porta COM. Installalo dal sito del produttore, poi scollega e ricollega il cavo.",
+      },
+    ],
+    make: "Un foglietto attaccato al laser con la sua porta, $30 e le misure vere dell'area: ti servono anche con altri programmi.",
+  },
+  {
     id: "cnc-13",
     track: "cnc",
     title: "Intarsio: legno scuro nel legno chiaro",

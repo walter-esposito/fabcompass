@@ -30,6 +30,7 @@ import ToolpathViewer from "../cnc/ToolpathViewer";
 import CrystalPanel from "./CrystalPanel";
 import MetalColorPanel from "./MetalColorPanel";
 import FocusPanel from "./FocusPanel";
+import ConnectPanel from "./ConnectPanel";
 import BoxGenerator from "./BoxGenerator";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -80,8 +81,8 @@ export default function LaserPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo" | "metallo" | "fuoco">("disegno");
-  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo", "metallo", "fuoco"] as const, setTab);
+  const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo" | "metallo" | "fuoco" | "collega">("disegno");
+  const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo", "metallo", "fuoco", "collega"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
   // anteprima della foto trasformata in linee (ImageToLines), nel riquadro grande
@@ -235,6 +236,8 @@ export default function LaserPage() {
               ? t("Metti insieme oggetti diversi (idee, foto e i tuoi disegni) sullo stesso foglio: FabCompass li incastra da solo per usare meno materiale.")
               : tab === "prova"
               ? t("Prima di un lavoro nuovo prova potenza e velocità su un ritaglio dello stesso materiale.")
+              : tab === "collega"
+              ? t("La prima volta con un laser a diodo via USB: scegli la porta, FabCompass legge le impostazioni della macchina e ti dice cosa sistemare.")
               : tab === "fuoco"
               ? t("Mettere a fuoco il laser passo passo, con la prova a rampa che dice di quanto spostare la testa.")
               : tab === "metallo"
@@ -261,6 +264,7 @@ export default function LaserPage() {
           { id: "cristallo", label: "Cristallo", thumb: "laser-cristallo" },
           { id: "metallo", label: "Colori sul metallo", thumb: "laser-metallo-colori" },
           { id: "fuoco", label: "Fuoco del laser", thumb: "laser-fuoco" },
+          { id: "collega", label: "Collega il laser", thumb: "laser-collega" },
         ]}
       />
 
@@ -283,6 +287,8 @@ export default function LaserPage() {
         <MetalColorPanel />
       ) : tab === "fuoco" ? (
         <FocusPanel />
+      ) : tab === "collega" ? (
+        <ConnectPanel />
       ) : tab === "casse" ? <BoxGenerator /> : (
         <>
         {/* Passi in alto, uno alla volta (2026-11-25): disegno, laser,

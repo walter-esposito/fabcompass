@@ -7,6 +7,14 @@
 // (http://127.0.0.1:8000): stesso indirizzo di pagina e API, niente CORS.
 // Alla chiusura ferma il motore e i programmi che ha avviato (taskkill /T).
 // Se un motore risponde gia' (sviluppo: uvicorn a mano) usa quello.
+//
+// Aggiornamenti automatici (2026-12-12, plugin updater di Tauri): all'avvio
+// legge latest.json dall'ultima release su GitHub; se c'e' una versione nuova
+// chiede «Aggiorna ora / Piu' tardi», scarica l'installatore firmato, FERMA IL
+// MOTORE (altrimenti i suoi file restano bloccati e l'installatore non li puo'
+// sostituire) e lo avvia: l'installatore chiude FabCompass, aggiorna e lo
+// riapre. Con --aggiorna-subito non chiede niente (serve alle prove).
+// Diario in %LOCALAPPDATA%\com.orcaforge.app\logs\aggiornamenti.log.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -15,6 +23,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::UpdaterExt;
 
 const PORT: u16 = 8000;
 
@@ -84,8 +94,104 @@ fn stop_engine(app: &tauri::AppHandle) {
     }
 }
 
+fn update_log(app: &tauri::AppHandle, msg: &str) {
+    if let Ok(dir) = app.path().app_log_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("aggiornamenti.log"))
+        {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let _ = writeln!(f, "{secs} {msg}");
+        }
+    }
+}
+
+fn show_error(app: &tauri::AppHandle, text: String) {
+    app.dialog()
+        .message(text)
+        .title("Aggiornamento di FabCompass")
+        .kind(MessageDialogKind::Warning)
+        .blocking_show();
+}
+
+/// Controlla e (se l'utente vuole) installa l'aggiornamento. Gira in un
+/// thread suo: le finestre di domanda sono bloccanti.
+fn check_update(app: tauri::AppHandle, ask: bool) {
+    let current = app.package_info().version.to_string();
+    let updater = match app.updater() {
+        Ok(u) => u,
+        Err(e) => {
+            update_log(&app, &format!("updater non disponibile: {e}"));
+            return;
+        }
+    };
+    let update = match tauri::async_runtime::block_on(updater.check()) {
+        Ok(Some(u)) => u,
+        Ok(None) => {
+            update_log(&app, &format!("nessun aggiornamento (installata {current})"));
+            return;
+        }
+        Err(e) => {
+            // senza internet o GitHub irraggiungibile: si riprova al prossimo avvio
+            update_log(&app, &format!("controllo non riuscito: {e}"));
+            return;
+        }
+    };
+    let new = update.version.clone();
+    update_log(&app, &format!("trovata {new} (installata {current})"));
+    if ask {
+        let ok = app
+            .dialog()
+            .message(format!(
+                "È uscita FabCompass {new} (tu hai la {current}).\n\n\
+                 Vuoi aggiornare adesso? FabCompass scarica la versione nuova, \
+                 si chiude, la installa e si riapre da solo (un paio di minuti).\n\n\
+                 Impostazioni, calibrazioni e lavori salvati restano dove sono. \
+                 Se una macchina sta lavorando, scegli «Più tardi»."
+            ))
+            .title("Aggiornamento di FabCompass")
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Aggiorna ora".into(),
+                "Più tardi".into(),
+            ))
+            .blocking_show();
+        if !ok {
+            update_log(&app, "l'utente ha scelto «Più tardi»");
+            return;
+        }
+    }
+    let bytes = match tauri::async_runtime::block_on(update.download(|_, _| {}, || {})) {
+        Ok(b) => b,
+        Err(e) => {
+            update_log(&app, &format!("download non riuscito: {e}"));
+            show_error(
+                &app,
+                format!("Non sono riuscito a scaricare FabCompass {new}: {e}\n\nRiprovo al prossimo avvio."),
+            );
+            return;
+        }
+    };
+    update_log(&app, &format!("scaricata {new} ({} byte, firma valida): installo", bytes.len()));
+    stop_engine(&app);
+    if let Err(e) = update.install(bytes) {
+        update_log(&app, &format!("installazione non riuscita: {e}"));
+        show_error(
+            &app,
+            format!("Non sono riuscito a installare FabCompass {new}: {e}\n\nScaricala dalla pagina delle release su GitHub."),
+        );
+    }
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![ping])
         .setup(|app| {
@@ -110,6 +216,15 @@ pub fn run() {
                 }
                 // la pagina di avvio mostra da sola il messaggio di errore
             });
+            let now = std::env::args().any(|a| a == "--aggiorna-subito");
+            if now || !cfg!(debug_assertions) {
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    // prima lascia partire il motore e la pagina
+                    std::thread::sleep(Duration::from_secs(if now { 2 } else { 8 }));
+                    check_update(h, !now);
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

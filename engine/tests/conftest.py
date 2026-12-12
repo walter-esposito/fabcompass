@@ -31,6 +31,9 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     # connessioni: mai le macchine vere dell'utente (2026-11-22: un test
     # raggiungeva la Z1 reale con l'IP salvato)
     monkeypatch.setattr(config, "CONNECTIONS_CONFIG_PATH", tmp_path / "connections.json")
+    # correzioni ai profili e diario «Com'è andata?» (2026-12-12)
+    monkeypatch.setattr(config, "MACHINE_TWEAKS_PATH", tmp_path / "machine_tweaks.json")
+    monkeypatch.setattr(config, "OUTCOMES_PATH", tmp_path / "outcomes.json")
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +53,13 @@ def _macchine_utente_isolate():
     from app import main
 
     saved = {k: main.MACHINES.pop(k) for k in list(main.MACHINES) if k not in main._BUILTIN_MACHINES}
+    # profili di serie senza le correzioni dell'utente (machine_tweaks)
+    for k in main._BUILTIN_MACHINES:
+        main.MACHINES[k] = main._PROFILE_ORIGINALS[k]
+    main._GRBL_LAST.clear()
     yield
+    for k in main._BUILTIN_MACHINES:
+        main.MACHINES[k] = main._PROFILE_ORIGINALS[k]
     for k in [k for k in main.MACHINES if k not in main._BUILTIN_MACHINES]:
         main.MACHINES.pop(k)
     main.MACHINES.update(saved)

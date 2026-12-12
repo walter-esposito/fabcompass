@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import type { Process, SiteFileMeta } from "../types";
 import SendPanel, { SendStagesWaiting, type SendStages } from "./SendPanel";
 import XToolSetup from "./XToolSetup";
+import GrblSetup from "./GrblSetup";
+import JobFeedback from "./JobFeedback";
 import HandoffPanel from "./HandoffPanel";
 
 // File in arrivo da un'altra pagina (es. "Apri nella CNC" dalla Cerca):
@@ -257,6 +259,7 @@ export function RunPanel({
         </button>
       </div>}
       {process === "laser" && <XToolSetup machineId={machineId} />}
+      {process !== "fdm" && <GrblSetup machineId={machineId} compact />}
       <Checklist items={checklist} onComplete={setReady} />
       {ready && handoffApp ? (
         <HandoffPanel jobId={jobId} app={handoffApp} />
@@ -268,6 +271,7 @@ export function RunPanel({
             : t("Completa la checklist per inviare alla macchina.")}</div>
       )}
       {stages && !ready && !handoffApp && process === "fdm" && <SendStagesWaiting stages={stages} />}
+      {jobId && <JobFeedback process={process} machineId={machineId} jobId={jobId} what={baseName(filename)} />}
     </div>
   );
 }

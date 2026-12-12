@@ -13,9 +13,12 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.6.0-beta), Windows.** Le funzioni principali sono
+> **Stato: beta pubblica (0.7.0-beta), Windows.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
+>
+> Dalla 0.7.0-beta FabCompass **si aggiorna da solo**: all'avvio controlla se c'è
+> una versione nuova e chiede se installarla.
 
 ## Cosa puoi fare
 

@@ -32,6 +32,7 @@ const CASES: [string, string, string?][] = [
   ["orologio da parete per la cucina", "fdm-orologio"],
   ["logo colorato su acciaio inox con il mopa", "laser-metallo-colori"],
   ["il laser incide sfocato, come metto a fuoco?", "laser-fuoco"],
+  ["come collego il laser al pc con il cavo usb?", "laser-collega"],
   ["colorare l'inox con il diodo da 40w", "laser-metallo-colori"],
   ["pallina di natale di legno fresata", "cnc-decorazione"],
   ["segnalibro per mia figlia", "laser-segnalibro"],

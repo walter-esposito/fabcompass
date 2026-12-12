@@ -2,6 +2,13 @@
 # Parte a mano (Actions → «Installatore beta» → Run workflow) o con un tag
 # v0.1.0-beta…: in quel caso crea anche una release in BOZZA da controllare
 # prima di pubblicarla. Stessi passi di scripts/build-beta.ps1.
+#
+# Aggiornamenti automatici (2026-12-12): l'installatore e' firmato con la
+# chiave del segreto TAURI_SIGNING_PRIVATE_KEY (copia sul PC in
+# %USERPROFILE%\.tauri\fabcompass-updater.key: se si perde, le versioni gia'
+# installate non si aggiornano piu' da sole). latest.json va nella release:
+# l'app lo legge da releases/latest, quindi la release NON deve essere una
+# pre-release e l'aggiornamento arriva solo quando la si pubblica.
 name: Installatore beta
 
 on:
@@ -68,9 +75,35 @@ jobs:
           if ($page -notmatch '<div id="root">') { throw "il motore non serve la pagina" }
           if (-not $video.ok) { throw "il motore non sa fare i video MP4 dei timelapse (PyAV/FFmpeg mancanti)" }
 
-      - name: Installatore (Tauri, NSIS)
+      - name: Installatore (Tauri, NSIS, firmato per gli aggiornamenti)
         working-directory: frontend
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: npx tauri build
+
+      - name: latest.json per gli aggiornamenti automatici
+        shell: pwsh
+        run: |
+          $conf = Get-Content frontend/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $v = $conf.version
+          $exe = Get-ChildItem frontend/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          $sig = Get-Content "$($exe.FullName).sig" -Raw
+          if (-not $sig) { throw "manca la firma dell'installatore (.sig): segreto TAURI_SIGNING_PRIVATE_KEY?" }
+          $name = $exe.Name -replace ' ', '.'
+          $json = [ordered]@{
+            version   = $v
+            notes     = "FabCompass $v"
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = [ordered]@{
+                signature = $sig.Trim()
+                url       = "https://github.com/${{ github.repository }}/releases/download/v$v/$name"
+              }
+            }
+          }
+          $json | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM frontend/src-tauri/target/release/bundle/nsis/latest.json
+          Get-Content frontend/src-tauri/target/release/bundle/nsis/latest.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -82,5 +115,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           draft: true
-          prerelease: true
-          files: frontend/src-tauri/target/release/bundle/nsis/*.exe
+          prerelease: false
+          files: |
+            frontend/src-tauri/target/release/bundle/nsis/*.exe
+            frontend/src-tauri/target/release/bundle/nsis/*.exe.sig
+            frontend/src-tauri/target/release/bundle/nsis/latest.json

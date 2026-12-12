@@ -524,6 +524,8 @@ export interface GalvoState {
 
 export const api = {
   health: () => http<Health>("/health"),
+  updateCheck: () =>
+    http<{ current: string; latest: string | null; available: boolean; url: string; error: string | null }>("/api/update"),
   machines: () => http<MachineProfile[]>("/api/machines"),
   // Catalogo stampanti dai preset ufficiali di OrcaSlicer (2026-11-21).
   machineCatalog: () => http<MachineCatalog>("/api/machines/catalog"),
@@ -876,6 +878,28 @@ export const api = {
     http<{ host: string; ok: boolean; type: string | null; detail: string | null }>(
       `/api/laser/xtool/${encodeURIComponent(machineId)}/host`,
       { method: "POST", body: JSON.stringify({ host }) },
+    ),
+  // Laser e CNC Grbl via USB (2026-12-12)
+  grblPorts: () => http<{ ports: GrblPort[] }>("/api/grbl/ports"),
+  grblInfo: (machineId: string) => http<GrblInfo>(`/api/grbl/${encodeURIComponent(machineId)}`),
+  grblConnect: (machineId: string, port: string, baud = 115200) =>
+    http<GrblRead>(`/api/grbl/${encodeURIComponent(machineId)}/connect`, { method: "POST", body: JSON.stringify({ port, baud }) }),
+  grblProbe: (machineId: string) => http<GrblRead>(`/api/grbl/${encodeURIComponent(machineId)}/probe`, { method: "POST" }),
+  grblSetting: (machineId: string, key: number, value: number) =>
+    http<GrblRead>(`/api/grbl/${encodeURIComponent(machineId)}/setting`, { method: "POST", body: JSON.stringify({ key, value }) }),
+  grblAdopt: (machineId: string, patch: Record<string, Record<string, number>>) =>
+    http<{ tweaks: GrblTweaks; last: GrblRead | null }>(`/api/grbl/${encodeURIComponent(machineId)}/adopt`, {
+      method: "POST",
+      body: JSON.stringify({ patch }),
+    }),
+  grblClearTweaks: (machineId: string) =>
+    http<{ tweaks: GrblTweaks; last: GrblRead | null }>(`/api/grbl/${encodeURIComponent(machineId)}/tweaks`, { method: "DELETE" }),
+  // «Com'è andata?» (2026-12-12)
+  outcomeAdd: (body: { process: string; machine_id: string; rating: OutcomeRating; note?: string; job_id?: string; what?: string }) =>
+    http<Outcome>("/api/outcomes", { method: "POST", body: JSON.stringify(body) }),
+  outcomeList: (machineId?: string) =>
+    http<{ items: Outcome[]; summary: Record<OutcomeRating, number> }>(
+      `/api/outcomes${machineId ? `?machine_id=${encodeURIComponent(machineId)}` : ""}`,
     ),
   galvoState: (machineId: string) => http<GalvoState>(`/api/galvo/${machineId}/state`),
   galvoConnect: (machineId: string, sim: boolean) =>
@@ -2955,4 +2979,49 @@ export interface ClaudeRun {
   images?: string[];
   scad?: string[];
   job_info?: { id: string; status: string; name: string; error: string | null }[];
+}
+
+// Laser e CNC Grbl via USB (2026-12-12, engine services/cnc/grbl_setup.py)
+export interface GrblPort {
+  device: string;
+  description: string;
+  usb: boolean;
+}
+export type GrblTweaks = Record<string, Record<string, number>>;
+export interface GrblCheck {
+  id: string;
+  level: "ok" | "warn" | "info";
+  title: string;
+  text: string;
+  fix?:
+    | { kind: "machine"; key: number; value: number; label: string }
+    | { kind: "adopt"; patch: Record<string, Record<string, number>>; label: string };
+}
+export interface GrblRead {
+  ok: boolean;
+  port: string;
+  baud: number;
+  detail?: string;
+  version?: string | null;
+  settings?: Record<string, number>;
+  alarm?: string | null;
+  locked?: boolean;
+  checks?: GrblCheck[];
+}
+export interface GrblInfo {
+  port: string | null;
+  baud: number;
+  tweaks: GrblTweaks;
+  last: GrblRead | null;
+}
+export type OutcomeRating = "bene" | "cosi_cosi" | "male";
+export interface Outcome {
+  t: number;
+  process: string;
+  machine_id: string;
+  machine: string;
+  rating: OutcomeRating;
+  note: string;
+  job_id: string;
+  what: string;
 }
