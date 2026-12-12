@@ -21,7 +21,9 @@ export function materialOf(name: string | null | undefined): string {
 
 const storeKey = (machineId: string) => `orcaforge.fdm.filament.${machineId}`;
 
-function remembered(machineId: string): string {
+// filamento scelto l'ultima volta per la stampante (anche per i controlli)
+// eslint-disable-next-line react-refresh/only-export-components
+export function remembered(machineId: string): string {
   try {
     return localStorage.getItem(storeKey(machineId)) ?? "";
   } catch {

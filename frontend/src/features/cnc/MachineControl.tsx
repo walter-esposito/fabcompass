@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Z1Camera from "./Z1Camera";
 import Z1Files from "./Z1Files";
 import FirstMoves, { firstMovesDone } from "./FirstMoves";
+import ReadinessPanel from "../../components/Readiness";
 import Z1Probe from "./Z1Probe";
 import GuidedJob from "./GuidedJob";
 import { useTranslation } from "react-i18next";
@@ -364,6 +365,8 @@ export default function MachineControl({
             : t("STOP ferma tutto subito (poi serve sbloccare). «Pausa immediata» ferma il movimento e permette di riprendere.")}
         </div>
       </div>
+
+      {machineId && <ReadinessPanel machineId={machineId} />}
 
       {/* Prima volta: primi movimenti guidati (2026-11-25), aperto finche'
           non si arriva in fondo una volta. */}

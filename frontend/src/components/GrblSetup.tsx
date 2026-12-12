@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type GrblCheck, type GrblInfo, type GrblPort, type GrblRead } from "../api/client";
+import { readinessChanged } from "./Readiness";
 
 // Laser e CNC Grbl via USB (2026-12-12): scegli la porta (COM3…), FabCompass
 // legge le impostazioni della macchina ($$) e spiega cosa non va, con la
@@ -64,6 +65,7 @@ export default function GrblSetup({ machineId, compact = false }: { machineId: s
     setErr(null);
     try {
       const r = await fn();
+      readinessChanged();
       if ("tweaks" in r) {
         setInfo((i) => (i ? { ...i, tweaks: r.tweaks } : i));
         if (r.last) setRead(r.last);

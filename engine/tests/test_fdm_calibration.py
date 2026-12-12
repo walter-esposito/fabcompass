@@ -195,3 +195,81 @@ def test_api_supporto_in_un_altro_filamento(monkeypatch, tmp_path):
     assert ov["process_set"]["support_top_z_distance"] == "0"
     z = zipfile.ZipFile(io.BytesIO(dest.read_bytes()))
     assert "#5B8DEF" in z.read("Metadata/project_settings.config").decode()
+
+
+# ------------------- serie fine, interfaccia in un altro filamento (2026-12-13)
+
+def test_supporti_serie_fine_altro_e_interfaccia():
+    import io
+    import zipfile
+
+    fine = c.spec("supporti", variant="fine")
+    assert fine["values"] == [0.0, 0.04, 0.08, 0.12, 0.16] and fine["variant"] == "fine"
+    assert c.spec("supporti")["variant"] == "normale"
+    with pytest.raises(c.CalibrationError):
+        c.spec("supporti", variant="boh")
+    # 0 è un valore valido: si salva e si applica
+    assert c.result_value(fine, 0, {}) == {"support_top_z": 0.0}
+    assert c.process_overrides_saved({"support_top_z": 0.0}) == {"support_top_z_distance": "0"}
+
+    # altro: due filamenti nel progetto, interfaccia sul secondo a distanza 0,
+    # ogni mensolina con la sua spaziatura; il valore va a parte
+    other = c.spec("supporti", variant="altro")
+    z = zipfile.ZipFile(io.BytesIO(c.support_3mf(other)))
+    ms = z.read("Metadata/model_settings.config").decode()
+    assert 'key="support_interface_spacing" value="0.30"' in ms and "support_top_z_distance" not in ms
+    assert "#5B8DEF" in z.read("Metadata/project_settings.config").decode()
+    ps = c.process_set(other)
+    assert ps["support_interface_filament"] == "2" and ps["support_top_z_distance"] == "0"
+    assert c.result_value(other, 2, {}) == {"support_interface_spacing_other": 0.3}
+    # nelle stampe con un filamento solo il valore «altro» non conta
+    assert c.process_overrides_saved({"support_interface_spacing_other": 0.3}) == {}
+    assert c.support_other_set({"support_interface_spacing_other": 0.3})["support_interface_spacing"] == "0.3"
+    assert c.support_other_set({})["support_interface_spacing"] == "0"
+
+    # prova della spaziatura dell'interfaccia (un filamento)
+    sp = c.spec("interfaccia")
+    assert sp["values"] == [0.5, 0.3, 0.2, 0.0] and c.is_plate_test(sp)
+    ms = zipfile.ZipFile(io.BytesIO(c.support_3mf(sp))).read("Metadata/model_settings.config").decode()
+    assert 'key="support_interface_spacing" value="0.00"' in ms
+    assert c.result_value(sp, 3, {}) == {"support_interface_spacing": 0.0}
+    assert c.process_overrides_saved({"support_interface_spacing": 0.2}) == {"support_interface_spacing": "0.2"}
+
+
+def test_api_prova_altro_filamento(monkeypatch, tmp_path):
+    started = []
+
+    async def fake_run(job_id, dest, machine, overrides=None):
+        started.append((dest, overrides))
+
+    monkeypatch.setattr(main, "_run_fdm_job", fake_run)
+    monkeypatch.setattr(main, "DESIGNS_DIR", tmp_path)
+    mid = "bambu_lab_a1_mini"
+    names = main._fdm_presets(main.MACHINES[mid])["filament"]
+    sup = next(n for n in names if "Support For PLA" in n)
+    with TestClient(main.app) as client:
+        body = {"machine_id": mid, "test": "supporti", "variant": "altro"}
+        assert client.post("/api/fdm/calibration/job", json=body).status_code == 422   # manca il filamento
+        monkeypatch.setattr(main, "_mixing_info", lambda m: {"available": False, "tools": 1})
+        assert client.post("/api/fdm/calibration/job", json={**body, "support_filament": sup}).status_code == 422
+        monkeypatch.setattr(main, "_mixing_info", lambda m: {"available": True, "tools": 4})
+        assert client.post("/api/fdm/calibration/job", json={**body, "support_filament": "Non esiste"}).status_code == 422
+        r = client.post("/api/fdm/calibration/job", json={**body, "support_filament": sup})
+        assert r.status_code == 202, r.text
+        dest, ov = started[-1]
+        assert dest.suffix == ".3mf" and ov["support_filament"] == sup
+        assert ov["process_set"]["support_interface_filament"] == "2"
+        # salva a parte, e la stampa con il supporto in un altro filamento lo usa
+        r = client.post("/api/fdm/calibration/save", json={**body, "choice": 1})
+        assert r.status_code == 200 and r.json()["value"] == {"support_interface_spacing_other": 0.2}
+        r = client.post("/api/fdm/calibration/save", json={"machine_id": mid, "test": "interfaccia", "choice": 1})
+        assert r.json()["value"] == {"support_interface_spacing": 0.3}
+        stl = c.support_ledge(1).export(file_type="stl")
+        r = client.post(f"/api/fdm/jobs?supports=on&support_filament={sup}", data={"machine_id": mid},
+                        files={"file": ("m.stl", stl, "model/stl")})
+        assert r.status_code == 202, r.text
+        ps = started[-1][1]["process_set"]
+        assert ps["support_interface_spacing"] == "0.2" and ps["support_top_z_distance"] == "0"
+        info = client.get(f"/api/fdm/calibration/{mid}").json()
+        assert info["saved"]["support_interface_spacing_other"] == 0.2
+        assert info["saved"]["support_interface_spacing"] == 0.3

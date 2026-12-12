@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type CncMachineStatus } from "../../api/client";
 import Wizard from "../../components/Wizard";
+import { readinessChanged } from "../../components/Readiness";
 
 // Primi movimenti guidati con la Z1 (2026-11-25, richiesta dell'utente: chi
 // non ha mai usato una CNC fa i primi movimenti accompagnato). Passi:
@@ -231,6 +232,8 @@ export default function FirstMoves({
                 } catch {
                   /* niente memoria del browser */
                 }
+                // controlli prima dell'uso: prime mosse fatte su questa macchina
+                void api.readinessMark(machineId, "prime_mosse", true).then(readinessChanged).catch(() => undefined);
               }}
             >
               {t("Vai all'origine")}

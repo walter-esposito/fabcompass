@@ -81,9 +81,11 @@ def _concat(parts: List[trimesh.Trimesh]) -> trimesh.Trimesh:
     return trimesh.util.concatenate(parts)
 
 
-def spec(test: str, material: str = "PLA", bowden: bool = False) -> Dict[str, Any]:
+def spec(test: str, material: str = "PLA", bowden: bool = False,
+         variant: Optional[str] = None) -> Dict[str, Any]:
     """Valori della prova: elenco dei segmenti (dal basso) o dei blocchi
-    (da sinistra), con le altezze dove cambia il valore."""
+    (da sinistra), con le altezze dove cambia il valore. variant: solo
+    per i supporti (normale, fine, altro)."""
     material = (material or "PLA").upper()
     if test == "temperatura":
         a, b = TEMP_RANGES.get(material, TEMP_RANGES["PLA"])
@@ -106,7 +108,13 @@ def spec(test: str, material: str = "PLA", bowden: bool = False) -> Dict[str, An
     if test == "incastri":
         return {"test": test, "material": material, "joints": list(JOINT_STEP), "unit": "mm"}
     if test == "supporti":
-        return {"test": test, "material": material, "values": list(SUPPORT_GAPS), "unit": "mm"}
+        variant = variant or "normale"
+        if variant not in SUPPORT_VARIANTS:
+            raise CalibrationError(f"serie di distanze sconosciuta: {variant}")
+        return {"test": test, "material": material, "variant": variant,
+                "values": list(SUPPORT_VARIANTS[variant]), "unit": "mm"}
+    if test == "interfaccia":
+        return {"test": test, "material": material, "values": list(INTERFACE_SPACINGS), "unit": "mm"}
     raise CalibrationError(f"prova sconosciuta: {test}")
 
 
@@ -227,6 +235,34 @@ def model_stl(sp: Dict[str, Any]) -> bytes:
 # Misurate nel G-code di A1 mini e U1 (2026-12-10): il supporto finisce
 # proprio a queste distanze sotto il ripiano, a passi di 0,04 mm.
 SUPPORT_GAPS = (0.10, 0.14, 0.18, 0.22, 0.26)
+# (2026-12-13, richiesta dell'utente) Misurato nel G-code della U1 con
+# strati da 0,2: in una stampa a un filamento OrcaSlicer rispetta anche
+# 0,04, 0,06, 0,08 e 0 (adatta l'altezza degli strati del supporto). Serie
+# «fine» per i filamenti che si staccano bene anche più vicini.
+# Con due filamenti (torre di spurgo, strati allineati) invece la distanza
+# diventa 0 o uno strato intero: 0,04-0,16 escono tutte a 0,20. Per questo
+# la serie «altro» (l'interfaccia, solo gli strati che toccano il pezzo, in
+# un secondo filamento che non si salda al primo) tiene la distanza a 0 e
+# prova quanto è fitta l'interfaccia.
+SUPPORT_GAPS_FINE = (0.00, 0.04, 0.08, 0.12, 0.16)
+OTHER_SPACINGS = (0.0, 0.2, 0.3, 0.5)
+SUPPORT_VARIANTS = {"normale": SUPPORT_GAPS, "fine": SUPPORT_GAPS_FINE,
+                    "altro": OTHER_SPACINGS}
+# Interfaccia in un altro filamento: solo l'interfaccia nel filamento 2, il
+# resto del supporto nel filamento del pezzo (il filamento speciale costa
+# di più). Distanza 0; la spaziatura la decide la prova «altro» (o piena).
+SUPPORT_OTHER_SET = {
+    "support_interface_filament": "2",
+    "support_filament": "0",
+    "support_top_z_distance": "0",
+    "support_bottom_z_distance": "0",
+    "support_interface_spacing": "0",
+    "support_interface_top_layers": "3",
+    "support_interface_not_for_body": "1",
+}
+# Prova della spaziatura dell'interfaccia (support_interface_spacing):
+# distanza fra le righe dell'ultimo strato del supporto, 0 = piena.
+INTERFACE_SPACINGS = (0.5, 0.3, 0.2, 0.0)
 
 
 def support_ledge(n: int) -> trimesh.Trimesh:
@@ -240,18 +276,29 @@ def support_ledge(n: int) -> trimesh.Trimesh:
 
 
 def support_3mf(sp: Dict[str, Any]) -> bytes:
-    """Piatto della prova: una mensolina per distanza, ognuna con la sua."""
+    """Piatto della prova: una mensolina per valore, ognuna con il suo
+    (distanza dal pezzo o, nella prova dell'interfaccia, spaziatura delle
+    righe). Con l'interfaccia in un altro filamento il progetto ha due
+    filamenti: il pezzo sul primo, l'interfaccia sul secondo."""
     from .color_export import write_3mf_plate
 
+    spacing = sp["test"] == "interfaccia" or sp.get("variant") == "altro"
+    key = "support_interface_spacing" if spacing else "support_top_z_distance"
     groups, settings = [], []
-    for i, gap in enumerate(sp["values"]):
+    for i, val in enumerate(sp["values"]):
         m = support_ledge(i + 1)
         c = m.bounds[0][:2] + m.extents[:2] / 2
         v = (m.vertices - [c[0], c[1], 0]).tolist()
-        name = f"mensola {i + 1} ({gap:.2f} mm)"
+        name = f"mensola {i + 1} ({val:.2f} mm)"
         groups.append((name, [(name, 0, v, m.faces.tolist())], (0.0, i * 20.0)))
-        settings.append({"support_top_z_distance": f"{gap:.2f}"})
-    return write_3mf_plate(groups, {0: "#FFFFFF"}, object_settings=settings)
+        settings.append({key: f"{val:.2f}"})
+    colors = {0: "#FFFFFF", 1: "#5B8DEF"} if sp.get("variant") == "altro" else {0: "#FFFFFF"}
+    return write_3mf_plate(groups, colors, object_settings=settings)
+
+
+def is_plate_test(sp: Dict[str, Any]) -> bool:
+    """Prove fatte di mensoline (3MF con un'impostazione per oggetto)."""
+    return sp["test"] in ("supporti", "interfaccia")
 
 
 def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
@@ -264,10 +311,14 @@ def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
                     "top_shell_layers": "0", "bottom_shell_layers": "3"})
     if sp["test"] == "flusso":
         out.update({"top_shell_layers": "5", "sparse_infill_density": "20%"})
-    if sp["test"] == "supporti":
+    if is_plate_test(sp):
         # supporti normali solo sotto i ripiani; l'interfaccia come di serie
         out.update({"enable_support": "1", "support_type": "normal(auto)",
                     "support_threshold_angle": "30"})
+    if sp.get("variant") == "altro":
+        # interfaccia nel secondo filamento a distanza 0; la spaziatura la
+        # mette ogni mensolina (impostazione dell'oggetto, vince sul piatto)
+        out.update(SUPPORT_OTHER_SET)
     return out
 
 
@@ -548,7 +599,13 @@ def result_value(sp: Dict[str, Any], choice: float, current: Dict[str, float]) -
         raise CalibrationError("scelta fuori dall'intervallo della prova")
     v = sp["values"][i]
     if test == "supporti":
+        # con l'interfaccia in un altro filamento si prova la spaziatura (la
+        # distanza è 0) e il valore va a parte: vale solo per quelle stampe
+        if sp.get("variant") == "altro":
+            return {"support_interface_spacing_other": float(v)}
         return {"support_top_z": float(v)}
+    if test == "interfaccia":
+        return {"support_interface_spacing": float(v)}
     if test == "temperatura":
         return {"temperature": float(v)}
     if test == "retrazione":
@@ -658,10 +715,23 @@ def filament_overrides(saved: Dict[str, Any]) -> Dict[str, Any]:
 
 def process_overrides_saved(saved: Dict[str, Any]) -> Dict[str, str]:
     """Valori salvati che vanno nel profilo di processo (non del filamento):
-    la distanza dei supporti trovata con la prova."""
-    if saved.get("support_top_z"):
-        return {"support_top_z_distance": _fmt(float(saved["support_top_z"]))}
-    return {}
+    distanza dei supporti e spaziatura dell'interfaccia trovate con le
+    prove (0 è un valore valido: si controlla None, non la verità)."""
+    out: Dict[str, str] = {}
+    if saved.get("support_top_z") is not None:
+        out["support_top_z_distance"] = _fmt(float(saved["support_top_z"]))
+    if saved.get("support_interface_spacing") is not None:
+        out["support_interface_spacing"] = _fmt(float(saved["support_interface_spacing"]))
+    return out
+
+
+def support_other_set(saved: Dict[str, Any]) -> Dict[str, str]:
+    """Impostazioni dell'interfaccia in un altro filamento, con la
+    spaziatura trovata dalla prova «altro» (se c'è; altrimenti piena)."""
+    out = dict(SUPPORT_OTHER_SET)
+    if saved.get("support_interface_spacing_other") is not None:
+        out["support_interface_spacing"] = _fmt(float(saved["support_interface_spacing_other"]))
+    return out
 
 
 def current_values(f_preset: Dict[str, Any]) -> Dict[str, Optional[float]]:

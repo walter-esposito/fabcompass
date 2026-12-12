@@ -1042,6 +1042,61 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Scegli un'idea e realizzala con due macchine diverse: confronta tempo, costo e risultato.",
   },
+  {
+    id: "base-3",
+    track: "base",
+    title: "Prima di usare una macchina: i controlli",
+    minutes: 6,
+    goal: "Sapere quali controlli fare su una macchina nuova, leggere le icone di FabCompass e non saltarne nessuno.",
+    learn: [
+      "Ogni macchina ha la sua lista di controlli, con un'icona per ognuno: ✓ verde fatto, ! giallo da fare, ○ grigio facoltativo, – non serve per quella macchina. Accanto vedi quanti ne hai fatti, per esempio «3 di 5».",
+      "Stampa 3D: collegamento, poi le prove nell'ordine (temperatura, flusso, pressure advance, retrazione, supporti). Le calibrazioni valgono per stampante E filamento: con un filamento nuovo le icone tornano gialle.",
+      "Laser: collegamento, occhiali giusti per i nanometri del tuo laser, impostazioni della macchina (nei laser Grbl via USB), fuoco e prova del materiale.",
+      "CNC: sicurezza, collegamento, prime mosse con la prova in aria, taglio di prova su uno scarto; la spianatura del piano è facoltativa.",
+      "Quello che FabCompass sa da solo (prove salvate, collegamento, impostazioni lette dalla macchina) diventa verde da solo. Gli altri li segni tu con «Fatto», e se cambia qualcosa (testa nuova, lente, materiale) con «da rifare».",
+      "Li trovi in Profili, su ogni macchina, e nel passo «Prima di avviare». Quando scegli i supporti senza aver fatto la prova per quel filamento, FabCompass te lo ricorda.",
+    ],
+    tool: { to: "/profiles", label: "Apri le tue macchine in Profili" },
+    steps: [
+      "Apri Profili e guarda le icone sotto ogni tua macchina.",
+      "Apri «Controlli» e fai per primi quelli con il ! giallo, dall'alto: ogni voce ha il pulsante che porta alla prova.",
+      "Per i controlli che FabCompass non vede da solo (occhiali, fuoco, prime mosse) premi «Fatto» quando li hai fatti davvero.",
+      "Quando cambi filamento, testa o lente, ricontrolla le icone.",
+    ],
+    quiz: [
+      {
+        q: "Hai calibrato la stampante con il PLA bianco e ora usi un PETG. Cosa ti dicono le icone?",
+        options: [
+          "Che le calibrazioni del PETG sono da fare: valgono per stampante e filamento",
+          "Che è tutto fatto: la stampante è la stessa",
+          "Niente: le icone valgono solo per il laser",
+        ],
+        correct: 0,
+        explain: "Temperatura, flusso, retrazione e supporti cambiano da filamento a filamento: per questo le prove si salvano per ogni filamento.",
+      },
+      {
+        q: "Cosa vuol dire un'icona grigia con il trattino (–)?",
+        options: [
+          "Che quel controllo non serve per questa macchina",
+          "Che il controllo è fallito",
+          "Che va fatto per primo",
+        ],
+        correct: 0,
+        explain: "Per esempio i laser che ricevono il file dal programma del produttore non si collegano a FabCompass: il collegamento non serve.",
+      },
+      {
+        q: "Hai montato una testa laser nuova. Cosa fai con il controllo del fuoco?",
+        options: [
+          "Lo segno «da rifare» e rifaccio il fuoco con la testa nuova",
+          "Niente, era già verde",
+          "Tolgo la macchina e la riaggiungo",
+        ],
+        correct: 0,
+        explain: "Ogni testa ha la sua distanza di fuoco: quello fatto con la testa vecchia non vale più.",
+      },
+    ],
+    make: "Porta al verde tutti i controlli di una tua macchina, uno alla volta, prima del prossimo lavoro vero.",
+  },
   // ------------------------------------------------- CNC (2026-11-21)
   {
     id: "cnc-9",
@@ -1836,6 +1891,9 @@ export const LESSONS: Lesson[] = [
       "Supporti ad albero: toccano il pezzo in pochi punti e si staccano più facilmente, ideali sotto forme curve (statuine, teste). Supporti normali: migliori sotto superfici piatte e larghe.",
       "Con più filamenti (AMS o più testine) l'interfaccia si può fare in un materiale che non si attacca al pezzo: PETG sotto il PLA (e viceversa), o un filamento «per supporti». Allora lo spazio è zero, il supporto si stacca da solo e il sotto è quasi liscio come il sopra. Costa un cambio filamento per ogni zona di interfaccia.",
       "Spesso il supporto migliore è quello che non serve: gira il pezzo in modo che la parte piatta più grande stia sul piatto, e gli sbalzi restino sotto i 45°.",
+      "La prova ha tre serie. «Normale» va da 0,10 a 0,26 mm. «Fine» va da 0 a 0,16 mm, per i filamenti che si staccano bene anche nella mensolina 1. «Interfaccia in un altro filamento» tiene la distanza a 0 e prova quanto è fitta l'interfaccia: piena, 0,2, 0,3 o 0,5 mm fra le righe. Questo valore resta a parte e vale solo per le stampe con l'interfaccia nell'altro filamento.",
+      "Dopo la distanza c'è la prova dell'interfaccia, con un filamento solo: righe rade si staccano facilmente ma lasciano il sotto rigato, l'interfaccia piena lo lascia liscio ma si stacca più duro.",
+      "Le distanze escono esatte nelle stampe con un filamento solo. Nelle stampe a più colori, con la torre di spurgo, OrcaSlicer le porta a uno strato intero: 0 resta 0, le altre diventano l'altezza di uno strato (0,20 con strati da 0,2).",
     ],
     tool: { to: "/fdm?tab=calibra&idea=supporti", label: "Apri la «Prova dei supporti»" },
     steps: [
@@ -1843,7 +1901,9 @@ export const LESSONS: Lesson[] = [
       "Stampa la prova: 5 mensoline, i puntini in cima dicono il numero.",
       "Stacca il supporto da ognuna con le dita e tocca il sotto del ripiano.",
       "Scegli quella con lo spazio più piccolo che si stacca ancora con le dita e salva.",
-      "Se la stampante ha più filamenti, prova anche l'interfaccia in PETG sotto un pezzo in PLA (passo «Supporti» di «Stampa un modello»).",
+      "Se anche la mensolina 1 si stacca bene, rifai la prova con la serie «Fine».",
+      "Poi fai la prova «Interfaccia dei supporti» e salva la mensolina più fitta che si stacca ancora senza fatica.",
+      "Se la stampante ha più filamenti, prova la serie «Interfaccia in un altro filamento»: PETG nella testina o nello slot 2 sotto un pezzo in PLA nella 1.",
     ],
     quiz: [
       {
@@ -1885,6 +1945,26 @@ export const LESSONS: Lesson[] = [
         ],
         correct: 0,
         explain: "Gli alberi seguono la forma e toccano poco; i normali sono migliori sotto superfici piatte e larghe.",
+      },
+      {
+        q: "Con l'interfaccia in PETG sotto un pezzo in PLA, cosa provano le mensoline della serie «altro»?",
+        options: [
+          "Quanto è fitta l'interfaccia: la distanza resta 0, perché i due materiali non si saldano",
+          "Distanze da 0,10 a 0,26 mm, come la serie normale",
+          "La temperatura del PETG",
+        ],
+        correct: 0,
+        explain: "Con due materiali che non si saldano lo 0 è la scelta giusta. Resta da scegliere quanto sono fitte le righe dell'interfaccia: più fitte, sotto più liscio.",
+      },
+      {
+        q: "Hai salvato 0,12 mm e stampi un pezzo a due colori con la torre di spurgo, strati da 0,2. Che distanza usa lo slicer?",
+        options: [
+          "Uno strato intero, 0,20 mm: con più filamenti gli strati del supporto restano allineati a quelli del pezzo",
+          "0,12 mm esatti",
+          "0, perché ci sono due colori",
+        ],
+        correct: 0,
+        explain: "Con un filamento solo OrcaSlicer adatta gli strati del supporto e la distanza esce esatta; con la torre di spurgo gli strati devono essere allineati, quindi la distanza diventa 0 o uno strato intero.",
       },
     ],
     make: "Stampa la prova dei supporti, salva lo spazio giusto e ristampa un modello che prima aveva il sotto brutto: confronta.",

@@ -33,6 +33,7 @@ import { useDeepLink } from "../../components/deepLink";
 import MissingMachineLink from "../profiles/MissingMachineLink";
 import MixColor from "./MixColor";
 import SupportMaterial from "./SupportMaterial";
+import { SupportsReminder } from "../../components/Readiness";
 import type { MixSpec } from "../../api/client";
 
 // Checklist prima di stampare (guidata, 2026-11-01).
@@ -517,6 +518,9 @@ export default function FdmPage() {
               supportType={supportType}
               onSupportTypeChange={setSupportType}
             />
+            {supports !== "off" && machineId && !(supports === "on" && supportFilament) && (
+              <SupportsReminder machineId={machineId} filament={filamentPreset || undefined} />
+            )}
             {supports === "on" && presets && machineId && (
               <SupportMaterial
                 machineId={machineId}

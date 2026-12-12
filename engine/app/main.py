@@ -119,6 +119,7 @@ from .services.connections import (
     make_status,
 )
 from .services.connections import store as conn_store
+from .services import readiness as _readiness
 from .services.connections import network as net_diag
 from .services.connections import discovery as net_discovery
 
@@ -3703,6 +3704,10 @@ def _calib_current(machine, filament: str) -> dict:
                 base["support_top_z"] = float(str(pr.get("support_top_z_distance") or "").split(",")[0])
             except ValueError:
                 base["support_top_z"] = None
+            try:
+                base["support_interface_spacing"] = float(str(pr.get("support_interface_spacing") or "").split(",")[0])
+            except ValueError:
+                base["support_interface_spacing"] = None
         except fdm_presets.PresetError:
             base = {}
     saved = fdm_calib.get_saved(machine.id, filament)
@@ -3727,13 +3732,17 @@ class _CalibJobBody(BaseModel):
     material: str = "PLA"
     bowden: bool = False
     filament_preset: Optional[str] = None
+    # prova dei supporti: serie di distanze (normale, fine, altro) e, con
+    # «altro», il filamento dell'interfaccia
+    variant: Optional[str] = None
+    support_filament: Optional[str] = None
 
 
 @app.post("/api/fdm/calibration/spec")
 def fdm_calibration_spec(body: _CalibJobBody) -> dict:
     """Valori della prova (per disegnare la torre con i valori)."""
     try:
-        return fdm_calib.spec(body.test, body.material, body.bowden)
+        return fdm_calib.spec(body.test, body.material, body.bowden, body.variant)
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -3743,19 +3752,32 @@ async def fdm_calibration_job(body: _CalibJobBody) -> dict:
     """Prepara la stampa di prova (stesso contratto di /api/fdm/jobs)."""
     machine = _calib_machine(body.machine_id)
     try:
-        sp = fdm_calib.spec(body.test, body.material, body.bowden)
+        sp = fdm_calib.spec(body.test, body.material, body.bowden, body.variant)
         if sp["test"] == "incastri":
             sp["fit"] = fdm_calib.joint_fit(machine.id)
-        # supporti: 3MF, perché ogni mensolina ha la sua distanza
-        stl = await asyncio.to_thread(
-            fdm_calib.support_3mf if sp["test"] == "supporti" else fdm_calib.model_stl, sp)
+        # supporti e interfaccia: 3MF, perché ogni mensolina ha il suo valore
+        plate = fdm_calib.is_plate_test(sp)
+        stl = await asyncio.to_thread(fdm_calib.support_3mf if plate else fdm_calib.model_stl, sp)
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    support_filament = (body.support_filament or "").strip() or None
+    if sp.get("variant") == "altro":
+        if not support_filament:
+            raise HTTPException(status_code=422, detail="Scegli il filamento dell'interfaccia.")
+        info = await asyncio.to_thread(_mixing_info, machine)
+        if not info.get("available") or int(info.get("tools") or 1) < 2:
+            raise HTTPException(status_code=422, detail=(
+                "Per l'interfaccia in un altro filamento serve una stampante con almeno due "
+                "filamenti (AMS o più testine)."))
+        if support_filament not in _fdm_presets(machine).get("filament", []):
+            raise HTTPException(status_code=422, detail=f"Filamento dell'interfaccia non compatibile: {support_filament}")
     overrides = {"calib": sp, "process_set": fdm_calib.process_set(sp),
                  "filament_set": fdm_calib.filament_set(sp)}
+    if sp.get("variant") == "altro":
+        overrides["support_filament"] = support_filament
     overrides = await asyncio.to_thread(_with_presets, machine, overrides, None, body.filament_preset)
     job_id = uuid.uuid4().hex[:8]
-    design_name = f"fdm_{job_id}_prova_{sp['test']}.{'3mf' if sp['test'] == 'supporti' else 'stl'}"
+    design_name = f"fdm_{job_id}_prova_{sp['test']}.{'3mf' if plate else 'stl'}"
     dest = DESIGNS_DIR / design_name
     DESIGNS_DIR.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(stl)
@@ -3777,6 +3799,7 @@ class _CalibSaveBody(BaseModel):
     material: str = "PLA"
     bowden: bool = False
     filament_preset: Optional[str] = None
+    variant: Optional[str] = None
 
 
 @app.post("/api/fdm/calibration/save")
@@ -3786,7 +3809,7 @@ async def fdm_calibration_save(body: _CalibSaveBody) -> dict:
     machine = _calib_machine(body.machine_id)
     filament = _calib_filament(machine, body.filament_preset)
     try:
-        sp = fdm_calib.spec(body.test, body.material, body.bowden)
+        sp = fdm_calib.spec(body.test, body.material, body.bowden, body.variant)
         cur = await asyncio.to_thread(_calib_current, machine, filament)
         values = fdm_calib.result_value(sp, body.choice, cur["effective"])
     except fdm_calib.CalibrationError as exc:
@@ -3812,6 +3835,7 @@ def fdm_calibration_joints(body: _CalibJointsBody) -> dict:
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     fdm_calib.save_joint_fit(machine.id, values)
+    _readiness.mark(machine.id, "incastri")
     return {"machine_id": machine.id, "joints": values}
 
 
@@ -3959,6 +3983,9 @@ def _grbl_read(machine_id: str, port: Optional[str] = None, baud: Optional[int] 
            "checks": grbl_setup.checks(r["settings"], md)}
     out.pop("raw", None)
     _GRBL_LAST[machine_id] = out
+    # controlli prima dell'uso: impostazioni a posto (nessun avviso)
+    _readiness.mark(machine_id, "impostazioni",
+                    not any(c.get("level") == "warn" for c in out["checks"]))
     return out
 
 
@@ -4046,6 +4073,8 @@ def grbl_adopt(machine_id: str, body: _GrblAdopt) -> dict:
     last = _GRBL_LAST.get(machine_id)
     if last:
         last["checks"] = grbl_setup.checks(last["settings"], MACHINES[machine_id].model_dump())
+        _readiness.mark(machine_id, "impostazioni",
+                        not any(c.get("level") == "warn" for c in last["checks"]))
     return {"tweaks": tw, "last": last}
 
 
@@ -4093,6 +4122,49 @@ def outcome_list(machine_id: Optional[str] = None) -> dict:
     if machine_id:
         items = [o for o in items if o.get("machine_id") == machine_id]
     return {"items": items[-50:][::-1], "summary": outcomes.summary(items)}
+
+
+# ------------------------------------------------ controlli prima dell'uso
+# (2026-12-13) Icone e promemoria per ogni macchina: calibrazioni della
+# stampa 3D per filamento, collegamento, fuoco, prova del materiale,
+# prime mosse della CNC... (services/readiness.py).
+
+def _readiness_for(machine_id: str, filament_preset: Optional[str] = None) -> dict:
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    machine = MACHINES[machine_id]
+    md = machine.model_dump()
+    calibratable = md.get("process") == Process.FDM and _machine_system(machine) is not None
+    saved, filament, joints = {}, "", {}
+    if calibratable:
+        filament = _calib_filament(machine, filament_preset)
+        saved = fdm_calib.get_saved(machine_id, filament)
+        joints = fdm_calib.joint_fit(machine_id)
+    return _readiness.build(md, conn_store.effective_connection(md), conn_store.is_network_configured,
+                            calib_saved=saved, joints=joints, calibratable=calibratable,
+                            filament=filament)
+
+
+@app.get("/api/readiness/{machine_id}")
+def readiness_get(machine_id: str, filament_preset: Optional[str] = Query(None)) -> dict:
+    """Controlli prima di usare la macchina, con lo stato di ognuno."""
+    return _readiness_for(machine_id, filament_preset)
+
+
+class _ReadinessMark(BaseModel):
+    done: bool = True
+
+
+@app.post("/api/readiness/{machine_id}/{item}")
+def readiness_mark(machine_id: str, item: str, body: _ReadinessMark) -> dict:
+    """Segna come fatto (o da rifare) un controllo che FabCompass non può
+    vedere da solo: occhiali, fuoco, prova del materiale, prime mosse..."""
+    if machine_id not in MACHINES:
+        raise HTTPException(status_code=404, detail="machine not found")
+    if item not in _readiness.MANUAL_IDS:
+        raise HTTPException(status_code=422, detail="Questo controllo si segna da solo quando fai la prova.")
+    _readiness.mark(machine_id, item, body.done)
+    return _readiness_for(machine_id)
 
 
 class _MineBody(BaseModel):
@@ -4333,15 +4405,9 @@ def fdm_project_info(file: UploadFile = File(...)) -> dict:
 # non si attacca al primo (PLA con PETG, o un filamento «per supporti»):
 # distanza zero, interfaccia piena, il resto del supporto nel filamento
 # del pezzo (il filamento speciale costa di più).
-SUPPORT_OTHER_SET = {
-    "support_interface_filament": "2",
-    "support_filament": "0",
-    "support_top_z_distance": "0",
-    "support_bottom_z_distance": "0",
-    "support_interface_spacing": "0",
-    "support_interface_top_layers": "3",
-    "support_interface_not_for_body": "1",
-}
+# (2026-12-13: le impostazioni stanno in calibration.py, con la spaziatura
+# trovata dalla prova «interfaccia in un altro filamento» se c'è)
+SUPPORT_OTHER_SET = fdm_calib.SUPPORT_OTHER_SET
 
 
 def _check_support_filament(machine, supports, mix, filename, name: str) -> None:
@@ -4451,7 +4517,9 @@ async def create_fdm_job(
         dest.write_bytes(data)
         overrides = dict(overrides or {})
         overrides["support_filament"] = support_filament
-        overrides["process_set"] = {**(overrides.get("process_set") or {}), **SUPPORT_OTHER_SET}
+        saved_cal = fdm_calib.get_saved(machine.id, _calib_filament(machine, filament_preset))
+        overrides["process_set"] = {**(overrides.get("process_set") or {}),
+                                    **fdm_calib.support_other_set(saved_cal)}
 
     job = Job(
         id=job_id,

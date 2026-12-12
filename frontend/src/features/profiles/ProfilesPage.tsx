@@ -7,6 +7,7 @@ import { Step } from "../../components/Guided";
 import ConnectionsPanel from "../connections/ConnectionsPanel";
 import NetworkScan, { CONNECTIONS_CHANGED } from "../connections/NetworkScan";
 import AddMachine from "./AddMachine";
+import ReadinessPanel from "../../components/Readiness";
 import "./profiles.css";
 
 // Profili (2026-12-02, richieste utente): «Le tue macchine» mostra SOLO le
@@ -199,6 +200,7 @@ export default function ProfilesPage() {
                             {m.process === "laser" && m.laser?.max_power_w ? ` · ${m.laser.max_power_w} W` : ""}
                           </div>
                           {st.hint && <div className="muted small prof-hint">{t(st.hint)}</div>}
+                          <ReadinessPanel machineId={m.id} title={t("Controlli")} openIfMissing={false} />
                           {m.process === "laser" && m.gcode_dialect === "grbl_laser" && !m.user_added && (
                             <details className="muted small prof-hint">
                               <summary>{t("Le misure sono giuste per la tua?")}</summary>

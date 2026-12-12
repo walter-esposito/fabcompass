@@ -267,7 +267,9 @@ export interface TraceResult {
 }
 
 // Calibrazioni guidate FDM
-export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri" | "supporti";
+export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri" | "supporti" | "interfaccia";
+// serie della prova dei supporti (2026-12-13)
+export type SupportVariant = "normale" | "fine" | "altro";
 // correzioni della prova degli incastri (mm, 0 = misure di serie)
 export type JointKey = "pins" | "dovetail" | "inserts";
 export type JointFit = Record<JointKey, number>;
@@ -349,7 +351,32 @@ export interface CalibValues {
   retraction_length?: number | null;
   /** distanza fra supporto e pezzo trovata con la prova dei supporti (mm) */
   support_top_z?: number | null;
+  /** righe dell'interfaccia dei supporti (mm fra le righe, 0 = piena) */
+  support_interface_spacing?: number | null;
+  /** la stessa, con l'interfaccia in un altro filamento */
+  support_interface_spacing_other?: number | null;
   updated?: string;
+}
+// Controlli prima di usare una macchina (GET /api/readiness/{id})
+export interface ReadinessItem {
+  id: string;
+  label: string;
+  why: string;
+  to: string;
+  manual: boolean;
+  optional: boolean;
+  per_filament: boolean;
+  status: "done" | "todo" | "na";
+  done_on?: string;
+  value?: number;
+}
+export interface Readiness {
+  machine_id: string;
+  process: string;
+  filament: string | null;
+  items: ReadinessItem[];
+  done: number;
+  total: number;
 }
 export interface CalibInfo {
   machine_id: string;
@@ -366,9 +393,12 @@ export interface CalibRequest {
   material?: string;
   bowden?: boolean;
   filament_preset?: string;
+  variant?: SupportVariant;
+  support_filament?: string;
 }
 export interface CalibSpec {
   test: CalibTest;
+  variant?: SupportVariant;
   values?: number[];
   unit: string;
   start?: number;
@@ -1340,6 +1370,16 @@ export const api = {
     http<TraceResult>("/api/trace", { method: "POST", body: JSON.stringify(body) }),
 
   // Calibrazioni guidate (2026-11-21)
+  // controlli prima di usare la macchina (2026-12-13)
+  readiness: (machineId: string, filament?: string) =>
+    http<Readiness>(
+      `/api/readiness/${encodeURIComponent(machineId)}${filament ? `?filament_preset=${encodeURIComponent(filament)}` : ""}`,
+    ),
+  readinessMark: (machineId: string, item: string, done: boolean) =>
+    http<Readiness>(`/api/readiness/${encodeURIComponent(machineId)}/${encodeURIComponent(item)}`, {
+      method: "POST",
+      body: JSON.stringify({ done }),
+    }),
   calibInfo: (machineId: string, filament?: string) =>
     http<CalibInfo>(
       `/api/fdm/calibration/${encodeURIComponent(machineId)}${filament ? `?filament_preset=${encodeURIComponent(filament)}` : ""}`,

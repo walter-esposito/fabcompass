@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import GrblSetup from "../../components/GrblSetup";
+import ReadinessPanel from "../../components/Readiness";
 import type { MachineProfile } from "../../types";
 
 // Scheda «Collega il laser» (2026-12-12): la prima volta con un laser a
@@ -89,6 +90,7 @@ export default function ConnectPanel() {
               <li>{t("Poi il primo lavoro vero: prova del riquadro con il laser al minimo, e resta vicino alla macchina.")}</li>
               <li>{t("Alla fine segna «Com'è andata?»: ti serve per la volta dopo.")}</li>
             </ol>
+            <ReadinessPanel machineId={machineId} />
           </div>
         </>
       )}

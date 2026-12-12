@@ -2636,3 +2636,88 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
   width: 100%;
   margin: 4px 0 8px;
 }
+
+/* Controlli prima di usare una macchina (components/Readiness.tsx, 2026-12-13) */
+.readiness {
+  margin: 0.6rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+}
+.readiness.has-missing {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.readiness summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.readiness-hint {
+  color: var(--warn);
+  font-size: 0.85em;
+}
+.readiness-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.readiness-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  border-radius: 50%;
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+}
+.readiness-dot.is-done {
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--ok);
+}
+.readiness-dot.is-todo {
+  background: rgba(251, 191, 36, 0.2);
+  color: var(--warn);
+}
+.readiness-dot.is-opt,
+.readiness-dot.is-na {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted, #9aa3ad);
+}
+.readiness-count {
+  margin-left: 0.35rem;
+  font-size: 0.8em;
+  color: var(--muted, #9aa3ad);
+}
+.readiness-icons.is-ready .readiness-count {
+  color: var(--ok);
+}
+.readiness-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.readiness-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.readiness-text {
+  flex: 1;
+}
+.readiness-actions {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex: none;
+}
+.readiness-reminder {
+  margin: 0.5rem 0;
+}

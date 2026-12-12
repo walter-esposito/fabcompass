@@ -53,6 +53,7 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
 **E poi**
 - **Cerca e Importa:** trova modelli sui siti più noti e importali in un clic.
 - **Accademia e Materiali:** lezioni brevi e schede sui materiali, scritte per chi comincia.
+- **Controlli di ogni macchina:** icone che dicono subito quali calibrazioni e prove sono fatte e quali mancano (stampa 3D per filamento, laser, CNC).
 
 ## Intelligenza artificiale, solo sul tuo PC
 

@@ -6,6 +6,7 @@ import SendPanel, { SendStagesWaiting, type SendStages } from "./SendPanel";
 import XToolSetup from "./XToolSetup";
 import GrblSetup from "./GrblSetup";
 import JobFeedback from "./JobFeedback";
+import ReadinessPanel from "./Readiness";
 import HandoffPanel from "./HandoffPanel";
 
 // File in arrivo da un'altra pagina (es. "Apri nella CNC" dalla Cerca):
@@ -260,6 +261,7 @@ export function RunPanel({
       </div>}
       {process === "laser" && <XToolSetup machineId={machineId} />}
       {process !== "fdm" && <GrblSetup machineId={machineId} compact />}
+      <ReadinessPanel machineId={machineId} />
       <Checklist items={checklist} onComplete={setReady} />
       {ready && handoffApp ? (
         <HandoffPanel jobId={jobId} app={handoffApp} />

@@ -785,8 +785,13 @@ def run_slicer(
             f_preset.update(calibration.filament_overrides(saved))
             # distanza dei supporti dalla prova (profilo di processo): la
             # prova stessa e le impostazioni imposte dal job vincono
-            if (ov.get("calib") or {}).get("test") != "supporti":
+            # (nella prova della distanza non conta quella salvata; in quella
+            # dell'interfaccia la distanza salvata sì, la spaziatura no)
+            ctest = (ov.get("calib") or {}).get("test")
+            if ctest != "supporti":
                 for k, v in calibration.process_overrides_saved(saved).items():
+                    if ctest == "interfaccia" and k == "support_interface_spacing":
+                        continue
                     if k not in (ov.get("process_set") or {}):
                         p_preset[k] = v
         for k, v in (ov.get("filament_set") or {}).items():

@@ -31,6 +31,8 @@ MY_MACHINES_PATH = DATA_DIR / "my_machines.json"
 MACHINE_TWEAKS_PATH = DATA_DIR / "machine_tweaks.json"
 # «Com'e' andata?» dopo un lavoro (services/outcomes.py)
 OUTCOMES_PATH = DATA_DIR / "outcomes.json"
+# Controlli prima di usare una macchina (services/readiness.py)
+READINESS_PATH = DATA_DIR / "readiness.json"
 # Mappe del piano CNC (cnc/autolevel.py): <machine_id>.json
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto

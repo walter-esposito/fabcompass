@@ -134,6 +134,7 @@ const EXTRA: ToolEntry[] = [
   { id: "fdm-staffa", process: "fdm", title: "Staffa a L", desc: "Staffa ad angolo su misura con raccordo, rinforzo e fori per le viti.", to: "/fdm?tab=retro&idea=staffa", thumb: "tool-staffa", kw: "staffa angolare squadretta supporto mensola angolo fissaggio", level: "Facile" },
   // ------------------------------------------------------------ tutte
   { id: "cerca", process: "all", title: "Cerca un modello già pronto", desc: "Cerca su Printables, MakerWorld, Thingiverse e altri siti e lo apri nella macchina giusta.", to: "/cerca", thumb: "tool-cerca", kw: "cerca trovare scaricare modello pronto download thingiverse printables makerworld file", level: "Facile" },
+  { id: "controlli", process: "all", title: "Controlli prima di usare la macchina", desc: "Le icone di ogni tua macchina: calibrazioni della stampa 3D per filamento, fuoco e prova del laser, prime mosse della CNC. Cosa è fatto e cosa manca.", to: "/profiles", thumb: "controlli-macchina", kw: "controlli controllo calibrazioni calibrazione checklist promemoria pronta prima volta macchina nuova cosa manca icone stato fatto da fare impostazioni prove", lesson: "base-3", level: "Facile" },
   { id: "importa", process: "all", title: "Importa un progetto scaricato", desc: "Hai scaricato un progetto con più file e istruzioni? Lo prepari qui.", to: "/importa", thumb: "tool-importa", kw: "importa progetto scaricato zip makerables istruzioni file", level: "Facile" },
 ];
 

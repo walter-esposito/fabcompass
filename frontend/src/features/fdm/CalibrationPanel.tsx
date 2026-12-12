@@ -9,10 +9,12 @@ import {
   type CalibValues,
   type JointFit,
   type JointKey,
+  type SupportVariant,
 } from "../../api/client";
 import { Step } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
 import GeneratorPrint from "./GeneratorPrint";
+import { readinessChanged } from "../../components/Readiness";
 import type { FdmMachine } from "./types";
 
 // Calibrazioni guidate (2026-11-21): quattro prove in ordine. FabCompass
@@ -78,6 +80,16 @@ const TESTS: TestInfo[] = [
     why: "Fra il supporto e il pezzo c'è un piccolo spazio vuoto. Troppo stretto: il supporto resta incollato e strappa il pezzo. Troppo largo: il pezzo non si appoggia bene e il sotto viene cadente e ruvido. Con questa prova trovi lo spazio giusto per la tua stampante e il tuo filamento.",
     look: "Stacca il supporto da ogni mensolina con le dita (o una pinzetta), poi guarda e tocca il sotto del ripiano. Scegli la mensolina con lo spazio più piccolo che si stacca ancora con le dita: lì il sotto è più liscio. I puntini in cima alla colonna dicono il numero.",
     key: "support_top_z",
+    fmt: (v) => `${v.toFixed(2)} mm`,
+  },
+  {
+    // prova dell'interfaccia (2026-12-13): quanto sono fitte le righe
+    // dell'ultimo strato del supporto, quello su cui si appoggia il pezzo
+    id: "interfaccia",
+    title: "Interfaccia dei supporti",
+    why: "L'interfaccia sono gli ultimi strati del supporto, quelli su cui si appoggia il pezzo. Con le righe rade si stacca facilmente ma il sotto viene rigato; piena (0) il sotto è liscio ma si stacca più duro. Falla dopo la prova dei supporti: usa la distanza che hai salvato.",
+    look: "Stacca il supporto da ogni mensolina e tocca il sotto del ripiano. Scegli la mensolina più fitta che si stacca ancora senza fatica.",
+    key: "support_interface_spacing",
     fmt: (v) => `${v.toFixed(2)} mm`,
   },
 ];
@@ -151,6 +163,7 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
 
   function reload() {
     if (!machineId) return;
+    readinessChanged();
     api
       .calibInfo(machineId, filament || undefined)
       .then((i) => {
@@ -258,6 +271,11 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
                         ? t("profilo: {{v}}", { v: ts.fmt(prof) })
                         : t("da fare")}
                   </span>
+                  {ts.id === "supporti" && typeof info.saved.support_interface_spacing_other === "number" && (
+                    <span className="small">
+                      {t("altro filamento: righe {{v}}", { v: `${info.saved.support_interface_spacing_other.toFixed(2)} mm` })}
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -284,6 +302,7 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
           key={`${cur.id}-${machineId}-${filament}-${material}-${bowden}`}
           ts={cur}
           req={req}
+          filaments={filaments}
           onSaved={reload}
           setup={setup}
           joints={info?.joints}
@@ -299,13 +318,15 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
 
 function CalibTestCard({
   ts,
-  req,
+  req: baseReq,
+  filaments,
   onSaved,
   setup,
   joints,
 }: {
   ts: TestInfo;
   req: Omit<CalibRequest, "test">;
+  filaments: string[];
   onSaved: () => void;
   setup: ReactNode;
   joints?: JointFit;
@@ -316,14 +337,48 @@ function CalibTestCard({
   const [mm, setMm] = useState("");
   const [saved, setSaved] = useState("");
   const [err, setErr] = useState("");
+  // prova dei supporti: serie di distanze e filamento dell'interfaccia
+  const [variant, setVariant] = useState<SupportVariant>("normale");
+  const [supFil, setSupFil] = useState("");
+  const [multi, setMulti] = useState(false);
+  const req: Omit<CalibRequest, "test"> =
+    ts.id === "supporti"
+      ? { ...baseReq, variant, support_filament: variant === "altro" ? supFil || undefined : undefined }
+      : baseReq;
 
   useEffect(() => {
+    if (ts.id !== "supporti" || !baseReq.machine_id) return;
+    api
+      .fdmMixing(baseReq.machine_id)
+      .then((m) => setMulti(!!m.available && (m.tools ?? 1) >= 2))
+      .catch(() => setMulti(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setChoice(null);
+    setSaved("");
     api
       .calibSpec({ ...req, test: ts.id })
       .then(setSp)
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [variant]);
+
+  // altro filamento: proponi un filamento «per supporti», o un PETG sotto il PLA
+  useEffect(() => {
+    if (variant !== "altro" || supFil) return;
+    const pla = (baseReq.filament_preset ?? "").toUpperCase().includes("PLA");
+    const pick =
+      filaments.find((f) => /support/i.test(f) && (pla ? /PLA/i.test(f) : true)) ??
+      filaments.find((f) => (pla ? /PETG/i : /PLA/i).test(f) && f !== baseReq.filament_preset);
+    if (pick) setSupFil(pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant]);
+
+  const isSpacing = ts.id === "interfaccia" || (ts.id === "supporti" && variant === "altro");
+  const valueLabel = (v: number, unit: string) =>
+    isSpacing && v === 0 ? t("piena") : `${v.toFixed(2)} ${unit}`;
 
   async function save() {
     const c = ts.id === "pa" ? Number(mm.replace(",", ".")) : choice;
@@ -331,8 +386,9 @@ function CalibTestCard({
     setErr("");
     try {
       const r = await api.calibSave({ ...req, test: ts.id, choice: c });
-      const v = ts.key ? r.value[ts.key] : undefined;
-      setSaved(typeof v === "number" ? ts.fmt(v) : "");
+      const k = ts.id === "supporti" && variant === "altro" ? "support_interface_spacing_other" : ts.key;
+      const v = k ? r.value[k] : undefined;
+      setSaved(typeof v === "number" ? (isSpacing ? valueLabel(v, "mm") : ts.fmt(v)) : "");
       onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -352,8 +408,22 @@ function CalibTestCard({
             <>
               <p>{t(ts.why)}</p>
               {ts.id === "incastri" && <JointsIntro />}
-              {ts.id === "supporti" && <SupportsIntro />}
-              {sp && <CalibDrawing sp={sp} />}
+              {ts.id === "supporti" && (
+                <SupportsIntro
+                  variant={variant}
+                  onVariant={setVariant}
+                  multi={multi}
+                  filaments={filaments}
+                  supFil={supFil}
+                  onSupFil={setSupFil}
+                />
+              )}
+              {ts.id === "interfaccia" && (
+                <p className="muted small">
+                  {t("Sul piatto ci sono 4 mensoline: le righe dell'interfaccia sono a 0,5, 0,3 e 0,2 mm, e nella quarta l'interfaccia è piena. La distanza dal pezzo è quella che hai salvato nella prova dei supporti.")}
+                </p>
+              )}
+              {sp && <CalibDrawing sp={sp} label={valueLabel} />}
             </>
           ),
         },
@@ -364,8 +434,8 @@ function CalibTestCard({
             <GeneratorPrint
               step={3}
               title={t("Stampa la prova")}
-              ready={!!req.machine_id}
-              notReadyHint={t("Scegli la stampante.")}
+              ready={!!req.machine_id && !(ts.id === "supporti" && variant === "altro" && !supFil)}
+              notReadyHint={ts.id === "supporti" && variant === "altro" ? t("Scegli il filamento dell'interfaccia.") : t("Scegli la stampante.")}
               filamentChoice={false}
               createJob={() => api.calibJob({ ...req, test: ts.id })}
               colors={null}
@@ -387,7 +457,11 @@ function CalibTestCard({
             <h3>
               <span className="guided-n">4</span> {t("Quale è venuto meglio?")}
             </h3>
-            <p>{t(ts.look)}</p>
+            <p>
+              {ts.id === "supporti" && variant === "altro"
+                ? t("Stacca il supporto da ogni mensolina: l'interfaccia nell'altro filamento dovrebbe venire via da sola. Scegli la più fitta che si stacca ancora pulita: lì il sotto è più liscio.")
+                : t(ts.look)}
+            </p>
             {sp && ts.id !== "pa" && sp.values && (
               <div className="calib-choices">
                 {sp.values.map((v, i) => (
@@ -400,11 +474,17 @@ function CalibTestCard({
                     <span className="small muted">
                       {ts.id === "flusso"
                         ? t("blocco {{n}}", { n: i + 1 })
-                        : ts.id === "supporti"
+                        : ts.id === "supporti" || ts.id === "interfaccia"
                           ? `${t("mensolina {{n}}", { n: i + 1 })} ${"•".repeat(i + 1)}`
                           : t("piano {{n}}", { n: i + 1 })}
                     </span>
-                    <strong>{ts.id === "flusso" ? `${Math.round((v - 1) * 100) > 0 ? "+" : ""}${Math.round((v - 1) * 100)}%` : `${v} ${sp.unit}`}</strong>
+                    <strong>
+                      {ts.id === "flusso"
+                        ? `${Math.round((v - 1) * 100) > 0 ? "+" : ""}${Math.round((v - 1) * 100)}%`
+                        : ts.id === "supporti" || ts.id === "interfaccia"
+                          ? valueLabel(v, sp.unit)
+                          : `${v} ${sp.unit}`}
+                    </strong>
                   </button>
                 ))}
               </div>
@@ -431,7 +511,14 @@ function CalibTestCard({
               >
                 {t("Salva questo valore")}
               </button>
-              {saved && <span className="status-ok">✓ {t("Salvato: {{v}}. Lo uso da ora in tutte le stampe con questo filamento.", { v: saved })}</span>}
+              {saved && (
+                <span className="status-ok">
+                  ✓{" "}
+                  {ts.id === "supporti" && variant === "altro"
+                    ? t("Salvato: {{v}}. Lo uso quando stampi con l'interfaccia in un altro filamento.", { v: saved })
+                    : t("Salvato: {{v}}. Lo uso da ora in tutte le stampe con questo filamento.", { v: saved })}
+                </span>
+              )}
             </div>
             {ts.id === "supporti" && (
               <details>
@@ -451,13 +538,79 @@ function CalibTestCard({
   );
 }
 
-// Prova dei supporti: cosa c'è sul piatto.
-function SupportsIntro() {
+// Prova dei supporti: quale serie e cosa c'è sul piatto.
+const VARIANTS: { id: SupportVariant; label: string; desc: string }[] = [
+  {
+    id: "normale",
+    label: "Normale",
+    desc: "Da 0,10 mm (mensolina 1) a 0,26 mm (mensolina 5). Da qui si parte con ogni filamento.",
+  },
+  {
+    id: "fine",
+    label: "Fine",
+    desc: "Da 0 (mensolina 1) a 0,16 mm (mensolina 5), per i filamenti che con la normale si staccano bene anche nella mensolina 1. Con lo stesso filamento lo 0 di solito resta incollato: è lì per confronto.",
+  },
+  {
+    id: "altro",
+    label: "Interfaccia in un altro filamento",
+    desc: "Solo gli strati che toccano il pezzo nel secondo filamento (per esempio PETG sotto il PLA, o un filamento per supporti), il resto del supporto nel filamento del pezzo. La distanza è 0; le 4 mensoline provano quanto è fitta l'interfaccia: piena, 0,2, 0,3 e 0,5 mm fra le righe.",
+  },
+];
+
+function SupportsIntro({
+  variant,
+  onVariant,
+  multi,
+  filaments,
+  supFil,
+  onSupFil,
+}: {
+  variant: SupportVariant;
+  onVariant: (v: SupportVariant) => void;
+  multi: boolean;
+  filaments: string[];
+  supFil: string;
+  onSupFil: (f: string) => void;
+}) {
   const { t } = useTranslation();
   return (
     <>
-      <p>{t("Sul piatto ci sono 5 mensoline uguali: una colonnina con un ripiano che sporge di 2 cm, sostenuto da un supporto. Cambia solo lo spazio fra il supporto e il ripiano, da 0,10 mm (mensolina 1) a 0,26 mm (mensolina 5).")}</p>
-      <p className="muted small">{t("Lo slicer dispone le mensoline come vuole: il numero lo dicono i puntini in cima alla colonna (1 puntino = mensolina 1). Stampa con il filamento che usi di solito: il valore resta salvato per quel filamento.")}</p>
+      <p>{t("Sul piatto ci sono mensoline uguali: una colonnina con un ripiano che sporge di 2 cm, sostenuto da un supporto. Fra una mensolina e l'altra cambia solo il supporto.")}</p>
+      <div className="calib-choices">
+        {VARIANTS.filter((v) => v.id !== "altro" || multi).map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            className={variant === v.id ? "calib-choice is-on" : "calib-choice"}
+            onClick={() => onVariant(v.id)}
+          >
+            <strong>{t(v.label)}</strong>
+          </button>
+        ))}
+      </div>
+      <p className="small">{t(VARIANTS.find((v) => v.id === variant)?.desc ?? "")}</p>
+      {variant === "altro" && (
+        <label className="calib-mm">
+          {t("Filamento dell'interfaccia (va nella testina o nello slot 2)")}
+          <select value={supFil} onChange={(e) => onSupFil(e.target.value)}>
+            <option value="">{t("— scegli —")}</option>
+            {filaments.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!multi && (
+        <p className="muted small">{t("L'interfaccia in un altro filamento serve una stampante con almeno due filamenti (AMS o più testine).")}</p>
+      )}
+      <p className="muted small">
+        {t("Lo slicer dispone le mensoline come vuole: il numero lo dicono i puntini in cima alla colonna (1 puntino = mensolina 1). Il filamento del pezzo va nella testina o nello slot 1: il valore resta salvato per quel filamento.")}
+      </p>
+      <p className="muted small">
+        {t("Le distanze escono esatte nelle stampe con un filamento solo. Nelle stampe a più colori (con la torre di spurgo) OrcaSlicer le arrotonda a uno strato intero: 0 resta 0, le altre diventano l'altezza di uno strato.")}
+      </p>
     </>
   );
 }
@@ -561,10 +714,10 @@ function JointsAnswer({ machineId, joints, onSaved }: { machineId: string; joint
 }
 
 // Disegno della prova con i valori di ogni piano o blocco.
-function CalibDrawing({ sp }: { sp: CalibSpec }) {
+function CalibDrawing({ sp, label }: { sp: CalibSpec; label: (v: number, unit: string) => string }) {
   const { t } = useTranslation();
   if (sp.test === "incastri") return null;
-  if (sp.test === "supporti" && sp.values) {
+  if ((sp.test === "supporti" || sp.test === "interfaccia") && sp.values) {
     return (
       <svg className="calib-svg" viewBox="0 0 330 110" role="img" aria-label={t("Mensoline della prova dei supporti")}>
         {sp.values.map((v, i) => {
@@ -577,7 +730,7 @@ function CalibDrawing({ sp }: { sp: CalibSpec }) {
               {Array.from({ length: i + 1 }, (_, k) => (
                 <rect key={k} x={x + 1 + k * 3} y="25" width="2" height="4" className="calib-nub" />
               ))}
-              <text x={x + 27} y="104" textAnchor="middle" className="calib-dim">{`${i + 1}: ${v.toFixed(2)} ${sp.unit}`}</text>
+              <text x={x + 27} y="104" textAnchor="middle" className="calib-dim">{`${i + 1}: ${label(v, sp.unit)}`}</text>
             </g>
           );
         })}
