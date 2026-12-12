@@ -691,7 +691,7 @@ export const LESSONS: Lesson[] = [
     ],
     quiz: [
       {
-        q: "Come si sceglie la potenza giusta dal test di matrice?",
+        q: "Come si sceglie la potenza giusta dalla «Prova materiale»?",
         options: [
           "La potenza massima, così è sicuro",
           "La più bassa che incide o taglia pulito",
@@ -964,7 +964,7 @@ export const LESSONS: Lesson[] = [
     minutes: 10,
     goal: "Sapere cosa può fare male con ogni macchina e come evitarlo, prima di accenderla.",
     learn: [
-      "Laser: il raggio (anche riflesso) brucia la vista in un attimo. Servono occhiali certificati per la sua lunghezza d'onda (per i laser a diodo blu 445 nm, OD 4 o più): gli occhiali da sole o quelli trasparenti non proteggono.",
+      "Laser: il raggio (anche riflesso) brucia la vista in un attimo. Servono occhiali certificati per la sua lunghezza d'onda (per i laser a diodo blu 445 nm, OD 5 o più; dai 10 W in su meglio OD 6): gli occhiali da sole o quelli trasparenti non proteggono.",
       "Laser: non lasciarlo mai acceso da solo. Il legno e il cartone possono prendere fuoco: tieni vicino un estintore e aspira i fumi verso l'esterno.",
       "Mai tagliare con il laser PVC, finta pelle o vinile (liberano gas di cloro, corrosivi e tossici), né policarbonato o ABS (fumi tossici e fiamme). Nel dubbio, controlla la pagina Materiali.",
       "CNC: occhiali di protezione, niente guanti, sciarpe, maniche larghe o capelli sciolti vicino alla fresa che gira. Il pezzo va bloccato bene: se si stacca, la fresa lo può lanciare.",
@@ -982,7 +982,7 @@ export const LESSONS: Lesson[] = [
     quiz: [
       {
         q: "Quali occhiali servono con un laser a diodo blu?",
-        options: ["Occhiali da sole scuri", "Occhiali certificati per 445 nm con OD 4 o più", "Occhiali trasparenti da lavoro"],
+        options: ["Occhiali da sole scuri", "Occhiali certificati per 445 nm con OD 5 o più", "Occhiali trasparenti da lavoro"],
         correct: 1,
         explain: "Solo un filtro certificato per quella lunghezza d'onda ferma il raggio: gli occhiali scuri qualsiasi lasciano passare il blu del laser.",
       },
@@ -2284,7 +2284,7 @@ export const LESSONS: Lesson[] = [
       "Lo spessore lo decidono insieme frequenza, durata dell'impulso, velocità, potenza e distanza fra le righe. Le tabelle che si trovano in rete valgono per un'altra macchina: cambiano con la sorgente, la lente, la messa a fuoco e l'acciaio.",
       "Per questo si parte da una griglia di prova: tanti quadretti con parametri diversi. Quelli belli diventano la tua tavolozza.",
       "L'immagine poi si riduce ai colori della tavolozza: ogni colore è un livello con i suoi parametri. Vengono meglio disegni e loghi a colori pieni che le foto.",
-      "Il MOPA fa tanti colori e va veloce. Anche un diodo potente, da 20 W in su, colora l'inox scaldandolo piano (ricottura): meno colori e più tempo, su piastrine spesse almeno 1 mm. I diodi piccoli e i laser a fibra normale fanno solo grigio o nero.",
+      "Il MOPA fa tanti colori e va veloce. Anche un diodo potente, da 20 W in su, colora l'inox scaldandolo piano (ricottura): meno colori e più tempo, su piastrine spesse almeno 1 mm. I laser a fibra normali ne fanno pochi e difficili da ripetere; i diodi piccoli fanno solo grigio o nero.",
       "Se la tua macchina cambia testa, griglia e colori valgono per la testa montata: FabCompass te lo chiede e li salva per ogni testa.",
       "Occhiali per la lunghezza d'onda del tuo laser sempre: 1064 nm il MOPA (il raggio non si vede), 445-455 nm i diodi blu.",
     ],

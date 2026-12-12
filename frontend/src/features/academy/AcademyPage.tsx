@@ -20,6 +20,24 @@ import "./academy.css";
 
 const STORAGE_KEY = "orcaforge.accademia.v1";
 
+// Ordine in cui mostrare le risposte di una domanda: mescolato (nei dati la
+// giusta è quasi sempre la prima) ma sempre uguale per la stessa domanda,
+// così le risposte salvate (indici dei dati) restano valide.
+function optionOrder(question: string, n: number): number[] {
+  let h = 2166136261;
+  for (let i = 0; i < question.length; i++) {
+    h ^= question.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const order = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    const j = h % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
 // Guide esterne per chi inizia con la CNC (dalla lista awesome-makera,
 // link verificati il 2026-11-14).
 const CNC_GUIDES: { title: string; url: string; what: string }[] = [
@@ -370,7 +388,9 @@ function LessonCard({
                 <div>
                   <strong>{t(q.q)}</strong>
                 </div>
-                {q.options.map((opt, oi) => (
+                {optionOrder(q.q, q.options.length).map((oi) => {
+                  const opt = q.options[oi];
+                  return (
                   <label
                     key={opt}
                     className={`guided-radio${
@@ -385,7 +405,8 @@ function LessonCard({
                     />
                     <span>{t(opt)}</span>
                   </label>
-                ))}
+                  );
+                })}
                 {answered &&
                   (chosen === q.correct ? (
                     <div className="academy-q-ok">
