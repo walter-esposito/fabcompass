@@ -97,7 +97,7 @@ jobs:
           $nov = Get-Content frontend/src/novita.json -Raw -Encoding utf8 | ConvertFrom-Json
           $entry = $nov | Where-Object { $_.version -eq $v } | Select-Object -First 1
           if ($entry) { $notes = ([ordered]@{ it = @($entry.it); en = @($entry.en) } | ConvertTo-Json -Compress -Depth 3) }
-          else { Write-Warning "novita.json non ha la versione $v: la finestra di aggiornamento non mostra l'elenco" }
+          else { Write-Warning "novita.json non ha la versione ${v}: la finestra di aggiornamento non mostra l'elenco" }
           $json = [ordered]@{
             version   = $v
             notes     = $notes
