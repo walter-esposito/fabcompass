@@ -91,9 +91,16 @@ jobs:
           $sig = Get-Content "$($exe.FullName).sig" -Raw
           if (-not $sig) { throw "manca la firma dell'installatore (.sig): segreto TAURI_SIGNING_PRIVATE_KEY?" }
           $name = $exe.Name -replace ' ', '.'
+          # novità della versione (frontend/src/novita.json, italiano e inglese):
+          # l'app le mostra nella finestra «Aggiorna ora» nella lingua di Windows
+          $notes = "FabCompass $v"
+          $nov = Get-Content frontend/src/novita.json -Raw -Encoding utf8 | ConvertFrom-Json
+          $entry = $nov | Where-Object { $_.version -eq $v } | Select-Object -First 1
+          if ($entry) { $notes = ([ordered]@{ it = @($entry.it); en = @($entry.en) } | ConvertTo-Json -Compress -Depth 3) }
+          else { Write-Warning "novita.json non ha la versione $v: la finestra di aggiornamento non mostra l'elenco" }
           $json = [ordered]@{
             version   = $v
-            notes     = "FabCompass $v"
+            notes     = $notes
             pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = [ordered]@{
               "windows-x86_64" = [ordered]@{

@@ -1981,6 +1981,8 @@ export const LESSONS: Lesson[] = [
       "2. Flusso: quanta plastica esce. 3. Pressure advance: angoli netti. 4. Retrazione: niente fili. Ognuna usa i valori trovati prima.",
       "5. Supporti: lo spazio fra supporto e pezzo, dopo la temperatura, perché una plastica più calda si attacca di più.",
       "Incastri: una volta per stampante (non per filamento), per i pezzi divisi e quelli da montare.",
+      "Con un filamento nuovo c'è la calibrazione rapida: due stampe invece di cinque. Prima la torre della temperatura, da sola, perché la temperatura cambia per tutto il piatto. Poi un piatto con 5 blocchetti del flusso, 5 mensoline dei supporti e la torre della retrazione: circa 25 g.",
+      "Sul piatto ogni blocchetto ha il suo flusso, impostato pezzo per pezzo nello slicer, e i puntini in cima dicono il numero. Il pressure advance resta una prova a parte: vale per tutta la testina.",
       "I valori restano salvati per stampante e filamento e FabCompass li usa da soli. Rifai le prove con un filamento nuovo (anche lo stesso materiale di un'altra marca), dopo aver cambiato l'ugello, o se le stampe peggiorano.",
       "Dopo «Salva questo valore» FabCompass chiede di che filamento si tratta: marca, tipo e colore. Il colore non cambia i valori: stessa marca e stesso tipo valgono per tutti i colori. Se la bobina non è nel Magazzino la aggiungi lì.",
       "Nel Magazzino ogni bobina mostra un'icona per ogni stampante: ✓ calibrata, ! da fare. Se calibri due marche con lo stesso profilo, quella che usi va rimessa con «Usa queste calibrazioni».",
@@ -1988,7 +1990,8 @@ export const LESSONS: Lesson[] = [
     tool: { to: "/fdm?tab=calibra", label: "Apri «Calibra il filamento»" },
     steps: [
       "Pulisci il piatto e stampa un cubo di prova: guarda che il primo strato sia liscio e attaccato.",
-      "Fai le prove nell'ordine dei numeri in Calibra: temperatura, flusso, pressure advance, retrazione, supporti.",
+      "Con un filamento nuovo apri «Filamento nuovo? Calibrazione rapida»: prima la torre della temperatura, poi il piatto con flusso, supporti e retrazione.",
+      "Oppure fai le prove una alla volta, nell'ordine dei numeri in Calibra: temperatura, flusso, pressure advance, retrazione, supporti.",
       "Una volta sola per la stampante: la prova degli incastri.",
       "Dopo ogni prova scegli marca, tipo e colore del filamento: nel Magazzino vedrai le sue bobine calibrate.",
       "Se cambi marca ricomincia dalla temperatura; per tornare a una marca già calibrata usa «Usa queste calibrazioni» nel Magazzino.",
@@ -2033,6 +2036,16 @@ export const LESSONS: Lesson[] = [
         ],
         correct: 0,
         explain: "Il colore cambia pochissimo il modo di stampare: FabCompass usa la stessa calibrazione e ti dice su quale colore l'hai fatta.",
+      },
+      {
+        q: "Perché la calibrazione rapida è in due stampe e non in una?",
+        options: [
+          "Perché la temperatura cambia per tutto il piatto: le altre prove vanno stampate alla temperatura già scelta",
+          "Perché il piatto non è abbastanza grande",
+          "Perché lo slicer non accetta più di cinque pezzi",
+        ],
+        correct: 0,
+        explain: "L'ugello è uno: se la temperatura cambiasse salendo, anche flusso, supporti e retrazione verrebbero provati a temperature diverse e i risultati non varrebbero.",
       },
       {
         q: "Hai calibrato due marche di PLA con lo stesso profilo «Generic PLA». Come scegli quali valori usare?",

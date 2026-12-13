@@ -1,4 +1,5 @@
 import CalibFilamentLink from "./CalibFilamentLink";
+import RapidCalibCard from "./RapidCalibCard";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -135,7 +136,7 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
   const [bowden, setBowden] = useState(false);
   const [info, setInfo] = useState<CalibInfo | null>(null);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<CalibTest>(() => (TESTS.some((x) => x.id === initial) ? (initial as CalibTest) : "temperatura"));
+  const [open, setOpen] = useState<CalibTest>(() => (initial === "rapida" || TESTS.some((x) => x.id === initial) ? (initial as CalibTest) : "temperatura"));
 
   useEffect(() => {
     api
@@ -235,6 +236,18 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
       </div>
       {err && <div className="status-err">{err}</div>}
       {info && (
+        <button
+          type="button"
+          className={`calib-rapid${open === "rapida" ? " is-open" : ""}`}
+          onClick={() => setOpen("rapida")}
+        >
+          <strong>{t("Filamento nuovo? Calibrazione rapida")}</strong>
+          <span className="small muted">
+            {t("Due stampe invece di cinque: la torre della temperatura, poi un piatto con flusso, supporti e retrazione (circa 25 g).")}
+          </span>
+        </button>
+      )}
+      {info && (
         <div className="calib-summary">
           {TESTS.map((ts) => {
             if (ts.id === "incastri") {
@@ -298,7 +311,16 @@ export default function CalibrationPanel({ initial }: { initial?: string } = {})
 
   return (
     <div className="calib">
-      {machineId && cur ? (
+      {machineId && open === "rapida" ? (
+        <RapidCalibCard
+          key={`rapida-${machineId}-${filament}-${material}-${bowden}`}
+          req={req}
+          setup={setup}
+          info={info}
+          onSaved={reload}
+          onOpen={setOpen}
+        />
+      ) : machineId && cur ? (
         <CalibTestCard
           key={`${cur.id}-${machineId}-${filament}-${material}-${bowden}`}
           ts={cur}

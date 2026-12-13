@@ -267,7 +267,7 @@ export interface TraceResult {
 }
 
 // Calibrazioni guidate FDM
-export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri" | "supporti" | "interfaccia";
+export type CalibTest = "temperatura" | "flusso" | "pa" | "retrazione" | "incastri" | "supporti" | "interfaccia" | "rapida";
 // serie della prova dei supporti (2026-12-13)
 export type SupportVariant = "normale" | "fine" | "altro";
 // correzioni della prova degli incastri (mm, 0 = misure di serie)
@@ -421,6 +421,10 @@ export interface CalibSpec {
   height?: number;
   per_mm?: number;
   seg_h?: number;
+  /** calibrazione rapida: fattori del flusso, distanze dei supporti, retrazioni */
+  flow?: number[];
+  support?: number[];
+  retr?: number[];
 }
 
 // Stampante trovata nella rete (GET /api/network/discover)
@@ -1429,6 +1433,12 @@ export const api = {
     http<FdmJob>("/api/fdm/calibration/job", { method: "POST", body: JSON.stringify(body) }),
   calibSave: (body: CalibRequest & { choice: number }) =>
     http<{ saved: CalibValues; value: CalibValues }>("/api/fdm/calibration/save", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  // calibrazione rapida: i tre valori del piatto insieme (indice da 0)
+  calibSaveRapid: (body: Omit<CalibRequest, "test"> & { flusso: number | null; supporti: number | null; retrazione: number | null }) =>
+    http<{ saved: CalibValues; value: CalibValues }>("/api/fdm/calibration/save-rapida", {
       method: "POST",
       body: JSON.stringify(body),
     }),

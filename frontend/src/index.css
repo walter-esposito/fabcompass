@@ -2745,3 +2745,17 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .calib-fil-dot { width: 0.85em; height: 0.85em; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3); }
 .calib-fil-newcolor { display: flex; gap: 0.5rem; align-items: center; }
 .calib-fil-newcolor input[type="color"] { width: 2.4rem; height: 2rem; padding: 0; border: 0; background: none; }
+
+/* calibrazione rapida (2026-12-13) */
+.calib-rapid {
+  display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; text-align: left;
+  width: 100%; margin: 0.8rem 0 0.4rem; padding: 0.7rem 0.9rem; border-radius: 10px; cursor: pointer;
+  border: 1px dashed var(--accent, #f97316); background: rgba(249, 115, 22, 0.07); color: inherit;
+}
+.calib-rapid.is-open { border-style: solid; background: rgba(249, 115, 22, 0.14); }
+.calib-rapid-group { margin: 0.9rem 0; }
+.calib-rapid-group h4 { margin: 0 0 0.2rem; }
+
+/* novità dopo l'aggiornamento (2026-12-13) */
+.whatsnew ul { margin: 0.6rem 0 1rem; padding-left: 1.2rem; }
+.whatsnew li { margin: 0.35rem 0; line-height: 1.45; }

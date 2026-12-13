@@ -115,6 +115,11 @@ def spec(test: str, material: str = "PLA", bowden: bool = False,
                 "values": list(SUPPORT_VARIANTS[variant]), "unit": "mm"}
     if test == "interfaccia":
         return {"test": test, "material": material, "values": list(INTERFACE_SPACINGS), "unit": "mm"}
+    if test == "rapida":
+        retr = spec("retrazione", material, bowden)
+        return {"test": test, "material": material, "bowden": bool(bowden),
+                "flow": list(FLOW_FACTORS), "support": list(SUPPORT_GAPS),
+                "retr": retr["values"], "seg_h": RETR_SEG_H, "base_h": BASE_H, "unit": ""}
     raise CalibrationError(f"prova sconosciuta: {test}")
 
 
@@ -298,7 +303,79 @@ def support_3mf(sp: Dict[str, Any]) -> bytes:
 
 def is_plate_test(sp: Dict[str, Any]) -> bool:
     """Prove fatte di mensoline (3MF con un'impostazione per oggetto)."""
-    return sp["test"] in ("supporti", "interfaccia")
+    return sp["test"] in ("supporti", "interfaccia", "rapida")
+
+
+# ------------------------------------------- calibrazione rapida (2026-12-13)
+# (richiesta dell'utente: «una stampa con poco materiale per tutte le
+# calibrazioni di un filamento nuovo») La temperatura cambia per tutto il
+# piatto (l'ugello è uno) e le altre prove dipendono da lei: quindi prima la
+# torre delle temperature, poi UN piatto con
+# - 5 blocchetti del flusso, ognuno con il suo print_flow_ratio (impostazione
+#   dell'oggetto: misurato nel G-code di U1 e A1 mini, l'estrusione esce
+#   esattamente 0,90/0,95/1,00/1,05/1,10);
+# - 5 mensoline dei supporti (support_top_z_distance per oggetto);
+# - la torre della retrazione (valore che cambia salendo, come la prova sola).
+# Il pressure advance resta a parte: cambia per tutta la testina.
+
+def flow_block(n: int) -> trimesh.Trimesh:
+    """Blocchetto del flusso 20x20x3,6 con n puntini su un bordo in cima."""
+    h = FLOW_BASE_H + FLOW_BLOCK_H
+    parts = [_box(0, 0, 0, 20, 20, h)]
+    for i in range(n):
+        x0 = 1.5 + i * 2.6
+        parts.append(_box(x0, 1.0, h, x0 + 1.6, 3.0, h + 1.0))
+    return _concat(parts)
+
+
+def retraction_tower(sp: Dict[str, Any]) -> trimesh.Trimesh:
+    h = BASE_H + len(sp["retr"]) * RETR_SEG_H
+    return _concat([_box(0, 0, 0, 56, 10, BASE_H), _box(1, 1, BASE_H, 9, 9, h),
+                    _box(47, 1, BASE_H, 55, 9, h)])
+
+
+def rapid_3mf(sp: Dict[str, Any]) -> bytes:
+    from .color_export import write_3mf_plate
+
+    groups, settings = [], []
+
+    def add(name: str, m: trimesh.Trimesh, at: Tuple[float, float], st: Dict[str, str]) -> None:
+        c = m.bounds[0][:2] + m.extents[:2] / 2
+        v = (m.vertices - [c[0], c[1], 0]).tolist()
+        groups.append((name, [(name, 0, v, m.faces.tolist())], at))
+        settings.append(st)
+
+    for i, f in enumerate(sp["flow"]):
+        add(f"flusso {i + 1} ({f:.2f})", flow_block(i + 1), (i * 25.0, 0.0), {"print_flow_ratio": f"{f:.2f}"})
+    for i, g in enumerate(sp["support"]):
+        add(f"mensola {i + 1} ({g:.2f} mm)", support_ledge(i + 1), (i * 35.0, 30.0),
+            {"support_top_z_distance": f"{g:.2f}"})
+    add("retrazione", retraction_tower(sp), (0.0, 50.0), {})
+    return write_3mf_plate(groups, {0: "#FFFFFF"}, object_settings=settings)
+
+
+def plate_3mf(sp: Dict[str, Any]) -> bytes:
+    return rapid_3mf(sp) if sp["test"] == "rapida" else support_3mf(sp)
+
+
+def _retr_sub(sp: Dict[str, Any]) -> Dict[str, Any]:
+    return {"test": "retrazione", "values": sp["retr"], "seg_h": sp["seg_h"], "base_h": sp["base_h"]}
+
+
+def result_rapid(sp: Dict[str, Any], choices: Dict[str, Optional[int]],
+                 current: Dict[str, float]) -> Dict[str, float]:
+    """Le tre scelte della calibrazione rapida (indice da 0, None = salta)."""
+    out: Dict[str, float] = {}
+    subs = {"flusso": {"test": "flusso", "values": sp["flow"]},
+            "supporti": {"test": "supporti", "values": sp["support"], "variant": "normale"},
+            "retrazione": _retr_sub(sp)}
+    for k, sub in subs.items():
+        c = choices.get(k)
+        if c is not None:
+            out.update(result_value(sub, c, current))
+    if not out:
+        raise CalibrationError("Scegli almeno un valore.")
+    return out
 
 
 def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
@@ -309,7 +386,7 @@ def process_set(sp: Dict[str, Any]) -> Dict[str, str]:
     if sp["test"] == "pa":
         out.update({"wall_loops": "2", "sparse_infill_density": "0%",
                     "top_shell_layers": "0", "bottom_shell_layers": "3"})
-    if sp["test"] == "flusso":
+    if sp["test"] in ("flusso", "rapida"):
         out.update({"top_shell_layers": "5", "sparse_infill_density": "20%"})
     if is_plate_test(sp):
         # supporti normali solo sotto i ripiani; l'interfaccia come di serie
@@ -425,6 +502,9 @@ def postprocess(gcode_path: str, sp: Dict[str, Any], dialect: str) -> Dict[str, 
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     if test == "flusso":
         new, info = _rewrite_flow(lines, sp)
+    elif test == "rapida":
+        # il flusso e i supporti li fa lo slicer (impostazioni degli oggetti)
+        new, info = _insert_per_height(lines, _retr_sub(sp), dialect)
     else:
         new, info = _insert_per_height(lines, sp, dialect)
     path.write_text("\n".join(new) + "\n", encoding="utf-8")
@@ -808,7 +888,8 @@ def link_filament(machine_id: str, preset: str, test: str, vendor: str, material
     for k in keys:
         vals[k] = cur[k]
     today = time.strftime("%Y-%m-%d")
-    fil.setdefault("tests", {})[test] = today
+    for t in (("flusso", "supporti", "retrazione") if test == "rapida" else (test,)):
+        fil.setdefault("tests", {})[t] = today
     if color:
         c = str(color).strip().lower()
         if not c.startswith("#"):
@@ -829,6 +910,7 @@ def result_keys(test: str) -> tuple:
         "retrazione": ("retraction_length",),
         "supporti": ("support_top_z", "support_interface_spacing_other"),
         "interfaccia": ("support_interface_spacing",),
+        "rapida": ("flow_ratio", "support_top_z", "retraction_length"),
     }.get(test, ())
 
 

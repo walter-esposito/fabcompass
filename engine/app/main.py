@@ -3757,7 +3757,7 @@ async def fdm_calibration_job(body: _CalibJobBody) -> dict:
             sp["fit"] = fdm_calib.joint_fit(machine.id)
         # supporti e interfaccia: 3MF, perché ogni mensolina ha il suo valore
         plate = fdm_calib.is_plate_test(sp)
-        stl = await asyncio.to_thread(fdm_calib.support_3mf if plate else fdm_calib.model_stl, sp)
+        stl = await asyncio.to_thread(fdm_calib.plate_3mf if plate else fdm_calib.model_stl, sp)
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     support_filament = (body.support_filament or "").strip() or None
@@ -3814,6 +3814,33 @@ async def fdm_calibration_save(body: _CalibSaveBody) -> dict:
         values = fdm_calib.result_value(sp, body.choice, cur["effective"])
     except fdm_calib.CalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    saved = fdm_calib.save(machine.id, filament, values)
+    return {"machine_id": machine.id, "filament": filament, "saved": saved, "value": values}
+
+
+class _CalibRapidSaveBody(BaseModel):
+    machine_id: str
+    material: str = "PLA"
+    bowden: bool = False
+    filament_preset: Optional[str] = None
+    # indice scelto (da 0) per ogni prova del piatto; None = non salvare
+    flusso: Optional[int] = None
+    supporti: Optional[int] = None
+    retrazione: Optional[int] = None
+
+
+@app.post("/api/fdm/calibration/save-rapida")
+async def fdm_calibration_save_rapid(body: _CalibRapidSaveBody) -> dict:
+    """Calibrazione rapida: salva insieme flusso, supporti e retrazione."""
+    machine = _calib_machine(body.machine_id)
+    filament = _calib_filament(machine, body.filament_preset)
+    try:
+        sp = fdm_calib.spec("rapida", body.material, body.bowden)
+        cur = await asyncio.to_thread(_calib_current, machine, filament)
+        values = fdm_calib.result_rapid(sp, {"flusso": body.flusso, "supporti": body.supporti,
+                                             "retrazione": body.retrazione}, cur["effective"])
+    except (fdm_calib.CalibrationError, IndexError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or "scelta non valida") from exc
     saved = fdm_calib.save(machine.id, filament, values)
     return {"machine_id": machine.id, "filament": filament, "saved": saved, "value": values}
 

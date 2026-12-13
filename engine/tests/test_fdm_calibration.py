@@ -320,3 +320,36 @@ def test_filamento_vero_e_magazzino():
         assert info["saved"]["temperature"] == sunlu_temp and info["saved"]["filamento"] == "sunlu|pla+"
         assert client.post("/api/fdm/calibration/apply", json={"machine_id": mid, "key": "x|y"}).status_code == 422
         assert client.post("/api/fdm/calibration/link", json={**link, "vendor": " ", "test": "flusso"}).status_code == 422
+
+
+def test_calibrazione_rapida():
+    """Un piatto con flusso (per oggetto), mensoline e torre della retrazione;
+    salva i tre valori insieme e li lega al filamento."""
+    import io as _io
+    import zipfile
+    sp = c.spec("rapida", "PLA", False)
+    assert sp["flow"] == list(c.FLOW_FACTORS) and sp["support"] == list(c.SUPPORT_GAPS)
+    assert c.is_plate_test(sp)
+    ps = c.process_set(sp)
+    assert ps["enable_support"] == "1" and ps["top_shell_layers"] == "5"
+    data = c.plate_3mf(sp)
+    with zipfile.ZipFile(_io.BytesIO(data)) as z:
+        cfg = "".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".config"))
+    assert cfg.count("print_flow_ratio") == 5 and cfg.count("support_top_z_distance") == 5
+    vals = c.result_rapid(sp, {"flusso": 4, "supporti": 1, "retrazione": None}, {"flow_ratio": 0.98})
+    assert vals == {"flow_ratio": round(0.98 * 1.10, 4), "support_top_z": 0.14}
+    with pytest.raises(c.CalibrationError):
+        c.result_rapid(sp, {}, {})
+    mid = "bambu_lab_a1_mini"
+    with TestClient(main.app) as client:
+        r = client.post("/api/fdm/calibration/save-rapida",
+                        json={"machine_id": mid, "flusso": 2, "supporti": 0, "retrazione": 3})
+        assert r.status_code == 200, r.text
+        v = r.json()["value"]
+        assert v["support_top_z"] == 0.10 and v["retraction_length"] == 0.8 and "flow_ratio" in v
+        assert client.post("/api/fdm/calibration/save-rapida", json={"machine_id": mid}).status_code == 422
+        assert client.post("/api/fdm/calibration/save-rapida", json={"machine_id": mid, "flusso": 9}).status_code == 422
+        r = client.post("/api/fdm/calibration/link", json={"machine_id": mid, "test": "rapida",
+                                                           "vendor": "Sunlu", "material": "PLA"})
+        tests = r.json()["linked"]["tests"]
+        assert {"flusso", "supporti", "retrazione"} <= set(tests)

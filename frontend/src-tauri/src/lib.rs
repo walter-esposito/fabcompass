@@ -111,10 +111,45 @@ fn update_log(app: &tauri::AppHandle, msg: &str) {
     }
 }
 
-fn show_error(app: &tauri::AppHandle, text: String) {
+/// Lingua di Windows (lingua dell'interfaccia): italiano o no. Chi ha
+/// Windows in un'altra lingua vede la finestra e le novità in inglese.
+#[cfg(windows)]
+fn system_is_italian() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    // lingua principale = 10 bit bassi; 0x10 = italiano
+    (unsafe { GetUserDefaultUILanguage() } & 0x3ff) == 0x10
+}
+
+#[cfg(not(windows))]
+fn system_is_italian() -> bool {
+    std::env::var("LANG").map(|l| l.starts_with("it")).unwrap_or(true)
+}
+
+/// Novità della versione nuova, da latest.json: `notes` è un JSON
+/// {"it": [...], "en": [...]} scritto dal workflow da frontend/src/novita.json.
+/// Le versioni vecchie avevano solo "FabCompass x.y.z": niente elenco.
+fn notes_list(body: Option<&str>, it: bool) -> String {
+    let Some(body) = body else { return String::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
+        return String::new();
+    };
+    let lang = if it { "it" } else { "en" };
+    let items: Vec<String> = v
+        .get(lang)
+        .or_else(|| v.get("en"))
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|i| i.as_str()).take(10).map(|i| format!("• {i}")).collect())
+        .unwrap_or_default();
+    items.join("\n")
+}
+
+fn show_error(app: &tauri::AppHandle, text: String, it: bool) {
     app.dialog()
         .message(text)
-        .title("Aggiornamento di FabCompass")
+        .title(if it { "Aggiornamento di FabCompass" } else { "FabCompass update" })
         .kind(MessageDialogKind::Warning)
         .blocking_show();
 }
@@ -123,6 +158,7 @@ fn show_error(app: &tauri::AppHandle, text: String) {
 /// thread suo: le finestre di domanda sono bloccanti.
 fn check_update(app: tauri::AppHandle, ask: bool) {
     let current = app.package_info().version.to_string();
+    let it = system_is_italian();
     let updater = match app.updater() {
         Ok(u) => u,
         Err(e) => {
@@ -145,21 +181,33 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
     let new = update.version.clone();
     update_log(&app, &format!("trovata {new} (installata {current})"));
     if ask {
-        let ok = app
-            .dialog()
-            .message(format!(
-                "È uscita FabCompass {new} (tu hai la {current}).\n\n\
+        let notes = notes_list(update.body.as_deref(), it);
+        let text = if it {
+            let novita = if notes.is_empty() { String::new() } else { format!("Cosa cambia:\n{notes}\n\n") };
+            format!(
+                "È uscita FabCompass {new} (tu hai la {current}).\n\n{novita}\
                  Vuoi aggiornare adesso? FabCompass scarica la versione nuova, \
                  si chiude, la installa e si riapre da solo (un paio di minuti).\n\n\
                  Impostazioni, calibrazioni e lavori salvati restano dove sono. \
                  Se una macchina sta lavorando, scegli «Più tardi»."
-            ))
-            .title("Aggiornamento di FabCompass")
+            )
+        } else {
+            let news = if notes.is_empty() { String::new() } else { format!("What's new:\n{notes}\n\n") };
+            format!(
+                "FabCompass {new} is out (you have {current}).\n\n{news}\
+                 Update now? FabCompass downloads the new version, closes, \
+                 installs it and reopens by itself (a couple of minutes).\n\n\
+                 Settings, calibrations and saved jobs stay where they are. \
+                 If a machine is running, choose \"Later\"."
+            )
+        };
+        let (yes, no) = if it { ("Aggiorna ora", "Più tardi") } else { ("Update now", "Later") };
+        let ok = app
+            .dialog()
+            .message(text)
+            .title(if it { "Aggiornamento di FabCompass" } else { "FabCompass update" })
             .kind(MessageDialogKind::Info)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                "Aggiorna ora".into(),
-                "Più tardi".into(),
-            ))
+            .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
             .blocking_show();
         if !ok {
             update_log(&app, "l'utente ha scelto «Più tardi»");
@@ -172,7 +220,12 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
             update_log(&app, &format!("download non riuscito: {e}"));
             show_error(
                 &app,
-                format!("Non sono riuscito a scaricare FabCompass {new}: {e}\n\nRiprovo al prossimo avvio."),
+                if it {
+                    format!("Non sono riuscito a scaricare FabCompass {new}: {e}\n\nRiprovo al prossimo avvio.")
+                } else {
+                    format!("I couldn't download FabCompass {new}: {e}\n\nI'll try again at the next start.")
+                },
+                it,
             );
             return;
         }
@@ -183,7 +236,12 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
         update_log(&app, &format!("installazione non riuscita: {e}"));
         show_error(
             &app,
-            format!("Non sono riuscito a installare FabCompass {new}: {e}\n\nScaricala dalla pagina delle release su GitHub."),
+            if it {
+                format!("Non sono riuscito a installare FabCompass {new}: {e}\n\nScaricala dalla pagina delle release su GitHub.")
+            } else {
+                format!("I couldn't install FabCompass {new}: {e}\n\nDownload it from the releases page on GitHub.")
+            },
+            it,
         );
     }
 }

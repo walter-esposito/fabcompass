@@ -1,0 +1,17 @@
+[
+  {
+    "version": "0.7.3-beta",
+    "it": [
+      "Calibrazione rapida di un filamento nuovo: due stampe invece di cinque (temperatura, poi un piatto con flusso, supporti e retrazione, circa 25 g).",
+      "Dopo ogni calibrazione scegli marca, tipo e colore del filamento; se la bobina non è nel Magazzino la aggiungi da lì.",
+      "Nel Magazzino ogni bobina mostra se è calibrata su ogni stampante, e con «Usa queste calibrazioni» rimetti i valori di una marca.",
+      "Le novità di ogni versione si vedono nella finestra di aggiornamento e dopo l'aggiornamento, in italiano o in inglese."
+    ],
+    "en": [
+      "Quick calibration of a new filament: two prints instead of five (temperature, then one plate with flow, supports and retraction, about 25 g).",
+      "After each calibration you choose the filament's brand, type and colour; if the spool isn't in the Inventory you add it right there.",
+      "In the Inventory every spool shows whether it's calibrated on each printer, and \"Use these calibrations\" puts a brand's values back.",
+      "What's new in each version now shows in the update window and after updating, in Italian or English."
+    ]
+  }
+]

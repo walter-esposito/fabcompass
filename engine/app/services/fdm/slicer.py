@@ -780,7 +780,8 @@ def run_slicer(
             # in una prova il valore che si sta provando non conta (il
             # flusso invece si moltiplica sul valore gia' calibrato)
             skip = {"temperatura": "temperature", "pa": "pressure_advance",
-                    "retrazione": "retraction_length"}.get((ov.get("calib") or {}).get("test"))
+                    "retrazione": "retraction_length",
+                    "rapida": "retraction_length"}.get((ov.get("calib") or {}).get("test"))
             saved.pop(skip, None)
             f_preset.update(calibration.filament_overrides(saved))
             # distanza dei supporti dalla prova (profilo di processo): la
@@ -788,7 +789,7 @@ def run_slicer(
             # (nella prova della distanza non conta quella salvata; in quella
             # dell'interfaccia la distanza salvata sì, la spaziatura no)
             ctest = (ov.get("calib") or {}).get("test")
-            if ctest != "supporti":
+            if ctest not in ("supporti", "rapida"):
                 for k, v in calibration.process_overrides_saved(saved).items():
                     if ctest == "interfaccia" and k == "support_interface_spacing":
                         continue
