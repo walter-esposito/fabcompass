@@ -33,6 +33,8 @@ hiddenimports = collect_submodules("app") + [
     "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl", "uvicorn.protocols.http.httptools_impl",
     "uvicorn.protocols.websockets.auto", "uvicorn.protocols.websockets.websockets_impl",
     "uvicorn.lifespan.on", "multipart", "python_multipart",
+    # mappe della nazione (services/maps_local.py): protobuf col motore in C
+    "google.protobuf.descriptor_pool", "google.protobuf.message_factory", "google._upb._message",
 ]
 # librerie con file dati o librerie native proprie
 for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fullcontrol", "segno", "paho",

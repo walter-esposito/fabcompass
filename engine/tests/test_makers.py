@@ -34,6 +34,18 @@ def no_network(monkeypatch):
         return roads, water, rivers
     monkeypatch.setattr(maps, "features", feats)
 
+    def blds(lat, lon, size_m):
+        h = size_m / 2
+        out = []
+        for i, x in enumerate(np.linspace(-h * 0.8, h * 0.6, 8)):
+            for y in np.linspace(-h * 0.8, h * 0.6, 8):
+                w = 25.0
+                out.append({"h": 6.0 + i * 3, "outer": [[(x, y), (x + w, y), (x + w, y + w), (x, y + w), (x, y)]],
+                            "inner": []})
+        out.append({"h": 9.0, "outer": [[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]], "inner": []})  # troppo piccolo
+        return out, 10
+    monkeypatch.setattr(maps, "buildings", blds)
+
 
 def _solid(m):
     return [trimesh.Trimesh(*pt.mesh, process=True) for pt in m.parts]
@@ -247,6 +259,95 @@ def test_mappa_fdm_dai_dati_finti(no_network):
     assert any("Collina di prova" in n for n in m.notes)
     m = S.build("mappa", {"width": 80, "shape": "tondo"}, preview=True)
     assert _solid(m)[0].is_watertight
+
+
+def test_mappa_fdm_con_strade_ed_edifici(no_network):
+    """Terreno, edifici, strade e acqua: un pezzo per colore, tutti chiusi e
+    dentro il lato scelto; la vista dall'alto e' un'immagine ombreggiata
+    (prima, disegnando i triangoli, veniva a righe)."""
+    from PIL import Image
+    import io
+    for shape in ("quadrato", "tondo"):
+        m = S.build("mappa", {"width": 100, "size_km": 1.2, "layers": "edifici", "shape": shape},
+                    preview=True)
+        assert [pt.name for pt in m.parts][1:] == ["Edifici", "Strade", "Acqua"]
+        assert [pt.color for pt in m.parts] == [0, 1, 2, 3]
+        sol = _solid(m)
+        assert all(t.is_watertight for t in sol)
+        for t in sol:
+            assert t.bounds[0][0] >= -50.01 and t.bounds[1][0] <= 50.01
+        assert sol[1].bounds[1][2] > sol[0].bounds[1][2] - 25       # gli edifici stanno sul terreno
+        assert any("1 edifici erano più piccoli" in n for n in m.notes)
+        assert any("OpenStreetMap" in n for n in m.notes)
+        img = Image.open(io.BytesIO(S.view_png(m)))
+        assert img.size == (640, 640)
+    m = S.build("mappa", {"width": 100, "size_km": 5, "layers": "strade"}, preview=True)
+    assert [pt.name for pt in m.parts][1:] == ["Strade", "Acqua"]
+    with pytest.raises(ValueError, match="3 km"):
+        S.build("mappa", {"width": 100, "size_km": 5, "layers": "edifici"}, preview=True)
+
+
+def test_mappa_server_osm_e_copia_su_disco(monkeypatch):
+    """Un server che blocca per sempre o risponde con una pagina HTML viene
+    saltato; la risposta buona resta su disco e la volta dopo non si va in
+    rete (2026-12-13: overpass-api.de aveva bloccato il PC di sviluppo)."""
+    import httpx
+    calls = []
+
+    class R:
+        def __init__(self, code, text):
+            self.status_code, self.text = code, text
+
+        def json(self):
+            import json
+            return json.loads(self.text)
+
+    answers = {
+        maps.OVERPASS_SERVERS[0]: R(429, '{"error": "Your queries are permanently banned from overpass-api.de."}'),
+        maps.OVERPASS_SERVERS[1]: R(200, "<html>runtime error</html>"),
+        maps.OVERPASS_SERVERS[2]: R(200, '{"remark": "runtime error: open64", "elements": []}'),
+        maps.OVERPASS_SERVERS[3]: R(200, '{"elements": [{"type": "way", "id": 1}]}'),
+    }
+
+    class C:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def post(self, url, data=None, timeout=None):
+            calls.append(url)
+            return answers[url]
+    monkeypatch.setattr(maps, "_client", lambda: C())
+    maps.reset_servers()
+    assert maps.overpass("query A")["elements"] == [{"type": "way", "id": 1}]
+    assert calls == maps.OVERPASS_SERVERS
+    calls.clear()
+    assert maps.overpass("query A")["elements"][0]["id"] == 1                   # dalla copia
+    assert calls == []
+    maps.reset_servers()
+    maps.overpass("query B")
+    assert maps.OVERPASS_SERVERS[0] not in calls                                # il blocco si ricorda
+    maps.reset_servers()
+
+    class Off(C):
+        def post(self, url, data=None, timeout=None):
+            raise httpx.ConnectError("no")
+    monkeypatch.setattr(maps, "_client", lambda: Off())
+    with pytest.raises(maps.MapError, match="connessione"):
+        maps.overpass("query C")
+    maps.reset_servers()
+
+
+def test_mappa_altezza_edifici_e_contorni():
+    assert maps.building_height({"building": "yes", "height": "12,5 m"}) == (12.5, True)
+    assert maps.building_height({"building": "yes", "building:levels": "3"}) == (pytest.approx(10.6), True)
+    assert maps.building_height({"building": "church"}) == (16.0, False)
+    assert maps.building_height({"building": "yes", "height": "abc"}) == (maps.DEFAULT_BUILDING_H, False)
+    a, b = [(0, 0), (1, 0), (1, 1)], [(1, 1), (0, 1), (0, 0)]
+    assert len(maps._rings([a, b])) == 1
+    assert maps._rings([a]) == []
 
 
 def test_mappa_cnc_e_laser_dai_dati_finti(no_network):

@@ -2191,7 +2191,7 @@ export const LESSONS: Lesson[] = [
     id: "fdm-19",
     track: "fdm",
     title: "Mappe in rilievo e mappe della città",
-    minutes: 8,
+    minutes: 10,
     goal: "Trasformare un luogo vero in un plastico stampato, scavato con la CNC o in una mappa incisa al laser.",
     learn: [
       "Scrivi il nome di un luogo o le coordinate: FabCompass lo cerca su OpenStreetMap e scarica le quote del terreno o le strade. Serve internet, e si manda solo il luogo cercato.",
@@ -2199,6 +2199,9 @@ export const LESSONS: Lesson[] = [
       "Una zona quasi piatta (una città in pianura) viene liscia anche con l'esagerazione: scegli colline, montagne, isole o vulcani.",
       "Con la CNC le cime restano alla superficie del legno e le valli vengono scavate; al laser invece si incidono le strade, i fiumi e i laghi.",
       "I dati delle strade sono di OpenStreetMap: se regali o vendi la mappa, scrivi «© OpenStreetMap» sul retro.",
+      "Nella mappa stampata puoi aggiungere sopra il terreno strade, acqua ed edifici, ognuno nel suo colore. Gli edifici hanno l'altezza vera quando OpenStreetMap la conosce (o i piani), altrimenti un'altezza tipica.",
+      "Con gli edifici la zona va tenuta piccola, da 0,5 a 2 km (al massimo 3): su 12 cm per 5 km una casa sarebbe più sottile dell'ugello e sparirebbe.",
+      "Strade ed edifici arrivano dai server di OpenStreetMap, che a volte sono occupati. Se vuoi non dipendere da loro, scarica una volta la mappa della tua nazione (o della tua regione) sul PC: poi funziona anche quando i server non rispondono.",
     ],
     tool: { to: "/fdm?tab=retro&idea=mappa", label: "Apri la «Mappa in rilievo»" },
     steps: [
@@ -2206,6 +2209,7 @@ export const LESSONS: Lesson[] = [
       "Prova l'esagerazione a 1 e poi a 3: guarda come cambiano le valli.",
       "Stampa con strati sottili (0,12-0,16 mm); se vuoi, cambia filamento in bianco vicino alle cime.",
       "Con il laser prova «Mappa della città» con il quartiere dove sei cresciuto.",
+      "Rifai la mappa del centro della tua città con «Anche gli edifici», zona da 1-1,5 km, e stampa edifici e strade in un altro colore.",
     ],
     quiz: [
       {
@@ -2219,6 +2223,18 @@ export const LESSONS: Lesson[] = [
         options: ["A rendere visibili le montagne, che in scala sarebbero bassissime", "A stampare più veloce", "A ingrandire la zona"],
         correct: 0,
         explain: "In scala una montagna è quasi piatta: l'esagerazione moltiplica le altezze lasciando uguali le misure in pianta.",
+      },
+      {
+        q: "Vuoi il centro della tua città con gli edifici. Che zona scegli?",
+        options: ["Piccola, da 0,5 a 2 km: le case restano più larghe dell'ugello", "Grande, 10 km, così c'è tutta la città", "Non conta, le case si vedono sempre"],
+        correct: 0,
+        explain: "Su 12 cm per 10 km una casa di 15 m diventerebbe meno di 0,2 mm: troppo sottile da stampare. Su 1,5 km diventa più di 1 mm.",
+      },
+      {
+        q: "I server di OpenStreetMap non rispondono e la mappa con le strade non parte. Cosa puoi fare?",
+        options: ["Scaricare una volta la mappa della tua nazione sul PC, così non dipendi più da loro", "Aumentare l'esagerazione", "Scegliere «Solo il terreno» per sempre"],
+        correct: 0,
+        explain: "Con la mappa della nazione (o della regione) sul PC, edifici, strade e acqua li prendo dal tuo computer; le quote restano salvate dopo il primo uso.",
       },
     ],
     make: "Il plastico della montagna o dell'isola delle tue vacanze, oppure la mappa incisa del luogo dove vi siete conosciuti.",

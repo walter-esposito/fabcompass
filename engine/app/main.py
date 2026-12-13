@@ -6725,6 +6725,65 @@ def optional_model_remove(model_id: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+# Mappe di una nazione sul PC (facoltative, 2026-12-13): per non dipendere
+# dai server di OpenStreetMap (services/maps_local.py).
+#   GET    /api/maps/local               -> mappe scaricate + download in corso
+#   GET    /api/maps/regions             -> nazioni e regioni di Geofabrik
+#   GET    /api/maps/regions/{id}/size   -> MB del file da scaricare
+#   POST   /api/maps/local/{id}          -> scarica e prepara la mappa
+#   DELETE /api/maps/local/{id}          -> la toglie
+
+@app.get("/api/maps/local")
+def maps_local_state() -> dict:
+    from .services import maps_local
+    return {"installed": maps_local.installed(), "job": maps_local.job()}
+
+
+@app.get("/api/maps/regions")
+def maps_regions() -> dict:
+    from .services import maps_local
+    try:
+        return {"regions": [{k: r[k] for k in ("id", "name", "parent", "iso")} for r in maps_local.regions()],
+                "max_mb": maps_local.MAX_PBF_MB}
+    except maps_local.LocalMapError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/maps/regions/{region_id}/size")
+def maps_region_size(region_id: str) -> dict:
+    from .services import maps_local
+    try:
+        size = maps_local.region_size(region_id)
+        try:
+            maps_local.check_fits(size)
+            problem = ""
+        except maps_local.LocalMapError as exc:
+            problem = str(exc)
+        return {"mb": round(size / 1e6, 1), "disk_mb": round(size * maps_local.DISK_PER_MB / 1e6),
+                "problem": problem}
+    except maps_local.LocalMapError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="Non riesco a sapere quanto pesa: controlla la connessione.") from exc
+
+
+@app.post("/api/maps/local/{region_id}")
+def maps_local_download(region_id: str) -> dict:
+    from .services import maps_local
+    try:
+        maps_local.start(region_id)
+    except maps_local.LocalMapError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return maps_local_state()
+
+
+@app.delete("/api/maps/local/{region_id}")
+def maps_local_remove(region_id: str) -> dict:
+    from .services import maps_local
+    maps_local.remove(region_id.replace("/", "_"))
+    return maps_local_state()
+
+
 class ImageGenRequest(BaseModel):
     # "frontale": la foto rimessa di fronte; "testo": immagine da una descrizione;
     # "pupazzetto"; "fumetto": la foto a colori pieni (mattoncini)

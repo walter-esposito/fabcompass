@@ -12,6 +12,7 @@ import {
 import type { Job, MachineProfile } from "../../types";
 import { KindStep, RunPanel, WarningList, baseName } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
+import LocalMapsPanel from "../../components/LocalMapsPanel";
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -419,6 +420,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
                 <>
             {kinds.length === 1 && <div className="muted small">{t(kind.desc)}</div>}
             {basic.map(renderField)}
+            {kind.id === "mappa_citta" && <LocalMapsPanel />}
             {advanced.length > 0 && (
               <details className="gen-advanced">
                 <summary>{t("Impostazioni avanzate")}</summary>

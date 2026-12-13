@@ -555,14 +555,108 @@ S.BUILDERS.update({"gridfinity": build_gridfinity, "elettronica": build_elettron
 # ------------------------------------------------------------ mappa in rilievo
 
 
+MAP_LAYERS = [("terreno", "Solo il terreno"), ("strade", "Terreno, strade e acqua"),
+              ("edifici", "Anche gli edifici (città, zona fino a 3 km)")]
+# larghezza delle strade sulla mappa (mm): almeno 2 linee dell'ugello da 0,4
+MAP_ROAD_MM = {"motorway": 2.2, "trunk": 2.0, "primary": 1.7, "secondary": 1.5, "tertiary": 1.3,
+               "residential": 1.0, "unclassified": 1.0, "living_street": 0.9, "pedestrian": 0.9,
+               "service": 0.8}
+
+
+def _hillshade(T: np.ndarray, cell: float) -> np.ndarray:
+    """Luce da nord-ovest come sulle carte: 0,45 (in ombra) ... 1 (al sole)."""
+    gy, gx = np.gradient(T.astype(np.float64), cell)
+    nz = 1.0 / np.sqrt(gx ** 2 + gy ** 2 + 1.0)
+    L = np.array([-1.0, 1.0, 1.4])
+    L /= np.linalg.norm(L)
+    # riga 0 = nord: la y della tela va al contrario delle righe
+    shade = (-gx * L[0] + gy * L[1] + L[2]) * nz
+    return np.clip(0.45 + 0.55 * shade, 0.3, 1.0)
+
+
+def _map_view(T: np.ndarray, cell: float, idx: np.ndarray, colors: List[str], round_: bool,
+              px: int = 640) -> bytes:
+    """Vista dall'alto: colori dei pezzi con le ombre del rilievo (prima era
+    il disegno dei triangoli, che sui rilievi fitti veniva a righe)."""
+    import io
+
+    from PIL import Image
+    pal = np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in colors], np.float64)
+    rgb = pal[np.clip(idx, 0, len(colors) - 1)] * _hillshade(T, cell)[..., None]
+    a = np.full(T.shape, 255, np.uint8)
+    if round_:
+        n = T.shape[0]
+        yy, xx = np.mgrid[0:n, 0:n]
+        a[(xx - (n - 1) / 2) ** 2 + (yy - (n - 1) / 2) ** 2 > ((n - 1) / 2) ** 2] = 0
+    img = Image.fromarray(np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), a]), "RGBA")
+    img = img.resize((px, px), Image.BILINEAR)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _draped(T: np.ndarray, cell: float, W: float, mask: np.ndarray, cv: Canvas, lo: float, hi: float):
+    """Strato che segue il terreno (da T+lo a T+hi) solo dentro la maschera:
+    strade e acqua in un altro colore, appoggiate sul rilievo."""
+    from .parametric3d import _to_mf
+    from .photo3d import sheet_mesh
+    if not mask.any():
+        return None
+    lay = sheet_mesh(np.ones_like(T), cell,
+                     lambda U, V, D: np.stack([U - W / 2, V - W / 2, T + lo + D * (hi - lo)], -1))
+    prism = extrude(mask, float(T.min()) + lo - 1, float(T.max()) + hi + 1, cv)
+    return _to_mf(lay) ^ _to_mf(prism)
+
+
+def _buildings(T: np.ndarray, cell: float, W: float, blds: List[dict], scale: float, exag: float):
+    """Edifici appoggiati sul terreno: pianta da OpenStreetMap, altezza vera
+    (o tipica) per l'esagerazione scelta. Si tolgono quelli troppo piccoli."""
+    mf = _mf()
+    n = T.shape[0]
+    solids, skipped = [], 0
+    for b in blds:
+        polys = []
+        for ring in b["outer"] + b["inner"]:
+            pts = [(x * scale, y * scale) for x, y in ring[:-1]]
+            if len(pts) >= 3:
+                polys.append(pts)
+        if not polys:
+            continue
+        cs = mf.CrossSection(polys, mf.FillRule.EvenOdd).simplify(0.03)
+        if cs.area() < 0.6:                          # meno di ~0,8 x 0,8 mm: non si stampa
+            skipped += 1
+            continue
+        (x0, y0), (x1, y1) = cs.bounds()[:2], cs.bounds()[2:]
+        if x1 < -W / 2 or x0 > W / 2 or y1 < -W / 2 or y0 > W / 2:
+            continue
+        c0 = int(np.clip((x0 + W / 2) / cell, 0, n - 1))
+        c1 = int(np.clip((x1 + W / 2) / cell, 0, n - 1))
+        r0 = int(np.clip((W / 2 - y1) / cell, 0, n - 1))
+        r1 = int(np.clip((W / 2 - y0) / cell, 0, n - 1))
+        ground = T[r0:r1 + 1, c0:c1 + 1]
+        z0 = float(ground.min()) - 0.3
+        top = float(ground.mean()) + max(0.6, b["h"] * scale * exag)
+        solids.append(cs.extrude(top - z0).translate((0, 0, z0)))
+    if not solids:
+        return None, skipped
+    return mf.Manifold.batch_boolean(solids, mf.OpType.Add), skipped
+
+
 def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
     from .. import maps
-    from .photo3d import sheet_mesh
     from .parametric3d import _to_mf
+    from .photo3d import sheet_mesh
     ctx = _Ctx(0)
     W = float(p["width"])
     km = float(p["size_km"])
-    cell = 1.0 if preview else 0.4
+    layers = p.get("layers", "terreno")
+    if layers == "edifici" and km > maps.MAX_BUILDING_ZONE_M / 1000:
+        raise ValueError("Con gli edifici la zona va al massimo da 3 km di lato (meglio 0,5-2 km): "
+                         "da più lontano le case verrebbero più piccole dell'ugello.")
+    if layers == "terreno":
+        cell = 1.0 if preview else 0.4
+    else:
+        cell = 0.6 if preview else 0.3
     n = max(40, int(W / cell))
     el, name, notes = maps.terrain(p["place"], km, n, n)
     ctx.notes += notes
@@ -575,32 +669,100 @@ def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
     base = float(p["base"])
     T = (base + z).astype(np.float64)
     cellx = W / (n - 1)
-    mesh = sheet_mesh(T, cellx, lambda U, V, D: np.stack([U - W / 2, V - W / 2, D], -1))
-    if p["shape"] == "tondo":
-        mf = _mf()
-        solid = _to_mf(mesh) ^ mf.Manifold.cylinder(float(T.max()) + 2, W / 2, W / 2, 180).translate((0, 0, -1))
-        mesh = _from_mf(solid)
-    parts = [Part(maps.short_name(name) or "Mappa", 0, mesh)]
+    idx = np.zeros(T.shape, np.int64)               # colore di ogni punto per la vista dall'alto
+    parts_mf: List[Tuple[str, int, object]] = []
+    terrain = _to_mf(sheet_mesh(T, cellx, lambda U, V, D: np.stack([U - W / 2, V - W / 2, D], -1)))
+    parts_mf.append((maps.short_name(name) or "Mappa", 0, terrain))
+    if layers != "terreno":
+        from PIL import Image
+        lat, lon, _nm = maps.geocode(p["place"])
+        cv = Canvas(W, W, cellx, margin=0)
+        small = km <= 1.5
+        roads, water, rivers = maps.features(lat, lon, km * 1000.0, small_roads=small)
+        k = scale
+
+        def to_mm(pts):
+            return [(x * k, y * k) for x, y in pts]
+
+        wat = cv.polygons([to_mm(w) for w in water]) if water else cv.blank()
+        for wd, pts in rivers:
+            wat |= cv.stroke(to_mm(pts), max(1.2, wd * 8.0 * k) if wd >= 3 else max(0.8, 6.0 * k))
+        rd = cv.blank()
+        for kind, pts in roads:
+            if kind in MAP_ROAD_MM:
+                rd |= cv.stroke(to_mm(pts), MAP_ROAD_MM[kind])
+        wat &= ~rd
+
+        def grid(m):
+            return np.asarray(Image.fromarray(m.astype(np.uint8) * 255).resize((n, n), Image.NEAREST)) > 127
+        bld_mask = cv.blank()
+        if layers == "edifici":
+            blds, real = maps.buildings(lat, lon, km * 1000.0)
+            solid, skipped = _buildings(T, cellx, W, blds, scale, float(p.get("b_exag", 2.0)))
+            if solid is not None:
+                parts_mf.append(("Edifici", 1, solid))
+                bld_mask = cv.polygons([to_mm(r) for b in blds for r in b["outer"]])
+            if blds:
+                ctx.notes.append(f"Edifici: {len(blds)}, di cui {real} con l'altezza vera in OpenStreetMap; "
+                                 "gli altri hanno un'altezza tipica per il loro tipo.")
+                if skipped:
+                    ctx.notes.append(f"{skipped} edifici erano più piccoli dell'ugello e non ci sono: "
+                                     "per averli scegli una zona più piccola.")
+            else:
+                ctx.notes.append("In OpenStreetMap non ci sono edifici in questa zona.")
+        rd_part = _draped(T, cellx, W, rd, cv, -0.4, 0.5)
+        if rd_part is not None:
+            parts_mf.append(("Strade", 2, rd_part))
+        wat_part = _draped(T, cellx, W, wat, cv, -0.4, 0.2)
+        if wat_part is not None:
+            parts_mf.append(("Acqua", 3, wat_part))
+        idx[grid(wat)] = 3
+        idx[grid(rd)] = 2
+        idx[grid(bld_mask)] = 1
+        if not small:
+            ctx.notes.append("Sulle zone oltre 1,5 km metto solo le strade principali: le vie piccole "
+                             "verrebbero più sottili dell'ugello.")
+        ctx.notes.append(maps.ATTR_BUILDINGS if layers == "edifici" else maps.ATTRIBUTION)
+        from .. import maps_local
+        local = maps_local.covering_name(maps._bbox(lat, lon, km * 1000.0))
+        if local:
+            ctx.notes.append(f"Edifici, strade e acqua presi dalla mappa scaricata sul PC ({local}).")
+    mf = _mf()
+    top = max(float(m.bounding_box()[5]) for _n, _c, m in parts_mf) + 2
+    clip = (mf.Manifold.cylinder(top + 2, W / 2, W / 2, 180).translate((0, 0, -1)) if p["shape"] == "tondo"
+            else mf.Manifold.cube((W, W, top + 2)).translate((-W / 2, -W / 2, -1)))
+    parts = []
+    for nm, c, m in parts_mf:
+        m = m ^ clip
+        if not m.is_empty():
+            parts.append(Part(nm, c, _from_mf(m)))
     hi = base + float(z.max())
-    ctx.notes += [
-        f"Base {base:g} mm, cime a {hi:.1f} mm. Stampa con strati da 0,12-0,16 mm: i rilievi vengono più morbidi.",
-        f"Per le cime innevate cambia filamento (bianco) a circa {base + float(z.max()) * 0.75:.1f} mm; "
-        f"per l'acqua stampa i primi {base:g} mm in blu.",
-    ]
-    view = _view([(0, mesh)], 120)
-    return _model(parts, colors, ["Mappa"], ctx.notes, view)
+    ctx.notes.append(f"Base {base:g} mm, cime a {hi:.1f} mm. Stampa con strati da 0,12-0,16 mm: "
+                     "i rilievi vengono più morbidi.")
+    if layers == "terreno":
+        ctx.notes.append(f"Per le cime innevate cambia filamento (bianco) a circa {base + float(z.max()) * 0.75:.1f} mm; "
+                         f"per l'acqua stampa i primi {base:g} mm in blu.")
+    else:
+        ctx.notes.append("Ogni cosa ha il suo pezzo: terreno, edifici, strade e acqua si possono stampare "
+                         "in colori diversi; con un colore solo esce comunque in rilievo.")
+    png = _map_view(T, cellx, idx, colors, p["shape"] == "tondo")
+    return _model(parts, colors, ["Terreno", "Edifici", "Strade", "Acqua"], ctx.notes, None, image_png=png)
 
 
 S.KINDS["mappa"] = {
     "label": "Mappa in rilievo", "group": "Arredo e luci",
-    "desc": "Scrivi un luogo (la tua città, una montagna, un'isola): scarico le quote del terreno e "
-            "diventa un rilievo 3D da stampare. Serve internet.",
-    "colors": [("Mappa", "#8d9f6a")],
+    "desc": "Scrivi un luogo (la tua città, una montagna, un'isola): scarico le quote del terreno e, se "
+            "vuoi, strade, acqua ed edifici da OpenStreetMap, e diventa un rilievo 3D da stampare. "
+            "Serve internet (o la mappa della nazione scaricata).",
+    "colors": [("Terreno", "#8d9f6a"), ("Edifici", "#e9e4da"), ("Strade", "#55575c"), ("Acqua", "#3f7fcf")],
     "fields": [
         _f("place", "Luogo (o coordinate)", "text", "Monte Bianco", max=80),
-        _f("size_km", "Lato della zona (km)", "number", 15, min=0.5, max=300, step=0.5),
+        _choice("layers", "Cosa metterci sopra", "terreno", MAP_LAYERS),
+        _f("size_km", "Lato della zona (km)", "number", 15, min=0.3, max=300, step=0.1),
         _f("width", "Lato del modello (mm)", "number", 120, min=40, max=250, step=5),
         _f("exag", "Esagerazione delle altezze", "number", 1.5, min=1, max=10, step=0.5),
+        _f("b_exag", "Altezza degli edifici (esagerazione)", "number", 2, min=1, max=6, step=0.5,
+           show_if={"layers": ["edifici"]}),
         _f("max_h", "Altezza massima del rilievo (mm)", "number", 30, min=3, max=80, step=1, advanced=True),
         _f("base", "Spessore della base (mm)", "number", 3, min=1, max=10, step=0.5),
         _choice("shape", "Forma", "quadrato", [("quadrato", "Quadrata"), ("tondo", "Tonda")]),

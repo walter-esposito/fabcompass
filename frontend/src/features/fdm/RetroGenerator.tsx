@@ -7,6 +7,7 @@ import Wizard, { type WizardStep } from "../../components/Wizard";
 import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
+import LocalMapsPanel from "../../components/LocalMapsPanel";
 import ImageAssist, { assistStyle, lastSecs } from "./ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
 import BusyIndicator from "../../components/BusyIndicator";
@@ -811,6 +812,7 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
               <>
                 {needModel && <OptionalModelGate id={needModel} onReady={setModelReady} />}
                 {basic.map(renderField)}
+                {kind?.id === "mappa" && values.layers !== "terreno" && <LocalMapsPanel />}
                 {advancedBox}
               </>
             ),

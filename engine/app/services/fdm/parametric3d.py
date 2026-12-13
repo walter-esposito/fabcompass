@@ -88,10 +88,18 @@ def _view(parts: List[Tuple[int, Mesh]], size: float) -> np.ndarray:
         v = v0.copy()
         v[:, :2] -= ctr
 
-        def fn(d, v=v, f=f):
-            for tri in f[:: max(1, len(f) // 20000)]:
+        step = max(1, len(f) // 60000)
+
+        def fn(d, v=v, f=f, step=step):
+            for tri in f[::step]:
                 d.polygon([cv.px(float(v[i, 0]), float(v[i, 1])) for i in tri], fill=255)
-        layers.append((c, cv.draw(fn)))
+        m = cv.draw(fn)
+        if step > 1:
+            # saltando triangoli restano buchi a righe (2026-12-13, mappa in
+            # rilievo): si richiudono, la sagoma vista dall'alto non cambia
+            from scipy import ndimage
+            m = ndimage.binary_closing(m, iterations=3) | m
+        layers.append((c, m))
     return _view_from(cv, layers)
 
 

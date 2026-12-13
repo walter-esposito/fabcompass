@@ -39,6 +39,10 @@ HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 TIMELAPSE_DIR = DATA_DIR / "timelapse"
 # Coda di stampa (services/print_queue.py)
 QUEUE_PATH = DATA_DIR / "queue.json"
+# Mappe (services/maps.py): copia dei dati gia' scaricati (quote e
+# OpenStreetMap) e mappe di una nazione scaricate per usarle senza rete
+MAPS_CACHE_DIR = DATA_DIR / "cache" / "maps"
+MAPS_LOCAL_DIR = DATA_DIR / "maps"
 # Modelli scaricati su richiesta (ritaglio foto, controllo errori di stampa)
 MODELS_DIR = Path(os.environ.get("ORCAFORGE_MODELS_DIR", DATA_DIR / "models"))
 # File pronti per la stampa da portare altrove (chiavetta USB, slicer del

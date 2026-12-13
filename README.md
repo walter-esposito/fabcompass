@@ -37,6 +37,9 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
 - **Piatto con più oggetti:** idee diverse e i tuoi file STL/3MF/OBJ in una
   sola stampa (per esempio quattro mattoncini, una targa e uno stencil),
   disposti da soli in base al piatto; quello che non ci sta va su un altro piatto.
+- **Mappa in rilievo:** una montagna, un'isola o il centro della tua città con
+  strade, acqua ed edifici da OpenStreetMap, un colore per pezzo; volendo, la
+  mappa della tua nazione resta sul PC e non serve più il server.
 - Stampe a più colori, con scelta dello spurgo al cambio colore.
 - Calibrazioni guidate (temperatura, flusso, retrazione, supporti…), salvate per stampante e filamento, con la **calibrazione rapida** in due stampe per un filamento nuovo; nel Magazzino ogni bobina mostra se è calibrata.
 - Invio, avvio, pausa, fotocamera e timelapse sulle stampanti collegate in rete.

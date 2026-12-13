@@ -8,29 +8,47 @@ personali, User-Agent dell'app):
 - Nominatim (OpenStreetMap) per trovare il luogo, al massimo 1 richiesta al
   secondo come chiede la loro policy;
 - tessere «Terrarium» delle quote (Mapzen/AWS Open Data, pubbliche);
-- Overpass API per strade, fiumi e laghi (dati © OpenStreetMap, ODbL:
-  l'attribuzione va nelle note).
+- Overpass API per strade, fiumi, laghi ed edifici (dati © OpenStreetMap,
+  ODbL: l'attribuzione va nelle note).
+
+Overpass (2026-12-13): un server solo non basta. overpass-api.de puo'
+bloccare per sempre un indirizzo (e' successo sul PC di sviluppo) e il
+server di riserva a volte risponde con un errore interno: si provano piu'
+server, chi blocca o sbaglia viene saltato per un po', e tutto quello gia'
+scaricato (OpenStreetMap, quote, luoghi) resta in una copia su disco
+(config.MAPS_CACHE_DIR), cosi' la stessa mappa si rifa' anche senza rete.
+Se c'e' la mappa della nazione scaricata (maps_local), si usa quella.
 """
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import math
 import re
 import threading
 import time
-from typing import Dict, List, Tuple
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image
 
+from .. import config
 from .sites.base import USER_AGENT
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
-OVERPASS = "https://overpass-api.de/api/interpreter"
-OVERPASS_ALT = "https://overpass.kumi.systems/api/interpreter"
+OVERPASS_SERVERS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]
 ATTRIBUTION = "Strade e acqua: © OpenStreetMap e collaboratori (licenza ODbL)."
+ATTR_BUILDINGS = "Edifici, strade e acqua: © OpenStreetMap e collaboratori (licenza ODbL)."
+OSM_CACHE_DAYS = 90
 ATTR_TERRAIN = "Luogo trovato con OpenStreetMap; quote del terreno da Mapzen/AWS Terrain Tiles."
 
 _lock = threading.Lock()
@@ -50,6 +68,141 @@ class MapError(ValueError):
     pass
 
 
+# ------------------------------------------------------------ copia su disco
+
+
+def _cache_dir(kind: str) -> Path:
+    d = Path(config.MAPS_CACHE_DIR) / kind
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _cache_read(kind: str, name: str, max_days: Optional[float] = None) -> Optional[bytes]:
+    try:
+        f = Path(config.MAPS_CACHE_DIR) / kind / name
+        if not f.is_file():
+            return None
+        if max_days is not None and time.time() - f.stat().st_mtime > max_days * 86400:
+            return None
+        return f.read_bytes()
+    except OSError:
+        return None
+
+
+def _cache_write(kind: str, name: str, data: bytes) -> None:
+    try:
+        f = _cache_dir(kind) / name
+        tmp = f.with_suffix(f.suffix + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(f)
+    except OSError:
+        pass                                        # la copia e' un di piu': mai un errore
+
+
+def _key(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:20]
+
+
+# ------------------------------------------------------------ Overpass
+
+_skip_until: Dict[str, float] = {}
+
+
+def _skip_file() -> Path:
+    return Path(config.MAPS_CACHE_DIR) / "server_saltati.json"
+
+
+def _load_skips() -> None:
+    try:
+        for url, t in json.loads(_skip_file().read_text(encoding="utf-8")).items():
+            _skip_until[url] = max(_skip_until.get(url, 0.0), float(t))
+    except (OSError, ValueError):
+        pass
+
+
+def _skip(url: str, seconds: float, remember: bool = False) -> None:
+    _skip_until[url] = time.time() + seconds
+    if remember:                                    # i blocchi lunghi valgono anche al prossimo avvio
+        try:
+            _skip_file().parent.mkdir(parents=True, exist_ok=True)
+            keep = {u: t for u, t in _skip_until.items() if t - time.time() > 3600}
+            _skip_file().write_text(json.dumps(keep), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def reset_servers() -> None:
+    _skip_until.clear()
+
+
+def overpass(query: str, what: str = "le strade") -> dict:
+    """Risposta JSON di Overpass: dalla copia su disco se c'e', altrimenti
+    dal primo server che risponde bene. Chi risponde «troppe richieste» o
+    va in tempo scaduto si riprova una volta dopo qualche secondo."""
+    name = _key(query) + ".json"
+    hit = _cache_read("osm", name, OSM_CACHE_DAYS)
+    if hit is not None:
+        try:
+            return json.loads(hit)
+        except ValueError:
+            pass
+    _load_skips()
+    now = time.time()
+    servers = [u for u in OVERPASS_SERVERS if _skip_until.get(u, 0.0) <= now] or list(OVERPASS_SERVERS)
+    reached = False
+    for attempt in range(2):
+        later: List[str] = []
+        for url in servers:
+            status, data = _ask(url, query, what)
+            reached = reached or status != "rete"
+            if status == "ok":
+                _cache_write("osm", name, json.dumps(data).encode("utf-8"))
+                return data
+            if status == "riprova":
+                later.append(url)
+        if not later or attempt:
+            break
+        time.sleep(4.0)
+        servers = later
+    if not reached:
+        raise MapError(f"Non riesco a scaricare {what}: controlla la connessione a internet "
+                       "(oppure scarica la mappa della tua nazione per usarla senza rete).")
+    raise MapError(f"I server di OpenStreetMap ora non rispondono, quindi non posso scaricare {what}: "
+                   "riprova fra qualche minuto, oppure scarica la mappa della tua nazione per non "
+                   "dipendere da loro.")
+
+
+def _ask(url: str, query: str, what: str) -> Tuple[str, Optional[dict]]:
+    """Una richiesta a un server: ("ok", dati), ("rete", None) se non si
+    raggiunge, ("riprova", None) se e' solo occupato, ("no", None) altrimenti."""
+    try:
+        with _client() as c:
+            r = c.post(url, data={"data": query}, timeout=90.0)
+    except Exception:
+        _skip(url, 300)
+        return "rete", None
+    if r.status_code == 200:
+        try:
+            data = r.json()                         # un server occupato risponde 200 con una pagina HTML
+        except ValueError:
+            _skip(url, 1800)
+            return "no", None
+        remark = str(data.get("remark", "")).lower()
+        if "error" in remark and not data.get("elements"):
+            _skip(url, 600)                         # «runtime error»: tempo scaduto o server rotto
+            return ("riprova" if "timed out" in remark or "timeout" in remark else "no"), None
+        return "ok", data
+    if "banned" in r.text[:600].lower():
+        _skip(url, 30 * 86400, remember=True)       # blocco per sempre: non insistere
+        return "no", None
+    if r.status_code in (400, 413):
+        raise MapError(f"Il server di OpenStreetMap ha rifiutato la richiesta per {what}: "
+                       "prova una zona più piccola.")
+    busy = r.status_code in (429, 503, 504)
+    _skip(url, 120 if busy else 600)
+    return ("riprova" if busy else "no"), None
+
+
 def geocode(place: str) -> Tuple[float, float, str]:
     """«Roma», «Monte Bianco», «Via Roma 1, Torino» o «45.07, 7.68»."""
     q = (place or "").strip()
@@ -64,6 +217,14 @@ def geocode(place: str) -> Tuple[float, float, str]:
     key = q.lower()
     if key in _geo_cache:
         return _geo_cache[key]
+    hit = _cache_read("luoghi", _key(key) + ".json")
+    if hit is not None:
+        try:
+            la, lo, nm = json.loads(hit)
+            _geo_cache[key] = (float(la), float(lo), str(nm))
+            return _geo_cache[key]
+        except (ValueError, TypeError):
+            pass
     with _lock:
         wait = 1.1 - (time.time() - _last_nominatim[0])
         if wait > 0:
@@ -71,17 +232,41 @@ def geocode(place: str) -> Tuple[float, float, str]:
         _last_nominatim[0] = time.time()
         try:
             with _client() as c:
-                r = c.get(NOMINATIM, params={"q": q, "format": "json", "limit": 1})
+                r = c.get(NOMINATIM, params={"q": q, "format": "jsonv2", "limit": 5})
         except Exception:
-            raise MapError("Non riesco a cercare il luogo: controlla la connessione a internet.") from None
-    if r.status_code != 200:
+            r = None
+    if r is None or r.status_code != 200:
+        # senza rete (o ricerca ferma): citta' e paesi delle mappe scaricate
+        from . import maps_local
+        local = maps_local.find_place(q)
+        if local is not None:
+            _geo_cache[key] = local
+            return local
+        if r is None:
+            raise MapError("Non riesco a cercare il luogo: controlla la connessione a internet.")
         raise MapError("La ricerca del luogo non risponde, riprova fra un minuto.")
     js = r.json()
     if not js:
         raise MapError(f"Non trovo «{q}»: prova a scriverlo in un altro modo (es. «Torino, Italia»).")
-    res = float(js[0]["lat"]), float(js[0]["lon"]), str(js[0].get("display_name", q))
+    best = pick_place(js, q)
+    res = float(best["lat"]), float(best["lon"]), str(best.get("display_name", q))
     _geo_cache[key] = res
+    _cache_write("luoghi", _key(key) + ".json", json.dumps(list(res)).encode("utf-8"))
     return res
+
+
+def pick_place(results: List[dict], q: str) -> dict:
+    """Il primo risultato, ma non una provincia o una regione se c'e' una
+    citta' con lo stesso nome: «Chieti» dava la provincia, con il centro in
+    campagna a 30 km dalla citta' (2026-12-13)."""
+    first = results[0]
+    if int(first.get("place_rank", 30)) >= 13:
+        return first
+    word = q.split(",")[0].strip().lower()
+    for r in results[1:]:
+        if 13 <= int(r.get("place_rank", 0)) <= 22 and str(r.get("name", "")).strip().lower() == word:
+            return r
+    return first
 
 
 # ------------------------------------------------------------ quote
@@ -90,14 +275,19 @@ def geocode(place: str) -> Tuple[float, float, str]:
 def _tile(z: int, x: int, y: int) -> np.ndarray:
     k = (z, x, y)
     if k not in _tile_cache:
-        try:
-            with _client() as c:
-                r = c.get(TERRARIUM.format(z=z, x=x, y=y))
-        except Exception:
-            raise MapError("Non riesco a scaricare le quote del terreno: controlla la connessione.") from None
-        if r.status_code != 200:
-            raise MapError("Il server delle quote del terreno non risponde, riprova fra poco.")
-        a = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGB"), np.float32)
+        name = f"{z}_{x}_{y}.png"
+        content = _cache_read("quote", name)
+        if content is None:
+            try:
+                with _client() as c:
+                    r = c.get(TERRARIUM.format(z=z, x=x, y=y))
+            except Exception:
+                raise MapError("Non riesco a scaricare le quote del terreno: controlla la connessione.") from None
+            if r.status_code != 200:
+                raise MapError("Il server delle quote del terreno non risponde, riprova fra poco.")
+            content = r.content
+            _cache_write("quote", name, content)
+        a = np.asarray(Image.open(io.BytesIO(content)).convert("RGB"), np.float32)
         _tile_cache[k] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
         if len(_tile_cache) > 200:
             _tile_cache.pop(next(iter(_tile_cache)))
@@ -145,55 +335,153 @@ ROAD_W = {"motorway": 3.0, "trunk": 2.6, "primary": 2.2, "secondary": 1.8, "tert
           "pedestrian": 0.9, "footway": 0.4, "path": 0.4, "cycleway": 0.4, "track": 0.5, "steps": 0.4}
 
 
+def _bbox(lat: float, lon: float, size_m: float) -> Tuple[float, float, float, float]:
+    half = size_m / 2 * 1.05
+    dlat = half / 110540.0
+    dlon = half / (111320.0 * math.cos(math.radians(lat)))
+    return lat - dlat, lon - dlon, lat + dlat, lon + dlon
+
+
+def _elements(kind: str, query: str, bbox: Tuple[float, float, float, float], what: str) -> List[dict]:
+    """Elementi OpenStreetMap (formato Overpass «out geom»): dalla mappa
+    della nazione scaricata se copre la zona, altrimenti da Overpass."""
+    from . import maps_local
+    local = maps_local.elements(kind, bbox)
+    if local is not None:
+        return local
+    return overpass(query, what).get("elements", [])
+
+
 def features(lat: float, lon: float, size_m: float, small_roads: bool = True
              ) -> Tuple[List[Tuple[str, List[Pt]]], List[List[Pt]], List[Tuple[float, List[Pt]]]]:
     """(strade [(tipo, punti in m)], laghi/mare [poligoni in m], fiumi [(larghezza, punti)]),
     con l'origine nel luogo e y verso nord."""
-    half = size_m / 2 * 1.05
-    dlat = half / 110540.0
-    dlon = half / (111320.0 * math.cos(math.radians(lat)))
-    s, w, n, e = lat - dlat, lon - dlon, lat + dlat, lon + dlon
+    s, w, n, e = bb = _bbox(lat, lon, size_m)
     hw = '"highway"' if small_roads else '"highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian"'
-    q = (f'[out:json][timeout:40];(way[{hw}]({s},{w},{n},{e});'
+    q = (f'[out:json][timeout:60];(way[{hw}]({s},{w},{n},{e});'
          f'way["natural"="water"]({s},{w},{n},{e});way["waterway"~"river|canal"]({s},{w},{n},{e}););'
          'out geom;')
-    data, status = None, 0
-    for url in (OVERPASS, OVERPASS_ALT):
-        try:
-            with _client() as c:
-                r = c.post(url, data={"data": q}, timeout=60.0)
-            status = r.status_code
-            if status == 200:
-                data = r.json()              # a volte un server occupato risponde 200 con una pagina HTML
-                break
-        except Exception:
-            pass
-        time.sleep(2.0)
-    if data is None:
-        if status in (400, 413):
-            raise MapError("Il server delle strade ha rifiutato la richiesta: prova una zona più piccola.")
-        if status == 0:
-            raise MapError("Non riesco a scaricare le strade: controlla la connessione.")
-        raise MapError("Il server delle strade è occupato: riprova fra un minuto.")
+    els = _elements("strade" if small_roads else "strade_grandi", q, bb, "le strade")
     cosl = math.cos(math.radians(lat))
 
     def xy(g):
         return [((pt["lon"] - lon) * 111320.0 * cosl, (pt["lat"] - lat) * 110540.0) for pt in g]
 
+    big = set(ROAD_W) - {"service", "footway", "path", "cycleway", "track", "steps"}
     roads, water, rivers = [], [], []
-    for el in data.get("elements", []):
+    for el in els:
         tags = el.get("tags", {})
         if el["type"] == "way" and "geometry" in el:
             pts = xy(el["geometry"])
             if "highway" in tags:
                 kind = tags["highway"].replace("_link", "")
-                if kind in ROAD_W:
+                if kind in ROAD_W and (small_roads or kind in big):
                     roads.append((kind, pts))
             elif tags.get("natural") == "water" and len(pts) > 3:
                 water.append(pts)
             elif tags.get("waterway") in ("river", "canal"):
                 rivers.append((3.0 if tags["waterway"] == "river" else 1.5, pts))
     return roads, water, rivers
+
+
+# ------------------------------------------------------------ edifici
+
+BUILDING_H = {"garage": 3.0, "garages": 3.0, "shed": 3.0, "hut": 3.0, "carport": 3.0, "roof": 4.0,
+              "kiosk": 3.0, "house": 7.0, "detached": 7.0, "semidetached_house": 7.0, "terrace": 9.0,
+              "residential": 10.0, "apartments": 15.0, "commercial": 12.0, "office": 15.0, "retail": 6.0,
+              "supermarket": 6.0, "industrial": 8.0, "warehouse": 8.0, "school": 10.0, "university": 14.0,
+              "hospital": 18.0, "hotel": 15.0, "church": 16.0, "chapel": 8.0, "cathedral": 28.0,
+              "basilica": 25.0, "bell_tower": 30.0, "tower": 25.0, "castle": 18.0, "stadium": 18.0}
+DEFAULT_BUILDING_H = 9.0
+MAX_BUILDING_ZONE_M = 3000.0
+
+
+def _num(v: str) -> Optional[float]:
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)", str(v))
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def building_height(tags: dict) -> Tuple[float, bool]:
+    """(altezza in m, vera?): «height», poi i piani (3,2 m l'uno), altrimenti
+    un'altezza tipica per il tipo di edificio."""
+    for k in ("height", "building:height"):
+        if k in tags:
+            h = _num(tags[k])
+            if h is not None:
+                if "ft" in str(tags[k]).lower() or "'" in str(tags[k]):
+                    h *= 0.3048
+                if 1.0 <= h <= 900.0:
+                    return h, True
+    for k in ("building:levels", "levels"):
+        if k in tags:
+            lv = _num(tags[k])
+            if lv is not None and 0 < lv < 200:
+                return lv * 3.2 + 1.0, True
+    return BUILDING_H.get(str(tags.get("building", "")), DEFAULT_BUILDING_H), False
+
+
+def _rings(ways: List[List[Pt]]) -> List[List[Pt]]:
+    """Unisce i pezzi di un contorno (le relazioni li danno spezzati)."""
+    rings, open_ = [], [list(w) for w in ways if len(w) >= 2]
+    while open_:
+        cur = open_.pop()
+        changed = True
+        while changed and cur[0] != cur[-1]:
+            changed = False
+            for i, w in enumerate(open_):
+                if w[0] == cur[-1]:
+                    cur += w[1:]
+                elif w[-1] == cur[-1]:
+                    cur += w[::-1][1:]
+                elif w[-1] == cur[0]:
+                    cur = w[:-1] + cur
+                elif w[0] == cur[0]:
+                    cur = w[::-1][:-1] + cur
+                else:
+                    continue
+                open_.pop(i)
+                changed = True
+                break
+        if len(cur) >= 4 and cur[0] == cur[-1]:
+            rings.append(cur)
+    return rings
+
+
+def buildings(lat: float, lon: float, size_m: float) -> Tuple[List[dict], int]:
+    """(edifici, quanti con l'altezza vera). Ogni edificio: {"h": metri,
+    "outer": [contorni in m], "inner": [cortili]}, origine nel luogo e y a nord."""
+    if size_m > MAX_BUILDING_ZONE_M + 1:
+        raise MapError("Gli edifici si possono mettere solo su zone fino a 3 km di lato: "
+                       "da più lontano sarebbero troppo piccoli per stamparli.")
+    s, w, n, e = bb = _bbox(lat, lon, size_m)
+    q = (f'[out:json][timeout:90];(way["building"]({s},{w},{n},{e});'
+         f'relation["building"]["type"="multipolygon"]({s},{w},{n},{e}););out geom;')
+    els = _elements("edifici", q, bb, "gli edifici")
+    cosl = math.cos(math.radians(lat))
+
+    def xy(g):
+        return [(round((pt["lon"] - lon) * 111320.0 * cosl, 3), round((pt["lat"] - lat) * 110540.0, 3))
+                for pt in g]
+
+    out, real = [], 0
+    for el in els:
+        tags = el.get("tags", {})
+        if "building" not in tags or tags.get("building") == "no":
+            continue
+        if el["type"] == "way" and len(el.get("geometry", [])) >= 4:
+            outer, inner = [xy(el["geometry"])], []
+        elif el["type"] == "relation":
+            mem = [m for m in el.get("members", []) if m.get("type") == "way" and m.get("geometry")]
+            outer = _rings([xy(m["geometry"]) for m in mem if m.get("role", "outer") in ("outer", "")])
+            inner = _rings([xy(m["geometry"]) for m in mem if m.get("role") == "inner"])
+            if not outer:
+                continue
+        else:
+            continue
+        h, true_h = building_height(tags)
+        real += true_h
+        out.append({"h": h, "outer": outer, "inner": inner})
+    return out, real
 
 
 def terrain(place: str, size_km: float, nx: int, ny: int) -> Tuple[np.ndarray, str, List[str]]:

@@ -1779,6 +1779,14 @@ export const api = {
   photoPreview: (p: PhotoParams) =>
     http<PhotoPreview>("/api/fdm/photo/preview", { method: "POST", body: JSON.stringify(p) }),
   retroKinds: () => http<{ kinds: RetroKind[] }>("/api/fdm/retro/kinds"),
+  // mappe di una nazione sul PC (facoltative): edifici, strade e acqua senza Overpass
+  localMaps: () => http<LocalMapsState>("/api/maps/local"),
+  localMapRegions: () => http<{ regions: MapRegion[]; max_mb: number }>("/api/maps/regions"),
+  localMapSize: (id: string) => http<{ mb: number; disk_mb: number; problem: string }>(`/api/maps/regions/${encodeURIComponent(id)}/size`),
+  localMapDownload: (id: string) =>
+    http<LocalMapsState>(`/api/maps/local/${encodeURIComponent(id)}`, { method: "POST" }),
+  localMapRemove: (id: string) =>
+    http<LocalMapsState>(`/api/maps/local/${encodeURIComponent(id)}`, { method: "DELETE" }),
   optionalModel: (id: string) => http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`),
   optionalModelDownload: (id: string) =>
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}/download`, { method: "POST" }),
@@ -2711,6 +2719,26 @@ export interface RetroKind {
   model_if?: Record<string, string[]>;
   /** campo che dice quanti colori si usano: si mostrano solo i primi N */
   colors_field?: string;
+}
+
+export interface MapRegion {
+  id: string;
+  name: string;
+  parent: string | null;
+  iso: string;
+}
+
+export interface LocalMap {
+  id: string;
+  name: string;
+  date: string;
+  mb: number;
+  counts: { edifici?: number; strade?: number; acqua?: number; luoghi?: number };
+}
+
+export interface LocalMapsState {
+  installed: LocalMap[];
+  job: { running: boolean; id: string; phase: string; pct: number; error: string; done_id: string };
 }
 
 export interface OptionalModel {

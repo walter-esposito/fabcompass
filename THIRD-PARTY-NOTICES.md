@@ -219,6 +219,12 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 - **Calcolo (griglie, distanze, filtri):** NumPy, SciPy — licenza BSD-3-Clause;
   trimesh e svgpathtools — MIT; segno — BSD; FullControl — GPL-3.0
   (compatibile con la AGPL-3.0 di FabCompass).
+- **Mappe in rilievo e mappe della città:** dati © OpenStreetMap e
+  collaboratori, licenza ODbL (luoghi da Nominatim, strade, acqua ed edifici
+  da Overpass API o dagli estratti di [Geofabrik](https://download.geofabrik.de)
+  se scarichi la mappa della nazione); quote del terreno dalle Terrain Tiles
+  di Mapzen/AWS Open Data. I file .osm.pbf si leggono con protobuf (Google,
+  licenza BSD-3-Clause).
 - **Installatore Windows:** il motore è impacchettato con
   [PyInstaller](https://pyinstaller.org) (GPL-2.0 con eccezione per i
   programmi impacchettati, che restano sotto la loro licenza); l'installatore
