@@ -23,7 +23,7 @@ le stesse parole, e viceversa.
 ## Cosa puoi fare
 
 **Partire da un'idea, non da un file.** La pagina *Cosa vuoi fare?* raccoglie
-70 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
+101 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
 ricambio, un'incisione) e ti porta allo strumento giusto.
 
 **Stampa 3D**
@@ -38,7 +38,7 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
   sola stampa (per esempio quattro mattoncini, una targa e uno stencil),
   disposti da soli in base al piatto; quello che non ci sta va su un altro piatto.
 - Stampe a più colori, con scelta dello spurgo al cambio colore.
-- Calibrazioni guidate (temperatura, flusso, retrazione…), salvate per stampante e filamento.
+- Calibrazioni guidate (temperatura, flusso, retrazione, supporti…), salvate per stampante e filamento, con la **calibrazione rapida** in due stampe per un filamento nuovo; nel Magazzino ogni bobina mostra se è calibrata.
 - Invio, avvio, pausa, fotocamera e timelapse sulle stampanti collegate in rete.
 - Magazzino delle bobine, anche con [Spoolman](https://github.com/Donkie/Spoolman).
 
