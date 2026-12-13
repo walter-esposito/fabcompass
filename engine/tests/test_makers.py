@@ -42,7 +42,7 @@ def no_network(monkeypatch):
                 w = 25.0
                 out.append({"h": 6.0 + i * 3, "outer": [[(x, y), (x + w, y), (x + w, y + w), (x, y + w), (x, y)]],
                             "inner": []})
-        out.append({"h": 9.0, "outer": [[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]], "inner": []})  # troppo piccolo
+        out.append({"h": 9.0, "outer": [[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]], "inner": []})  # 1 m2: baracca, non si mette
         return out, 10
     monkeypatch.setattr(maps, "buildings", blds)
 
@@ -277,7 +277,7 @@ def test_mappa_fdm_con_strade_ed_edifici(no_network):
         for t in sol:
             assert t.bounds[0][0] >= -50.01 and t.bounds[1][0] <= 50.01
         assert sol[1].bounds[1][2] > sol[0].bounds[1][2] - 25       # gli edifici stanno sul terreno
-        assert any("1 edifici erano più piccoli" in n for n in m.notes)
+        assert any("1 baracche e box" in n for n in m.notes)
         assert any("OpenStreetMap" in n for n in m.notes)
         img = Image.open(io.BytesIO(S.view_png(m)))
         assert img.size == (640, 640)
@@ -348,6 +348,19 @@ def test_mappa_altezza_edifici_e_contorni():
     a, b = [(0, 0), (1, 0), (1, 1)], [(1, 1), (0, 1), (0, 0)]
     assert len(maps._rings([a, b])) == 1
     assert maps._rings([a]) == []
+
+
+def test_mappa_case_piccole_allargate_baracche_fuori():
+    import numpy as np
+    from app.services.fdm.workshop3d import _buildings
+    T = np.full((50, 50), 3.0)
+    sq = lambda x, y, s: [(x, y), (x + s, y), (x + s, y + s), (x, y + s), (x, y)]
+    blds = [{"h": 9.0, "outer": [sq(-200, -200, 30)], "inner": []},   # palazzo: resta com'e'
+            {"h": 6.0, "outer": [sq(0, 0, 6)], "inner": []},          # casetta 36 m2: allargata
+            {"h": 3.0, "outer": [sq(200, 200, 3)], "inner": []}]       # box 9 m2: fuori
+    solid, skipped, enlarged = _buildings(T, 1.0, 50.0, blds, 0.08, 2.0)
+    assert (skipped, enlarged) == (1, 1)
+    assert solid is not None and len(solid.decompose()) == 2
 
 
 def test_mappa_cnc_e_laser_dai_dati_finti(no_network):

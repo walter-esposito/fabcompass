@@ -608,12 +608,16 @@ def _draped(T: np.ndarray, cell: float, W: float, mask: np.ndarray, cv: Canvas, 
     return _to_mf(lay) ^ _to_mf(prism)
 
 
+MAP_MIN_BUILDING_MM2 = 0.6                           # ~0,8 x 0,8 mm: due passate dell'ugello
+MAP_SHED_M2 = 15.0                                   # sotto: baracche e box, non si mettono
+
+
 def _buildings(T: np.ndarray, cell: float, W: float, blds: List[dict], scale: float, exag: float):
     """Edifici appoggiati sul terreno: pianta da OpenStreetMap, altezza vera
     (o tipica) per l'esagerazione scelta. Si tolgono quelli troppo piccoli."""
     mf = _mf()
     n = T.shape[0]
-    solids, skipped = [], 0
+    solids, skipped, enlarged = [], 0, 0
     for b in blds:
         polys = []
         for ring in b["outer"] + b["inner"]:
@@ -623,9 +627,15 @@ def _buildings(T: np.ndarray, cell: float, W: float, blds: List[dict], scale: fl
         if not polys:
             continue
         cs = mf.CrossSection(polys, mf.FillRule.EvenOdd).simplify(0.03)
-        if cs.area() < 0.6:                          # meno di ~0,8 x 0,8 mm: non si stampa
-            skipped += 1
-            continue
+        a = cs.area()
+        if a < MAP_MIN_BUILDING_MM2:
+            if a / (scale * scale) < MAP_SHED_M2:    # baracche e box: restano fuori
+                skipped += 1
+                continue
+            # casa piccola: la allargo fino a ~0,8 x 0,8 mm invece di toglierla
+            grow = (math.sqrt(MAP_MIN_BUILDING_MM2) - math.sqrt(max(a, 1e-6))) / 2
+            cs = cs.offset(grow, mf.JoinType.Miter)
+            enlarged += 1
         (x0, y0), (x1, y1) = cs.bounds()[:2], cs.bounds()[2:]
         if x1 < -W / 2 or x0 > W / 2 or y1 < -W / 2 or y0 > W / 2:
             continue
@@ -638,8 +648,8 @@ def _buildings(T: np.ndarray, cell: float, W: float, blds: List[dict], scale: fl
         top = float(ground.mean()) + max(0.6, b["h"] * scale * exag)
         solids.append(cs.extrude(top - z0).translate((0, 0, z0)))
     if not solids:
-        return None, skipped
-    return mf.Manifold.batch_boolean(solids, mf.OpType.Add), skipped
+        return None, skipped, enlarged
+    return mf.Manifold.batch_boolean(solids, mf.OpType.Add), skipped, enlarged
 
 
 def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
@@ -698,16 +708,18 @@ def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
         bld_mask = cv.blank()
         if layers == "edifici":
             blds, real = maps.buildings(lat, lon, km * 1000.0)
-            solid, skipped = _buildings(T, cellx, W, blds, scale, float(p.get("b_exag", 2.0)))
+            solid, skipped, enlarged = _buildings(T, cellx, W, blds, scale, float(p.get("b_exag", 2.0)))
             if solid is not None:
                 parts_mf.append(("Edifici", 1, solid))
                 bld_mask = cv.polygons([to_mm(r) for b in blds for r in b["outer"]])
             if blds:
                 ctx.notes.append(f"Edifici: {len(blds)}, di cui {real} con l'altezza vera in OpenStreetMap; "
                                  "gli altri hanno un'altezza tipica per il loro tipo.")
+                if enlarged:
+                    ctx.notes.append(f"{enlarged} case erano più piccole dell'ugello: le ho allargate quanto basta "
+                                     "per stamparle (con una zona più piccola restano in scala).")
                 if skipped:
-                    ctx.notes.append(f"{skipped} edifici erano più piccoli dell'ugello e non ci sono: "
-                                     "per averli scegli una zona più piccola.")
+                    ctx.notes.append(f"{skipped} baracche e box sotto i {MAP_SHED_M2:g} m² non ci sono.")
             else:
                 ctx.notes.append("In OpenStreetMap non ci sono edifici in questa zona.")
         rd_part = _draped(T, cellx, W, rd, cv, -0.4, 0.5)
