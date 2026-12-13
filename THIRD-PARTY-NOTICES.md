@@ -224,7 +224,9 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   da Overpass API o dagli estratti di [Geofabrik](https://download.geofabrik.de)
   se scarichi la mappa della nazione); quote del terreno dalle Terrain Tiles
   di Mapzen/AWS Open Data. I file .osm.pbf si leggono con protobuf (Google,
-  licenza BSD-3-Clause).
+  licenza BSD-3-Clause). Dove OpenStreetMap non ha gli edifici si usano quelli
+  di [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints),
+  licenza ODbL.
 - **Installatore Windows:** il motore è impacchettato con
   [PyInstaller](https://pyinstaller.org) (GPL-2.0 con eccezione per i
   programmi impacchettati, che restano sotto la loro licenza); l'installatore

@@ -45,6 +45,9 @@ def no_network(monkeypatch):
         out.append({"h": 9.0, "outer": [[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]], "inner": []})  # 1 m2: baracca, non si mette
         return out, 10
     monkeypatch.setattr(maps, "buildings", blds)
+    ms = [{"h": -1.0, "outer": [[(300, 300), (320, 300), (320, 320), (300, 320), (300, 300)]], "inner": []},
+          {"h": 7.0, "outer": [[(-475, -475), (-460, -475), (-460, -460), (-475, -460), (-475, -475)]], "inner": []}]  # doppione
+    monkeypatch.setattr(maps, "ms_buildings", lambda lat, lon, size_m: ms)
 
 
 def _solid(m):
@@ -278,6 +281,8 @@ def test_mappa_fdm_con_strade_ed_edifici(no_network):
             assert t.bounds[0][0] >= -50.01 and t.bounds[1][0] <= 50.01
         assert sol[1].bounds[1][2] > sol[0].bounds[1][2] - 25       # gli edifici stanno sul terreno
         assert any("1 baracche e box" in n for n in m.notes)
+        assert any("Edifici da Microsoft dove OpenStreetMap non li ha: 1," in n for n in m.notes)
+        assert maps.ATTR_MS in m.notes
         assert any("OpenStreetMap" in n for n in m.notes)
         img = Image.open(io.BytesIO(S.view_png(m)))
         assert img.size == (640, 640)
@@ -361,6 +366,21 @@ def test_mappa_case_piccole_allargate_baracche_fuori():
     solid, skipped, enlarged = _buildings(T, 1.0, 50.0, blds, 0.08, 2.0)
     assert (skipped, enlarged) == (1, 1)
     assert solid is not None and len(solid.decompose()) == 2
+
+
+def test_mappa_solo_openstreetmap(no_network):
+    m = S.build("mappa", {"width": 100, "size_km": 1.2, "layers": "edifici", "b_source": "osm"}, preview=True)
+    assert not any("Microsoft" in n for n in m.notes)
+
+
+def test_mappa_edifici_microsoft_doppioni_e_quadkey():
+    sq = lambda x, y, s: [(x, y), (x + s, y), (x + s, y + s), (x, y + s), (x, y)]
+    osm = [{"h": 9.0, "outer": [sq(0, 0, 40)], "inner": []}]
+    ms = [{"h": 8.0, "outer": [sq(5, 5, 30)], "inner": []},          # stessa casa: doppione
+          {"h": -1.0, "outer": [sq(100, 100, 12)], "inner": []},     # manca in OSM: si aggiunge
+          {"h": 6.0, "outer": [sq(900, 900, 10)], "inner": []}]      # fuori dalla zona
+    assert maps.missing_buildings(osm, ms, 1000) == [ms[1]]
+    assert maps._quadkey(42.2901533, 14.1342334) == "120232302"
 
 
 def test_mappa_cnc_e_laser_dai_dati_finti(no_network):

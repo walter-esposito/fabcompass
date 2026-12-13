@@ -608,6 +608,7 @@ def _draped(T: np.ndarray, cell: float, W: float, mask: np.ndarray, cv: Canvas, 
     return _to_mf(lay) ^ _to_mf(prism)
 
 
+MAP_BUILDING_SOURCES = [("osm_ms", "OpenStreetMap + Microsoft dove mancano"), ("osm", "Solo OpenStreetMap")]
 MAP_MIN_BUILDING_MM2 = 0.6                           # ~0,8 x 0,8 mm: due passate dell'ugello
 MAP_SHED_M2 = 15.0                                   # sotto: baracche e box, non si mettono
 
@@ -708,13 +709,26 @@ def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
         bld_mask = cv.blank()
         if layers == "edifici":
             blds, real = maps.buildings(lat, lon, km * 1000.0)
+            n_osm, extra = len(blds), []
+            if p.get("b_source", "osm_ms") == "osm_ms":
+                try:
+                    extra = maps.missing_buildings(blds, maps.ms_buildings(lat, lon, km * 1000.0), km * 1000.0)
+                except Exception:
+                    ctx.notes.append("Non sono riuscito a scaricare gli edifici di Microsoft (serve internet "
+                                     "la prima volta): ci sono solo quelli di OpenStreetMap.")
+                extra = [dict(b, h=b["h"] if b["h"] > 0 else maps.DEFAULT_BUILDING_H) for b in extra]
+                blds = blds + extra
             solid, skipped, enlarged = _buildings(T, cellx, W, blds, scale, float(p.get("b_exag", 2.0)))
             if solid is not None:
                 parts_mf.append(("Edifici", 1, solid))
                 bld_mask = cv.polygons([to_mm(r) for b in blds for r in b["outer"]])
             if blds:
-                ctx.notes.append(f"Edifici: {len(blds)}, di cui {real} con l'altezza vera in OpenStreetMap; "
+                ctx.notes.append(f"Edifici da OpenStreetMap: {n_osm}, di cui {real} con l'altezza vera; "
                                  "gli altri hanno un'altezza tipica per il loro tipo.")
+                if extra:
+                    ctx.notes.append(f"Edifici da Microsoft dove OpenStreetMap non li ha: {len(extra)}, "
+                                     "riconosciuti dalle foto satellitari, con l'altezza stimata.")
+                    ctx.notes.append(maps.ATTR_MS)
                 if enlarged:
                     ctx.notes.append(f"{enlarged} case erano più piccole dell'ugello: le ho allargate quanto basta "
                                      "per stamparle (con una zona più piccola restano in scala).")
@@ -775,6 +789,8 @@ S.KINDS["mappa"] = {
         _f("exag", "Esagerazione delle altezze", "number", 1.5, min=1, max=10, step=0.5),
         _f("b_exag", "Altezza degli edifici (esagerazione)", "number", 2, min=1, max=6, step=0.5,
            show_if={"layers": ["edifici"]}),
+        _choice("b_source", "Da dove prendere gli edifici", "osm_ms", MAP_BUILDING_SOURCES,
+                show_if={"layers": ["edifici"]}),
         _f("max_h", "Altezza massima del rilievo (mm)", "number", 30, min=3, max=80, step=1, advanced=True),
         _f("base", "Spessore della base (mm)", "number", 3, min=1, max=10, step=0.5),
         _choice("shape", "Forma", "quadrato", [("quadrato", "Quadrata"), ("tondo", "Tonda")]),

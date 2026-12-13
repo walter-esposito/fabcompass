@@ -50,6 +50,9 @@ ATTRIBUTION = "Strade e acqua: © OpenStreetMap e collaboratori (licenza ODbL)."
 ATTR_BUILDINGS = "Edifici, strade e acqua: © OpenStreetMap e collaboratori (licenza ODbL)."
 OSM_CACHE_DAYS = 90
 ATTR_TERRAIN = "Luogo trovato con OpenStreetMap; quote del terreno da Mapzen/AWS Terrain Tiles."
+ATTR_MS = "Altri edifici: Microsoft Global ML Building Footprints (licenza ODbL)."
+MS_LINKS = "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv"
+MS_CACHE_DAYS = 180
 
 _lock = threading.Lock()
 _last_nominatim = [0.0]
@@ -482,6 +485,111 @@ def buildings(lat: float, lon: float, size_m: float) -> Tuple[List[dict], int]:
         real += true_h
         out.append({"h": h, "outer": outer, "inner": inner})
     return out, real
+
+
+# ------------------------------------------------------------ edifici di Microsoft
+# Microsoft Global ML Building Footprints: edifici riconosciuti dalle foto
+# satellitari (licenza ODbL), divisi in quadrati (quadkey a zoom 9, in Italia
+# ~20 MB l'uno). Servono dove in OpenStreetMap le case non sono disegnate.
+
+_ms_index: Dict[str, List[str]] = {}
+_COORD0 = re.compile(r'"coordinates":\s*\[\[\[\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)')
+
+
+def _quadkey(lat: float, lon: float, z: int = 9) -> str:
+    lat = max(-85.0, min(85.0, lat))
+    x = int((lon + 180) / 360 * 2 ** z)
+    y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z)
+    x, y = min(max(x, 0), 2 ** z - 1), min(max(y, 0), 2 ** z - 1)
+    return "".join(str(((x >> i) & 1) + 2 * ((y >> i) & 1)) for i in range(z - 1, -1, -1))
+
+
+def _ms_get(url: str, kind: str, name: str, max_days: float) -> bytes:
+    data = _cache_read(kind, name, max_days)
+    if data is None:
+        with _client() as c:
+            r = c.get(url, timeout=120.0)
+        if r.status_code != 200:
+            raise MapError("Il server degli edifici di Microsoft non risponde.")
+        data = r.content
+        _cache_write(kind, name, data)
+    return data
+
+
+def _ms_urls(qk: str) -> List[str]:
+    if not _ms_index:
+        text = _ms_get(MS_LINKS, "microsoft", "dataset-links.csv", 30).decode("utf-8", "replace")
+        for line in text.splitlines()[1:]:
+            parts = line.split(",")
+            if len(parts) >= 3 and parts[2].startswith("https://"):
+                _ms_index.setdefault(parts[1], []).append(parts[2])
+    return _ms_index.get(qk, [])
+
+
+def ms_buildings(lat: float, lon: float, size_m: float) -> List[dict]:
+    """Edifici di Microsoft nella zona, come buildings(); "h" < 0 se manca l'altezza."""
+    import gzip
+    s, w, n, e = _bbox(lat, lon, size_m)
+    qks = {_quadkey(la, lo) for la in (s, n) for lo in (w, e)}
+    cosl = math.cos(math.radians(lat))
+    out = []
+    for qk in sorted(qks):
+        for url in _ms_urls(qk):
+            raw = _ms_get(url, "microsoft", f"{qk}_{_key(url)}.csv.gz", MS_CACHE_DAYS)
+            for line in gzip.decompress(raw).decode("utf-8", "replace").splitlines():
+                m = _COORD0.search(line)
+                if not m:
+                    continue
+                x0, y0 = float(m.group(1)), float(m.group(2))
+                if not (w - 0.002 < x0 < e + 0.002 and s - 0.002 < y0 < n + 0.002):
+                    continue
+                try:
+                    f = json.loads(line)
+                    rings = f["geometry"]["coordinates"]
+                    h = float(f.get("properties", {}).get("height", -1) or -1)
+                except (ValueError, KeyError, TypeError):
+                    continue
+                pts = [[(round((x - lon) * 111320.0 * cosl, 3), round((y - lat) * 110540.0, 3)) for x, y, *_ in r]
+                       for r in rings if len(r) >= 4]
+                if pts:
+                    out.append({"h": h, "outer": pts[:1], "inner": pts[1:]})
+    return out
+
+
+def missing_buildings(osm: List[dict], ms: List[dict], size_m: float) -> List[dict]:
+    """Gli edifici di Microsoft che non ci sono già in OpenStreetMap: se il
+    centro o metà degli angoli cade su un edificio OSM, è un doppione."""
+    from PIL import ImageDraw
+    half = size_m / 2 * 1.05
+    px = 1.0 if size_m <= 1600 else 2.0                 # metri per pixel
+    N = int(2 * half / px) + 1
+    img = Image.new("1", (N, N), 0)
+    d = ImageDraw.Draw(img)
+
+    def to_px(pts):
+        return [((x + half) / px, (half - y) / px) for x, y in pts]
+    for b in osm:
+        for r in b["outer"]:
+            if len(r) >= 3:
+                d.polygon(to_px(r), fill=1, outline=1)
+    occ = np.asarray(img, bool)
+
+    def taken(x, y):
+        c, r = int((x + half) / px), int((half - y) / px)
+        return 0 <= r < N and 0 <= c < N and bool(occ[r, c])
+    out = []
+    for b in ms:
+        ring = b["outer"][0][:-1] if b["outer"] and len(b["outer"][0]) > 3 else []
+        if not ring:
+            continue
+        cx = sum(x for x, _ in ring) / len(ring)
+        cy = sum(y for _, y in ring) / len(ring)
+        if abs(cx) > half or abs(cy) > half:
+            continue
+        if taken(cx, cy) or sum(taken(x, y) for x, y in ring) * 2 >= len(ring):
+            continue
+        out.append(b)
+    return out
 
 
 def terrain(place: str, size_km: float, nx: int, ny: int) -> Tuple[np.ndarray, str, List[str]]:

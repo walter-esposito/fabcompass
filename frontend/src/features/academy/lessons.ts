@@ -2202,6 +2202,8 @@ export const LESSONS: Lesson[] = [
       "Nella mappa stampata puoi aggiungere sopra il terreno strade, acqua ed edifici, ognuno nel suo colore. Gli edifici hanno l'altezza vera quando OpenStreetMap la conosce (o i piani), altrimenti un'altezza tipica.",
       "Con gli edifici la zona va tenuta piccola, da 0,5 a 2 km (al massimo 3): su 12 cm per 5 km una casa sarebbe più sottile dell'ugello e sparirebbe.",
       "Strade ed edifici arrivano dai server di OpenStreetMap, che a volte sono occupati. Se vuoi non dipendere da loro, scarica una volta la mappa della tua nazione (o della tua regione) sul PC: poi funziona anche quando i server non rispondono.",
+      "Nei paesi piccoli spesso nessuno ha ancora disegnato le case su OpenStreetMap. Dove mancano, FabCompass aggiunge gli edifici che Microsoft ha riconosciuto dalle foto satellitari, con l'altezza stimata; quelli già disegnati restano, perché sono più precisi. Se vuoi solo OpenStreetMap, sceglilo in «Da dove prendere gli edifici».",
+      "Le case più piccole dell'ugello vengono allargate quanto basta per stamparle; restano fuori solo baracche e box. Per averle tutte in scala esatta scegli una zona più piccola.",
     ],
     tool: { to: "/fdm?tab=retro&idea=mappa", label: "Apri la «Mappa in rilievo»" },
     steps: [
@@ -2235,6 +2237,12 @@ export const LESSONS: Lesson[] = [
         options: ["Scaricare una volta la mappa della tua nazione sul PC, così non dipendi più da loro", "Aumentare l'esagerazione", "Scegliere «Solo il terreno» per sempre"],
         correct: 0,
         explain: "Con la mappa della nazione (o della regione) sul PC, edifici, strade e acqua li prendo dal tuo computer; le quote restano salvate dopo il primo uso.",
+      },
+      {
+        q: "Nel tuo paese le strade ci sono ma le case quasi no. Perché?",
+        options: ["Su OpenStreetMap non le ha ancora disegnate nessuno: FabCompass aggiunge quelle riconosciute da Microsoft dalle foto satellitari", "Perché l'esagerazione è troppo bassa", "Perché le case escono solo nelle città grandi"],
+        correct: 0,
+        explain: "OpenStreetMap è disegnato a mano dai volontari e nei paesi piccoli mancano spesso gli edifici. Con «OpenStreetMap + Microsoft dove mancano» arrivano quelli riconosciuti dalle foto; puoi anche disegnarli tu su openstreetmap.org.",
       },
     ],
     make: "Il plastico della montagna o dell'isola delle tue vacanze, oppure la mappa incisa del luogo dove vi siete conosciuti.",
