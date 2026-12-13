@@ -748,3 +748,99 @@ def current_values(f_preset: Dict[str, Any]) -> Dict[str, Optional[float]]:
             "flow_ratio": first("filament_flow_ratio"),
             "pressure_advance": first("pressure_advance"),
             "retraction_length": first("filament_retraction_length")}
+
+# ------------------------------------------------- filamenti veri (2026-12-13)
+# Alla fine di una prova l'utente dice di che filamento si tratta (marca, tipo,
+# colore). I valori si salvano anche per «marca + tipo» (il colore non cambia
+# la calibrazione, ma si ricorda su quali colori è stata fatta), così il
+# Magazzino sa quali bobine sono calibrate e due marche sullo stesso profilo
+# di OrcaSlicer non si sovrascrivono: «Usa queste calibrazioni» le rimette.
+
+_FILAMENTS_KEY = "_filamenti"
+CALIB_VALUE_KEYS = ("temperature", "flow_ratio", "pressure_advance", "retraction_length",
+                    "support_top_z", "support_interface_spacing",
+                    "support_interface_spacing_other")
+
+
+def filament_key(vendor: str, material: str) -> str:
+    """'Sunlu ', 'pla+' -> 'sunlu|pla+' (maiuscole e spazi non contano)."""
+    norm = lambda x: " ".join(str(x or "").split()).lower()
+    v, m = norm(vendor), norm(material)
+    if not v or not m:
+        raise CalibrationError("Scrivi marca e tipo del filamento.")
+    return f"{v}|{m}"
+
+
+def _write(data: Dict[str, Any]) -> None:
+    p = _store_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+
+
+def filament_links(machine_id: Optional[str] = None) -> Dict[str, Any]:
+    """{machine_id: {chiave: {vendor, material, preset, colors, tests, values}}}."""
+    allf = load_all().get(_FILAMENTS_KEY) or {}
+    if machine_id is not None:
+        return dict(allf.get(machine_id) or {})
+    return dict(allf)
+
+
+def link_filament(machine_id: str, preset: str, test: str, vendor: str, material: str,
+                  color: Optional[str] = None, color_name: Optional[str] = None) -> Dict[str, Any]:
+    """Lega i valori appena salvati per (stampante, profilo) al filamento vero.
+    Se il profilo era calibrato per un altro filamento, il profilo prende i
+    valori di questo (quelli dell'altro restano salvati sotto il suo nome)."""
+    key = filament_key(vendor, material)
+    data = load_all()
+    m = data.setdefault(machine_id, {})
+    cur = m.setdefault(preset or "", {})
+    fil = data.setdefault(_FILAMENTS_KEY, {}).setdefault(machine_id, {}).setdefault(key, {})
+    fil["vendor"] = " ".join(str(vendor).split())
+    fil["material"] = " ".join(str(material).split())
+    fil["preset"] = preset or ""
+    vals = fil.setdefault("values", {})
+    keys = [k for k in CALIB_VALUE_KEYS if k in cur]
+    if cur.get("filamento") not in (None, key):
+        # il profilo era di un altro filamento: tengo solo i valori di questa prova
+        keys = [k for k in result_keys(test) if k in cur]
+    for k in keys:
+        vals[k] = cur[k]
+    today = time.strftime("%Y-%m-%d")
+    fil.setdefault("tests", {})[test] = today
+    if color:
+        c = str(color).strip().lower()
+        if not c.startswith("#"):
+            c = "#" + c
+        fil.setdefault("colors", {})[c[:7]] = (color_name or "").strip()
+    fil["updated"] = today
+    # il profilo ora è di questo filamento, con i suoi valori
+    m[preset or ""] = {**vals, "filamento": key, "updated": today}
+    _write(data)
+    return {"key": key, **fil}
+
+
+def result_keys(test: str) -> tuple:
+    return {
+        "temperatura": ("temperature",),
+        "flusso": ("flow_ratio",),
+        "pa": ("pressure_advance",),
+        "retrazione": ("retraction_length",),
+        "supporti": ("support_top_z", "support_interface_spacing_other"),
+        "interfaccia": ("support_interface_spacing",),
+    }.get(test, ())
+
+
+def apply_filament(machine_id: str, key: str) -> Dict[str, Any]:
+    """«Usa queste calibrazioni»: il profilo del filamento prende i valori
+    salvati per questa marca e tipo."""
+    data = load_all()
+    fil = ((data.get(_FILAMENTS_KEY) or {}).get(machine_id) or {}).get(key)
+    if not fil:
+        raise CalibrationError("Questo filamento non ha calibrazioni su questa stampante.")
+    preset = fil.get("preset") or ""
+    data.setdefault(machine_id, {})[preset] = {**(fil.get("values") or {}), "filamento": key,
+                                                 "updated": time.strftime("%Y-%m-%d")}
+    _write(data)
+    return {"preset": preset, "saved": data[machine_id][preset]}

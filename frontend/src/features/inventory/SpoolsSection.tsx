@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { api, type FilamentSpool, type PrinterSlot, type SpoolmanSync } from "../../api/client";
+import { Link } from "react-router-dom";
+import { api, type FilamentSpool, type PrinterSlot, type SpoolCalibRow, type SpoolmanSync } from "../../api/client";
 import type { ConnectionInfo } from "../../types";
 import "./inventory.css";
 
@@ -25,6 +26,7 @@ export default function SpoolsSection() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState<Prefill | null>(null);
+  const [calib, setCalib] = useState<Record<string, SpoolCalibRow[]>>({});
 
   const load = useCallback(async (sync = true) => {
     setLoading(true);
@@ -33,6 +35,10 @@ export default function SpoolsSection() {
       const r = await api.spools(sync);
       setSpools(r.spools);
       setSm(r.spoolman);
+      api
+        .spoolsCalibration()
+        .then((c) => setCalib(c.spools))
+        .catch(() => setCalib({}));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -87,7 +93,7 @@ export default function SpoolsSection() {
           />
         )}
 
-        {spools && <SpoolTable spools={spools} onChange={() => load(false)} onAdd={() => setAdding({})} />}
+        {spools && <SpoolTable spools={spools} calib={calib} onChange={() => load(false)} onAdd={() => setAdding({})} />}
       </div>
 
       <LoadedSlots onAdd={(p) => setAdding(p)} />
@@ -124,7 +130,7 @@ function groupSpools(spools: FilamentSpool[]): Group[] {
   return [...map.values()];
 }
 
-function SpoolTable({ spools, onChange, onAdd }: { spools: FilamentSpool[]; onChange: () => Promise<void>; onAdd: () => void }) {
+function SpoolTable({ spools, calib, onChange, onAdd }: { spools: FilamentSpool[]; calib: Record<string, SpoolCalibRow[]>; onChange: () => Promise<void>; onAdd: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Set<string>>(new Set());
   if (spools.length === 0) {
@@ -159,9 +165,9 @@ function SpoolTable({ spools, onChange, onAdd }: { spools: FilamentSpool[]; onCh
       <tbody>
         {groupSpools(spools).map((g) =>
           g.spools.length === 1 ? (
-            <SpoolRow key={g.spools[0].id} spool={g.spools[0]} onChange={onChange} />
+            <SpoolRow key={g.spools[0].id} spool={g.spools[0]} calib={calib[g.spools[0].id]} onChange={onChange} />
           ) : (
-            <GroupRows key={g.key} group={g} open={open.has(g.key)} onToggle={() => toggle(g.key)} onChange={onChange} />
+            <GroupRows key={g.key} group={g} calib={calib} open={open.has(g.key)} onToggle={() => toggle(g.key)} onChange={onChange} />
           ),
         )}
       </tbody>
@@ -169,7 +175,7 @@ function SpoolTable({ spools, onChange, onAdd }: { spools: FilamentSpool[]; onCh
   );
 }
 
-function GroupRows({ group, open, onToggle, onChange }: { group: Group; open: boolean; onToggle: () => void; onChange: () => Promise<void> }) {
+function GroupRows({ group, calib, open, onToggle, onChange }: { group: Group; calib: Record<string, SpoolCalibRow[]>; open: boolean; onToggle: () => void; onChange: () => Promise<void> }) {
   const { t } = useTranslation();
   return (
     <>
@@ -192,12 +198,12 @@ function GroupRows({ group, open, onToggle, onChange }: { group: Group; open: bo
           </button>
         </td>
       </tr>
-      {open && group.spools.map((s) => <SpoolRow key={s.id} spool={s} onChange={onChange} child />)}
+      {open && group.spools.map((s) => <SpoolRow key={s.id} spool={s} calib={calib[s.id]} onChange={onChange} child />)}
     </>
   );
 }
 
-function SpoolRow({ spool, onChange, child = false }: { spool: FilamentSpool; onChange: () => Promise<void>; child?: boolean }) {
+function SpoolRow({ spool, calib, onChange, child = false }: { spool: FilamentSpool; calib?: SpoolCalibRow[]; onChange: () => Promise<void>; child?: boolean }) {
   const { t } = useTranslation();
   const [grams, setGrams] = useState("");
   const [busy, setBusy] = useState(false);
@@ -230,6 +236,7 @@ function SpoolRow({ spool, onChange, child = false }: { spool: FilamentSpool; on
             {spool.td != null && ` · TD ${spool.td} mm`}
             {spool.spoolman_id != null && <span className="badge badge-muted spool-sm">Spoolman</span>}
           </div>
+          {calib && calib.length > 0 && <SpoolCalib spool={spool} rows={calib} onChange={onChange} />}
         </td>
         <td className={low ? "spool-low-g" : ""}>
           {fmtG(spool.remaining_g)}
@@ -279,6 +286,7 @@ function EditSpool({ spool, onDone }: { spool: FilamentSpool; onDone: () => Prom
   const [price, setPrice] = useState(spool.price_eur != null ? String(spool.price_eur) : "");
   const [location, setLocation] = useState(spool.location ?? "");
   const [name, setName] = useState(spool.name ?? "");
+  const [vendor, setVendor] = useState(spool.vendor ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -296,7 +304,10 @@ function EditSpool({ spool, onDone }: { spool: FilamentSpool; onDone: () => Prom
         price_eur: price === "" ? null : Number(price),
         location: location.trim() || null,
       };
-      if (!linked) body.name = name.trim() || null;
+      if (!linked) {
+        body.name = name.trim() || null;
+        body.vendor = vendor.trim() || null;
+      }
       await api.spoolUpdate(spool.id, body);
       await onDone();
     } catch (e) {
@@ -345,6 +356,12 @@ function EditSpool({ spool, onDone }: { spool: FilamentSpool; onDone: () => Prom
           <label>
             {t("Nome")}
             <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
+        {!linked && (
+          <label>
+            {t("Marca")}
+            <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder={t("es. Prusament")} />
           </label>
         )}
       </div>
@@ -640,6 +657,79 @@ function SpoolmanConfig({ offline, onChanged }: { offline: boolean; onChanged: (
       )}
       {result && <div className={result.ok ? "status-ok" : "status-err"}>{result.text}</div>}
       {offline && <div className="muted small">{t("Spoolman in Docker su questo PC? Apri Docker Desktop e avvia il container, poi premi «Aggiorna».")}</div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------- calibrazioni (2026-12-13)
+// Per ogni stampante 3D: la marca e il tipo di questa bobina sono calibrati?
+// ✓ fatto (anche su un altro colore della stessa marca e tipo), ! da fare.
+
+function SpoolCalib({ spool, rows, onChange }: { spool: FilamentSpool; rows: SpoolCalibRow[]; onChange: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const noVendor = !spool.vendor;
+  const status = (r: SpoolCalibRow) => (r.done >= r.total ? "is-done" : "is-todo");
+  const colorsOf = (r: SpoolCalibRow) => r.colors.map((c) => c.name || c.color).join(", ");
+  return (
+    <div className="spool-calib">
+      <button type="button" className="spool-calib-btn" onClick={() => setOpen((v) => !v)} title={t("Calibrazioni di questa bobina")}>
+        {rows.map((r) => (
+          <span key={r.machine_id} className="spool-calib-m">
+            <span className={`readiness-dot ${noVendor ? "is-na" : status(r)}`}>{noVendor ? "–" : r.done >= r.total ? "✓" : "!"}</span>
+            <span className="small muted">{r.machine_name}</span>
+          </span>
+        ))}
+      </button>
+      {open && (
+        <ul className="spool-calib-list small">
+          {noVendor && <li>{t("Aggiungi la marca (✎) per sapere se questa bobina è calibrata.")}</li>}
+          {!noVendor &&
+            rows.map((r) => (
+              <li key={r.machine_id}>
+                <strong>{r.machine_name}</strong>:{" "}
+                {r.done >= r.total
+                  ? r.same_color
+                    ? t("calibrata.")
+                    : t("calibrata con la stessa marca e tipo, su un altro colore ({{c}}): vale anche per questa.", { c: colorsOf(r) || "—" })
+                  : r.done > 0
+                    ? t("{{done}} di {{total}}, manca: {{what}}.", { done: r.done, total: r.total, what: r.missing.map((m) => t(m)).join(", ") })
+                    : t("da calibrare.")}{" "}
+                {r.done > 0 && !r.active && r.key && (
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setMsg("");
+                      try {
+                        await api.calibApply(r.machine_id, r.key as string);
+                        setMsg(t("Fatto: le stampe con «{{p}}» su {{m}} usano le calibrazioni di questa bobina.", { p: r.preset ?? "", m: r.machine_name }));
+                        await onChange();
+                      } catch (e) {
+                        setMsg(e instanceof Error ? e.message : String(e));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t("Usa queste calibrazioni")}
+                  </button>
+                )}
+                {r.done > 0 && r.active && <span className="muted">{t("(in uso adesso)")}</span>}{" "}
+                {r.done < r.total && (
+                  <Link className="btn btn-small" to="/fdm?tab=calibra">
+                    {t("Calibra")}
+                  </Link>
+                )}
+              </li>
+            ))}
+          {msg && <li className="status-ok">{msg}</li>}
+        </ul>
+      )}
     </div>
   );
 }

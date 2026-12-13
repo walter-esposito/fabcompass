@@ -273,3 +273,50 @@ def test_api_prova_altro_filamento(monkeypatch, tmp_path):
         info = client.get(f"/api/fdm/calibration/{mid}").json()
         assert info["saved"]["support_interface_spacing_other"] == 0.2
         assert info["saved"]["support_interface_spacing"] == 0.3
+
+
+def test_filamento_vero_e_magazzino():
+    """Dopo il salvataggio si lega la prova a marca/tipo/colore; il Magazzino
+    vede le bobine calibrate; due marche sullo stesso profilo non si
+    sovrascrivono («Usa queste calibrazioni»)."""
+    mid = "bambu_lab_a1_mini"
+    with TestClient(main.app) as client:
+        client.post("/api/my-machines", json={"machine_id": mid})
+        rosso = client.post("/api/spools", json={"name": "Sunlu PLA+ rosso", "vendor": "Sunlu", "material": "PLA+",
+                                                 "color": "#d01010", "initial_g": 1000}).json()["spool"]
+        blu = client.post("/api/spools", json={"name": "Sunlu PLA+ blu", "vendor": "sunlu ", "material": "pla+",
+                                               "color": "#1030d0", "initial_g": 1000}).json()["spool"]
+        esun = client.post("/api/spools", json={"name": "eSun PLA", "vendor": "eSun", "material": "PLA",
+                                                "color": "#ffffff", "initial_g": 1000}).json()["spool"]
+        st = client.get("/api/spools/calibration").json()
+        assert any(m["id"] == mid for m in st["machines"])
+        row = next(r for r in st["spools"][rosso["id"]] if r["machine_id"] == mid)
+        assert row["done"] == 0 and row["total"] == 3
+
+        link = {"machine_id": mid, "vendor": "Sunlu", "material": "PLA+", "color": "#d01010", "color_name": "rosso"}
+        for test, choice in (("temperatura", 1), ("flusso", 2), ("supporti", 0)):
+            assert client.post("/api/fdm/calibration/save", json={"machine_id": mid, "test": test, "choice": choice}).status_code == 200
+            r = client.post("/api/fdm/calibration/link", json={**link, "test": test})
+            assert r.status_code == 200, r.text
+        sunlu_temp = r.json()["linked"]["values"]["temperature"]
+        st = client.get("/api/spools/calibration").json()
+        r_rosso = next(r for r in st["spools"][rosso["id"]] if r["machine_id"] == mid)
+        r_blu = next(r for r in st["spools"][blu["id"]] if r["machine_id"] == mid)
+        r_esun = next(r for r in st["spools"][esun["id"]] if r["machine_id"] == mid)
+        assert r_rosso["done"] == 3 and r_rosso["same_color"] and r_rosso["active"]
+        assert r_blu["done"] == 3 and not r_blu["same_color"]          # stessa marca e tipo, altro colore
+        assert r_esun["done"] == 0
+
+        # eSun sullo stesso profilo: il profilo passa a eSun, Sunlu resta salvato
+        assert client.post("/api/fdm/calibration/save", json={"machine_id": mid, "test": "temperatura", "choice": 3}).status_code == 200
+        client.post("/api/fdm/calibration/link", json={"machine_id": mid, "test": "temperatura", "vendor": "eSun", "material": "PLA"})
+        info = client.get(f"/api/fdm/calibration/{mid}").json()
+        assert info["saved"]["filamento"] == "esun|pla" and "flow_ratio" not in info["saved"]
+        st = client.get("/api/spools/calibration").json()
+        assert not next(r for r in st["spools"][rosso["id"]] if r["machine_id"] == mid)["active"]
+        r = client.post("/api/fdm/calibration/apply", json={"machine_id": mid, "key": "sunlu|pla+"})
+        assert r.status_code == 200
+        info = client.get(f"/api/fdm/calibration/{mid}").json()
+        assert info["saved"]["temperature"] == sunlu_temp and info["saved"]["filamento"] == "sunlu|pla+"
+        assert client.post("/api/fdm/calibration/apply", json={"machine_id": mid, "key": "x|y"}).status_code == 422
+        assert client.post("/api/fdm/calibration/link", json={**link, "vendor": " ", "test": "flusso"}).status_code == 422

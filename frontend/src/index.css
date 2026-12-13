@@ -2721,3 +2721,27 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .readiness-reminder {
   margin: 0.5rem 0;
 }
+
+/* calibrazione: di che filamento si tratta (2026-12-13) */
+.calib-fil {
+  margin-top: 0.9rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+}
+.calib-fil.is-linked { padding: 0.55rem 0.8rem; }
+.calib-fil h4 { margin: 0 0 0.3rem; }
+.calib-fil-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }
+.calib-fil-grid label, .calib-fil-colors { display: flex; flex-direction: column; gap: 0.25rem; }
+.calib-fil-colors { grid-column: 1 / -1; }
+.calib-fil-spools { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.3rem 0; }
+.calib-fil-spool {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.25rem 0.55rem; border-radius: 999px; font-size: 0.85em;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.15)); background: transparent; color: inherit; cursor: pointer;
+}
+.calib-fil-spool.is-on { border-color: var(--accent, #f97316); background: rgba(249, 115, 22, 0.12); }
+.calib-fil-spool:disabled { opacity: 0.45; cursor: not-allowed; }
+.calib-fil-dot { width: 0.85em; height: 0.85em; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3); }
+.calib-fil-newcolor { display: flex; gap: 0.5rem; align-items: center; }
+.calib-fil-newcolor input[type="color"] { width: 2.4rem; height: 2rem; padding: 0; border: 0; background: none; }

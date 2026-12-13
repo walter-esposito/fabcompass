@@ -355,7 +355,22 @@ export interface CalibValues {
   support_interface_spacing?: number | null;
   /** la stessa, con l'interfaccia in un altro filamento */
   support_interface_spacing_other?: number | null;
+  /** marca|tipo del filamento per cui è calibrato il profilo */
+  filamento?: string;
   updated?: string;
+}
+/** Bobina ↔ calibrazioni (GET /api/spools/calibration) */
+export interface SpoolCalibRow {
+  machine_id: string;
+  machine_name: string;
+  key: string | null;
+  done: number;
+  total: number;
+  missing: string[];
+  same_color: boolean;
+  colors: { color: string; name: string }[];
+  active: boolean;
+  preset: string | null;
 }
 // Controlli prima di usare una macchina (GET /api/readiness/{id})
 export interface ReadinessItem {
@@ -1417,6 +1432,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  // dopo il salvataggio: di che filamento si tratta (marca, tipo, colore)
+  calibLink: (body: { machine_id: string; test: string; vendor: string; material: string; color?: string; color_name?: string; filament_preset?: string }) =>
+    http<{ filament: string; linked: { key: string } }>("/api/fdm/calibration/link", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  calibApply: (machineId: string, key: string) =>
+    http<{ preset: string }>("/api/fdm/calibration/apply", {
+      method: "POST",
+      body: JSON.stringify({ machine_id: machineId, key }),
+    }),
+  spoolsCalibration: () =>
+    http<{ machines: { id: string; name: string }[]; spools: Record<string, SpoolCalibRow[]> }>("/api/spools/calibration"),
   // risposta per incastro: 1 = troppo stretto, 0 = giusto, -1 = troppo largo
   calibJoints: (machineId: string, answers: Partial<Record<JointKey, -1 | 0 | 1>>) =>
     http<{ machine_id: string; joints: JointFit }>("/api/fdm/calibration/joints", {

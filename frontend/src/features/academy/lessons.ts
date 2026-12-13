@@ -1982,13 +1982,16 @@ export const LESSONS: Lesson[] = [
       "5. Supporti: lo spazio fra supporto e pezzo, dopo la temperatura, perché una plastica più calda si attacca di più.",
       "Incastri: una volta per stampante (non per filamento), per i pezzi divisi e quelli da montare.",
       "I valori restano salvati per stampante e filamento e FabCompass li usa da soli. Rifai le prove con un filamento nuovo (anche lo stesso materiale di un'altra marca), dopo aver cambiato l'ugello, o se le stampe peggiorano.",
+      "Dopo «Salva questo valore» FabCompass chiede di che filamento si tratta: marca, tipo e colore. Il colore non cambia i valori: stessa marca e stesso tipo valgono per tutti i colori. Se la bobina non è nel Magazzino la aggiungi lì.",
+      "Nel Magazzino ogni bobina mostra un'icona per ogni stampante: ✓ calibrata, ! da fare. Se calibri due marche con lo stesso profilo, quella che usi va rimessa con «Usa queste calibrazioni».",
     ],
     tool: { to: "/fdm?tab=calibra", label: "Apri «Calibra il filamento»" },
     steps: [
       "Pulisci il piatto e stampa un cubo di prova: guarda che il primo strato sia liscio e attaccato.",
       "Fai le prove nell'ordine dei numeri in Calibra: temperatura, flusso, pressure advance, retrazione, supporti.",
       "Una volta sola per la stampante: la prova degli incastri.",
-      "Annota quando hai calibrato un filamento: se cambi marca, ricomincia dalla temperatura.",
+      "Dopo ogni prova scegli marca, tipo e colore del filamento: nel Magazzino vedrai le sue bobine calibrate.",
+      "Se cambi marca ricomincia dalla temperatura; per tornare a una marca già calibrata usa «Usa queste calibrazioni» nel Magazzino.",
     ],
     quiz: [
       {
@@ -2020,6 +2023,26 @@ export const LESSONS: Lesson[] = [
         ],
         correct: 0,
         explain: "Il gioco degli incastri dipende soprattutto dalla stampante; FabCompass lo salva per stampante.",
+      },
+      {
+        q: "Hai calibrato il PLA+ Sunlu rosso. Nel Magazzino, la bobina di PLA+ Sunlu blu risulta calibrata?",
+        options: [
+          "Sì: stessa marca e stesso tipo, il colore non cambia i valori",
+          "No: ogni colore va calibrato da capo",
+          "Solo se è nella stessa stampante da più di un mese",
+        ],
+        correct: 0,
+        explain: "Il colore cambia pochissimo il modo di stampare: FabCompass usa la stessa calibrazione e ti dice su quale colore l'hai fatta.",
+      },
+      {
+        q: "Hai calibrato due marche di PLA con lo stesso profilo «Generic PLA». Come scegli quali valori usare?",
+        options: [
+          "Nel Magazzino, sulla bobina che metti in stampante, premo «Usa queste calibrazioni»",
+          "Rifaccio tutte le prove ogni volta che cambio bobina",
+          "Non si può: vale sempre la prima marca calibrata",
+        ],
+        correct: 0,
+        explain: "I valori di ogni marca restano salvati: il profilo usa quelli dell'ultima marca calibrata o di quella che rimetti tu.",
       },
     ],
     make: "Calibra da zero un filamento nuovo seguendo l'ordine, poi stampa un modello che conosci e confrontalo con una stampa vecchia.",

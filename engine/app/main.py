@@ -3818,6 +3818,90 @@ async def fdm_calibration_save(body: _CalibSaveBody) -> dict:
     return {"machine_id": machine.id, "filament": filament, "saved": saved, "value": values}
 
 
+class _CalibLinkBody(BaseModel):
+    machine_id: str
+    test: str
+    vendor: str
+    material: str
+    color: Optional[str] = None
+    color_name: Optional[str] = None
+    filament_preset: Optional[str] = None
+
+
+@app.post("/api/fdm/calibration/link")
+def fdm_calibration_link(body: _CalibLinkBody) -> dict:
+    """Dopo «Salva questo valore»: di che filamento si tratta (marca, tipo,
+    colore). Così il Magazzino sa quali bobine sono calibrate."""
+    machine = _calib_machine(body.machine_id)
+    filament = _calib_filament(machine, body.filament_preset)
+    try:
+        fil = fdm_calib.link_filament(machine.id, filament, body.test, body.vendor,
+                                      body.material, body.color, body.color_name)
+    except fdm_calib.CalibrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"machine_id": machine.id, "filament": filament, "linked": fil}
+
+
+class _CalibApplyBody(BaseModel):
+    machine_id: str
+    key: str
+
+
+@app.post("/api/fdm/calibration/apply")
+def fdm_calibration_apply(body: _CalibApplyBody) -> dict:
+    """«Usa queste calibrazioni»: rimette sul profilo i valori salvati per
+    una marca e un tipo di filamento."""
+    machine = _calib_machine(body.machine_id)
+    try:
+        r = fdm_calib.apply_filament(machine.id, body.key)
+    except fdm_calib.CalibrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"machine_id": machine.id, **r}
+
+
+def _spools_calibration(spools: list) -> dict:
+    """Per ogni bobina e ogni stampante 3D dell'utente: quante calibrazioni
+    di base sono fatte per la sua marca e tipo, e se sul suo colore."""
+    machines = []
+    for mid in _mine_payload()["ids"]:
+        m = MACHINES.get(mid)
+        if m is not None and m.process == Process.FDM and _machine_system(m) is not None:
+            machines.append(m)
+    required = [(t, k, lbl) for t, k, lbl, _w, opt in _readiness.FDM_CALIB if not opt]
+    store = fdm_calib.load_all()
+    out: dict = {}
+    for sp in spools:
+        if sp.get("archived"):
+            continue
+        rows = []
+        try:
+            key = fdm_calib.filament_key(sp.get("vendor") or "", sp.get("material") or "")
+        except fdm_calib.CalibrationError:
+            key = None
+        for m in machines:
+            row = {"machine_id": m.id, "machine_name": m.name, "key": key, "done": 0,
+                   "total": len(required), "missing": [lbl for _t, _k, lbl in required],
+                   "same_color": False, "colors": [], "active": False, "preset": None}
+            fil = (fdm_calib.filament_links(m.id).get(key) if key else None) or {}
+            if fil:
+                vals = fil.get("values") or {}
+                row["done"] = sum(1 for _t, k, _l in required if vals.get(k) is not None)
+                row["missing"] = [lbl for _t, k, lbl in required if vals.get(k) is None]
+                cols = fil.get("colors") or {}
+                row["colors"] = [{"color": c, "name": n} for c, n in cols.items()]
+                row["same_color"] = any(spools_svc.color_distance(sp.get("color"), c) < 40 for c in cols)
+                row["preset"] = fil.get("preset")
+                row["active"] = ((store.get(m.id) or {}).get(fil.get("preset") or "") or {}).get("filamento") == key
+            rows.append(row)
+        out[sp["id"]] = rows
+    return {"machines": [{"id": m.id, "name": m.name} for m in machines], "spools": out}
+
+
+@app.get("/api/spools/calibration")
+def spools_calibration() -> dict:
+    return _spools_calibration(spools_svc.list_spools(False))
+
+
 class _CalibJointsBody(BaseModel):
     machine_id: str
     # per incastro (pins, dovetail, inserts): 1 = troppo stretto,

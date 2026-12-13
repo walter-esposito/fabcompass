@@ -1,3 +1,4 @@
+import CalibFilamentLink from "./CalibFilamentLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -336,6 +337,7 @@ function CalibTestCard({
   const [choice, setChoice] = useState<number | null>(null);
   const [mm, setMm] = useState("");
   const [saved, setSaved] = useState("");
+  const [savedN, setSavedN] = useState(0);
   const [err, setErr] = useState("");
   // prova dei supporti: serie di distanze e filamento dell'interfaccia
   const [variant, setVariant] = useState<SupportVariant>("normale");
@@ -389,6 +391,7 @@ function CalibTestCard({
       const k = ts.id === "supporti" && variant === "altro" ? "support_interface_spacing_other" : ts.key;
       const v = k ? r.value[k] : undefined;
       setSaved(typeof v === "number" ? (isSpacing ? valueLabel(v, "mm") : ts.fmt(v)) : "");
+      setSavedN((n) => n + 1);
       onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -520,6 +523,16 @@ function CalibTestCard({
                 </span>
               )}
             </div>
+            {saved && req.machine_id && (
+              <CalibFilamentLink
+                key={savedN}
+                machineId={req.machine_id}
+                preset={req.filament_preset ?? ""}
+                test={ts.id}
+                material={req.material ?? "PLA"}
+                onLinked={onSaved}
+              />
+            )}
             {ts.id === "supporti" && (
               <details>
                 <summary>{t("Nessuna va bene?")}</summary>

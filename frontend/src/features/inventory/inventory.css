@@ -117,3 +117,13 @@
   flex: 1;
   min-width: 0;
 }
+
+/* calibrazioni delle bobine (2026-12-13) */
+.spool-calib { margin-top: 0.25rem; }
+.spool-calib-btn {
+  display: inline-flex; flex-wrap: wrap; gap: 0.6rem; align-items: center;
+  background: none; border: 0; padding: 0; cursor: pointer; color: inherit;
+}
+.spool-calib-m { display: inline-flex; align-items: center; gap: 0.25rem; }
+.spool-calib-list { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+.spool-calib-list li { margin: 0.2rem 0; }
