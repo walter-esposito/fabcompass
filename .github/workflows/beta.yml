@@ -55,6 +55,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt "pyinstaller>=6.10"
+          python -c "import manifold3d as m; m.CrossSection([[(0,0),(1,0),(0,1)]], m.FillRule.EvenOdd); print('manifold3d ok')"
           python -m PyInstaller orcaforge-engine.spec --noconfirm
 
       - name: Il motore parte da solo?

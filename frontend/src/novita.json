@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.7.5-beta",
+    "it": [
+      "Mappa in rilievo: gli edifici ora escono anche nell'app installata (prima davano «errore 500»).",
+      "Sistemati anche dividere i modelli grandi, un colore per pezzo, kit card e quadro a strati, che nella 0.7.4 potevano fermarsi con lo stesso errore."
+    ],
+    "en": [
+      "Relief map: buildings now work in the installed app too (they gave «error 500» before).",
+      "Also fixed splitting big models, one colour per part, kit card and layered light picture, which in 0.7.4 could stop with the same error."
+    ]
+  },
+  {
     "version": "0.7.4-beta",
     "it": [
       "Mappa in rilievo con strade, acqua ed edifici da OpenStreetMap, ognuno nel suo colore: perfetta per il centro della tua città (zona fino a 3 km).",
