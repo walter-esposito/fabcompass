@@ -715,6 +715,51 @@ ORNAMENT_TH = 3.0
 ORNAMENT_FACE = 0.6     # a testa in giu': nome a filo nei primi 3 strati
 
 
+ORNAMENT_MIN_INK = 3.0     # mm: sotto, lettere e disegni non si leggono piu'
+
+
+def fit_in_shape(cv: Canvas, inside: np.ndarray, render, target_y: float, what: str) -> np.ndarray:
+    """Mette il nome (o il disegno) tutto dentro la forma. render(s, cy) da'
+    la maschera in scala s (1 = misura piena) con il riferimento in (0, cy).
+    Si misura l'inchiostro vero a s=1, poi si cerca la scala piu' grande
+    (al massimo 1) per cui il suo rettangolo sta dentro `inside`, nella
+    posizione piu' vicina a target_y. Prima stava sempre a -0,05 della
+    grandezza e con la larghezza fissa: andava bene solo nella pallina, nel
+    cuore, nella stella e nell'alberello usciva dal bordo e restava
+    tagliato (2026-12-13)."""
+    ref = render(1.0, 0.0)
+    if not ref.any():
+        return ref
+    x0, y0, x1, y1 = S.bbox(ref, cv)
+    off = (y0 + y1) / 2
+    c = int(round(cv.nx / 2))                       # colonna di x = 0
+    right_part, left_part = inside[:, c:], inside[:, :c][:, ::-1]
+
+    def run(a: np.ndarray) -> np.ndarray:
+        full = a.all(axis=1)
+        first = np.argmin(a, axis=1)
+        return np.where(full, a.shape[1], first) * cv.cell
+
+    right, left = run(right_part), run(left_part)
+    for s in np.arange(1.0, 0.0, -0.02):
+        h = (y1 - y0) * s
+        if h < ORNAMENT_MIN_INK:
+            break
+        ok = (left >= -x0 * s + cv.cell) & (right >= x1 * s + cv.cell)
+        n = int(math.ceil(h / cv.cell)) + 2
+        if ok.sum() < n:
+            continue
+        win = np.lib.stride_tricks.sliding_window_view(ok, n).all(axis=1)
+        starts = np.flatnonzero(win)
+        if starts.size == 0:
+            continue
+        centers = cv.h / 2 - (starts + n / 2) * cv.cell
+        cy = float(centers[np.argmin(np.abs(centers - target_y))])
+        return render(float(s), cy - off * s) & inside
+    raise ValueError(f"{what} non entra in questa forma: accorcialo, scegli una forma più larga "
+                     "o una grandezza maggiore.")
+
+
 def ornament_ink(cv: Canvas, p: dict, body: np.ndarray, size: float, img_bytes=None) -> np.ndarray:
     """Nome o disegno al centro della decorazione (niente nel fiocco di neve)."""
     if p["shape"] == "fiocco":
@@ -724,14 +769,15 @@ def ornament_ink(cv: Canvas, p: dict, body: np.ndarray, size: float, img_bytes=N
         data = img_bytes(p, "image") if img_bytes else None
         if not data:
             raise ValueError("Carica il disegno da mettere sulla decorazione.")
-        return image_in_box(cv, data, size * 0.55, size * 0.45, 0, -size * 0.05, "nel disegno") & inside
+        return fit_in_shape(cv, inside, lambda s, cy: image_in_box(
+            cv, data, size * 0.55 * s, size * 0.45 * s, 0, cy, "nel disegno"), -size * 0.05, "Il disegno")
     txt = p["text"].strip()
     if not txt:
         return cv.blank()
     face = p["face"]
     t = check_text(txt, face, "Nome")
     hh = S.fit_height(t, face, size * 0.2, size * 0.62)
-    return cv.text(t, face, hh, 0, -size * 0.05) & inside
+    return fit_in_shape(cv, inside, lambda s, cy: cv.text(t, face, hh * s, 0, cy), -size * 0.05, "Il nome")
 
 
 def build_decorazione(p: dict, colors: List[str], preview: bool) -> S.Model:

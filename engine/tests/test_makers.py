@@ -344,6 +344,45 @@ def test_decorazione_un_pezzo_solo(shape, seed):
         assert not (full[0].any() or full[-1].any() or full[:, 0].any() or full[:, -1].any())
 
 
+@pytest.mark.parametrize("shape", ["pallina", "stella", "albero", "cuore"])
+def test_decorazione_nome_tutto_dentro(shape):
+    """Il nome (o il disegno) sta tutto dentro la forma, senza lettere
+    tagliate dal bordo: prima nel cuore, nella stella e nell'alberello
+    usciva (2026-12-13). Se proprio non entra, un errore chiaro."""
+    from app.services.fdm import makers3d as MK
+    for size, content, extra in ((50, "nome", {"text": "Giulia"}), (50, "nome", {"text": "Alessandro"}),
+                                 (90, "nome", {"text": "Giulia"}), (60, "immagine", {})):
+        cv = S.Canvas(size + 18, size + 18, 0.2)
+        body = MK.ornament_shape(cv, shape, size)
+        ring, hole = MK.ornament_hole(cv, body)
+        body = (body | ring) & ~hole
+        inside = MK.erode(body, 1.5, cv.cell)
+        drawn = []
+        p = {"shape": shape, "content": content, "face": "arrotondato", **extra}
+        img = (lambda q, k: __import__("base64").b64decode(_logo_b64())) if content == "immagine" else None
+        real_text, real_img = S.Canvas.text, MK.image_in_box
+
+        def rec(f):
+            def g(*a, **k):
+                m = f(*a, **k)
+                drawn.append(m)
+                return m
+            return g
+        S.Canvas.text, MK.image_in_box = rec(real_text), rec(real_img)
+        try:
+            ink = MK.ornament_ink(cv, p, body, size, img_bytes=img)
+        finally:
+            S.Canvas.text, MK.image_in_box = real_text, real_img
+        assert ink.sum() > 0
+        assert not (drawn[-1] & ~inside).any(), (shape, size, content)
+        assert (ink == drawn[-1]).all()
+    cv = S.Canvas(58, 58, 0.2)
+    body = MK.ornament_shape(cv, shape, 40)
+    with pytest.raises(ValueError, match="non entra"):
+        MK.ornament_ink(cv, {"shape": shape, "text": "Massimiliano Bartolomeo", "face": "arrotondato"},
+                        body, 40)
+
+
 def test_decorazione_a_testa_in_giu():
     """A testa in giu' il nome sta nei primi strati (a filo, a specchio);
     di serie sta sopra, in rilievo. Anche con un disegno al posto del nome."""
