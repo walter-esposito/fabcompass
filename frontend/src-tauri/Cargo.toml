@@ -1,6 +1,6 @@
 [package]
 name = "orcaforge"
-version = "0.7.3-beta"
+version = "0.7.4-beta"
 description = "FabCompass desktop shell (Tauri v2)"
 edition = "2021"
 

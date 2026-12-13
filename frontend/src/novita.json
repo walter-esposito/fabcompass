@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.7.4-beta",
+    "it": [
+      "Mappa in rilievo con strade, acqua ed edifici da OpenStreetMap, ognuno nel suo colore: perfetta per il centro della tua città (zona fino a 3 km).",
+      "Facoltativo: scarica la mappa della tua nazione o regione sul PC, così strade ed edifici non dipendono più dai server di OpenStreetMap.",
+      "Vista dall'alto della mappa ombreggiata (prima veniva a righe) e luogo giusto anche per le città che hanno lo stesso nome della provincia.",
+      "Decorazione di Natale: il nome o il disegno ora sta tutto dentro cuore, stella e alberello, senza lettere tagliate."
+    ],
+    "en": [
+      "Relief map with roads, water and buildings from OpenStreetMap, each in its own colour: great for your town centre (area up to 3 km).",
+      "Optional: download your country's or region's map to the PC, so roads and buildings no longer depend on the OpenStreetMap servers.",
+      "Shaded top view of the map (it used to come out striped) and the right place even for towns with the same name as their province.",
+      "Christmas ornament: the name or drawing now fits entirely inside the heart, star and tree, with no cut-off letters."
+    ]
+  },
+  {
     "version": "0.7.3-beta",
     "it": [
       "Calibrazione rapida di un filamento nuovo: due stampe invece di cinque (temperatura, poi un piatto con flusso, supporti e retrazione, circa 25 g).",
