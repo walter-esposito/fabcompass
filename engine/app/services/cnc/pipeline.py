@@ -17,9 +17,9 @@ punti di prima, con `rapid: False` esplicito; per i job CNC `laser_on` non
 viene emesso (campo riservato al laser).
 
 Limitazioni note:
-- DXF: il bulge (archi dentro le polilinee) viene ignorato: i vertici sono
-  uniti a corde, quindi un arco di polilinea diventa un tratto dritto;
-  solo modelspace. ARC, CIRCLE, SPLINE ed ELLIPSE invece sono curve vere.
+- DXF: solo modelspace. Gli archi dentro le polilinee (bulge) diventano
+  curve vere (_bulge_points, 2026-12-14; prima erano tratti dritti), come
+  ARC, CIRCLE, SPLINE ed ELLIPSE.
 - DXF: POLYLINE classici (pre-R2000) normalizzati come LWPOLYLINE (punti dai
   VERTEX, stesso ordine/chiusura; POLYLINE 3D/mesh ignorati).
 - DXF e SVG: i tratti aperti che si toccano (es. rettangolo fatto di 4 LINE)
@@ -217,17 +217,20 @@ def _entity_points(e) -> List[Point]:
     if t == "LINE":
         return [(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]
     if t == "LWPOLYLINE":
+        if any(abs(p[0]) > 1e-9 for p in e.get_points(format="b")):
+            return _bulge_points(e)
         return [(p[0], p[1]) for p in e.get_points(format="xy")]
     if t == "POLYLINE":
         # POLYLINE classici (pre-R2000, es. AC1009): i punti stanno nei
         # sub-entita' VERTEX; `get_points` esiste solo su LWPOLYLINE.
         # Stessa semantica del path LWP: 2D (x,y) per vertice, stesso
         # ordine; la chiusura e' gestita a valle da _profile_moves (chiude
-        # il loop se primo != ultimo) e il bulge viene IGNORATO esattamente
-        # come su LWPOLYLINE (limitazione nota). POLYLINE 3D/mesh/face non
-        # sono contorni 2D: scartati.
+        # il loop se primo != ultimo). POLYLINE 3D/mesh/face non sono
+        # contorni 2D: scartati.
         if not e.is_2d_polyline:
             return []
+        if any(abs(v.dxf.get("bulge", 0.0)) > 1e-9 for v in e.vertices):
+            return _bulge_points(e)
         return [(p.x, p.y) for p in e.points()]
     if t == "ARC":
         return _arc_points(e.dxf.center.x, e.dxf.center.y, e.dxf.radius,
@@ -239,6 +242,16 @@ def _entity_points(e) -> List[Point]:
         # con errore massimo 0.05 mm
         return [(p.x, p.y) for p in e.flattening(0.05)]
     return []
+
+
+def _bulge_points(e) -> List[Point]:
+    """Polilinea con archi (bulge != 0, es. rettangolo con gli angoli
+    arrotondati esportato da un CAD): gli archi diventano curve vere,
+    spezzate con errore massimo 0.05 mm come SPLINE ed ELLIPSE. Chiusa ->
+    il percorso torna al primo punto (il doppione si toglie a valle)."""
+    from ezdxf import path as dxf_path
+
+    return [(p.x, p.y) for p in dxf_path.make_path(e).flattening(0.05)]
 
 
 def _arc_points(cx: float, cy: float, r: float, a0: float, a1: float, n: int = 24) -> List[Point]:

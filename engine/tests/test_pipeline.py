@@ -253,11 +253,10 @@ def test_polyline_classica_aperta_coerente_comportamento(tmp_path):
 
 
 def test_polyline_bulge_stessa_semantica_di_lwp(tmp_path):
-    """Bulge: stessa semantica di LWPOLYLINE = IGNORATO (i vertici sono uniti
-    a corde, limitazione nota). Una POLYLINE classica con un vertice bulge!=0
-    deve produrre i medesimi contorni del LWPOLYLINE equivalente (stessa
-    geometria, stesso bulge): nessun appiattimento in archi su NESSUN path.
-    Nota DXF: bulge=1 e' un semicerchio; il valore non rileva al confronto.
+    """Bulge: stessa semantica su LWPOLYLINE e POLYLINE classica. Dal
+    2026-12-14 l'arco diventa una curva vera (prima era ignorato e i vertici
+    erano uniti a corde). Nota DXF: bulge=1 e' un semicerchio, qui da
+    (10,10) a (0,10) che sporge in alto fino a y=15.
     """
     import ezdxf
 
@@ -279,8 +278,11 @@ def test_polyline_bulge_stessa_semantica_di_lwp(tmp_path):
 
     c_lw = pipeline.load_contours(p_lw)
     c_pl = pipeline.load_contours(p_pl)
-    assert c_pl == c_lw, "bulge ignorato su entrambi i path: contorni identici"
-    assert c_pl == [[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]], c_pl
+    assert len(c_lw) == 1 and len(c_pl) == 1
+    assert len(c_pl[0]) == len(c_lw[0]) > 10
+    assert all(math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6 for a, b in zip(c_pl[0], c_lw[0]))
+    assert abs(max(y for _, y in c_lw[0]) - 15.0) < 0.06
+    assert abs(abs(pipeline._signed_area(c_lw[0])) - (100 + math.pi * 25 / 2)) < 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -503,3 +505,46 @@ def test_svg_silent_scale_warning(tmp_path):
     ops = [Operation(type=OperationType.PROFILE, tool_id="e", depth=3.0)]
     res = pipeline.generate(svg, _grbl_machine(), ops, tools)
     assert any("scala" in w for w in res["preview"]["warnings"])
+
+
+def test_dxf_polilinea_con_archi_diventa_curva(tmp_path):
+    """Rettangolo 40x20 con gli angoli arrotondati (raggio 5) come
+    polilinea con bulge, sia LWPOLYLINE sia POLYLINE classica: gli archi
+    diventano curve vere (prima erano tratti dritti di sbieco)."""
+    import ezdxf
+
+    r = 5.0
+    b = math.tan(math.radians(90) / 4)  # bulge di un quarto di cerchio
+    # (x, y, start_width, end_width, bulge): l'arco parte dal vertice col bulge
+    pts = [(r, 0, 0, 0, 0), (40 - r, 0, 0, 0, b), (40, r, 0, 0, 0), (40, 20 - r, 0, 0, b),
+           (40 - r, 20, 0, 0, 0), (r, 20, 0, 0, b), (0, 20 - r, 0, 0, 0), (0, r, 0, 0, b)]
+    doc = ezdxf.new()
+    doc.modelspace().add_lwpolyline(pts, format="xyseb", close=True)
+    p_lw = tmp_path / "tondo_lw.dxf"
+    doc.saveas(str(p_lw))
+    doc = ezdxf.new()
+    pl = doc.modelspace().add_polyline2d([(x, y) for x, y, *_ in pts], close=True)
+    for v, (*_, bb) in zip(pl.vertices, pts):
+        v.dxf.bulge = bb
+    p_pl = tmp_path / "tondo_pl.dxf"
+    doc.saveas(str(p_pl))
+
+    area_vera = 40 * 20 - (4 - math.pi) * r * r
+    for p in (p_lw, p_pl):
+        shapes = pipeline.load_shapes(p)
+        assert len(shapes) == 1 and shapes[0][1], p.name
+        poly = shapes[0][0]
+        assert len(poly) > 20  # gli angoli hanno tanti punti
+        assert abs(abs(pipeline._signed_area(poly)) - area_vera) < 0.5, p.name
+        # ogni punto d'angolo sta sul cerchio di raggio 5 (entro 0.05 mm)
+        for cx, cy in ((r, r), (40 - r, r), (40 - r, 20 - r), (r, 20 - r)):
+            near = [q for q in poly if abs(q[0] - cx) < r and abs(q[1] - cy) < r
+                    and (q[0] - cx) * (cx - 20) >= 0 and (q[1] - cy) * (cy - 10) >= 0]
+            assert near and all(abs(math.hypot(q[0] - cx, q[1] - cy) - r) < 0.06 for q in near)
+
+    # senza bulge resta tutto come prima (stessi vertici)
+    doc = ezdxf.new()
+    doc.modelspace().add_lwpolyline([(0, 0), (10, 0), (10, 5)], close=True)
+    p = tmp_path / "tri.dxf"
+    doc.saveas(str(p))
+    assert pipeline.load_contours(p) == [[(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)]]
