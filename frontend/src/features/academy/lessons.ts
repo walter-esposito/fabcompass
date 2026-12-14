@@ -769,11 +769,13 @@ export const LESSONS: Lesson[] = [
     learn: [
       "Il primo strato deve essere ben schiacciato e attaccato: se fallisce, fallisce tutta la stampa.",
       "Piatto pulito (alcol isopropilico) e distanza ugello-piatto corretta sono le chiavi.",
+      "Prima di stampare molte stampanti possono livellare il piatto da sole: toccano il piatto in tanti punti e correggono l'altezza dove non è dritto. In FabCompass lo scegli in «Prima di stampare», accanto a «Avvia stampa», insieme alla calibrazione del flusso.",
     ],
     sample: "fdm_primo_strato",
     steps: [
       "Apri la piastrina 40×40×0,6 mm: sono appena 3 strati.",
       "Genera e stampa guardando da vicino.",
+      "Se il primo strato è più schiacciato da una parte che dall'altra, prima di ristamparla accendi «Livellamento del piatto» in «Prima di stampare».",
     ],
     quiz: [
       {
@@ -791,6 +793,12 @@ export const LESSONS: Lesson[] = [
         options: ["Acqua e sapone dei piatti o alcol isopropilico", "Olio", "Niente, non serve"],
         correct: 0,
         explain: "Grasso e ditate impediscono l'adesione. Molti piatti PEI si lavano anche con acqua e sapone.",
+      },
+      {
+        q: "Il primo strato viene bene a sinistra e troppo sottile a destra. Cosa accendi in «Prima di stampare»?",
+        options: ["Livellamento del piatto", "Controllo delle vibrazioni", "Il timelapse"],
+        correct: 0,
+        explain: "Il livellamento misura il piatto in tanti punti e corregge l'altezza dove non è dritto. Le vibrazioni riguardano le onde sulle pareti, non il primo strato.",
       },
     ],
     make: "Stampa la piastrina: deve uscire liscia, senza buchi tra le linee.",

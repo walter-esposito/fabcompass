@@ -170,7 +170,8 @@ class OctoPrintClient(PrinterConnection):
         return name
 
     async def start(self, file: str, ams_slot: Optional[int] = None,
-                    mapping: Optional[List[Optional[int]]] = None) -> None:
+                    mapping: Optional[List[Optional[int]]] = None,
+                    prepare: Optional[dict] = None) -> None:
         resp = await self._request("POST", f"/api/files/local/{quote(file)}",
                                    json={"command": "select", "print": True})
         self._check_ok(resp, "OctoPrint avvio")

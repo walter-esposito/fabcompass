@@ -438,6 +438,10 @@ class BambuLanClient(PrinterConnection):
             return False
 
 
+    async def prestart_family(self) -> str:
+        """Scelte prima della stampa (fdm/prestart.py)."""
+        return "bambu"
+
     async def check(self) -> None:
         try:
             await asyncio.to_thread(self._ensure_connected)
@@ -469,6 +473,7 @@ class BambuLanClient(PrinterConnection):
         file: str,
         ams_slot: Optional[int] = None,
         mapping: Optional[List[Optional[int]]] = None,
+        prepare: Optional[Dict[str, bool]] = None,
     ) -> None:
         """Avvia un file gia' sulla scheda SD.
 
@@ -480,7 +485,11 @@ class BambuLanClient(PrinterConnection):
         mapping (multicolore): bobina per ogni filamento del file, nello
         stesso formato -> ams_mapping (-1 = filamento non usato). Bobine
         AMS ed esterna non si mescolano nella stessa stampa.
-        La root FTPS e' la scheda SD, che la stampante vede in /sdcard."""
+        La root FTPS e' la scheda SD, che la stampante vede in /sdcard.
+        prepare (fdm/prestart.py): livellamento / flusso / vibrazioni prima
+        della stampa, gli stessi campi di Bambu Studio; mancanti = come
+        prima (livellamento si', il resto no)."""
+        prep = prepare or {}
         name = file.lstrip("/")
         if name.startswith("sdcard/"):
             name = name[len("sdcard/"):]
@@ -508,9 +517,9 @@ class BambuLanClient(PrinterConnection):
             "md5": "",
             "timelapse": False,
             "bed_type": "auto",
-            "bed_leveling": True,
-            "flow_cali": False,
-            "vibration_cali": False,
+            "bed_leveling": bool(prep.get("livellamento", True)),
+            "flow_cali": bool(prep.get("flusso", False)),
+            "vibration_cali": bool(prep.get("vibrazioni", False)),
             "layer_inspect": False,
             "use_ams": use_ams,
             "ams_mapping": ams_mapping if use_ams else [],

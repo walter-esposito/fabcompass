@@ -4456,6 +4456,63 @@ async def fdm_purge_set(machine_id: str, body: _PurgeBody) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+# ------------------------------------------- prima di stampare (2026-12-14)
+
+
+class _PrestartBody(BaseModel):
+    values: Dict[str, bool]
+
+
+async def _prestart_client(machine_id: str):
+    """Client di rete e famiglia (fdm/prestart.py); None se la stampante
+    non è collegata in rete o non è raggiungibile."""
+    try:
+        client = _client_for(_effective_machine(machine_id))
+    except Exception:
+        return None, None
+    if client is None:
+        return None, None
+    from .services.fdm import prestart
+    return client, await prestart.family(client)
+
+
+@app.get("/api/fdm/machines/{machine_id}/prestart")
+async def fdm_prestart_get(machine_id: str) -> dict:
+    """Cosa può fare la stampante prima di stampare (livellamento, flusso,
+    vibrazioni) e cosa è scelto. options vuoto = nessuna scelta (stampante
+    non in rete, spenta o che fa solo il suo G-code di avvio)."""
+    _fdm_machine_or_404(machine_id)
+    from .services.fdm import prestart
+    _client, fam = await _prestart_client(machine_id)
+    vals = prestart.get(machine_id, fam)
+    return {"family": fam,
+            "options": [{**o, "value": vals[o["id"]]} for o in prestart.options(fam)]}
+
+
+@app.post("/api/fdm/machines/{machine_id}/prestart")
+async def fdm_prestart_set(machine_id: str, body: _PrestartBody) -> dict:
+    _fdm_machine_or_404(machine_id)
+    from .services.fdm import prestart
+    _client, fam = await _prestart_client(machine_id)
+    if fam is None:
+        raise HTTPException(status_code=409, detail=(
+            "La stampante non risponde o non ha scelte prima della stampa: accendila e riprova."))
+    try:
+        vals = prestart.set_values(machine_id, fam, body.values)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"family": fam,
+            "options": [{**o, "value": vals[o["id"]]} for o in prestart.options(fam)]}
+
+
+async def _prestart_values(machine_id: str, client) -> Optional[Dict[str, bool]]:
+    """Scelte salvate da passare a client.start(prepare=...); None se la
+    stampante non ne ha (così i client senza il parametro non cambiano)."""
+    from .services.fdm import prestart
+    fam = await prestart.family(client)
+    return prestart.get(machine_id, fam) if fam else None
+
+
 @app.get("/api/fdm/mixing")
 async def fdm_mixing(machine_id: str) -> dict:
     if machine_id not in MACHINES or MACHINES[machine_id].process != Process.FDM:
@@ -9153,8 +9210,12 @@ async def queue_next(machine_id: str) -> dict:
     remote = sent.get("remote_name")
     if not remote:
         raise HTTPException(status_code=409, detail="Questa stampante non si avvia via rete: usa la chiavetta.")
+    prep = await _prestart_values(machine_id, client)
     try:
-        await client.start(remote)
+        if prep:
+            await client.start(remote, prepare=prep)
+        else:
+            await client.start(remote)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     pqueue.remove(job_id)
@@ -9170,13 +9231,16 @@ async def printer_start(machine_id: str, body: _FileBody) -> dict:
     if not file:
         raise HTTPException(status_code=422, detail="file e' richiesto")
     client = _require_client(machine_id)
+    # scelte prima della stampa (fdm/prestart.py): solo a chi le accetta
+    prep = await _prestart_values(machine_id, client)
+    extra = {"prepare": prep} if prep else {}
     try:
         if body.mapping is not None:
-            await client.start(file, mapping=body.mapping)
+            await client.start(file, mapping=body.mapping, **extra)
         elif body.ams_slot is not None:
-            await client.start(file, ams_slot=body.ams_slot)
+            await client.start(file, ams_slot=body.ams_slot, **extra)
         else:
-            await client.start(file)
+            await client.start(file, **extra)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     return {"machine_id": machine_id, "ok": True}

@@ -1363,6 +1363,15 @@ export const api = {
   // Colori misti (OrcaSlicer 2.5): possibili su questa stampante?
   fdmMixing: (machineId: string) => http<MixInfo>(`/api/fdm/mixing?machine_id=${encodeURIComponent(machineId)}`),
   // Dove spurgare al cambio colore (scelta salvata per stampante)
+  // Cose che la stampante fa prima di stampare (livellamento, flusso,
+  // vibrazioni): scelte salvate per stampante, passate all'avvio.
+  fdmPrestart: (machineId: string) =>
+    http<PrestartInfo>(`/api/fdm/machines/${encodeURIComponent(machineId)}/prestart`),
+  setFdmPrestart: (machineId: string, values: Record<string, boolean>) =>
+    http<PrestartInfo>(`/api/fdm/machines/${encodeURIComponent(machineId)}/prestart`, {
+      method: "POST",
+      body: JSON.stringify({ values }),
+    }),
   fdmPurge: (machineId: string) =>
     http<{ mode: PurgeMode }>(`/api/fdm/machines/${encodeURIComponent(machineId)}/purge`),
   setFdmPurge: (machineId: string, mode: PurgeMode) =>
@@ -2902,6 +2911,8 @@ export interface MachineCatalog {
   vendors: { vendor: string; name: string; models: { model: string; variants: CatalogVariant[] }[] }[];
 }
 
+export type PrestartOption = { id: string; label: string; hint: string; default: boolean; value: boolean };
+export type PrestartInfo = { family: string | null; options: PrestartOption[] };
 export type PurgeMode = "torre" | "riempimento" | "nessuna";
 
 export interface VinishCategory {

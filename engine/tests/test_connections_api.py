@@ -841,3 +841,36 @@ def test_mie_macchine_custom_aggiunta_e_tolta(client, tmp_path):
     assert mid in client.get("/api/my-machines").json()["ids"]
     client.delete(f"/api/machines/{mid}")
     assert mid not in client.get("/api/my-machines").json()["ids"]
+
+
+def test_prima_di_stampare_salvate_e_passate_all_avvio(client, tmp_path, monkeypatch):
+    """GET/POST /api/fdm/machines/{id}/prestart: scelte della famiglia della
+    stampante, salvate, e passate a client.start(prepare=...)."""
+    monkeypatch.setattr(config_mod, "FDM_PREFS_PATH", tmp_path / "fdm_prefs.json")
+    r = client.get(f"/api/fdm/machines/{A1}/prestart")
+    assert r.status_code == 200 and r.json()["options"] == []  # non collegata
+    _configure(client)
+    client.get(f"/api/printers/{A1}/status")
+    fake = client.printer_fakes[A1]
+    # client senza scelte: start senza prepare (firma vecchia)
+    assert client.post(f"/api/printers/{A1}/start", json={"file": "a.gcode"}).status_code == 200
+
+    async def fam():
+        return "bambu"
+
+    got = {}
+
+    async def start(file, ams_slot=None, mapping=None, prepare=None):
+        got["prepare"] = prepare
+
+    fake.prestart_family = fam
+    fake.start = start
+    r = client.get(f"/api/fdm/machines/{A1}/prestart")
+    opts = {o["id"]: o["value"] for o in r.json()["options"]}
+    assert opts == {"livellamento": True, "flusso": False, "vibrazioni": False}
+    r = client.post(f"/api/fdm/machines/{A1}/prestart", json={"values": {"flusso": True}})
+    assert r.status_code == 200
+    assert client.post(f"/api/fdm/machines/{A1}/prestart",
+                       json={"values": {"nonesiste": True}}).status_code == 422
+    assert client.post(f"/api/printers/{A1}/start", json={"file": "a.gcode"}).status_code == 200
+    assert got["prepare"] == {"livellamento": True, "flusso": True, "vibrazioni": False}

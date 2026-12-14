@@ -7,6 +7,7 @@ import type { Process, PrinterStatus } from "../types";
 import ConnectionBadge from "../features/connections/ConnectionBadge";
 import { CameraView } from "../features/connections/ConnectionsPanel";
 import SpoolDeduct from "./SpoolDeduct";
+import PrestartChoice from "./PrestartChoice";
 import TimelapsePanel from "../features/connections/TimelapsePanel";
 import SpoolMapping, {
   assignmentProblems,
@@ -339,6 +340,7 @@ export default function SendPanel({
                   name={`spool-${jobId}`}
                 />
               )}
+              {process === "fdm" && <PrestartChoice machineId={machineId} />}
               <div className="send-row send-timelapse">
                 <span className="small">{t("Timelapse")}</span>
                 <div className="seg">

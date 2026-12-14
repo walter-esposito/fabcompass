@@ -459,6 +459,7 @@ class MoonrakerClient(PrinterConnection):
         file: str,
         ams_slot: Optional[int] = None,
         mapping: Optional[List[Optional[int]]] = None,
+        prepare: Optional[Dict[str, bool]] = None,
     ) -> None:
         """Avvia un file. mapping[i] = testina fisica per il filamento i del
         file (T<i> nel G-code); None = filamento non usato. Sulla Snapmaker
@@ -466,12 +467,15 @@ class MoonrakerClient(PrinterConnection):
         lo stesso comando dell'app Snapmaker (u1-klipper,
         virtual_sdcard.py / print_task_config.py); la mappa si azzera a
         fine stampa, quindi si passa a ogni avvio. ams_slot (un solo
-        colore) equivale a mapping=[ams_slot]."""
+        colore) equivale a mapping=[ams_slot].
+        prepare (fdm/prestart.py, solo U1): livellamento / flusso prima della
+        stampa -> BED_LEVEL= FLOW_CALIBRATE= dello stesso comando; il
+        firmware le azzera a fine stampa, quindi vanno passate ogni volta."""
         await self._ensure_ready("start")
         if mapping is None and ams_slot is not None:
             mapping = [ams_slot]
-        if mapping and await self._has_object("print_task_config"):
-            await self._start_with_map(file, mapping)
+        if (mapping or prepare) and await self._has_object("print_task_config"):
+            await self._start_with_map(file, mapping, prepare)
             return
         try:
             resp = await self._request(
@@ -481,25 +485,33 @@ class MoonrakerClient(PrinterConnection):
             raise PrinterOfflineError(f"start: errore di rete: {exc}") from exc
         self._check_ok(resp, "start")
 
-    async def _start_with_map(self, file: str, mapping: List[Optional[int]]) -> None:
+    async def prestart_family(self) -> Optional[str]:
+        """Scelte prima della stampa (fdm/prestart.py): solo la Snapmaker U1
+        (oggetto print_task_config), non i Klipper generici."""
+        return "u1" if await self._has_object("print_task_config") else None
+
+    async def _start_with_map(self, file: str, mapping: Optional[List[Optional[int]]],
+                              prepare: Optional[Dict[str, bool]] = None) -> None:
         pairs = []
-        for logical, physical in enumerate(mapping):
+        for logical, physical in enumerate(mapping or []):
             if physical is None:
                 continue
             if not 0 <= int(physical) < U1_EXTRUDERS:
                 raise PrinterOfflineError(f"start: testina {int(physical) + 1} inesistente")
             pairs.append([logical, int(physical)])
-        if not pairs:
+        if mapping is not None and not pairs:
             raise PrinterOfflineError("start: nessuna testina scelta")
         # " chiude la stringa, # ; * aprono un commento G-code (gcode.py)
         if any(c in file for c in '"\r\n#;*'):
             raise PrinterOfflineError("start: nome file non valido")
         name = file.lstrip("/")
         compact = {"separators": (",", ":")}
-        script = (
-            f'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="{name}" '
-            f"MAP_TABLE={json.dumps(pairs, **compact)}"
-        )
+        script = f'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="{name}"'
+        if pairs:  # senza: testina i per il filamento i (mappa di serie)
+            script += f" MAP_TABLE={json.dumps(pairs, **compact)}"
+        for key, param in (("livellamento", "BED_LEVEL"), ("flusso", "FLOW_CALIBRATE")):
+            if prepare and key in prepare:
+                script += f" {param}={1 if prepare[key] else 0}"
         # quantita' per filamento: la stampante ne ricava le testine usate
         # (senza, extruders_used resta tutto False)
         try:

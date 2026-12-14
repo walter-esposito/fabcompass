@@ -32,6 +32,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useDeepLink } from "../../components/deepLink";
 import MissingMachineLink from "../profiles/MissingMachineLink";
 import MixColor from "./MixColor";
+import PurgeChoice from "./PurgeChoice";
 import SupportMaterial from "./SupportMaterial";
 import { SupportsReminder } from "../../components/Readiness";
 import type { MixSpec } from "../../api/client";
@@ -504,6 +505,7 @@ export default function FdmPage() {
             )}
             <FilamentPicker machineId={machineId} value={filamentPreset} onChange={setFilamentPreset} />
             <MixColor machineId={machineId} fileName={file?.name ?? null} onChange={setMix} />
+            {mix && machineId && <PurgeChoice machineId={machineId} />}
                   </>
                 ),
               },

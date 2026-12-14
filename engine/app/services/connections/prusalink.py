@@ -197,7 +197,8 @@ class PrusaLinkClient(PrinterConnection):
         return name
 
     async def start(self, file: str, ams_slot: Optional[int] = None,
-                    mapping: Optional[List[Optional[int]]] = None) -> None:
+                    mapping: Optional[List[Optional[int]]] = None,
+                    prepare: Optional[dict] = None) -> None:
         storage = await self._storage_path()
         resp = await self._request("POST", self._file_url(storage, file))
         self._check_ok(resp, "PrusaLink avvio")

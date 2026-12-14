@@ -90,10 +90,13 @@ class PrinterConnection(ABC):
         file: str,
         ams_slot: Optional[int] = None,
         mapping: Optional[List[Optional[int]]] = None,
+        prepare: Optional[Dict[str, bool]] = None,
     ) -> None:
         """Avvia la stampa del file remoto indicato (nome come da upload).
         mapping[i] = bobina/testina fisica per il filamento i del file
-        (None = non usato); ams_slot = scorciatoia per un solo colore."""
+        (None = non usato); ams_slot = scorciatoia per un solo colore.
+        prepare = scelte prima della stampa (fdm/prestart.py: livellamento,
+        flusso, vibrazioni); le stampanti senza scelte la ignorano."""
 
     @abstractmethod
     async def pause(self) -> None:
