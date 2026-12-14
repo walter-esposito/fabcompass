@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.7.6-beta",
+    "it": [
+      "Dado da gioco con 4, 6, 8, 10, 12 o 20 facce, e sulle facce numeri, parole o piccole immagini (cuore, stella, luna… o un tuo disegno).",
+      "Mappa in rilievo: nei paesi dove OpenStreetMap non ha le case, si aggiungono gli edifici riconosciuti da Microsoft nelle foto satellitari (puoi scegliere «Solo OpenStreetMap»).",
+      "Mappa in rilievo: le case più piccole dell'ugello vengono allargate quanto basta per stamparle, invece di sparire."
+    ],
+    "en": [
+      "Game die with 4, 6, 8, 10, 12 or 20 faces, with numbers, words or small pictures on the faces (heart, star, moon… or your own drawing).",
+      "Relief map: in towns where OpenStreetMap has no houses, the buildings Microsoft recognised in satellite photos are added (you can choose «OpenStreetMap only»).",
+      "Relief map: houses smaller than the nozzle are widened just enough to print them, instead of disappearing."
+    ]
+  },
+  {
     "version": "0.7.5-beta",
     "it": [
       "Mappa in rilievo: gli edifici ora escono anche nell'app installata (prima davano «errore 500»).",
