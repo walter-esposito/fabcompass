@@ -96,6 +96,37 @@ def test_idee_fdm_nuove_chiuse(kind, params):
     assert m.notes
 
 
+@pytest.mark.parametrize("sides", ["4", "8", "10", "12", "20"])
+@pytest.mark.parametrize("kind", ["numeri", "immagini", "scritte"])
+def test_dadi_con_tante_facce(sides, kind):
+    """Ogni dado chiuso, appoggiato su una faccia (z da 0) e alto quanto la misura
+    (il d4 un po' meno: la punta e' arrotondata)."""
+    m = S.build("dado", {"sides": sides, "kind": kind, "size": 24}, preview=True)
+    body, marks = _solid(m)
+    assert body.is_watertight and marks.is_watertight and marks.volume > 20
+    assert abs(body.bounds[0][2]) < 1e-6
+    assert 19 < body.bounds[1][2] <= 24.01
+
+
+def test_dadi_numeri_opposti_e_d6_uguale_a_prima():
+    from app.services.fdm import makers3d as M
+    for n in (6, 8, 10, 12, 20):
+        faces = M._die_faces(M._die_vertices(n))
+        assert len(faces) == n
+        nums = M._die_numbers(faces)
+        assert sorted(nums) == list(range(1, n + 1))
+        for i, f in enumerate(faces):
+            j = next(j for j, g in enumerate(faces) if np.dot(g[0], f[0]) < -0.9999)
+            assert nums[i] + nums[j] == n + 1
+    m = S.build("dado", {"size": 20}, preview=False)      # 6 facce coi puntini: come prima
+    assert [round(t.volume, 1) for t in _solid(m)] == [7505.2, 212.4]
+
+
+def test_dado_immagine_mia_serve_il_file():
+    with pytest.raises(ValueError, match="Faccia 3: carica"):
+        S.build("dado", {"sides": "8", "kind": "immagini", "icon3": "mia"}, preview=True)
+
+
 def test_quadrante_polso_sottile_con_foro_e_data():
     """Disco da 28,5 x 0,6 mm; indici a filo nell'ultimo strato; foro e finestra della data passanti."""
     from app.services.fdm.parametric3d import _to_mf

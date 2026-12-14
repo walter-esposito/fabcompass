@@ -2155,7 +2155,7 @@ export const LESSONS: Lesson[] = [
     id: "fdm-18",
     track: "fdm",
     title: "Stampato già montato: l'animale snodato",
-    minutes: 7,
+    minutes: 9,
     goal: "Stampare in un pezzo solo un oggetto con parti che si muovono, e capire il gioco fra le parti.",
     learn: [
       "«Print in place» vuol dire che le parti escono già montate: fra un pezzo e l'altro c'è un piccolo spazio vuoto, il gioco, che la stampante non deve chiudere.",
@@ -2163,6 +2163,8 @@ export const LESSONS: Lesson[] = [
       "Se gli snodi restano incollati, quasi sempre la colpa è del primo strato troppo schiacciato, che si allarga e chiude il gioco: il «piede d'elefante».",
       "Appena tolto dal piatto, piega piano ogni snodo a destra e a sinistra: si staccano i fili sottili rimasti fra le parti.",
       "La stessa idea vale per il dado da gioco a due colori: le parti sono separate e si stampano insieme.",
+      "Il dado può avere 4, 6, 8, 10, 12 o 20 facce. Sulle facce puoi mettere numeri, parole tue o piccole immagini (cuore, stella, luna… o un disegno tuo): ogni segno è un pezzo a parte, nel secondo colore.",
+      "Nei dadi veri le facce opposte sommano sempre uguale (7 nel dado da 6, 21 in quello da 20), e il 6 e il 9 hanno una lineetta sotto per non confonderli. Nel dado da 4 vale il numero che sta in alto, sulla punta.",
     ],
     tool: { to: "/fdm?tab=retro&idea=snodato", label: "Apri l'«Animale snodato»" },
     steps: [
@@ -2170,6 +2172,7 @@ export const LESSONS: Lesson[] = [
       "Guarda nell'anteprima le palline negli incavi: sono gli snodi.",
       "Stampalo piatto, senza supporti, con il piatto pulito e il primo strato regolato bene.",
       "Toglilo dal piatto e piega piano ogni snodo finché si muove libero.",
+      "Apri «Dado da gioco», scegli 20 facce e «Piccole immagini», o i numeri, e stampalo appoggiato su una faccia.",
     ],
     quiz: [
       {
@@ -2183,6 +2186,12 @@ export const LESSONS: Lesson[] = [
         options: ["Le parti escono separate da un piccolo gioco, già al loro posto", "Le parti si incollano dopo la stampa", "Serve una stampante multicolore"],
         correct: 0,
         explain: "Le parti si stampano insieme, ognuna al suo posto, con uno spazio vuoto fra l'una e l'altra.",
+      },
+      {
+        q: "In un dado da 20 facce, perché il 6 e il 9 hanno una lineetta sotto?",
+        options: ["Perché girati sottosopra si confonderebbero", "Per far rotolare meglio il dado", "Perché sono le facce più pesanti"],
+        correct: 0,
+        explain: "Su un dado con tante facce i numeri sono girati in tutte le direzioni: la lineetta dice quale dei due è il 6 e quale il 9.",
       },
     ],
     make: "Un drago snodato da 16 cm per la scrivania, o il tuo animale da una foto di profilo.",

@@ -548,50 +548,247 @@ PIPS = {1: [(0, 0)], 2: [(-1, -1), (1, 1)], 3: [(-1, -1), (0, 0), (1, 1)],
         6: [(-1, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (1, 1)]}
 # faccia -> rotazione che porta la normale +z su quella faccia (opposte sommano 7)
 FACE_ROT = {1: (0, 0, 0), 6: (180, 0, 0), 2: (90, 0, 0), 5: (-90, 0, 0), 3: (0, 90, 0), 4: (0, -90, 0)}
+DICE_SIDES = (4, 6, 8, 10, 12, 20)
+DICE_ICONS = [("cuore", "Cuore"), ("stella", "Stella"), ("fiore", "Fiore"), ("luna", "Luna"),
+              ("nuvola", "Nuvola"), ("albero", "Albero"), ("casetta", "Casetta"), ("orsetto", "Orsetto"),
+              ("cerchio", "Pallino"), ("mia", "Immagine mia")]
 
 
-def build_dado(p: dict, colors: List[str], preview: bool) -> S.Model:
+def _die_vertices(n: int) -> np.ndarray:
+    phi = (1 + 5 ** 0.5) / 2
+    if n == 4:
+        return np.array([(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)], float)
+    if n == 6:
+        return np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
+    if n == 8:
+        return np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
+    if n == 12:
+        v = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+        for a in (-1, 1):
+            for b in (-1, 1):
+                v += [(0, a / phi, b * phi), (a / phi, b * phi, 0), (a * phi, 0, b / phi)]
+        return np.array(v, float)
+    if n == 20:
+        v = []
+        for a in (-1, 1):
+            for b in (-1, 1):
+                v += [(0, a, b * phi), (a, b * phi, 0), (a * phi, 0, b)]
+        return np.array(v, float)
+    # d10: trapezoedro pentagonale (facce a aquilone piane)
+    c = math.cos(math.radians(36))
+    h = 0.105
+    H = h * (1 + c) / (1 - c)
+    v = [(0, 0, H), (0, 0, -H)]
+    v += [(math.cos(math.radians(72 * k)), math.sin(math.radians(72 * k)), h) for k in range(5)]
+    v += [(math.cos(math.radians(72 * k + 36)), math.sin(math.radians(72 * k + 36)), -h) for k in range(5)]
+    return np.array(v, float)
+
+
+def _die_faces(V: np.ndarray) -> List[Tuple[np.ndarray, float, np.ndarray]]:
+    """(normale, distanza dal centro, indici dei vertici) di ogni faccia."""
+    from scipy.spatial import ConvexHull
+    eq = ConvexHull(V).equations
+    faces = []
+    for e in eq:
+        nrm, d = e[:3], -e[3]
+        if any(np.dot(f[0], nrm) > 0.9999 for f in faces):
+            continue
+        idx = np.flatnonzero(np.abs(V @ nrm - d) < 1e-6)
+        faces.append((nrm, d, idx))
+    return faces
+
+
+def _die_numbers(faces) -> List[int]:
+    """Numero di ogni faccia: le opposte sommano n+1, come nei dadi veri."""
+    n = len(faces)
+    num = [0] * n
+    k = 1
+    for i, (nrm, _d, _ix) in enumerate(faces):
+        if num[i]:
+            continue
+        j = next((j for j, f in enumerate(faces) if not num[j] and j != i and np.dot(f[0], nrm) < -0.9999), None)
+        num[i] = k
+        if j is not None:
+            num[j] = n + 1 - k
+        k += 1
+    return num
+
+
+def _frame(nrm: np.ndarray, up: np.ndarray, origin: np.ndarray) -> np.ndarray:
+    """Matrice 3x4 che porta il piano xy della faccia (y = «su») sulla faccia."""
+    z = nrm / np.linalg.norm(nrm)
+    y = up - np.dot(up, z) * z
+    y /= np.linalg.norm(y)
+    x = np.cross(y, z)
+    return np.column_stack([x, y, z, origin])
+
+
+def _mask_cs(mask: np.ndarray, cv: Canvas):
+    from .signs3d import _rects, no_diagonals
+    mf = _mf()
+    rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    if rows.size == 0:
+        return None
+    ra, ca = int(rows[0]), int(cols[0])
+    g = no_diagonals(mask[ra:rows[-1] + 1, ca:cols[-1] + 1])
+    sq = []
+    for c0, c1, r0, r1 in _rects(g):
+        x0 = (ca + c0) * cv.cell - cv.w / 2
+        y1 = cv.h / 2 - (ra + r1) * cv.cell
+        sq.append(mf.CrossSection.square(((c1 - c0) * cv.cell, (r1 - r0) * cv.cell)).translate((x0, y1)))
+    return mf.CrossSection.batch_boolean(sq, mf.OpType.Add).offset(0.01, mf.JoinType.Miter)
+
+
+def _fit_cs(cs, W: float, H: float, cx: float = 0.0, cy: float = 0.0):
+    """Ridimensiona il disegno 2D perché stia nel riquadro W x H centrato in (cx, cy)."""
+    (x0, y0, x1, y1) = cs.bounds()
+    w, h = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+    k = min(W / w, H / h)
+    return cs.translate((-(x0 + x1) / 2, -(y0 + y1) / 2)).scale((k, k)).translate((cx, cy))
+
+
+def _die_label(text: str, W: float, H: float, cx: float = 0.0, cy: float = 0.0, underline: bool = False):
     from .kitcard import _text_cs
+    mf = _mf()
+    cs = _text_cs(text, 0, 0, 10.0)
+    if cs is None:
+        return None
+    if underline:                                   # 6 e 9 con la lineetta sotto
+        (x0, y0, x1, y1) = cs.bounds()
+        bar = mf.CrossSection.square(((x1 - x0) * 0.8, 1.2)).translate((x0 + (x1 - x0) * 0.1, y0 - 2.6))
+        cs = cs + bar
+    return _fit_cs(cs, W, H, cx, cy)
 
+
+def _die_icon(p: dict, i: int, W: float, H: float, img_bytes=None):
+    from .ideas3d import _shape
+    name = p.get(f"icon{i}", "cuore")
+    cv = Canvas(12, 12, 0.05, margin=1)
+    if name == "mia":
+        data = img_bytes(p, f"img{i}") if img_bytes and p.get(f"img{i}") else None
+        if not data:
+            raise ValueError(f"Faccia {i}: carica l'immagine (un disegno scuro su fondo chiaro).")
+        mask = image_in_box(cv, data, 10, 10, 0, 0, f"nell'immagine della faccia {i}")
+    else:
+        mask = _shape(cv, name, 10)
+    cs = _mask_cs(mask, cv)
+    return None if cs is None else _fit_cs(cs, W, H)
+
+
+def _face_mark(p: dict, sides: int, i: int, ri: float, img_bytes=None):
+    """Segno 2D della faccia i (1..sides), centrato in 0, «su» = +y."""
+    mf = _mf()
+    kind = p["kind"]
+    if kind == "puntini" and sides == 6:             # come il dado di prima: s = ri / 0,38
+        k = ri * 0.26 / 0.38
+        pr = ri * 0.09 / 0.38
+        return mf.CrossSection.batch_boolean(
+            [mf.CrossSection.circle(pr, 32).translate((x * k, y * k)) for x, y in PIPS[i]], mf.OpType.Add)
+    if kind == "scritte":
+        label = p.get(f"face{i}", "").strip()
+        if not label:
+            return None
+        t = check_text(label, "pieno", f"Faccia {i}").upper()
+        if sides == 6:                                # misure del dado di prima
+            from .kitcard import _text_cs
+            s = ri / 0.38
+            return _text_cs(t, 0, 0, min(s * 0.5, s * 0.75 / max(1, len(t)) * 1.6))
+        return _die_label(t, ri * 1.45, ri * (0.9 if len(t) <= 2 else 0.6))
+    if kind == "immagini":
+        return _die_icon(p, i, ri * 1.3, ri * 1.3, img_bytes)
+    t = str(i)
+    return _die_label(t, ri * 1.3, ri * 0.95, underline=sides >= 8 and t in ("6", "9"))
+
+
+def build_dado(p: dict, colors: List[str], preview: bool, img_bytes=None) -> S.Model:
+    from .ideas3d import _img
+    img_bytes = img_bytes or (lambda q, key: _img(q, key))
     ctx = _Ctx(0)
     mf = _mf()
+    sides = int(p.get("sides", "6"))
     s = float(p["size"])
-    h = s / 2
-    r = s * 0.12
     seg = 24 if preview else 40
-    # spigoli arrotondati: inviluppo di 8 sfere
-    spheres = [mf.Manifold.sphere(r, seg).translate((sx * (h - r), sy * (h - r), sz * (h - r)))
-               for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
-    cube = mf.Manifold.batch_hull(spheres)
     depth = max(0.8, s * 0.05)
+    V = _die_vertices(sides)
+    faces = _die_faces(V)
+    r_in = faces[0][1]
+    scale = (s / 4 if sides == 4 else s / 2) / r_in
+    V = V * scale
+    faces = [(nrm, d * scale, ix) for nrm, d, ix in faces]
+    R = s / 2 if sides != 4 else s / 4                 # distanza centro-facce
+    r = s * (0.12 if sides == 6 else 0.07 if sides == 4 else 0.05)
+    shrink = (R - r) / R
+    body = mf.Manifold.batch_hull([mf.Manifold.sphere(r, seg).translate(tuple(v * shrink)) for v in V])
     marks = []
-    faces = [p.get(f"face{i}", "") for i in range(1, 7)]
-    for n in range(1, 7):
-        label = faces[n - 1].strip() if p["kind"] == "scritte" else ""
-        if label:
-            t = check_text(label, "pieno", f"Faccia {n}")
-            size = min(s * 0.5, s * 0.75 / max(1, len(t)) * 1.6)
-            cs = _text_cs(t.upper(), 0, 0, size)
+    if sides == 6:
+        for n in range(1, 7):
+            cs = _face_mark(p, 6, n, s * 0.5 - r, img_bytes)
             if cs is None:
                 continue
-            solid = cs.extrude(depth + 0.01)
-        else:
-            pr = s * 0.09
-            k = s * 0.26
-            solid = mf.Manifold.batch_boolean(
-                [mf.Manifold.cylinder(depth + 0.01, pr, pr, 32).translate((x * k, y * k, 0)) for x, y in PIPS[n]],
-                mf.OpType.Add)
-        solid = solid.translate((0, 0, h - depth)).rotate(FACE_ROT[n])
-        marks.append(solid)
+            marks.append(cs.extrude(depth + 0.01).translate((0, 0, R - depth)).rotate(FACE_ROT[n]))
+        bottom = np.array([0, 0, -1.0])
+    else:
+        nums = _die_numbers(faces) if sides != 4 else list(range(1, 5))
+        for fi, (nrm, d, ix) in enumerate(faces):
+            P = V[ix] * shrink
+            c = P.mean(axis=0)
+            c = c + (d - np.dot(c, nrm)) * nrm      # sul piano della faccia
+            # «su»: verso la punta per il d10, verso un vertice per gli altri
+            far = P[np.argmax(np.linalg.norm(P - c, axis=1))] if sides == 10 else P[np.argmax(P @ np.array([0.13, 0.29, 0.95]))]
+            u = (far - c) / np.linalg.norm(far - c)
+            w = np.cross(nrm, u)
+            P2 = P[np.argsort([math.atan2(np.dot(q - c, w), np.dot(q - c, u)) for q in P])]
+            ri = min(np.linalg.norm(np.cross(b - a, a - c)) / np.linalg.norm(b - a)
+                     for a, b in zip(P2, np.roll(P2, -1, axis=0)))
+            if sides == 4:
+                # tre numeri per faccia, ognuno verso il suo vertice: si legge quello in alto
+                vi = [k for k in range(4) if k in set(ix.tolist())]
+                for k in vi:
+                    q = V[k] * shrink
+                    cs = _die_label(str(k + 1), ri * 0.75, ri * 0.6, 0, ri * 0.95)
+                    marks.append(cs.extrude(depth + 0.01).translate((0, 0, -depth)).transform(_frame(nrm, q - c, c)))
+                continue
+            n = nums[fi]
+            cs = _face_mark(p, sides, n, ri, img_bytes)
+            if cs is None:
+                continue
+            marks.append(cs.extrude(depth + 0.01).translate((0, 0, -depth)).transform(_frame(nrm, far - c, c)))
+        hi = max(range(len(faces)), key=lambda k: (nums[k] if sides != 4 else -k))
+        bottom = faces[hi][0]
+    if not marks:
+        raise ValueError("Scrivi almeno una faccia.")
     allm = mf.Manifold.batch_boolean(marks, mf.OpType.Add)
-    body = cube - allm
-    inlay = cube ^ allm
-    # posato sulla faccia 6 (quella in basso): z da 0
-    body, inlay = body.translate((0, 0, h)), inlay.translate((0, 0, h))
+    inlay = body ^ allm
+    body = body - allm
+    # posato su una faccia: la normale della faccia «bottom» va verso -z
+    b = bottom / np.linalg.norm(bottom)
+    tgt = np.array([0, 0, -1.0])
+    ax = np.cross(b, tgt)
+    if np.linalg.norm(ax) < 1e-9:
+        Rm = np.eye(3) if np.dot(b, tgt) > 0 else np.diag([1.0, -1.0, -1.0])
+    else:
+        ax /= np.linalg.norm(ax)
+        a = math.acos(max(-1.0, min(1.0, float(np.dot(b, tgt)))))
+        K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+        Rm = np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+    M = np.column_stack([Rm, np.zeros(3)])
+    body, inlay = body.transform(M), inlay.transform(M)
+    z0 = body.bounding_box()[2]
+    body, inlay = body.translate((0, 0, -z0)), inlay.translate((0, 0, -z0))
     parts = [Part("Dado", 0, _from_mf(body)), Part("Segni", 1, _from_mf(inlay))]
     ctx.notes.append("Con due colori i segni escono pieni e a filo; con un colore solo restano incisi "
                      "(puoi ripassarli con un pennarello o lo smalto).")
-    ctx.notes.append("Le facce opposte sommano 7, come nei dadi veri.")
+    if p["kind"] == "puntini" and sides != 6:
+        ctx.notes.append("I puntini ci sono solo sul dado a 6 facce: qui ho messo i numeri.")
+    if sides == 4:
+        ctx.notes.append("Nel dado a 4 facce vale il numero che sta in alto, sulla punta: è ripetuto sulle tre facce che vedi.")
+    elif p["kind"] in ("puntini", "numeri"):
+        ctx.notes.append(f"Le facce opposte sommano {sides + 1}, come nei dadi veri.")
+        if sides >= 8:
+            ctx.notes.append("Il 6 e il 9 hanno una lineetta sotto, per non confonderli.")
+    if sides == 20 and s < 24:
+        ctx.notes.append("Il dado a 20 facce ha facce piccole: da 24-30 mm i segni si leggono meglio.")
+    ctx.notes.append("Stampa con il dado appoggiato su una faccia, com'è sul piatto: niente supporti.")
     view = _view([(0, parts[0].mesh), (1, parts[1].mesh)], s * 1.6)
     return _model(parts, colors, ["Dado", "Segni"], ctx.notes, view)
 
@@ -871,14 +1068,23 @@ NEW_KINDS: Dict[str, dict] = {
     },
     "dado": {
         "label": "Dado da gioco", "group": "Giochi",
-        "desc": "Un dado a sei facce con i puntini o con le tue parole (nomi, azioni, numeri), "
-                "con i segni pieni in un secondo colore.",
+        "desc": "Un dado da 4, 6, 8, 10, 12 o 20 facce con puntini, numeri, le tue parole o piccole "
+                "immagini, con i segni pieni in un secondo colore.",
         "colors": [("Dado", "#f4f1ea"), ("Segni", "#c62828")],
         "fields": [
-            _f("size", "Lato (mm)", "number", 20, min=12, max=40, step=1),
-            _choice("kind", "Sulle facce", "puntini", [("puntini", "Puntini da 1 a 6"), ("scritte", "Parole mie")]),
-            *[_f(f"face{i}", f"Faccia {i}", "text", str(i), max=6, show_if={"kind": ["scritte"]})
-              for i in range(1, 7)],
+            _choice("sides", "Facce", "6", [(str(n), f"{n} facce") for n in DICE_SIDES]),
+            _f("size", "Misura (mm, da faccia a faccia)", "number", 20, min=12, max=40, step=1),
+            _choice("kind", "Sulle facce", "puntini", [("puntini", "Puntini (solo 6 facce)"), ("numeri", "Numeri"),
+                                                       ("scritte", "Parole mie"), ("immagini", "Piccole immagini")]),
+            *[_f(f"face{i}", f"Faccia {i}", "text", str(i), max=6,
+                 show_if={"kind": ["scritte"], "sides": [str(n) for n in DICE_SIDES if n >= i]})
+              for i in range(1, 21)],
+            *[f for i in range(1, 21) for f in (
+                _choice(f"icon{i}", f"Faccia {i}", DICE_ICONS[(i - 1) % 9][0], DICE_ICONS,
+                        show_if={"kind": ["immagini"], "sides": [str(n) for n in DICE_SIDES if n >= i]}),
+                _f(f"img{i}", f"Immagine della faccia {i}", "image", "",
+                   show_if={"kind": ["immagini"], f"icon{i}": ["mia"],
+                            "sides": [str(n) for n in DICE_SIDES if n >= i]}))],
         ],
     },
     "campionario": {
