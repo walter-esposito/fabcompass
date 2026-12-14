@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.7.7-beta",
+    "it": [
+      "Prima di stampare: accanto ad «Avvia stampa» scegli se fare il livellamento del piatto, la calibrazione del flusso e (sulle Bambu Lab) il controllo delle vibrazioni. Le scelte restano salvate per ogni stampante.",
+      "Snapmaker U1: ora rifà il livellamento del piatto prima di ogni stampa avviata da FabCompass (prima riusava quello vecchio).",
+      "CNC e laser: nei file DXF gli archi dentro le linee diventano curve vere (prima un rettangolo con gli angoli arrotondati usciva con gli angoli tagliati)."
+    ],
+    "en": [
+      "Before printing: next to «Start print» choose whether to do bed leveling, flow calibration and (on Bambu Lab) the vibration check. The choices are saved for each printer.",
+      "Snapmaker U1: it now re-levels the bed before every print started from FabCompass (before, it reused the old leveling).",
+      "CNC and laser: in DXF files the arcs inside polylines become real curves (before, a rectangle with rounded corners came out with cut corners)."
+    ]
+  },
+  {
     "version": "0.7.6-beta",
     "it": [
       "Dado da gioco con 4, 6, 8, 10, 12 o 20 facce, e sulle facce numeri, parole o piccole immagini (cuore, stella, luna… o un tuo disegno).",
