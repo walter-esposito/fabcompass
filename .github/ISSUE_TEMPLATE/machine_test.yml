@@ -1,0 +1,44 @@
+name: "Machine test / Prova su una macchina"
+description: "Tell how a function worked on your real machine, even if all went well / Racconta com'è andata una funzione sulla tua macchina vera, anche se è andato tutto bene"
+labels: ["prova-hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Every real test helps a lot. / Grazie! Ogni prova vera aiuta tantissimo.
+  - type: input
+    id: version
+    attributes:
+      label: "FabCompass version / Versione di FabCompass"
+      placeholder: "0.7.7-beta"
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: "Machine, firmware and connection / Macchina, firmware e collegamento"
+      placeholder: "Snapmaker U1, firmware 1.4.0, Wi-Fi"
+    validations:
+      required: true
+  - type: input
+    id: function
+    attributes:
+      label: "Function tested / Funzione provata"
+      placeholder: "Prima di stampare, Pupazzetto 5 colori, Fresare il tuo disegno…"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: "Result / Risultato"
+      options:
+        - "Worked / Ha funzionato"
+        - "Worked with problems / Ha funzionato con problemi"
+        - "Did not work / Non ha funzionato"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: "How did it go? / Com'è andata?"
+      description: "Photos of the result are very welcome. / Le foto del risultato sono benvenute."

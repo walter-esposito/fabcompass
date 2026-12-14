@@ -1,0 +1,50 @@
+name: "Bug report / Errore"
+description: "Something does not work as expected / Qualcosa non funziona come dovrebbe"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Italian. / Puoi scrivere in inglese o in italiano.
+        **Never paste passwords, access codes or `connections.json`.** / **Non incollare mai password, codici di accesso o `connections.json`.**
+        Security problems: see SECURITY.md, not here. / Problemi di sicurezza: vedi SECURITY.md, non qui.
+  - type: input
+    id: version
+    attributes:
+      label: "FabCompass version / Versione di FabCompass"
+      description: "Windows Settings → Apps → Installed apps / Impostazioni di Windows → App → App installate"
+      placeholder: "0.7.7-beta"
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: "Machine and connection / Macchina e collegamento"
+      placeholder: "Bambu Lab A1 mini, Wi-Fi (LAN) — Snapmaker U1, Wi-Fi — Two Trees TTC450, USB…"
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened? / Cosa è successo?"
+      description: "And what did you expect instead? / E cosa ti aspettavi invece?"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to repeat it / Passi per ripeterlo"
+      placeholder: |
+        1. Open… / Apri…
+        2. Click… / Premi…
+        3. …
+  - type: textarea
+    id: log
+    attributes:
+      label: "Engine log (optional) / Registro del motore (facoltativo)"
+      description: |
+        `%USERPROFILE%\.orcaforge\logs\engine.log` — read it first and remove IP addresses or names you do not want to publish. / Leggilo prima e togli gli IP o i nomi che non vuoi pubblicare.
+      render: text
+  - type: textarea
+    id: files
+    attributes:
+      label: "Screenshots or files / Immagini o file"
+      description: "Drag them here. / Trascinali qui."

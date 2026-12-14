@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Security problem / Problema di sicurezza"
+    url: https://github.com/walter-esposito/fabcompass/security/advisories/new
+    about: "Report it privately, not in a public issue / Segnalalo in privato, non in una issue pubblica"
+  - name: "Video guides / Video guida (YouTube)"
+    url: https://www.youtube.com/@waltermakerlabs
+    about: "How to use FabCompass step by step / Come si usa FabCompass passo per passo"

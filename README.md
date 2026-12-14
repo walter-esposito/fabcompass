@@ -172,6 +172,7 @@ You don't need to spend anything. If FabCompass is useful to you:
 - star the project here on GitHub;
 - report problems and share your tests in the [Issues](../../issues),
   especially if you have a machine we haven't tested yet.
+  How to do it, and how to send code: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If you want to contribute actively and help the project move faster,
 **[become a channel member](https://www.youtube.com/@waltermakerlabs/join)**
@@ -415,6 +416,7 @@ Non serve spendere niente. Se FabCompass ti è utile:
 - metti una ⭐ al progetto qui su GitHub;
 - segnala i problemi e racconta le tue prove nelle [Issues](../../issues),
   soprattutto se hai una macchina che non abbiamo ancora provato.
+  Come farlo, e come mandare codice: [CONTRIBUTING.md](CONTRIBUTING.md#contribuire-a-fabcompass-italiano).
 
 Se vuoi contribuire attivamente e far progredire il progetto più
 velocemente, **[abbonati al canale](https://www.youtube.com/@waltermakerlabs/join)**

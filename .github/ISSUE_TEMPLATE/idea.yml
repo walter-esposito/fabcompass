@@ -1,0 +1,20 @@
+name: "Idea / Proposta"
+description: "Suggest something new / Proponi qualcosa di nuovo"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: "What do you want to make? / Cosa vuoi realizzare?"
+      description: "Describe the goal, not only the button you would like. / Descrivi lo scopo, non solo il pulsante che vorresti."
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: "Machine (if any) / Macchina (se c'è)"
+  - type: textarea
+    id: today
+    attributes:
+      label: "How do you do it today? / Come lo fai oggi?"
+      description: "Other programs, steps, problems. / Altri programmi, passaggi, difficoltà."
