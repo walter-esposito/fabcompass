@@ -1,10 +1,12 @@
 """Pipeline CNC: import design -> toolpath (Move) -> G-code + preview.
 
 Operazioni implementate: `profile` (contorno, offset parallelo del raggio
-utensile), `drill` (fori a beccate solo sui cerchi INTERNI al contorno,
-cioe' i fori; i contorni esterni non vengono forati) e `engrave_2d`
-(incisione sulla linea). `pocket` resta stub (commento, nessun movimento)
-da completare in fase 1.
+utensile; con ponticelli o tacche agli angoli interni il percorso viene
+dalla maschera di cam.py), `pocket` (tasca svuotata, isole comprese),
+`drill` (fori a beccate solo sui cerchi INTERNI al contorno, cioe' i fori;
+i contorni esterni non vengono forati), `engrave_2d` (incisione sulla
+linea) e `vcarve` (fresa a V che segue la larghezza delle forme). Vedi la
+sezione «Tasche, fresa a V, ponticelli e tacche» piu' sotto.
 
 Preview "dry run" (contratto additivo, backward compatible): ogni path della
 preview ha `rapid` (True = a vuoto/G0). I paths rapid sono derivati dalla
@@ -14,18 +16,20 @@ non costruiti a parte: cosi' ogni G0 emesso ha il suo bordo nella preview
 punti di prima, con `rapid: False` esplicito; per i job CNC `laser_on` non
 viene emesso (campo riservato al laser).
 
-Limitazioni scaffold da documentare:
-- DXF: bulge/archi delle polilinee approssimati a segmenti (il bulge viene
-  ignorato: i vertici sono uniti a corde); solo modelspace.
+Limitazioni note:
+- DXF: il bulge (archi dentro le polilinee) viene ignorato: i vertici sono
+  uniti a corde, quindi un arco di polilinea diventa un tratto dritto;
+  solo modelspace. ARC, CIRCLE, SPLINE ed ELLIPSE invece sono curve vere.
 - DXF: POLYLINE classici (pre-R2000) normalizzati come LWPOLYLINE (punti dai
   VERTEX, stesso ordine/chiusura; POLYLINE 3D/mesh ignorati).
-- DXF: entita' LINE separate NON vengono fuse in anelli chiusi; per profili
-  chiusi usa LWPOLYLINE (fusore di segmenti -> fase 1).
+- DXF e SVG: i tratti aperti che si toccano (es. rettangolo fatto di 4 LINE)
+  vengono uniti in forme chiuse (load_shapes/_join_open).
 - SVG: mappatura coordinate (y-down) da width/height + viewBox (unita' mm,
   cm, in, pt, pc, px); senza unita' leggibili 96 DPI (1 px = 25.4/96 mm),
   con avviso in preview.warnings se la scala non e' 1.0.
-- Offset del contorno: approssimazione a vertice (spigoli miter); per offset
-  robusti su geometrie complesse usare pymill (fase 1).
+- Offset del contorno semplice: approssimazione a vertice (spigoli miter,
+  limitati a MITER_LIMIT); tasche, fresa a V, ponticelli e tacche lavorano
+  invece su una maschera fine (cam.py), robusta anche su forme complesse.
 - G-code: il post-processor e' scelto dal profilo macchina (`postprocessor`);
   dialetto Makera/Smoothieware -> MakeraPost (dwell in secondi, M30, air assist
   M7), altrimenti GrblPost (vedi engine/app/services/cnc/).
