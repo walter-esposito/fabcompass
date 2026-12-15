@@ -15,6 +15,9 @@ export default function AiChoice({ onChange }: { onChange?: (s: AiSettings) => v
   const [models, setModels] = useState<string[]>([]);
   const [check, setCheck] = useState<{ ok: boolean; error: string | null } | null>(null);
   const [err, setErr] = useState("");
+  const [key, setKey] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<Awaited<ReturnType<typeof api.aiTest>> | null>(null);
 
   useEffect(() => {
     api
@@ -45,6 +48,24 @@ export default function AiChoice({ onChange }: { onChange?: (s: AiSettings) => v
     setModels(r.models);
     setCheck({ ok: r.ok, error: r.error });
     return r;
+  }
+
+  async function runTest() {
+    setTesting(true);
+    setTest(null);
+    try {
+      if (key.trim()) {
+        await save({ api_key: key.trim() });
+        setKey("");
+      }
+      const r = await api.aiTest();
+      setTest(r);
+      if (r.models.length) setModels(r.models);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTesting(false);
+    }
   }
 
   useEffect(() => {
@@ -115,6 +136,34 @@ export default function AiChoice({ onChange }: { onChange?: (s: AiSettings) => v
               </button>
             </div>
           </label>
+          <label>
+            {t("Chiave (API key), se il server la chiede")}
+            <div className="conn-actions">
+              <input
+                type="password"
+                autoComplete="off"
+                value={key}
+                placeholder={s.has_key ? t("salvata (scrivine una nuova per cambiarla)") : t("nessuna: Ollama e LM Studio di solito non la chiedono")}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              {s.has_key && (
+                <button type="button" className="btn btn-ghost" onClick={() => void save({ api_key: "" })}>
+                  {t("Togli la chiave")}
+                </button>
+              )}
+            </div>
+          </label>
+          <div className="conn-actions">
+            <button type="button" className="btn btn-secondary" disabled={testing} onClick={() => void runTest()}>
+              {testing ? t("Provo…") : t("Prova la connessione")}
+            </button>
+          </div>
+          {test?.ok && (
+            <div className="status-ok small">
+              {t("Funziona: il modello ha risposto in {{s}} secondi.", { s: test.seconds ?? 0 })}
+            </div>
+          )}
+          {test && !test.ok && <div className="hint-warn small">{test.error}</div>}
           {check?.ok && <div className="status-ok small">{t("Collegato: {{n}} modelli trovati.", { n: models.length })}</div>}
           {check && !check.ok && <div className="hint-warn small">{check.error}</div>}
           <div className="muted small">

@@ -6193,6 +6193,13 @@ async def ai_models(url: Optional[str] = None) -> dict:
     return {"ok": True, "models": models, "error": None}
 
 
+@app.post("/api/ai/test")
+async def ai_test() -> dict:
+    """Prova la connessione con le impostazioni salvate (server, chiave, modello)."""
+    from .services import local_agent
+    return await asyncio.to_thread(local_agent.test, local_agent.load_prefs())
+
+
 @app.post("/api/claude/ask")
 async def claude_ask(body: ClaudeAskIn, request: Request) -> dict:
     from .services import claude_runner, claude_workspace, local_agent, openscad

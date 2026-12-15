@@ -245,3 +245,35 @@ def test_api_impostazioni_e_chat_passa_all_ia_locale(tmp_path, monkeypatch):
     assert not (tmp_path / "Pezzi su misura" / "CLAUDE.md").exists()     # Claude non serve
     m = c.get("/api/ai/models", params={"url": "http://127.0.0.1:9/v1"}).json()
     assert m["ok"] is False and "acceso" in m["error"]
+
+
+# --- «Prova la connessione» (2026-12-15) --------------------------------------
+
+def test_prova_connessione_chiave_e_modello():
+    seen = []
+
+    def h(req):
+        seen.append(req.headers.get("authorization"))
+        if req.headers.get("authorization") != "Bearer giusta":
+            return httpx.Response(401, json={"error": "Unauthorized"})
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "qwen4"}]})
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"pronto"}}]}\n\ndata: [DONE]\n\n')
+    t = httpx.MockTransport(h)
+    base = {**PREFS, "model": "qwen4"}
+    bad = LA.test({**base, "api_key": "sbagliata"}, transport=t)
+    assert bad["ok"] is False and bad["step"] == "server" and "chiave" in bad["error"]
+    ok = LA.test({**base, "api_key": "giusta"}, transport=t)
+    assert ok["ok"] is True and ok["reply"] == "pronto" and ok["models"] == ["qwen4"]
+    missing = LA.test({**base, "api_key": "giusta", "model": "altro"}, transport=t)
+    assert missing["ok"] is False and missing["step"] == "model"
+    assert set(seen) == {"Bearer sbagliata", "Bearer giusta"}
+
+
+def test_api_prova_connessione_e_chiave_tolta(monkeypatch):
+    c = TestClient(main_mod.app)
+    c.post("/api/ai/settings", json={"provider": "local", "api_key": "x1"})
+    assert c.get("/api/ai/settings").json()["has_key"] is True
+    assert c.post("/api/ai/settings", json={"api_key": ""}).json()["has_key"] is False
+    monkeypatch.setattr(LA, "test", lambda p: {"ok": True, "got": p["provider"]})
+    assert c.post("/api/ai/test").json() == {"ok": True, "got": "local"}

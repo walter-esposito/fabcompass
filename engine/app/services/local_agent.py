@@ -139,7 +139,7 @@ def list_models(url: str, api_key: str = "", transport=None) -> List[str]:
     except httpx.HTTPError as exc:
         raise _friendly_http(exc, url) from None
     if r.status_code == 401:
-        raise LocalAIError("Il server chiede una chiave (API key): scrivila nelle impostazioni.")
+        raise LocalAIError("Il server rifiuta la chiave (API key): manca o è sbagliata. Scrivila qui sotto e riprova.")
     if r.status_code >= 400:
         raise LocalAIError(f"Il server ha risposto {r.status_code}: l'indirizzo è giusto? "
                            "Di solito finisce con /v1.")
@@ -150,6 +150,29 @@ def list_models(url: str, api_key: str = "", transport=None) -> List[str]:
     ids = [str(m.get("id")) for m in data if isinstance(m, dict) and m.get("id")]
     # i modelli per le «embedding» non sanno scrivere
     return [i for i in ids if "embed" not in i.lower()]
+
+
+def test(prefs: dict, transport=None) -> dict:
+    """«Prova la connessione»: il server risponde, la chiave va bene, il
+    modello scelto scrive davvero (una parola sola)."""
+    t0 = time.time()
+    try:
+        models = list_models(prefs["url"], prefs.get("api_key", ""), transport)
+    except LocalAIError as exc:
+        return {"ok": False, "step": "server", "models": [], "error": str(exc), "seconds": None}
+    if not prefs.get("model"):
+        return {"ok": False, "step": "model", "models": models, "seconds": None,
+                "error": "Il server risponde: ora scegli il modello."}
+    if models and prefs["model"] not in models:
+        return {"ok": False, "step": "model", "models": models, "seconds": None,
+                "error": f"Il modello «{prefs['model']}» non c'è su questo server: scegline uno dall'elenco."}
+    try:
+        reply = chat(prefs, [{"role": "user", "content": "Rispondi solo con la parola: pronto"}],
+                     transport=transport)
+    except LocalAIError as exc:
+        return {"ok": False, "step": "chat", "models": models, "error": str(exc), "seconds": None}
+    return {"ok": True, "step": "chat", "models": models, "error": None, "reply": reply[:80],
+            "seconds": round(time.time() - t0, 1)}
 
 
 # --- conversazione con il modello ------------------------------------------
@@ -170,6 +193,8 @@ def chat(prefs: dict, messages: List[dict], cancel: Optional[threading.Event] = 
                           headers=_headers(prefs.get("api_key", ""))) as r:
                 if r.status_code >= 400:
                     txt = r.read().decode("utf-8", "replace")[:400]
+                    if r.status_code in (401, 403):
+                        raise LocalAIError("Il server rifiuta la chiave (API key): controllala nelle impostazioni.")
                     if r.status_code == 404 or "not found" in txt.lower():
                         raise LocalAIError(f"Il modello «{prefs['model']}» non c'è sul server: scaricalo "
                                            f"(Ollama: ollama pull {prefs['model']}) o scegline un altro.")

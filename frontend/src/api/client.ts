@@ -1098,6 +1098,11 @@ export const api = {
   aiSettings: () => http<AiSettings>("/api/ai/settings"),
   setAiSettings: (v: { provider?: "claude" | "local"; url?: string; model?: string; api_key?: string }) =>
     http<AiSettings>("/api/ai/settings", { method: "POST", body: JSON.stringify(v) }),
+  aiTest: () =>
+    http<{ ok: boolean; step: "server" | "model" | "chat"; models: string[]; error: string | null; reply?: string; seconds: number | null }>(
+      "/api/ai/test",
+      { method: "POST" },
+    ),
   aiModels: (url: string) =>
     http<{ ok: boolean; models: string[]; error: string | null }>(`/api/ai/models?url=${encodeURIComponent(url)}`),
   claudeLogin: () => http<{ ok: boolean }>("/api/claude/login", { method: "POST" }),
