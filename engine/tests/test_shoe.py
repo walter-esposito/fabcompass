@@ -4,6 +4,7 @@ sulla stampante, le due metà si incastrano."""
 
 import itertools
 
+import numpy as np
 import pytest
 
 from app.services.fdm import shoe3d as Z
@@ -144,3 +145,64 @@ def test_chiusa_sta_sul_piatto(bed):
     assert m.width <= Z.BEDS[bed] - 9 and m.depth <= Z.BEDS[bed] - 9
     assert {pt.color for pt in m.parts} == {0, 1}
     assert m.sizes["piatti"] in (2.0, 4.0)
+
+
+# ---------------------------------------------------------------- sneaker (2026-12-15)
+
+@pytest.mark.parametrize("size,laces,mesh", [(32, True, True), (42, True, False), (42, False, True), (47, False, False)])
+def test_sneaker_stampabile_senza_supporti(size, laces, mesh):
+    mf = _mf()
+    sole, poly = Z.sole_solid(size, False, False, "chiusa", "rombi")
+    up = Z.sneaker_upper(poly, size, laces, mesh)
+    assert (sole ^ up).volume() < 1e-3
+    if laces:
+        assert up.genus() >= 2 * Z.EYELETS                 # gli occhielli passano
+    if mesh:
+        assert up.genus() > 200                           # la rete di rombi
+    z, step = Z.SOLE_T + 0.5, 1.0
+    top = up.bounding_box()[5]
+    worst = 0.0
+    while z + step < top:
+        lo, hi = up.slice(z), up.slice(z + step)
+        over = hi - lo.offset(Z.ROOF_K * step + 2 * Z.SNK_CELL, mf.JoinType.Round)
+        worst = max(worst, over.area())
+        z += step
+    assert worst < 3.0, worst
+
+
+@pytest.mark.parametrize("laces", [True, False])
+def test_sneaker_segue_il_piede(laces):
+    """Dentro c'è posto per la forma del piede (che sta sempre sotto il soffitto)
+    e la tomaia non è una scatola: a metà piede i fianchi rientrano."""
+    mf = _mf()
+    sole, poly = Z.sole_solid(42, False, False, "chiusa", "rombi")
+    up = Z.sneaker_upper(poly, 42, laces, False)
+    F = Z.sneaker_fields(poly, 42)
+    SL = F["SL"]
+    for t, H_min in ((0.5, 50.0), (0.75, 32.0), (0.9, 22.0)):
+        y = F["ymin"] + t * SL
+        r = int(round((F["Y"][0] - y) / Z.SNK_CELL))
+        cols = np.nonzero(F["omega"][r])[0]
+        cx = F["X"][cols].mean()
+        probe = mf.Manifold.cylinder(H_min, 1.5, 1.5, 12).translate((cx, y, Z.SOLE_T + 0.5))
+        assert (probe ^ up).volume() == 0, t
+    # in alto (a 30 mm) la tomaia a metà piede è più stretta che in basso
+    y = F["ymin"] + 0.6 * SL
+    lo = up.slice(Z.SOLE_T + 3.0).project() if False else up.slice(Z.SOLE_T + 3.0)
+    hi = up.slice(Z.SOLE_T + 30.0)
+    def width(cs):
+        xs = [p[0] for pg in cs.to_polygons() for p in pg if abs(p[1] - y) < 3]
+        return max(xs) - min(xs)
+    assert width(hi) < width(lo) - 8
+
+
+def test_sneaker_piatti_e_linguette():
+    m = S.build("scarpa", dict(CLOSED, style="sneaker", bed="25", plate=0), None, True, False)
+    assert m.sizes["piatti"] == 3
+    assert any("Lacci" in n for n in m.notes)
+    m3 = S.build("scarpa", dict(CLOSED, style="sneaker", bed="25", plate=3), None, True, False)
+    assert {pt.name for pt in m3.parts} == {"Linguetta destra", "Linguetta sinistra"}
+    assert m3.height == pytest.approx(1.6)
+    m = S.build("scarpa", dict(CLOSED, style="calzino", bed="25", plate=0), None, True, False)
+    assert m.sizes["piatti"] == 2
+    assert not any("Linguetta" in pt.name for pt in m.parts)

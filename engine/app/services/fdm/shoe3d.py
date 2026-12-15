@@ -130,7 +130,7 @@ def anchors(style: str, poly: List[Pt], eu: float, left: bool) -> Tuple[List[Anc
         out += [a, b, c, e]
         straps += [{"name": "Fascia sulle dita", "w": 25.0, "span": d, "h": 0.11 * FL},
                    {"name": "Fascia sul collo del piede", "w": 30.0, "span": d2, "h": 0.21 * FL}]
-    elif style == "chiusa":
+    elif style in ("chiusa", "sneaker", "calzino"):
         pass                                # scarpa chiusa: la tomaia è stampata con la suola
     else:  # infradito
         a, b, _d = side_pair(0.60, 14.0)
@@ -250,6 +250,258 @@ def upper_solid(poly: List[Pt], eu: float):
     return (cap + walls) - cut
 
 
+# sneaker (2026-12-15, rifatta su richiesta dell'utente: la prima era una
+# scatola). La tomaia nasce da una forma del piede («forma da calzolaio»):
+# sezioni arrotondate, punta bassa, collo del piede alto, tallone avvolto.
+# Dove il piede è troppo piatto per stamparlo senza supporti il soffitto si
+# alza quanto basta perché nessuno strato sporga più di 55°. Tomaia sottile
+# con una rete di rombi orientati sulla superficie: si piega, avvolge e
+# respira; due chiusure: lacci (fessura, occhielli, linguetta) o calzino.
+SNK_CELL = 0.5
+SNK_DZ = 0.4
+SKIN = 1.6               # spessore della tomaia
+THROAT_W = 26.0          # fessura dei lacci
+EYELET_D = 4.2
+EYELETS = 6
+MESH_STEP = 8.0          # passo della rete di rombi
+MESH_HOLE = 4.6          # diagonale di un rombo
+
+
+def _last_shape(t):
+    """(altezza del piede sopra la soletta, esponente della sezione) lungo il
+    piede, t = 0 tallone ... 1 punta. Esponente alto = fianchi dritti."""
+    T = [0.0, 0.18, 0.33, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.0]
+    H = [80.0, 80.0, 74.0, 64.0, 55.0, 45.0, 37.0, 31.0, 23.0, 14.0]
+    P = [6.0, 5.0, 3.0, 2.6, 2.4, 2.4, 2.4, 2.4, 2.2, 2.0]
+    return np.interp(t, T, H), np.interp(t, T, P)
+
+
+def _collar_h(t):
+    """Bordo del colletto (sopra la soletta): alto dietro, più basso sotto le caviglie."""
+    return np.interp(t, [0.0, 0.10, 0.22, 0.30, 0.36], [50.0, 48.0, 40.0, 42.0, 60.0])
+
+
+def _grid(poly: List[Pt]):
+    from PIL import Image, ImageDraw
+    a = np.asarray(poly)
+    x0, y0 = a[:, 0].min() - 4, a[:, 1].min() - 4
+    x1, y1 = a[:, 0].max() + 4, a[:, 1].max() + 4
+    nx, ny = int((x1 - x0) / SNK_CELL) + 1, int((y1 - y0) / SNK_CELL) + 1
+    img = Image.new("L", (nx, ny), 0)
+    # riga 0 = y1 (in alto), come vuole mask_contours
+    ImageDraw.Draw(img).polygon([((x - x0) / SNK_CELL, (y1 - y) / SNK_CELL) for x, y in a], fill=1)
+    X = x0 + (np.arange(nx) + 0.5) * SNK_CELL
+    Y = y1 - (np.arange(ny) + 0.5) * SNK_CELL
+    return np.asarray(img, bool), X, Y, x0, y1
+
+
+def sneaker_fields(poly: List[Pt], eu: float):
+    """Soffitto (z_in) e fuori (z_out) della tomaia come mappe di altezze sopra
+    la soletta, più le zone da aprire. Tutto in una griglia da SNK_CELL mm."""
+    from scipy import ndimage as ndi
+    SL = foot_length(eu) + 12.0
+    inside, X, Y, xl, yt = _grid(poly)
+    d_edge = ndi.distance_transform_edt(inside) * SNK_CELL
+    omega = d_edge >= SKIN + 0.3                        # pianta della cavità
+    ymin = float(np.asarray(poly)[:, 1].min())
+    T = (Y - ymin) / SL
+    z_last = np.full(inside.shape, -1.0)
+    for r in range(len(Y)):
+        cols = np.nonzero(omega[r])[0]
+        if len(cols) < 2:
+            continue
+        xa, xb = X[cols[0]] - SNK_CELL / 2, X[cols[-1]] + SNK_CELL / 2
+        xc, hw = (xa + xb) / 2, (xb - xa) / 2
+        H, p = _last_shape(T[r])
+        u = np.clip(np.abs(X[cols] - xc) / hw, 0, 1)
+        z_last[r, cols] = H * (1 - u ** p) ** (1 / p)
+    # soffitto stampabile: z*(p) = max sui livelli h di h + distanza(p, fuori dal piede a quota h) / k
+    z_in = np.where(omega, 0.0, -1.0)
+    for h in np.arange(0.0, float(z_last.max()) + 1.0, 1.0):
+        m = z_last >= h
+        if not m.any():
+            break
+        z_in = np.maximum(z_in, np.where(m, h + ndi.distance_transform_edt(m) * SNK_CELL / ROOF_K, -1.0))
+    z_in = np.where(omega, z_in, -1e3)
+    # fuori: il soffitto gonfiato di SKIN in ogni direzione (semisfera)
+    r = int(math.ceil(SKIN / SNK_CELL))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1] * SNK_CELL
+    rr = np.hypot(xx, yy)
+    foot = rr <= SKIN + 1e-6
+    struct = np.where(foot, np.sqrt(np.clip(SKIN ** 2 - rr ** 2, 0, None)), 0.0)
+    z_out = ndi.grey_dilation(z_in, footprint=foot, structure=struct)
+    z_out = np.where(inside, z_out, -1e3)
+    collar = np.where(T[:, None] < 0.36, _collar_h(T)[:, None], 1e3) * np.ones_like(z_in)
+    return {"z_in": z_in, "z_out": z_out, "collar": collar, "omega": omega, "X": X, "Y": Y,
+            "xl": xl, "yt": yt, "SL": SL, "ymin": ymin, "T": T}
+
+
+def _mask_cs(mask, x_left, y_top):
+    from ..laser.raster import mask_contours
+    mf = _mf()
+    loops = mask_contours(mask, SNK_CELL, x_left, y_top, tol=SNK_CELL * 0.6)
+    if not loops:
+        return None
+    return mf.CrossSection([[(float(x), float(y)) for x, y in p] for p in loops], mf.FillRule.EvenOdd)
+
+
+def _opening_mask(F, laces: bool):
+    """Pianta dell'apertura davanti al colletto: fessura dei lacci o, senza
+    lacci, una gola corta che si allarga per infilare il piede."""
+    X, Y, SL, ymin = F["X"], F["Y"], F["SL"], F["ymin"]
+    om = F["omega"]
+    cx = np.array([X[np.nonzero(row)[0]].mean() if row.any() else 0.0 for row in om])[:, None]
+    T = F["T"][:, None]
+    W = THROAT_W if laces else 18.0
+    end = 0.70 if laces else 0.50
+    half = np.where(T <= end, W / 2, np.sqrt(np.clip((W / 2) ** 2 - ((T - end) * SL) ** 2, 0, None)))
+    m = (np.abs(X[None, :] - cx) <= half) & (T >= 0.20)
+    from scipy import ndimage as ndi
+    inner = ndi.binary_erosion(om, iterations=int(5.0 / SNK_CELL))
+    return m & inner, cx[:, 0]
+
+
+def sneaker_upper(poly: List[Pt], eu: float, laces: bool = True, mesh: bool = True):
+    mf = _mf()
+    F = sneaker_fields(poly, eu)
+    z_in, z_out, collar = F["z_in"], F["z_out"], F["collar"]
+    hole, cxs = _opening_mask(F, laces)
+    runs, h, prev = [], 0.0, None
+    top = float(np.minimum(z_out, collar).max())
+    while h <= top:
+        ring = (z_out >= h) & (z_in < h) & (collar >= h) & ~hole
+        key = hash(np.packbits(ring).tobytes())
+        if key == prev:
+            runs[-1][2] += SNK_DZ
+        else:
+            runs.append([ring, h, SNK_DZ])
+            prev = key
+        h += SNK_DZ
+    slabs = []
+    for ring, h0, dh in runs:
+        cs = _mask_cs(ring, F["xl"], F["yt"])
+        if cs is not None and cs.area() > 0.5:
+            slabs.append(cs.extrude(dh + 0.01).translate((0, 0, SOLE_T + h0)))
+    up = mf.Manifold.batch_boolean(slabs, mf.OpType.Add)
+    cuts = []
+    eyes = _eyelet_points(F, cxs) if laces else []
+    for p, n in eyes:
+        cuts.append(_oriented_hole(p, n, EYELET_D, round_=True))
+    if mesh:
+        for p, n in _mesh_points(F, cxs, hole, eyes, laces):
+            cuts.append(_oriented_hole(p, n, MESH_HOLE))
+    if cuts:
+        up = up - mf.Manifold.batch_boolean(cuts, mf.OpType.Add)
+    return up
+
+
+def _surface_at(F, x, y, z):
+    """Punto sul soffitto vicino a (x, y) e normale verso fuori."""
+    X, Y, z_in = F["X"], F["Y"], F["z_in"]
+    c = int(np.clip(round((x - X[0]) / SNK_CELL), 1, len(X) - 2))
+    r = int(np.clip(round((Y[0] - y) / SNK_CELL), 1, len(Y) - 2))
+    gx = (z_in[r, c + 1] - z_in[r, c - 1]) / (2 * SNK_CELL)
+    gy = (z_in[r - 1, c] - z_in[r + 1, c]) / (2 * SNK_CELL)
+    n = np.array([-gx, -gy, 1.0])
+    n /= np.linalg.norm(n)
+    return np.array([x, y, SOLE_T + z]), n
+
+
+def _ring_points(F, z: float):
+    """Contorno della cavità a quota z (sopra la soletta), in mm."""
+    from ..laser.raster import mask_contours
+    loops = mask_contours(F["z_in"] >= z, SNK_CELL, F["xl"], F["yt"], tol=SNK_CELL)
+    return [np.asarray(lp, float) for lp in loops if len(lp) > 8]
+
+
+def _walk(loop, step, phase):
+    seg = np.diff(np.vstack([loop, loop[:1]]), axis=0)
+    L = np.hypot(seg[:, 0], seg[:, 1])
+    cum = np.concatenate([[0], np.cumsum(L)])
+    out = []
+    s = phase
+    while s < cum[-1]:
+        i = int(np.searchsorted(cum, s, side="right") - 1)
+        f = (s - cum[i]) / max(L[i], 1e-9)
+        out.append(loop[i] + f * seg[i])
+        s += step
+    return out
+
+
+def _eyelet_points(F, cxs):
+    SL, ymin = F["SL"], F["ymin"]
+    out = []
+    for i in range(EYELETS):
+        t = 0.40 + i * (0.66 - 0.40) / (EYELETS - 1)
+        y = ymin + t * SL
+        r = int(np.clip(round((F["Y"][0] - y) / SNK_CELL), 0, len(F["Y"]) - 1))
+        for sgn in (-1, 1):
+            x = cxs[r] + sgn * (THROAT_W / 2 + 5.5)
+            c = int(np.clip(round((x - F["X"][0]) / SNK_CELL), 0, len(F["X"]) - 1))
+            out.append(_surface_at(F, x, y, float(F["z_in"][r, c])))
+    return out
+
+
+def _mesh_points(F, cxs, hole, eyes, laces):
+    """Rete di rombi: righe di punti lungo i contorni a quote diverse, sfalsate."""
+    from scipy import ndimage as ndi
+    keep_out = ndi.binary_dilation(hole, iterations=int(6.0 / SNK_CELL))
+    SL, ymin = F["SL"], F["ymin"]
+    pts = []
+    zmax = float(F["z_in"].max())
+    for k, z in enumerate(np.arange(9.0, zmax, MESH_STEP * 0.75)):
+        for loop in _ring_points(F, z):
+            for x, y in _walk(loop, MESH_STEP, (k % 2) * MESH_STEP / 2):
+                t = (y - ymin) / SL
+                if t > 0.93 or (t < 0.36 and z > float(_collar_h(t)) - 7):
+                    continue                                   # punta e bordo del colletto pieni
+                r = int(np.clip(round((F["Y"][0] - y) / SNK_CELL), 0, len(F["Y"]) - 1))
+                c = int(np.clip(round((x - F["X"][0]) / SNK_CELL), 0, len(F["X"]) - 1))
+                if keep_out[r, c]:
+                    continue
+                if any(math.dist((x, y), (e[0][0], e[0][1])) < 9 for e in eyes):
+                    continue
+                pts.append(_surface_at(F, x, y, z))
+    # sul tetto (sopra le dita) i contorni si stringono: niente punti troppo vicini
+    out = []
+    for p, n in pts:
+        if all(np.linalg.norm(p - q) >= MESH_STEP * 0.8 for q, _n in out[-60:]):
+            out.append((p, n))
+    return out
+
+
+def _oriented_hole(p, n, size, round_=False):
+    """Foro passante lungo la normale n: rombo con la punta in alto (stampabile
+    anche di fianco) o tondo per gli occhielli."""
+    mf = _mf()
+    if round_:
+        cs = mf.CrossSection.circle(size / 2, 24)
+    else:
+        cs = mf.CrossSection.square((size / math.sqrt(2), size / math.sqrt(2)), True).rotate(45)
+    prism = cs.extrude(10.0).translate((0, 0, -5.0))
+    up = np.array([0.0, 0.0, 1.0])
+    u = np.cross(up, n)
+    if np.linalg.norm(u) < 1e-3:
+        u = np.array([1.0, 0.0, 0.0])
+    u /= np.linalg.norm(u)
+    v = np.cross(n, u)
+    c = p + n * (SKIN / 2)
+    M = [[u[0], v[0], n[0], c[0]], [u[1], v[1], n[1], c[1]], [u[2], v[2], n[2], c[2]]]
+    return prism.transform(M)
+
+
+def tongue_solid(eu: float):
+    """Linguetta piatta da infilare sotto i lacci."""
+    mf = _mf()
+    SL = foot_length(eu) + 12.0
+    L = (0.70 - 0.20) * SL + 30.0
+    W = THROAT_W + 26.0
+    cs = mf.CrossSection.square((W - 16, L - 16)).translate((-(W - 16) / 2, 8)).offset(8.0, mf.JoinType.Round)
+    loop = mf.CrossSection.square((16.0, 14.0)).translate((-8.0, L - 2)) - \
+        mf.CrossSection.square((10.0, 6.0)).translate((-5.0, L + 2))
+    return (cs + loop).extrude(1.6)
+
+
 def _half_ellipse(a: float, b: float) -> float:
     return math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b))) / 2
 
@@ -311,12 +563,20 @@ def fit(m, side: float):
 
 
 def fit_tf(m, side: float):
-    """Come fit, ma restituisce la trasformazione (per girare più parti insieme)."""
+    """Come fit, ma restituisce la trasformazione (per girare più parti insieme).
+    Prova gli angoli sui punti dell'involucro in pianta (veloce anche con pezzi pesanti)."""
+    from scipy.spatial import ConvexHull
+    xy = np.asarray(m.to_mesh().vert_properties)[:, :2]
+    xy = xy[ConvexHull(xy).vertices]
+    z0 = float(m.bounding_box()[2])
     for ang in range(0, 91, 3):
-        b = m.rotate((0, 0, ang)).bounding_box()
-        if b[3] - b[0] <= side and b[4] - b[1] <= side:
-            return lambda x, ang=ang, b=b: x.rotate((0, 0, ang)).translate(
-                (-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2]))
+        r = math.radians(ang)
+        c, s_ = math.cos(r), math.sin(r)
+        q = xy @ np.array([[c, s_], [-s_, c]])
+        lo, hi = q.min(0), q.max(0)
+        if hi[0] - lo[0] <= side and hi[1] - lo[1] <= side:
+            cx, cy = (lo + hi) / 2
+            return lambda x, ang=ang, cx=float(cx), cy=float(cy): x.rotate((0, 0, ang)).translate((-cx, -cy, -z0))
     return None
 
 
@@ -346,7 +606,10 @@ def closed_parts(p: dict) -> Tuple[List[list], List[str]]:
     for left in (False, True):
         foot = "sinistra" if left else "destra"
         sole, poly = sole_solid(eu, p["fit"] == "larga", left, "chiusa", p["tread"])
-        upper = upper_solid(poly, eu)
+        if p["style"] in ("sneaker", "calzino"):
+            upper = sneaker_upper(poly, eu, laces=p["style"] == "sneaker", mesh=p.get("mesh", "rombi") == "rombi")
+        else:
+            upper = upper_solid(poly, eu)
         tf = fit_tf(sole + upper, side)
         if tf is not None:
             plates.append([(f"Suola {foot}", 0, tf(sole)), (f"Tomaia {foot}", 1, tf(upper))])
@@ -364,6 +627,16 @@ def closed_parts(p: dict) -> Tuple[List[list], List[str]]:
             notes.append("La scarpa non sta intera sul piatto: è divisa in due metà (tallone e punta) con due code "
                          "di rondine nella suola. Incastrale e incolla bene suola e tomaia con colla per TPU "
                          "(o colla per scarpe).")
+    if p["style"] == "sneaker":
+        from .belt3d import pack
+        tg = tongue_solid(eu)
+        tongues = []
+        for foot in ("destra", "sinistra"):
+            tf = fit_tf(tg, side)
+            if tf is None:
+                raise ValueError("La linguetta non sta su questo piatto: scegli un piatto più grande.")
+            tongues.append((f"Linguetta {foot}", 1, tf(tg)))
+        plates += pack(tongues, side)
     return plates, notes
 
 
@@ -413,7 +686,7 @@ def plates_of(items, side: float):
 def build_scarpa(p: dict, colors: List[str], preview: bool) -> S.Model:
     ctx = _Ctx(0)
     side = BEDS[p["bed"]] - 10
-    if p["style"] == "chiusa":
+    if p["style"] in ("chiusa", "sneaker", "calzino"):
         plates, extra = closed_parts(p)
     else:
         items, extra = build_parts(p)
@@ -445,17 +718,30 @@ def build_scarpa(p: dict, colors: List[str], preview: bool) -> S.Model:
 def _notes(p, plates, sel, extra) -> List[str]:
     FL = foot_length(float(p["size"]))
     name = {"ciabatta": "Ciabatte", "infradito": "Infradito", "sandalo": "Sandali",
-            "chiusa": "Scarpe chiuse"}[p["style"]]
+            "chiusa": "Scarpe chiuse", "sneaker": "Sneaker con i lacci",
+            "calzino": "Sneaker senza lacci"}[p["style"]]
     out = [f"{name} numero {float(p['size']):.0f} (piede lungo circa {f"{FL / 10:.1f}".replace(".", ",")} cm): {len(plates)} piatti.",
            "Piatti: " + "; ".join(f"{i + 1} = " + ", ".join(nm.lower() for nm, _c, _m in pl)
                                   for i, pl in enumerate(plates)) + "."]
     if sel == 0:
         out.append(f"Qui vedi tutti i pezzi. Per stampare scegli «Piatto da stampare» da 1 a {len(plates)}.")
     out += extra
-    if p["style"] == "chiusa":
+    if p["style"] in ("sneaker", "calzino"):
+        out.append("La tomaia segue la forma del piede; solo sopra le dita il soffitto sale un po' a punta: è il "
+                   "minimo perché nessuno strato sporga più di 55° e si stampi senza supporti.")
+        if p.get("mesh", "rombi") == "rombi":
+            out.append("La rete di rombi la rende morbida: si piega, avvolge il piede e fa passare l'aria. I rombi "
+                       "hanno la punta in alto, così si stampano anche sui fianchi.")
+    if p["style"] == "sneaker":
+        out.append(f"Lacci: {EYELETS} coppie di occhielli, servono lacci da 100-120 cm. La linguetta (stampata a "
+                   "parte) va sotto i lacci; il passante in cima tiene il laccio dell'ultimo giro.")
+    elif p["style"] == "calzino":
+        out.append("Senza lacci: la gola davanti si apre quando infili il piede e poi si richiude. Se entra duro "
+                   "scegli «Pianta: larga».")
+    if p["style"] in ("chiusa", "sneaker", "calzino"):
         return out + [
-            "Solo TPU (95A). Stampa lento, 20-30 mm/s, con poca retrazione e la ventola accesa: la punta si chiude "
-            "con le pareti inclinate a 55° e si stampa senza supporti.",
+            "Solo TPU (95A). Stampa lento, 20-30 mm/s, con poca retrazione e la ventola accesa: dove si chiude, "
+            "la tomaia non sporge mai più di 55° e si stampa senza supporti.",
             "Suola e tomaia sono un pezzo solo; con una stampante a più colori escono in due colori.",
             "Misura prima il piede: in piedi, dal tallone alla punta del dito più lungo. Dentro c'è circa 7 mm di "
             "spazio in più; se il piede è largo scegli «Pianta: larga».",
@@ -479,9 +765,12 @@ def _notes(p, plates, sel, extra) -> List[str]:
 FIELDS = [
     _choice("style", "Modello", "ciabatta",
             [("ciabatta", "Ciabatta (una fascia larga)"), ("infradito", "Infradito"),
-             ("sandalo", "Sandalo (due fasce)"), ("chiusa", "Scarpa chiusa (tipo mocassino)")]),
+             ("sandalo", "Sandalo (due fasce)"), ("chiusa", "Scarpa chiusa (tipo mocassino)"),
+             ("sneaker", "Sneaker con i lacci"), ("calzino", "Sneaker senza lacci (tipo calzino)")]),
     _f("size", "Numero (taglia europea)", "number", 40, min=28, max=48, step=1),
     _choice("fit", "Pianta", "normale", [("normale", "Normale"), ("larga", "Larga")]),
+    _choice("mesh", "Tomaia", "rombi", [("rombi", "Rete a rombi (morbida, respira)"), ("pieno", "Piena")],
+            show_if={"style": ["sneaker", "calzino"]}),
     _choice("tread", "Sotto la suola", "rombi", [("rombi", "Battistrada a rombi"), ("liscio", "Liscio")]),
     _choice("bed", "Piatto della stampante", "25",
             [("18", "18 cm (A1 mini, Prusa Mini)"), ("22", "22 cm (Ender 3, Kobra)"),
@@ -493,7 +782,7 @@ KINDS = {
     "scarpa": {
         "label": "Ciabatte, sandali e scarpe", "group": "Moda e tessuti",
         "desc": "Scarpe in TPU sul tuo numero: ciabatte, infradito e sandali con fasce che si agganciano sotto, "
-                "oppure la scarpa chiusa stampata in un pezzo. Se non sta sul piatto si divide da sola in due.",
+                "oppure scarpa chiusa e sneaker stampate in un pezzo. Se non sta sul piatto si divide da sola in due.",
         "colors": [("Suole", "#2f3a45"), ("Fasce e tomaie", "#d9734e")],
         "fields": FIELDS,
     },

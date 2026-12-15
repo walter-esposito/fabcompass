@@ -290,11 +290,11 @@ def fdm_belt(az=-32, el=34) -> Image.Image:
 
 
 def fdm_shoe_closed(az=-40, el=28) -> Image.Image:
-    """Scarpa chiusa con suola chiara (si legge sul fondo scuro) e tomaia arancione."""
+    """Sneaker traforata con suola chiara (si legge sul fondo scuro) e tomaia arancione."""
     from app.services.fdm import shoe3d as Z
     from app.services.fdm.parametric3d import _from_mf
     sole, poly = Z.sole_solid(40, False, False, "chiusa", "rombi")
-    up = Z.upper_solid(poly, 40)
+    up = Z.sneaker_upper(poly, 40, True, True)
     parts = []
     for m, c in ((sole, "#e9e4da"), (up, "#d9734e")):
         v, f = _from_mf(m)

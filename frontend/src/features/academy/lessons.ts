@@ -2666,7 +2666,7 @@ export const LESSONS: Lesson[] = [
     track: "fdm",
     title: "Ciabatte, sandali e scarpe in TPU",
     minutes: 6,
-    goal: "Stampare ciabatte, infradito, sandali o scarpe chiuse in TPU sul proprio numero, senza cuciture.",
+    goal: "Stampare ciabatte, infradito, sandali, scarpe chiuse o sneaker in TPU sul proprio numero, senza cuciture.",
     learn: [
       "La suola nasce dal tuo numero europeo: FabCompass ricava la lunghezza del piede e disegna la sagoma, destra e sinistra.",
       "Dentro la suola c'è un riempimento a onde (gyroid) che la rende morbida; sotto c'è un battistrada a rombi.",
@@ -2674,6 +2674,7 @@ export const LESSONS: Lesson[] = [
       "Se la suola non sta sul piatto, FabCompass prima prova a girarla, poi la divide in due metà con code di rondine da incollare.",
       "Serve il TPU: le suole rigide fanno male e scivolano. Sono scarpe da casa, piscina e spiaggia: sul bagnato il TPU può scivolare.",
       "La «Scarpa chiusa» (tipo mocassino) si stampa in un pezzo: suola sul piatto e tomaia che sale dal bordo. Sopra le dita le pareti si chiudono inclinate a 55°, così ogni strato si appoggia a quello sotto e non servono supporti.",
+      "Le «Sneaker» nascono da una forma del piede: punta bassa, collo del piede alto, tallone avvolto. La tomaia è sottile, con una rete di rombi che la fa piegare e respirare; si chiudono con i lacci (con la linguetta stampata a parte) o senza, tipo calzino.",
     ],
     tool: { to: "/fdm?tab=retro&idea=scarpa", label: "Apri «Ciabatte, sandali e scarpe»" },
     steps: [
@@ -2707,8 +2708,14 @@ export const LESSONS: Lesson[] = [
         correct: 0,
         explain: "Ogni strato sporge poco rispetto a quello sotto: si appoggia da solo, come una cupola fatta a scalini.",
       },
+      {
+        q: "A cosa serve la rete di rombi nella tomaia delle sneaker?",
+        options: ["La rende morbida: si piega sul piede, i lacci stringono e passa l'aria", "Solo a risparmiare filamento", "A far scolare l'acqua"],
+        correct: 0,
+        explain: "Una tomaia piena di TPU è rigida come un guscio; con i fori si piega e avvolge il piede.",
+      },
     ],
-    make: "Un paio di ciabatte per la casa, di infradito per il mare o di scarpe chiuse da giardino.",
+    make: "Un paio di ciabatte, infradito, scarpe chiuse da giardino o sneaker traforate.",
   },
   {
     id: "fdm-30",
