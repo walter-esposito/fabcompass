@@ -118,7 +118,7 @@ export default function AiChoice({ onChange }: { onChange?: (s: AiSettings) => v
           {check?.ok && <div className="status-ok small">{t("Collegato: {{n}} modelli trovati.", { n: models.length })}</div>}
           {check && !check.ok && <div className="hint-warn small">{check.error}</div>}
           <div className="muted small">
-            {t("Quale modello: più è grande, meglio disegna. Quelli da 3–4 miliardi di parametri (3b, 4b) girano anche senza scheda video, ma sbagliano spesso le forme: vanno bene per pezzi semplici. Dai 9 miliardi in su serve una scheda video con 8 GB o più, altrimenti una risposta può richiedere più di mezz'ora. Puoi usare anche l'IA di un altro PC di casa: scrivi il suo indirizzo, per esempio http://192.168.1.20:11434/v1. Claude resta il più preciso.")}
+            {t("Quale modello: più è grande, meglio disegna. Nelle nostre prove un modello da 27–35 miliardi di parametri su una scheda video ha fatto bene 5 pezzi su 6, in pochi secondi o minuti. Quelli da 3–4 miliardi girano anche senza scheda video, ma sbagliano spesso le forme: vanno bene solo per pezzi semplici. Dai 9 miliardi in su senza una scheda video adatta una risposta può richiedere più di mezz'ora. Puoi usare l'IA di un altro PC di casa: scrivi il suo indirizzo, per esempio http://192.168.1.20:11434/v1. Guarda sempre la foto prima di stampare.")}
           </div>
         </div>
       )}

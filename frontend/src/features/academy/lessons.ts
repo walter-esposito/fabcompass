@@ -2404,7 +2404,7 @@ export const LESSONS: Lesson[] = [
       "In «Stampa un modello» c'è «Non hai il modello? Descrivilo». Scrivi cosa ti serve e l'IA lo disegna in OpenSCAD, un programma gratuito che crea i pezzi da un testo con le misure. Lo stesso c'è nel laser e nella CNC per i disegni 2D.",
       "Puoi scegliere chi disegna. Claude Code è il più preciso ma richiede un abbonamento Claude. L'«IA sul tuo PC» è gratuita e non manda niente su internet: funziona con Ollama, LM Studio, vLLM o llama.cpp.",
       "Con l'IA sul PC il modello scrive solo il disegno. FabCompass lo prova in OpenSCAD, controlla le misure, i fori e che le scritte stiano dentro il pezzo, e se qualcosa non va le rimanda l'errore da correggere.",
-      "Più il modello è grande, meglio disegna. Quelli piccoli (3-4 miliardi di parametri) vanno bene per forme semplici, ma spesso sbagliano incastri e dettagli. Quelli da 7-14 miliardi pensati per il codice vanno meglio, ma vogliono una scheda video con più memoria.",
+      "Più il modello è grande, meglio disegna. Quelli piccoli (3-4 miliardi di parametri) vanno bene solo per forme semplici e spesso sbagliano incastri e dettagli. Uno da 27-35 miliardi su una scheda video, anche su un altro PC di casa, nelle prove ha fatto bene 5 pezzi su 6. Guarda sempre la foto prima di stampare: anche i modelli grandi a volte sbagliano.",
       "Scrivi sempre tre cose: cosa ti serve, le misure che conosci e a cosa serve. «Una scatolina 60 × 40 × 25 mm con coperchio a incastro, per le viti» funziona molto meglio di «una scatola».",
       "Le misure in cima al file restano modificabili: con «Cambia le misure in FabCompass» cambi un numero senza richiederlo all'IA.",
     ],
