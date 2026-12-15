@@ -42,6 +42,13 @@ const THUMBS: Record<string, Record<string, string>> = {
     paralume: "fdm-paralume",
     snodato: "fdm-snodato",
     mappa: "fdm-mappa",
+    tessuto: "fdm-tessuto",
+    tulle: "fdm-tulle",
+    borsa: "fdm-borsa",
+    vestito: "fdm-vestito",
+    cintura: "fdm-cintura",
+    scarpa: "fdm-scarpa",
+    tenda: "fdm-tenda",
   },
   cnc: {
     scritta: "cnc-insegna",
