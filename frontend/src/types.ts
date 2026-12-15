@@ -174,8 +174,9 @@ export interface JobProcessOverrides {
   supports?: SupportsMode | null;
   enable_support?: boolean | null;
   support_type?: SupportType | null;
-  /** più colori che testine: pause per cambiare il filamento (altezza in mm) */
-  swaps?: { z: number; slot: number; message: string }[];
+  /** più colori che testine: pause per cambiare il filamento (altezza in mm);
+   * kind "pausa": pausa chiesta dal pezzo (stampa sul tulle) */
+  swaps?: { z: number; slot: number; message: string; kind?: "pausa" }[];
 }
 
 export interface Job {

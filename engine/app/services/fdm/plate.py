@@ -61,6 +61,9 @@ def from_idea(kind: str, params: Optional[dict], colors: Optional[List[str]] = N
     from . import signs3d
 
     m = signs3d.build(kind, params or {}, colors, multicolor, False)
+    if getattr(m, "pauses", None):
+        raise ValueError(f"«{label or signs3d.KINDS[kind]['label']}» si ferma a metà stampa (per esempio per "
+                         "stendere il tulle): va stampato da solo, dalla sua idea")
     parts = [(pt.name, m.colors[pt.color] if multicolor else m.colors[0], pt.mesh[0], pt.mesh[1])
              for pt in m.parts if len(pt.mesh[1])]
     if not parts:

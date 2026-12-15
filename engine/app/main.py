@@ -7034,6 +7034,9 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     overrides = await asyncio.to_thread(
         _with_presets, machine, ({"process_set": m.process_set} if m.process_set else None), None, body.filament_preset)
+    # pause chieste dal pezzo (stampa sul tulle): stesso meccanismo dei cambi filamento
+    swaps = list(swaps) + [{"z": pz["z"], "slot": 0, "message": pz["message"], "kind": "pausa"}
+                           for pz in (getattr(m, "pauses", None) or [])]
     if swaps:
         overrides = dict(overrides or {}, swaps=swaps)
     if getattr(m, "bridges_only", False):

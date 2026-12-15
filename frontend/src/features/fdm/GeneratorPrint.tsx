@@ -23,6 +23,48 @@ const FDM_CHECKLIST = [
   "Resto a guardare il primo strato: deve essere ben schiacciato e attaccato al piatto.",
 ];
 
+type Swap = NonNullable<FdmJob["process_overrides"]>["swaps"];
+
+/** Pause durante la stampa: cambi di filamento (più colori che testine) e
+ * pause chieste dal pezzo (stampa sul tulle). */
+function PauseNotice({ swaps }: { swaps?: Swap | null }) {
+  const { t } = useTranslation();
+  const all = swaps ?? [];
+  const pauses = all.filter((s) => s.kind === "pausa");
+  const changes = all.filter((s) => s.kind !== "pausa");
+  const fmt = (z: number) => z.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  return (
+    <>
+      {pauses.length > 0 && (
+        <div className="status-warn">
+          <strong>{t("La stampa si ferma da sola")}</strong>
+          <div className="small">
+            {t("A questa altezza l'ugello si alza di 1 cm e la stampante aspetta: stendi il tulle teso sopra i pezzetti, fissalo fuori dal disegno con nastro di carta o mollette, poi riprendi la stampa dallo schermo della stampante. Prepara il tulle prima di iniziare.")}
+          </div>
+          <ul>
+            {pauses.map((s, i) => (
+              <li key={i}>{t("a {{z}} mm: {{msg}}", { z: fmt(s.z), msg: t(s.message) })}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {changes.length > 0 && (
+        <div className="status-warn">
+          <strong>{t("Cambi di filamento durante la stampa")}</strong>
+          <div className="small">
+            {t("I colori sono più delle testine: a queste altezze la stampa si ferma da sola. Togli il filamento indicato, metti quello nuovo e riprendi la stampa dallo schermo della stampante.")}
+          </div>
+          <ul>
+            {changes.map((s, i) => (
+              <li key={i}>{t("a {{z}} mm: {{msg}}", { z: fmt(s.z), msg: s.message })}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function GeneratorPrint({
   ready,
   notReadyHint,
@@ -279,21 +321,7 @@ export default function GeneratorPrint({
                 <div className="status-ok">
                   {t("Il file è pronto: controlla l'anteprima, poi scaricalo o invialo alla stampante (passo {{n}}).", { n: step + 2 })}
                 </div>
-                {(job.process_overrides?.swaps ?? []).length > 0 && (
-                  <div className="status-warn">
-                    <strong>{t("Cambi di filamento durante la stampa")}</strong>
-                    <div className="small">
-                      {t("I colori sono più delle testine: a queste altezze la stampa si ferma da sola. Togli il filamento indicato, metti quello nuovo e riprendi la stampa dallo schermo della stampante.")}
-                    </div>
-                    <ul>
-                      {(job.process_overrides?.swaps ?? []).map((s, i) => (
-                        <li key={i}>
-                          {t("a {{z}} mm: {{msg}}", { z: s.z.toLocaleString(undefined, { maximumFractionDigits: 1 }), msg: s.message })}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                <PauseNotice swaps={job.process_overrides?.swaps} />
                 <FdmResultViewer preview={preview} jobId={job.id} machine={machine} colorHints={mixedPrep ? undefined : (colors ?? undefined)} />
                 <div className="gen-print-file">
                   <button className="btn btn-secondary" onClick={() => downloadText(gcode, `${baseName(job.name)}.gcode`)} disabled={!gcode}>
@@ -336,21 +364,7 @@ export default function GeneratorPrint({
           <button type="button" className="btn btn-primary gen-print-jump" onClick={() => goTo(runRef.current)}>
             {t("Scarica o invia alla stampante ↓")}
           </button>
-          {(job.process_overrides?.swaps ?? []).length > 0 && (
-            <div className="status-warn">
-              <strong>{t("Cambi di filamento durante la stampa")}</strong>
-              <div className="small">
-                {t("I colori sono più delle testine: a queste altezze la stampa si ferma da sola. Togli il filamento indicato, metti quello nuovo e riprendi la stampa dallo schermo della stampante.")}
-              </div>
-              <ul>
-                {(job.process_overrides?.swaps ?? []).map((s, i) => (
-                  <li key={i}>
-                    {t("a {{z}} mm: {{msg}}", { z: s.z.toLocaleString(undefined, { maximumFractionDigits: 1 }), msg: s.message })}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <PauseNotice swaps={job.process_overrides?.swaps} />
           <FdmResultViewer preview={preview} jobId={job.id} machine={machine} colorHints={mixedPrep ? undefined : (colors ?? undefined)} />
           <div ref={runRef} />
           <RunPanel

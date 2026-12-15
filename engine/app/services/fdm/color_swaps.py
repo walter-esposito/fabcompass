@@ -62,30 +62,71 @@ def plan(ranges: Dict[int, Tuple[float, float]], slots: int, gap: float = GAP_MM
     return slot_of, swaps
 
 
+LIFT_MM = 10.0        # pausa per stendere qualcosa sul piatto (tulle): l'ugello si alza
+
+
+def _layer_z(ln: str) -> Optional[float]:
+    """Altezza del nuovo strato: «;Z:0.6» (OrcaSlicer) o «; Z_HEIGHT: 0.6»
+    (profili Bambu, che non scrivono «;Z:»)."""
+    if ln.startswith(";Z:"):
+        s = ln[3:]
+    elif ln.startswith("; Z_HEIGHT:"):
+        s = ln[11:]
+    else:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
 def insert_pauses(gcode_path: str, swaps: List[dict], pause_cmd: str, messages: List[str]) -> int:
     """Mette la pausa all'inizio del primo strato che arriva sopra l'altezza
-    di ogni cambio. Ritorna quante pause ha inserito."""
+    di ogni cambio. Ritorna quante pause ha inserito. Le pause di tipo
+    «pausa» (stampa sul tulle) alzano l'ugello di LIFT_MM prima di fermarsi
+    e lo riportano giù alla ripresa (Z assoluta, come nel G-code dello slicer)."""
+    import re
     from pathlib import Path
     p = Path(gcode_path)
     lines = p.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
     todo = sorted(zip(swaps, messages), key=lambda sm: sm[0]["z"])
-    out, k, done = [], 0, 0
-    for ln in lines:
+    retract = re.compile(r"^G1 E-[\d.]+( F[\d.]+)?\s*$")
+    out: List[str] = []
+    k, done, i = 0, 0, 0
+    while i < len(lines):
+        ln = lines[i]
         out.append(ln)
-        if k < len(todo) and ln.startswith(";Z:"):
-            try:
-                z = float(ln[3:])
-            except ValueError:
-                continue
-            while k < len(todo) and z > todo[k][0]["z"] + 1e-3:
-                msg = todo[k][1]
-                out.append("; ORCAFORGE CAMBIO FILAMENTO\n")
-                out.append(f"M117 {msg[:60]}\n")
-                for c in (pause_cmd or "M600").replace("\\n", "\n").splitlines():
-                    if c.strip():
-                        out.append(c.strip() + "\n")
-                k += 1
-                done += 1
+        i += 1
+        z = _layer_z(ln) if k < len(todo) else None
+        if z is None:
+            continue
+        block: List[str] = []
+        lift = False
+        while k < len(todo) and z > todo[k][0]["z"] + 1e-3:
+            sw, msg = todo[k]
+            lift = lift or sw.get("kind") == "pausa"
+            block.append("; ORCAFORGE PAUSA\n" if sw.get("kind") == "pausa" else "; ORCAFORGE CAMBIO FILAMENTO\n")
+            block.append(f"M117 {msg[:60]}\n")
+            if sw.get("kind") == "pausa":
+                block.append(f"G1 Z{sw['z'] + LIFT_MM:.2f} F600\n")
+            for c in (pause_cmd or "M600").replace("\\n", "\n").splitlines():
+                if c.strip():
+                    block.append(c.strip() + "\n")
+            if sw.get("kind") == "pausa":
+                block.append(f"G1 Z{sw['z']:.2f} F600\n")
+            k += 1
+            done += 1
+        if lift:
+            # l'ugello resta fermo a lungo: prima il ritiro del filamento che lo
+            # slicer fa al cambio di strato (se arriva entro poche righe)
+            for j in range(i, min(i + 12, len(lines))):
+                if retract.match(lines[j]):
+                    out.extend(lines[i:j + 1])
+                    i = j + 1
+                    break
+                if lines[j].startswith(("G0 X", "G1 X", "G2", "G3")) or _layer_z(lines[j]) is not None:
+                    break
+        out.extend(block)
     p.write_text("".join(out), encoding="utf-8")
     return done
 

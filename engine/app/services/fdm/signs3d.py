@@ -530,6 +530,8 @@ class Model:
     edit_frame: Optional[dict] = None
     # dati in più per l'interfaccia (pupazzetto: filamento di ogni parte)
     extra: Optional[dict] = None
+    # pause a metà stampa chieste dal pezzo (stampa sul tulle): [{z, message}]
+    pauses: List[dict] = field(default_factory=list)
 
 
 def view_png(model: "Model", max_px: int = 900) -> bytes:
@@ -1449,3 +1451,4 @@ from . import photo_object  # noqa: E402,F401
 from . import makers3d  # noqa: E402,F401
 from . import workshop3d  # noqa: E402,F401
 from . import fabric3d  # noqa: E402,F401
+from . import tulle3d  # noqa: E402,F401
