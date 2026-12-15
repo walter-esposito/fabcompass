@@ -6811,6 +6811,31 @@ def _retro_swaps(body: RetroIn, model: "signs3d.Model", machine) -> tuple:
     return model, [{"z": s["z"], "slot": s["slot"], "message": msg} for s, msg in zip(swaps, msgs)]
 
 
+def _retro_fits(body: RetroIn, model: "signs3d.Model", machine) -> None:
+    """Il pezzo sta sul piatto? Meglio dirlo in chiaro che lasciare
+    l'errore di OrcaSlicer («No object is fully inside the print volume»)."""
+    if body.copies != 1:
+        return
+    b = machine.bed
+    g = (lambda k: b.get(k)) if isinstance(b, dict) else (lambda k: getattr(b, k, None))
+    try:
+        bx, by = float(g("x") or 0), float(g("y") or 0)
+    except (TypeError, ValueError):
+        return
+    w, d = float(model.width), float(model.depth)
+    if bx <= 0 or by <= 0 or (w <= bx + 0.5 and d <= by + 0.5):
+        return
+    msg = (f"Il pezzo occupa {w:.0f} × {d:.0f} mm e il piatto della {machine.name} è "
+           f"{bx:.0f} × {by:.0f} mm: ")
+    if "pieces" in (body.params or {}) or body.kind == "borsa":
+        msg += "scegli in «Pezzi da stampare» un pezzo alla volta, oppure rimpicciolisci la borsa."
+    elif w <= by + 0.5 and d <= bx + 0.5:
+        msg += "giralo di 90° (scambia larghezza e altezza) oppure rimpiccioliscilo."
+    else:
+        msg += "rimpiccioliscilo, oppure scaricalo e dividilo con «Dividi un modello grande»."
+    raise ValueError(msg)
+
+
 def _retro_3mf(body: RetroIn, model: "signs3d.Model") -> bytes:
     objs = [(pt.name, pt.color, pt.mesh[0].tolist(), pt.mesh[1].tolist())
             for pt in model.parts if len(pt.mesh[1])]
@@ -7028,6 +7053,7 @@ async def create_fdm_retro_job(body: RetroJobIn) -> dict:
         raise HTTPException(status_code=404, detail=f"{machine.name} non e' una stampante FDM")
     try:
         m = await asyncio.to_thread(_retro_build, body, False)
+        _retro_fits(body, m, machine)
         m, swaps = await asyncio.to_thread(_retro_swaps, body, m, machine)
         data = await asyncio.to_thread(_retro_3mf, body, m)
     except ValueError as exc:

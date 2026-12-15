@@ -261,6 +261,19 @@ def fdm_retro(kind: str, params: dict, az=-32, el=34, glow=False) -> Image.Image
     return render3d(parts, az, el, glow)
 
 
+def fdm_bag(params: dict, az=-32, el=34) -> Image.Image:
+    """Borsa montata (non i pannelli stesi sul piatto)."""
+    from app.services.fdm import bag3d, signs3d
+    from app.services.fdm.parametric3d import _from_mf
+    p = signs3d.parse_params("borsa", params)
+    cols = [c for _l, c in signs3d.KINDS["borsa"]["colors"]]
+    parts = []
+    for _n, c, m in bag3d.assembled(p):
+        v, f = _from_mf(m)
+        parts.append((v[f], hexrgb(cols[c])))
+    return render3d(parts, az, el)
+
+
 def fdm_two(ep: str, body: dict, base: str, feat: str, az=-25, el=40) -> Image.Image:
     r = client.post(f"/api/fdm/{ep}/preview", json=body)
     r.raise_for_status()
@@ -649,6 +662,8 @@ def main() -> None:
         "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
         "fdm-tessuto": F("tessuto", {"width": 70, "height": 70, "colors": "due"}, az=-30, el=40),
         "fdm-tulle": F("tulle", {"pattern": "squame", "width": 70, "height": 60}, az=-25, el=55),
+        "fdm-borsa": lambda: place(fdm_bag({"width": 170, "height": 120, "depth": 60, "handles": "manici"},
+                                           az=-35, el=25), "fdm"),
         "laser-ingranaggi": Lz("ingranaggi", {}),
         "laser-orologio": Lz("orologio", {"size": 160, "style": "romani"}),
         "laser-polso": Lz("polso", {"decor": "raggi", "decor_step": "largo", "style": "romani"}, material="alluminio_anod"),
