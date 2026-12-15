@@ -6074,8 +6074,10 @@ def _flat_bed(area: str):
 @app.get("/api/claude/status")
 def claude_status() -> dict:
     from .services import claude_runner, claude_workspace, openscad
+    from .services import local_agent
     d = claude_workspace.folder(EXPORT_DIR)
     return {"claude": claude_runner.find_claude(), "logged_in": claude_runner.logged_in(),
+            "ai": local_agent.public_prefs(),
             "openscad": openscad.find(), "openscad_url": openscad.DOWNLOAD_URL,
             "folder": str(d), "workspace": (d / claude_workspace.FILE).exists()}
 
@@ -6123,9 +6125,79 @@ def claude_login() -> dict:
     return {"ok": True}
 
 
+async def _local_ai_ask(body: ClaudeAskIn, request: Request) -> dict:
+    """La stessa chat con un'IA locale (Ollama, LM Studio, vLLM…):
+    services/local_agent.py. Il modello scrive il codice OpenSCAD, il resto
+    lo fa FabCompass."""
+    from .services import claude_workspace, local_agent, openscad
+    if body.area not in ("fdm", "laser", "cnc"):
+        raise HTTPException(status_code=422, detail="area non valida")
+    d = claude_workspace.folder(EXPORT_DIR, body.area)
+    d.mkdir(parents=True, exist_ok=True)
+    presets: dict = {}
+    bed = None
+    if body.area == "fdm":
+        ids = [i for i in body.machine_ids if i in MACHINES and MACHINES[i].process == Process.FDM]
+        ids = ids or [m for m in ("snapmaker_u1", "fdm_generic") if m in MACHINES]
+        machines = [MACHINES[i].model_dump() for i in ids]
+        for i in ids:
+            try:
+                presets[i] = (await asyncio.to_thread(_fdm_presets, MACHINES[i])).get("process") or []
+            except Exception:
+                presets[i] = []
+    else:
+        machines = _flat_machines(body.area)
+        bed = _flat_bed(body.area)
+    system = local_agent.system_prompt(body.area, machines, presets)
+    try:
+        return await asyncio.to_thread(local_agent.start, body.prompt, d, _engine_url(request), system,
+                                       body.session, openscad.find(), body.area, machines, presets, bed)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class AiSettingsIn(BaseModel):
+    provider: Optional[str] = None
+    url: Optional[str] = None
+    model: Optional[str] = None
+    api_key: Optional[str] = None
+
+
+@app.get("/api/ai/settings")
+def ai_settings() -> dict:
+    from .services import local_agent
+    return local_agent.public_prefs()
+
+
+@app.post("/api/ai/settings")
+def ai_settings_save(body: AiSettingsIn) -> dict:
+    from .services import local_agent
+    try:
+        return local_agent.save_prefs(body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/ai/models")
+async def ai_models(url: Optional[str] = None) -> dict:
+    """I modelli del server locale (per scegliere quello giusto)."""
+    from .services import local_agent
+    p = local_agent.load_prefs()
+    u = (url or p["url"]).strip()
+    if not re.fullmatch(r"https?://[A-Za-z0-9.\-:\[\]]+(/[A-Za-z0-9._~\-/]*)?", u):
+        raise HTTPException(status_code=422, detail="indirizzo non valido")
+    try:
+        models = await asyncio.to_thread(local_agent.list_models, u, p["api_key"])
+    except local_agent.LocalAIError as exc:
+        return {"ok": False, "models": [], "error": str(exc)}
+    return {"ok": True, "models": models, "error": None}
+
+
 @app.post("/api/claude/ask")
 async def claude_ask(body: ClaudeAskIn, request: Request) -> dict:
-    from .services import claude_runner, claude_workspace, openscad
+    from .services import claude_runner, claude_workspace, local_agent, openscad
+    if local_agent.load_prefs()["provider"] == "local":
+        return await _local_ai_ask(body, request)
     if body.area in ("laser", "cnc"):
         d = claude_workspace.folder(EXPORT_DIR, body.area)
         text = claude_workspace.build_flat(body.area, _flat_machines(body.area), _engine_url(request),

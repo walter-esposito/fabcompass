@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type ClaudeArea, type ClaudeRun } from "../../api/client";
 import type { FdmMachine } from "./types";
+import AiChoice from "./AiChoice";
 
 // «Descrivi il pezzo e lo disegna Claude» (2026-11-29, richiesta dell'utente:
 // chi non è esperto non deve aprire un terminale). FabCompass avvia Claude
@@ -39,6 +40,17 @@ const FOOTER: Record<ClaudeArea, string> = {
   fdm: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Pezzi su misura» e non manda mai in stampa: la stampa la avvii tu.",
   laser: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Disegni laser» e non comanda mai il laser: potenza, velocità e avvio li scegli tu nei passi.",
   cnc: "Usa il tuo abbonamento Claude. Claude lavora solo nella cartella «Disegni CNC» e non comanda mai la fresatrice: frese, profondità e avvio li scegli tu nei passi.",
+};
+// con l'IA sul PC (AiChoice, 2026-12-15)
+const INTRO_LOCAL: Record<ClaudeArea, string> = {
+  fdm: "Scrivi cosa ti serve, con le misure che conosci e a cosa serve. L'IA sul tuo PC lo disegna, FabCompass lo controlla e prepara la stampa.",
+  laser: "Scrivi cosa vuoi tagliare o incidere, con le misure e il materiale. L'IA sul tuo PC fa il disegno, FabCompass lo controlla (rosso = taglio, blu = incisione) e lo usi qui con un clic.",
+  cnc: "Scrivi il pezzo da fresare, con le misure, il materiale e lo spessore. L'IA sul tuo PC fa il disegno, FabCompass lo controlla (rosso = ritaglio, blu = incisione) e lo usi qui con un clic.",
+};
+const FOOTER_LOCAL: Record<ClaudeArea, string> = {
+  fdm: "L'IA gira sul tuo PC: niente abbonamento e niente dati che escono. Lavora solo nella cartella «Pezzi su misura» e non manda mai in stampa: la stampa la avvii tu.",
+  laser: "L'IA gira sul tuo PC: niente abbonamento e niente dati che escono. Lavora solo nella cartella «Disegni laser» e non comanda mai il laser.",
+  cnc: "L'IA gira sul tuo PC: niente abbonamento e niente dati che escono. Lavora solo nella cartella «Disegni CNC» e non comanda mai la fresatrice.",
 };
 const POLL_MS = 1000;
 
@@ -164,7 +176,8 @@ export default function ClaudeChat({
     setErr("");
   }
 
-  const missing = status && (!status.claude || !status.openscad);
+  const local = status?.ai?.provider === "local";
+  const missing = status && (!status.openscad || (local ? !status.ai?.model : !status.claude));
   const all = [...history, ...(run ? [run] : [])];
   const job = run?.job_info?.[run.job_info.length - 1];
   const scad = run?.scad?.[0];
@@ -176,10 +189,12 @@ export default function ClaudeChat({
   return (
     <div className="claude-chat">
       <div className="muted small">
-        {t(INTRO[area])}
+        {t(status?.ai?.provider === "local" ? INTRO_LOCAL[area] : INTRO[area])}
       </div>
 
-      {status && !status.claude && (
+      <AiChoice onChange={() => void loadStatus()} />
+
+      {status && !local && !status.claude && (
         <div className="hint-warn small">
           {t("Serve Claude Code, che richiede un abbonamento Claude a pagamento (Pro o superiore):")}{" "}
           <a href="https://claude.com/product/claude-code" target="_blank" rel="noreferrer">
@@ -203,7 +218,7 @@ export default function ClaudeChat({
           </button>
         </div>
       )}
-      {status?.claude && (!status.logged_in || notLogged) && (
+      {status?.claude && !local && (!status.logged_in || notLogged) && (
         <div className="hint-warn small">
           {t("La prima volta Claude Code chiede l'accesso al tuo account Claude: premi il pulsante, si apre una finestra, segui le istruzioni nel browser e poi chiudila.")}{" "}
           <button type="button" className="btn btn-secondary" onClick={() => void api.claudeLogin().then(() => window.setTimeout(loadStatus, 15000))}>
@@ -223,7 +238,7 @@ export default function ClaudeChat({
           )}
           {running && (
             <div className="claude-ev claude-ev-wait">
-              <span className="busy-spin busy-spin-sm" aria-hidden="true" /> {t("Claude sta lavorando… ({{s}} s)", { s: secs })}
+              <span className="busy-spin busy-spin-sm" aria-hidden="true" /> {run?.provider === "local" ? t("L'IA locale sta lavorando… ({{s}} s)", { s: secs }) : t("Claude sta lavorando… ({{s}} s)", { s: secs })}
             </div>
           )}
           {run?.phase === "error" && <div className="status-err small">{run.error}</div>}
@@ -235,7 +250,7 @@ export default function ClaudeChat({
         <figure className="claude-img">
           <img src={`${api.claudeFileUrl(image, area)}&v=${encodeURIComponent(String(run?.events.length ?? 0))}`} alt="" />
           <figcaption className="muted small">
-            {area === "fdm" ? t("La foto del pezzo fatta da Claude per controllarlo") : t("Il disegno come lo vedrà la macchina: rosso = taglio, blu = incisione")}
+            {area === "fdm" ? (run?.provider === "local" ? t("La foto del pezzo fatta da FabCompass") : t("La foto del pezzo fatta da Claude per controllarlo")) : t("Il disegno come lo vedrà la macchina: rosso = taglio, blu = incisione")}
           </figcaption>
         </figure>
       )}
@@ -287,7 +302,7 @@ export default function ClaudeChat({
           value={text}
           maxLength={4000}
           disabled={running || !!missing}
-          placeholder={all.length ? t("Rispondi a Claude o chiedi una modifica…") : area === "fdm" ? t("Descrivi il pezzo che ti serve…") : t("Descrivi il disegno che ti serve…")}
+          placeholder={all.length ? (local ? t("Rispondi all'IA o chiedi una modifica…") : t("Rispondi a Claude o chiedi una modifica…")) : area === "fdm" ? t("Descrivi il pezzo che ti serve…") : t("Descrivi il disegno che ti serve…")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(text);
@@ -312,7 +327,7 @@ export default function ClaudeChat({
       </div>
       {err && <div className="status-err small">{err}</div>}
       <div className="muted small">
-        {t(FOOTER[area])}
+        {t(local ? FOOTER_LOCAL[area] : FOOTER[area])}
       </div>
     </div>
   );

@@ -95,18 +95,18 @@ export default function FirstRun() {
         },
         {
           name: "OpenSCAD",
-          need: "Facoltativo (gratuito): per i modelli con le misure modificabili e per far disegnare i pezzi a Claude.",
+          need: "Facoltativo (gratuito): per i modelli con le misure modificabili e per far disegnare i pezzi all'IA.",
           path: st.openscad,
           url: st.openscad_url,
           how: "Scarica la versione per Windows (Installer) e installala lasciando la cartella proposta.",
         },
         {
           name: "Claude Code",
-          need: "Facoltativo: descrivi a parole il pezzo o il disegno e Claude lo prepara. Richiede un abbonamento Claude a pagamento (Pro o superiore).",
+          need: "Facoltativo: descrivi a parole il pezzo o il disegno e Claude lo prepara. Richiede un abbonamento Claude a pagamento (Pro o superiore). In alternativa, gratis: un'IA sul tuo PC con Ollama o LM Studio, da scegliere nella chat.",
           path: st.claude,
           url: st.claude_url,
           how: "Segui le istruzioni per Windows sul sito; poi, la prima volta, FabCompass ti fa fare l'accesso.",
-          extra: st.claude && !st.claude_logged_in ? "Installato, ma manca l'accesso: lo fai la prima volta che lo usi da «Descrivilo e lo disegna Claude»." : undefined,
+          extra: st.claude && !st.claude_logged_in ? "Installato, ma manca l'accesso: lo fai la prima volta che lo usi da «Descrivilo e lo disegna l'IA»." : undefined,
         },
       ]
     : [];

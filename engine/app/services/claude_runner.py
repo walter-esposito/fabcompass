@@ -281,7 +281,10 @@ def stop(rid: str) -> dict:
     if not run:
         raise KeyError(rid)
     proc = run["_proc"]
-    if run["phase"] == "running":
+    if run["phase"] == "running" and proc is None:   # IA locale (local_agent.py)
+        run["phase"] = "stopped"
+        run["_cancel"].set()
+    elif run["phase"] == "running":
         run["phase"] = "stopped"
         if sys.platform == "win32":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,

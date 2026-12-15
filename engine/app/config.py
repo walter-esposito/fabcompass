@@ -22,6 +22,8 @@ USER_MACHINES_DIR = DATA_DIR / "machines"
 CALIBRATIONS_PATH = DATA_DIR / "calibrations.json"
 # Scelte FDM per stampante (services/fdm/purge.py): {machine_id: {"purge": ...}}
 FDM_PREFS_PATH = DATA_DIR / "fdm_prefs.json"
+# quale IA disegna i pezzi su misura: Claude Code o un server locale (2026-12-15)
+AI_PREFS_PATH = DATA_DIR / "ai_assistant.json"
 # Colori sul metallo del laser MOPA (laser/metal_color.py): {machine_id: {grid, colors}}
 LASER_COLORS_PATH = DATA_DIR / "laser_colors.json"
 # Le macchine dell'utente mostrate in Profili (services/my_machines.py)

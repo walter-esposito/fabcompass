@@ -1112,6 +1112,30 @@
   opacity: 0.8;
 }
 
+/* Chi disegna: Claude Code o IA sul PC (AiChoice, 2026-12-15) */
+.ai-choice {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 0.4rem 0.6rem;
+}
+.ai-choice > summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.ai-choice[open] > summary {
+  margin-bottom: 0.5rem;
+}
+.ai-choice-local {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.ai-choice-local input,
+.ai-choice-local select {
+  width: 100%;
+  max-width: 28rem;
+}
+
 /* Pupazzetto da foto: com'è la persona (ImageAssist, 2026-12-01) */
 .fig-details {
   display: grid;

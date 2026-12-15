@@ -103,7 +103,7 @@ export default function ClaudeWorkspace({
 
   return (
     <details className="claude-ws">
-      <summary>{t("Non hai il modello? Descrivilo e lo disegna Claude")}</summary>
+      <summary>{t("Non hai il modello? Descrivilo e lo disegna l'IA")}</summary>
       <ClaudeChat machines={machines} onJob={onJob} onScad={onScad} />
       <details className="claude-expert">
         <summary>{t("Per esperti: le stampanti nel CLAUDE.md e Claude Code dal terminale")}</summary>

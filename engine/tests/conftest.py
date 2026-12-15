@@ -15,6 +15,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CALIBRATIONS_PATH", tmp_path / "calibrations.json")
     monkeypatch.setattr(config, "READINESS_PATH", tmp_path / "readiness.json")
     monkeypatch.setattr(config, "FDM_PREFS_PATH", tmp_path / "fdm_prefs.json")
+    monkeypatch.setattr(config, "AI_PREFS_PATH", tmp_path / "ai_assistant.json")
     # libreria vinish.dev: nei test niente rete (indice vuoto, i suoi test
     # ne mettono uno finto)
     from app.services.sites import vinish as _vinish

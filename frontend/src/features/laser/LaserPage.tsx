@@ -356,7 +356,7 @@ export default function LaserPage() {
             }}
           />
           <details className="img2lines claude-draw">
-            <summary>{t("Non hai il disegno? Descrivilo e lo disegna Claude")}</summary>
+            <summary>{t("Non hai il disegno? Descrivilo e lo disegna l'IA")}</summary>
             <ClaudeChat
               area="laser"
               onDrawing={(f) => {

@@ -1091,9 +1091,15 @@ export const api = {
   // Claude Code dentro FabCompass: chat «Descrivi il pezzo» (2026-11-29)
   setup: () => http<SetupStatus>("/api/setup"),
   claudeStatus: () =>
-    http<{ claude: string | null; logged_in: boolean; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
+    http<{ claude: string | null; logged_in: boolean; ai?: AiSettings; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
       "/api/claude/status",
     ),
+  // la stessa chat con un'IA locale: Ollama, LM Studio, vLLM… (2026-12-15)
+  aiSettings: () => http<AiSettings>("/api/ai/settings"),
+  setAiSettings: (v: { provider?: "claude" | "local"; url?: string; model?: string; api_key?: string }) =>
+    http<AiSettings>("/api/ai/settings", { method: "POST", body: JSON.stringify(v) }),
+  aiModels: (url: string) =>
+    http<{ ok: boolean; models: string[]; error: string | null }>(`/api/ai/models?url=${encodeURIComponent(url)}`),
   claudeLogin: () => http<{ ok: boolean }>("/api/claude/login", { method: "POST" }),
   claudeAsk: (prompt: string, session: string | null, machineIds: string[], area: ClaudeArea = "fdm") =>
     http<ClaudeRun>("/api/claude/ask", {
@@ -3081,6 +3087,14 @@ export type SetupStatus = {
   claude_url: string;
 };
 
+export interface AiSettings {
+  provider: "claude" | "local";
+  url: string;
+  model: string;
+  has_key: boolean;
+  servers: { name: string; url: string }[];
+}
+
 export type ClaudeArea = "fdm" | "laser" | "cnc";
 export interface ClaudeRun {
   area?: ClaudeArea;
@@ -3093,6 +3107,8 @@ export interface ClaudeRun {
   started: number;
   error: string | null;
   cost: number | null;
+  provider?: "local";
+  model?: string;
   images?: string[];
   scad?: string[];
   job_info?: { id: string; status: string; name: string; error: string | null }[];
