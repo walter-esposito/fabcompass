@@ -154,6 +154,8 @@ def view_of(items, cell: float) -> np.ndarray:
 
 
 def build_cintura(p: dict, colors: List[str], preview: bool) -> S.Model:
+    if p.get("tipo") == "arrotolata":
+        return build_arrotolata(p, colors)
     ctx = _Ctx(0)
     if p["what"] == "prova":
         k = belt_k(p["material"], float(p.get("hole") or 0))
@@ -194,6 +196,63 @@ def build_cintura(p: dict, colors: List[str], preview: bool) -> S.Model:
                   sizes={"piatti": float(len(plates)), "maglie": float(n), "lunghezza_mm": length})
 
 
+def build_arrotolata(p: dict, colors: List[str]) -> S.Model:
+    """Cintura in un pezzo: in piedi, arrotolata a spirale, cerniere stampate già unite."""
+    from . import beltroll3d as RB
+    two = p["colors"] == "due" and p["what"] == "cintura"
+    if p["what"] == "prova":
+        items = RB.straight_test(p)
+        notes = [
+            "Prova della cerniera stampata già unita: tre maglie dritte, meno di un'ora.",
+            "Appena finita, senza staccarla, piega le maglie avanti e indietro: devono girare. Se sono "
+            "incollate aumenta «Gioco della cerniera» di 0,1 mm; se ballano troppo abbassalo.",
+        ]
+        n = 3
+    else:
+        chained, n, length = RB.chain(p)
+        side = BEDS[p["bed"]] - 10
+        items = RB.fit(chained, side)
+        if items is None:
+            b = np.array([m.bounding_box() for _n, m in chained])
+            big = max(b[:, 3].max() - b[:, 0].min(), b[:, 4].max() - b[:, 1].min())
+            raise ValueError(f"Arrotolata, questa cintura è larga circa {big / 10:.0f} cm e non sta sul piatto da "
+                             f"{p['bed']} cm: scegli un piatto più grande oppure «Maglie con perni», che si "
+                             "stampa a pezzi su più piatti.")
+        notes = _roll_notes(p, n, length)
+    parts = [Part(nm, (i % 2) if two else 0, _from_mf(m)) for i, (nm, m) in enumerate(items)]
+    shown = [(nm, (i % 2) if two else 0, m) for i, (nm, m) in enumerate(items)]
+    span = max(float(np.ptp([m.bounding_box()[0::3] for _n, _c, m in shown])), 50.0)
+    return _model(parts, colors, ["Cintura", "Secondo colore"], notes, view_of(shown, max(0.2, span / 900)),
+                  process_set=dict(RB.PROCESS), bridges_only=True,
+                  sizes={"piatti": 1.0, "maglie": float(n)})
+
+
+def _roll_notes(p, n, length) -> List[str]:
+    from . import beltroll3d as RB
+    out = [
+        f"Cintura per {float(p['waist']):.0f} cm di vita: fibbia e {n} maglie, lunga {length / 10:.0f} cm, "
+        "stampata in un pezzo solo, in piedi e arrotolata: esce già unita, niente da montare.",
+        "Le cerniere sono stampate una dentro l'altra con un filo d'aria: NON usare supporti (sono già spenti) e "
+        "lascia la compensazione del piede d'elefante che metto io (0,15 mm), così il primo strato non le salda.",
+        "Appena finita, prima di staccarla, piega ogni cerniera avanti e indietro con decisione: si sbloccano "
+        "con un piccolo «clic». Poi srotolala.",
+        "Il primo strato deve essere perfetto: fai prima la «Prova della cerniera» (tre maglie, meno di un'ora).",
+        f"Chiusura: il piolo della fibbia (verso il corpo) entra in uno dei {RB.TAIL_HOLES} fori in punta, un "
+        f"foro ogni {RB.PITCH / 10:.1f} cm".replace(".", ",") + ".",
+        "Più forte a trazione delle maglie con perni: le maglie tirano lungo le linee di stampa e ogni perno, "
+        "largo 5 mm, è tenuto da tre dischi.",
+        "Non si accorcia togliendo maglie: se è troppo lunga ristampala con il giro vita giusto.",
+    ]
+    if p["material"] == "tpu":
+        out.append("TPU: le cerniere stampate unite in TPU sono difficili (il TPU si appiccica); ho messo più gioco. "
+                   "Fai prima la prova.")
+    elif p["material"] == "pla":
+        out.append("PLA: va bene, ma al caldo (auto al sole) si deforma: per l'estate meglio PETG.")
+    else:
+        out.append("PETG: il più robusto per l'uso di tutti i giorni.")
+    return out
+
+
 def _notes(p, n, length, plates, sel) -> List[str]:
     out = [f"Cintura per {float(p['waist']):.0f} cm di vita: fibbia e {n} maglie, lunga {length / 10:.0f} cm, "
            f"{len(plates)} piatti.",
@@ -220,8 +279,11 @@ def _notes(p, n, length, plates, sel) -> List[str]:
 
 
 FIELDS = [
+    _choice("tipo", "Come è fatta", "perni",
+            [("perni", "Maglie unite con perni di filamento (su più piatti)"),
+             ("arrotolata", "Arrotolata, stampata in un pezzo (cerniere già unite)")]),
     _choice("what", "Cosa stampare", "cintura",
-            [("cintura", "La cintura"), ("prova", "Prova della cerniera (due maglie)")]),
+            [("cintura", "La cintura"), ("prova", "Prova della cerniera")]),
     _choice("material", "Filamento", "petg", [("petg", "PETG (consigliato)"), ("pla", "PLA"), ("tpu", "TPU (morbido)")]),
     _f("waist", "Giro vita dove la porti (cm)", "number", 90, min=50, max=160, step=1, show_if={"what": ["cintura"]}),
     _choice("width", "Altezza della cintura", "35",
@@ -233,15 +295,18 @@ FIELDS = [
              ("25", "25 cm (A1, P1S, X1, MK4)"), ("27", "27 cm (Snapmaker U1)"), ("35", "35 cm")],
             show_if={"what": ["cintura"]}),
     _f("plate", "Piatto da stampare (0 = vedi tutti)", "number", 0, min=0, max=50, step=1,
-       show_if={"what": ["cintura"]}),
-    _f("hole", "Foro del perno (mm, 0 = di serie)", "number", 0, min=0, max=3, step=0.05, advanced=True),
+       show_if={"what": ["cintura"], "tipo": ["perni"]}),
+    _f("hole", "Foro del perno (mm, 0 = di serie)", "number", 0, min=0, max=3, step=0.05, advanced=True,
+       show_if={"tipo": ["perni"]}),
+    _f("gap", "Gioco della cerniera (mm, 0 = di serie)", "number", 0, min=0, max=1.2, step=0.05, advanced=True,
+       show_if={"tipo": ["arrotolata"]}),
 ]
 
 KINDS = {
     "cintura": {
         "label": "Cintura a maglie", "group": "Moda e tessuti",
-        "desc": "Una cintura di maglie unite da perni di filamento, con fibbia a piolo: si regola col foro e "
-                "si accorcia togliendo maglie. In PETG, PLA o TPU, anche a due colori.",
+        "desc": "Una cintura di maglie con fibbia a piolo, in PETG, PLA o TPU, anche a due colori: a pezzi uniti "
+                "da perni di filamento, oppure arrotolata e stampata in un pezzo solo con le cerniere già unite.",
         "colors": [("Cintura", "#3b3b3b"), ("Secondo colore", "#b08d57")],
         "fields": FIELDS,
     },
