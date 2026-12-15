@@ -130,6 +130,8 @@ def anchors(style: str, poly: List[Pt], eu: float, left: bool) -> Tuple[List[Anc
         out += [a, b, c, e]
         straps += [{"name": "Fascia sulle dita", "w": 25.0, "span": d, "h": 0.11 * FL},
                    {"name": "Fascia sul collo del piede", "w": 30.0, "span": d2, "h": 0.21 * FL}]
+    elif style == "chiusa":
+        pass                                # scarpa chiusa: la tomaia è stampata con la suola
     else:  # infradito
         a, b, _d = side_pair(0.60, 14.0)
         gx0, gx1 = edge_x(poly, 0.82 * SL)
@@ -192,6 +194,62 @@ def sole_solid(eu: float, wide: bool, left: bool, style: str, tread: str):
     return mf.Manifold.batch_boolean([sole] + pillars, mf.OpType.Add), poly
 
 
+# scarpa chiusa (sabot / mocassino): tomaia stampata sopra la suola
+WALL = 2.0               # spessore delle pareti dritte
+ROOF_WALL = 3.2          # sul tetto inclinato (spessore vero ~1,8 mm)
+SIDE_H = 16.0            # pareti dritte prima che la punta si chiuda
+ROOF_K = math.tan(math.radians(55))     # la punta rientra a 55° dalla verticale
+DZ = 0.25
+OPEN_T = 0.60            # dove comincia l'apertura (frazione della suola dal tallone)
+
+
+def _collar(y: float, SL: float) -> float:
+    """Altezza delle pareti dietro (sopra la suola), dal tallone all'apertura."""
+    pts = [(0.0, 42.0), (0.12, 40.0), (0.30, 30.0), (0.48, 20.0), (OPEN_T, SIDE_H)]
+    t = y / SL
+    for (t0, h0), (t1, h1) in zip(pts, pts[1:]):
+        if t <= t1:
+            return h0 + (h1 - h0) * (t - t0) / (t1 - t0) if t1 > t0 else h1
+    return SIDE_H
+
+
+def upper_solid(poly: List[Pt], eu: float):
+    """Tomaia: pareti dritte tutto intorno, punta chiusa a tetto (55°),
+    dietro tallone e fianchi dritti con l'apertura a U."""
+    mf = _mf()
+    SL = foot_length(eu) + 12.0
+    O = mf.CrossSection([poly]).offset(-0.3, mf.JoinType.Round)
+    slabs, h = [], 0.0
+    while True:
+        out = O.offset(-max(0.0, (h - SIDE_H) * ROOF_K), mf.JoinType.Round) if h > SIDE_H else O
+        if out.area() < 1.0:
+            break
+        inn = O.offset(-max(WALL, (h - SIDE_H) * ROOF_K + ROOF_WALL), mf.JoinType.Round)
+        ring = out - inn if inn.area() > 0 else out
+        slabs.append(ring.extrude(DZ + 0.01).translate((0, 0, SOLE_T + h)))
+        h += DZ
+    cap = mf.Manifold.batch_boolean(slabs, mf.OpType.Add)
+    b = O.bounds()
+    y_open = OPEN_T * SL
+    big = 400.0
+    # dietro l'apertura: via tutto sopra SIDE_H, poi pareti dritte fino al colletto
+    back = mf.Manifold.cube((big, y_open - b[1] + 10, big)).translate((-big / 2, b[1] - 10, SOLE_T + SIDE_H))
+    cap = cap - back
+    prof = [(b[1] - 10, 0.0)] + [(y, _collar(y, SL)) for y in np.linspace(b[1], y_open, 30)] + [(y_open, 0.0)]
+    side = mf.CrossSection([[(y, z) for y, z in reversed(prof)]])    # antiorario
+    collar = side.extrude(big).rotate((90, 0, 90)).translate((-big / 2, 0, 0))
+    ring = (O - O.offset(-WALL, mf.JoinType.Round)).extrude(60.0).translate((0, 0, SOLE_T))
+    walls = ring ^ collar.translate((0, 0, SOLE_T))
+    # gola a U davanti all'apertura
+    inner = O.offset(-WALL, mf.JoinType.Round)
+    ib = inner.bounds()
+    cx = (ib[0] + ib[2]) / 2
+    rx = (ib[2] - ib[0]) * 0.30
+    throat = mf.CrossSection.circle(1.0, 64).scale((rx, 32.0)).translate((cx, y_open)) ^ inner
+    cut = throat.extrude(big).translate((0, 0, SOLE_T + SIDE_H))
+    return (cap + walls) - cut
+
+
 def _half_ellipse(a: float, b: float) -> float:
     return math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b))) / 2
 
@@ -252,7 +310,17 @@ def fit(m, side: float):
     return None
 
 
-def split_halves(sole, poly: List[Pt]):
+def fit_tf(m, side: float):
+    """Come fit, ma restituisce la trasformazione (per girare più parti insieme)."""
+    for ang in range(0, 91, 3):
+        b = m.rotate((0, 0, ang)).bounding_box()
+        if b[3] - b[0] <= side and b[4] - b[1] <= side:
+            return lambda x, ang=ang, b=b: x.rotate((0, 0, ang)).translate(
+                (-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2]))
+    return None
+
+
+def split_halves(sole, poly: List[Pt], height: float = SOLE_T + 4):
     """Due metà con due code di rondine a metà lunghezza."""
     mf = _mf()
     ys = [p[1] for p in poly]
@@ -264,9 +332,39 @@ def split_halves(sole, poly: List[Pt]):
     for cx in (min(xs) + wdt * 0.3, min(xs) + wdt * 0.7):
         tab = mf.CrossSection([[(cx - 5, ym), (cx + 5, ym), (cx + 8, ym + 10), (cx - 8, ym + 10)]])
         back = back + tab
-    prism = back.extrude(SOLE_T + 4).translate((0, 0, -2))
-    loose = back.offset(0.15, mf.JoinType.Miter).extrude(SOLE_T + 4).translate((0, 0, -2))
+    prism = back.extrude(height).translate((0, 0, -2))
+    loose = back.offset(0.15, mf.JoinType.Miter).extrude(height).translate((0, 0, -2))
     return sole ^ prism, sole - loose
+
+
+def closed_parts(p: dict) -> Tuple[List[list], List[str]]:
+    """Scarpa chiusa: per ogni piede suola (colore 1) e tomaia (colore 2)
+    insieme sullo stesso piatto, intere o in due metà."""
+    eu = float(p["size"])
+    side = BEDS[p["bed"]] - 10
+    plates, notes = [], []
+    for left in (False, True):
+        foot = "sinistra" if left else "destra"
+        sole, poly = sole_solid(eu, p["fit"] == "larga", left, "chiusa", p["tread"])
+        upper = upper_solid(poly, eu)
+        tf = fit_tf(sole + upper, side)
+        if tf is not None:
+            plates.append([(f"Suola {foot}", 0, tf(sole)), (f"Tomaia {foot}", 1, tf(upper))])
+            continue
+        H = float(upper.bounding_box()[5]) + 4
+        sb, sf = split_halves(sole, poly, H)
+        ub, uf = split_halves(upper, poly, H)
+        for half, s_, u_ in (("tallone", sb, ub), ("punta", sf, uf)):
+            tf = fit_tf(s_ + u_, side)
+            if tf is None:
+                raise ValueError("Questa scarpa non sta su questo piatto nemmeno divisa in due: scegli un piatto "
+                                 "più grande.")
+            plates.append([(f"Suola {foot}, {half}", 0, tf(s_)), (f"Tomaia {foot}, {half}", 1, tf(u_))])
+        if not notes:
+            notes.append("La scarpa non sta intera sul piatto: è divisa in due metà (tallone e punta) con due code "
+                         "di rondine nella suola. Incastrale e incolla bene suola e tomaia con colla per TPU "
+                         "(o colla per scarpe).")
+    return plates, notes
 
 
 def build_parts(p: dict) -> Tuple[List[Tuple[str, int, object]], List[str]]:
@@ -315,8 +413,11 @@ def plates_of(items, side: float):
 def build_scarpa(p: dict, colors: List[str], preview: bool) -> S.Model:
     ctx = _Ctx(0)
     side = BEDS[p["bed"]] - 10
-    items, extra = build_parts(p)
-    plates = plates_of(items, side)
+    if p["style"] == "chiusa":
+        plates, extra = closed_parts(p)
+    else:
+        items, extra = build_parts(p)
+        plates = plates_of(items, side)
     sel = int(p["plate"])
     if sel > len(plates):
         raise ValueError(f"Queste scarpe stanno su {len(plates)} piatti: scegli un numero da 1 a {len(plates)} "
@@ -337,19 +438,30 @@ def build_scarpa(p: dict, colors: List[str], preview: bool) -> S.Model:
     span = float(max(bb[:, 3].max() - bb[:, 0].min(), bb[:, 4].max() - bb[:, 1].min()))
     view = view_of(chosen, max(0.25, span / 1000))
     ctx.notes += _notes(p, plates, sel, extra)
-    return _model(parts, colors, ["Suole", "Fasce"], ctx.notes, view, process_set=dict(PROCESS),
+    return _model(parts, colors, ["Suole", "Fasce e tomaie"], ctx.notes, view, process_set=dict(PROCESS),
                   sizes={"piatti": float(len(plates)), "piede_mm": foot_length(float(p["size"]))})
 
 
 def _notes(p, plates, sel, extra) -> List[str]:
     FL = foot_length(float(p["size"]))
-    name = {"ciabatta": "Ciabatte", "infradito": "Infradito", "sandalo": "Sandali"}[p["style"]]
+    name = {"ciabatta": "Ciabatte", "infradito": "Infradito", "sandalo": "Sandali",
+            "chiusa": "Scarpe chiuse"}[p["style"]]
     out = [f"{name} numero {float(p['size']):.0f} (piede lungo circa {f"{FL / 10:.1f}".replace(".", ",")} cm): {len(plates)} piatti.",
            "Piatti: " + "; ".join(f"{i + 1} = " + ", ".join(nm.lower() for nm, _c, _m in pl)
                                   for i, pl in enumerate(plates)) + "."]
     if sel == 0:
         out.append(f"Qui vedi tutti i pezzi. Per stampare scegli «Piatto da stampare» da 1 a {len(plates)}.")
     out += extra
+    if p["style"] == "chiusa":
+        return out + [
+            "Solo TPU (95A). Stampa lento, 20-30 mm/s, con poca retrazione e la ventola accesa: la punta si chiude "
+            "con le pareti inclinate a 55° e si stampa senza supporti.",
+            "Suola e tomaia sono un pezzo solo; con una stampante a più colori escono in due colori.",
+            "Misura prima il piede: in piedi, dal tallone alla punta del dito più lungo. Dentro c'è circa 7 mm di "
+            "spazio in più; se il piede è largo scegli «Pianta: larga».",
+            "Il TPU non respira: mettile con le calze e lasciale asciugare. Sul bagnato e sulle piastrelle il TPU "
+            "scivola: attenzione. Sono scarpe da casa, giardino e spiaggia, non da corsa.",
+        ]
     out += [
         "Solo TPU (95A va bene; 85A più morbido ma più difficile). Stampa lento, 20-30 mm/s, con poca "
         "retrazione. La suola ha dentro un riempimento a onde (gyroid) che la rende morbida.",
@@ -367,7 +479,7 @@ def _notes(p, plates, sel, extra) -> List[str]:
 FIELDS = [
     _choice("style", "Modello", "ciabatta",
             [("ciabatta", "Ciabatta (una fascia larga)"), ("infradito", "Infradito"),
-             ("sandalo", "Sandalo (due fasce)")]),
+             ("sandalo", "Sandalo (due fasce)"), ("chiusa", "Scarpa chiusa (tipo mocassino)")]),
     _f("size", "Numero (taglia europea)", "number", 40, min=28, max=48, step=1),
     _choice("fit", "Pianta", "normale", [("normale", "Normale"), ("larga", "Larga")]),
     _choice("tread", "Sotto la suola", "rombi", [("rombi", "Battistrada a rombi"), ("liscio", "Liscio")]),
@@ -379,10 +491,10 @@ FIELDS = [
 
 KINDS = {
     "scarpa": {
-        "label": "Ciabatte, infradito e sandali", "group": "Moda e tessuti",
-        "desc": "Scarpe aperte in TPU sul tuo numero: suola morbida con battistrada e fasce che si agganciano "
-                "sotto, senza cuciture. Se la suola non sta sul piatto si divide da sola in due.",
-        "colors": [("Suole", "#2f3a45"), ("Fasce", "#d9734e")],
+        "label": "Ciabatte, sandali e scarpe", "group": "Moda e tessuti",
+        "desc": "Scarpe in TPU sul tuo numero: ciabatte, infradito e sandali con fasce che si agganciano sotto, "
+                "oppure la scarpa chiusa stampata in un pezzo. Se non sta sul piatto si divide da sola in due.",
+        "colors": [("Suole", "#2f3a45"), ("Fasce e tomaie", "#d9734e")],
         "fields": FIELDS,
     },
 }

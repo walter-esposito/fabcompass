@@ -2664,17 +2664,18 @@ export const LESSONS: Lesson[] = [
   {
     id: "fdm-29",
     track: "fdm",
-    title: "Ciabatte e sandali in TPU",
+    title: "Ciabatte, sandali e scarpe in TPU",
     minutes: 6,
-    goal: "Stampare ciabatte, infradito o sandali in TPU sul proprio numero e montare le fasce senza cuciture.",
+    goal: "Stampare ciabatte, infradito, sandali o scarpe chiuse in TPU sul proprio numero, senza cuciture.",
     learn: [
       "La suola nasce dal tuo numero europeo: FabCompass ricava la lunghezza del piede e disegna la sagoma, destra e sinistra.",
       "Dentro la suola c'è un riempimento a onde (gyroid) che la rende morbida; sotto c'è un battistrada a rombi.",
       "Le fasce sono strisce di TPU stampate piatte. Entrano dall'alto nelle fessure della suola, sotto girano verso il centro e si agganciano a due pioli dentro un incavo.",
       "Se la suola non sta sul piatto, FabCompass prima prova a girarla, poi la divide in due metà con code di rondine da incollare.",
       "Serve il TPU: le suole rigide fanno male e scivolano. Sono scarpe da casa, piscina e spiaggia: sul bagnato il TPU può scivolare.",
+      "La «Scarpa chiusa» (tipo mocassino) si stampa in un pezzo: suola sul piatto e tomaia che sale dal bordo. Sopra le dita le pareti si chiudono inclinate a 55°, così ogni strato si appoggia a quello sotto e non servono supporti.",
     ],
-    tool: { to: "/fdm?tab=retro&idea=scarpa", label: "Apri «Ciabatte, infradito e sandali»" },
+    tool: { to: "/fdm?tab=retro&idea=scarpa", label: "Apri «Ciabatte, sandali e scarpe»" },
     steps: [
       "Misura il piede in piedi, dal tallone alla punta del dito più lungo, e scegli il numero.",
       "Scegli il modello e il piatto della tua stampante, poi stampa le suole e le fasce, un piatto alla volta.",
@@ -2700,8 +2701,14 @@ export const LESSONS: Lesson[] = [
         correct: 0,
         explain: "Prima si prova a girarla in diagonale; se non basta si divide con due code di rondine.",
       },
+      {
+        q: "Perché la punta della scarpa chiusa si stampa senza supporti?",
+        options: ["Le pareti si chiudono inclinate, al massimo 55° dalla verticale", "Perché il TPU non cola", "Perché è stampata capovolta"],
+        correct: 0,
+        explain: "Ogni strato sporge poco rispetto a quello sotto: si appoggia da solo, come una cupola fatta a scalini.",
+      },
     ],
-    make: "Un paio di ciabatte per la casa o di infradito per il mare.",
+    make: "Un paio di ciabatte per la casa, di infradito per il mare o di scarpe chiuse da giardino.",
   },
   {
     id: "fdm-30",

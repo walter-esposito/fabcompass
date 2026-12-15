@@ -289,6 +289,19 @@ def fdm_belt(az=-32, el=34) -> Image.Image:
     return render3d(parts, az, el)
 
 
+def fdm_shoe_closed(az=-40, el=28) -> Image.Image:
+    """Scarpa chiusa con suola chiara (si legge sul fondo scuro) e tomaia arancione."""
+    from app.services.fdm import shoe3d as Z
+    from app.services.fdm.parametric3d import _from_mf
+    sole, poly = Z.sole_solid(40, False, False, "chiusa", "rombi")
+    up = Z.upper_solid(poly, 40)
+    parts = []
+    for m, c in ((sole, "#e9e4da"), (up, "#d9734e")):
+        v, f = _from_mf(m)
+        parts.append((v[f], hexrgb(c)))
+    return render3d(parts, az, el)
+
+
 def fdm_curtain(az=-20, el=55) -> Image.Image:
     """Tre file di piastrine appese, colori alternati."""
     from app.services.fdm import signs3d, tenda3d as T
@@ -719,7 +732,7 @@ def main() -> None:
         "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
         "fdm-tessuto": F("tessuto", {"width": 70, "height": 70, "colors": "due"}, az=-30, el=40),
         "fdm-cintura": lambda: place(fdm_belt(az=-15, el=50), "fdm"),
-        "fdm-scarpa": lambda: place(fdm_shoe(az=-40, el=30), "fdm"),
+        "fdm-scarpa": lambda: place(fdm_shoe_closed(az=140, el=28), "fdm"),
         "fdm-tenda": lambda: place(fdm_curtain(az=-10, el=70), "fdm"),
         "fdm-tulle": F("tulle", {"pattern": "squame", "width": 70, "height": 60}, az=-25, el=55),
         "fdm-vestito": F("vestito", {"garment": "top", "bust": 60, "length": 30, "bed": "35", "mesh": "grande"}, az=-20, el=55),

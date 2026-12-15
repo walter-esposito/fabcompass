@@ -94,3 +94,53 @@ def test_impostazioni_e_errori():
     assert "25,2 cm" in m.notes[0]
     with pytest.raises(ValueError, match="piatti"):
         S.build("scarpa", dict(BASE, plate=19), None, True, False)
+
+
+# ---------------------------------------------------------------- scarpa chiusa (2026-12-15)
+
+CLOSED = {"style": "chiusa", "size": 42, "fit": "normale", "tread": "rombi", "bed": "35", "plate": 1}
+
+
+@pytest.mark.parametrize("size", [30, 42, 47])
+def test_chiusa_tomaia_sulla_suola_senza_sbalzi(size):
+    from app.services.fdm.parametric3d import _mf
+    mf = _mf()
+    sole, poly = Z.sole_solid(size, False, False, "chiusa", "rombi")
+    up = Z.upper_solid(poly, size)
+    assert (sole ^ up).volume() < 1e-3
+    assert up.bounding_box()[2] == pytest.approx(Z.SOLE_T, abs=0.01)
+    assert (up + sole).genus() <= 1                       # un pezzo solo, un'apertura
+    # ogni strato non sporge oltre il precedente più di 55° (stampabile senza supporti)
+    z, step = Z.SOLE_T + 0.5, 1.0
+    top = up.bounding_box()[5]
+    while z + step < top:
+        lo, hi = up.slice(z), up.slice(z + step)
+        over = hi - lo.offset(Z.ROOF_K * step + 0.15, mf.JoinType.Round)
+        assert over.area() < 0.5, (size, z, over.area())
+        z += step
+
+
+def test_chiusa_dentro_c_e_posto_per_il_piede():
+    from app.services.fdm.parametric3d import _mf
+    mf = _mf()
+    sole, poly = Z.sole_solid(42, False, False, "chiusa", "rombi")
+    up = Z.upper_solid(poly, 42)
+    FL = Z.foot_length(42)
+    inner = up.slice(Z.SOLE_T + 1.0)
+    b = mf.CrossSection([poly]).bounds()
+    hole = [pg for pg in inner.to_polygons()]
+    ys = [p[1] for pg in hole for p in pg]
+    assert max(ys) - min(ys) >= FL               # lunga almeno quanto il piede (contorno esterno)
+    # sopra le dita (a 3/4 della lunghezza, al centro) c'è almeno 3 cm d'aria
+    y = b[1] + 0.85 * (b[3] - b[1])
+    x = (b[0] + b[2]) / 2
+    probe = mf.Manifold.cylinder(30.0, 2.0, 2.0, 12).translate((x, y, Z.SOLE_T + 0.5))
+    assert (probe ^ up).volume() == 0
+
+
+@pytest.mark.parametrize("bed", ["18", "25", "35"])
+def test_chiusa_sta_sul_piatto(bed):
+    m = S.build("scarpa", dict(CLOSED, bed=bed), None, True, False)
+    assert m.width <= Z.BEDS[bed] - 9 and m.depth <= Z.BEDS[bed] - 9
+    assert {pt.color for pt in m.parts} == {0, 1}
+    assert m.sizes["piatti"] in (2.0, 4.0)
