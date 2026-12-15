@@ -647,6 +647,7 @@ def main() -> None:
         "fdm-paralume": F("paralume", {"height": 120, "diameter": 120}, az=-30, el=25),
         "fdm-snodato": F("snodato", {"source": "drago"}, el=50),
         "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
+        "fdm-tessuto": F("tessuto", {"width": 70, "height": 70, "colors": "due"}, az=-30, el=40),
         "laser-ingranaggi": Lz("ingranaggi", {}),
         "laser-orologio": Lz("orologio", {"size": 160, "style": "romani"}),
         "laser-polso": Lz("polso", {"decor": "raggi", "decor_step": "largo", "style": "romani"}, material="alluminio_anod"),
