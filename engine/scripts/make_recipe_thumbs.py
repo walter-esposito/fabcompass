@@ -662,6 +662,7 @@ def main() -> None:
         "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
         "fdm-tessuto": F("tessuto", {"width": 70, "height": 70, "colors": "due"}, az=-30, el=40),
         "fdm-tulle": F("tulle", {"pattern": "squame", "width": 70, "height": 60}, az=-25, el=55),
+        "fdm-vestito": F("vestito", {"garment": "top", "bust": 60, "length": 30, "bed": "35", "mesh": "grande"}, az=-20, el=55),
         "fdm-borsa": lambda: place(fdm_bag({"width": 170, "height": 120, "depth": 60, "handles": "manici"},
                                            az=-35, el=25), "fdm"),
         "laser-ingranaggi": Lz("ingranaggi", {}),

@@ -1453,3 +1453,4 @@ from . import workshop3d  # noqa: E402,F401
 from . import fabric3d  # noqa: E402,F401
 from . import tulle3d  # noqa: E402,F401
 from . import bag3d  # noqa: E402,F401
+from . import garment3d  # noqa: E402,F401

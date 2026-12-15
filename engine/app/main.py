@@ -6827,7 +6827,10 @@ def _retro_fits(body: RetroIn, model: "signs3d.Model", machine) -> None:
         return
     msg = (f"Il pezzo occupa {w:.0f} × {d:.0f} mm e il piatto della {machine.name} è "
            f"{bx:.0f} × {by:.0f} mm: ")
-    if "pieces" in (body.params or {}) or body.kind == "borsa":
+    if (model.sizes or {}).get("piatti"):
+        msg += (f"scegli in «Piatto da stampare» un numero da 1 a {int(model.sizes['piatti'])}, "
+                "oppure indica il piatto giusto in «Piatto della stampante».")
+    elif "pieces" in (body.params or {}) or body.kind == "borsa":
         msg += "scegli in «Pezzi da stampare» un pezzo alla volta, oppure rimpicciolisci la borsa."
     elif w <= by + 0.5 and d <= bx + 0.5:
         msg += "giralo di 90° (scambia larghezza e altezza) oppure rimpiccioliscilo."
