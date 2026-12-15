@@ -2704,6 +2704,48 @@ export const LESSONS: Lesson[] = [
     make: "Un paio di ciabatte per la casa o di infradito per il mare.",
   },
   {
+    id: "fdm-30",
+    track: "fdm",
+    title: "La tenda antimosche a piastrine",
+    minutes: 5,
+    goal: "Stampare le piastrine a due rombi della tenda per la porta, già unite, e montarle in file sulla misura della porta.",
+    learn: [
+      "Ogni piastrina ha in basso una testa a «T» e in alto un foro a «T»: la testa di quella sopra sta dentro il foro di quella sotto, sullo stesso piano. Appesa, la fila tira e la testa si appoggia sulle spalle sopra il foro: non si sfila.",
+      "Le piastrine si stampano piatte e già unite (print-in-place): le teste nascono dentro i fori con mezzo millimetro d'aria intorno. Niente supporti.",
+      "Per unire due spezzoni a mano giri una piastrina di taglio (90°), infili la testa nel foro e la raddrizzi. Per staccarle fai il contrario.",
+      "In cima a ogni fila c'è un attacco: con un foro per una vite su un listello, oppure ad anello per un bastone.",
+      "Una porta intera sono più di mille piastrine e qualche chilo di filamento: si stampa lo stesso piatto molte volte. Il PETG regge il sole della porta, il PLA si deforma.",
+    ],
+    tool: { to: "/fdm?tab=retro&idea=tenda", label: "Apri la «Tenda antimosche a piastrine»" },
+    steps: [
+      "Misura larghezza e altezza della porta.",
+      "Stampa la «Prova» (un attacco e due piastrine) e controlla che si muovano libere.",
+      "Stampa gli attacchi e poi il piatto di piastrine tante volte quante dice FabCompass.",
+      "Unisci gli spezzoni in file, appendile agli attacchi e fissa gli attacchi sopra la porta.",
+    ],
+    quiz: [
+      {
+        q: "Perché la fila appesa non si sfila?",
+        options: ["La testa a T si appoggia sulle spalle sopra il foro della piastrina sotto", "Perché è incollata", "Perché c'è un perno di metallo"],
+        correct: 0,
+        explain: "Il peso tira la piastrina sotto verso il basso: il bordo sopra il suo foro spinge contro la testa, più larga del canale da cui passa il collo.",
+      },
+      {
+        q: "Come stacchi una piastrina dalla fila?",
+        options: ["La giro di taglio (90°) e la testa esce dal foro", "La taglio con le forbici", "Non si può"],
+        correct: 0,
+        explain: "Di taglio la testa è sottile quanto la piastrina e passa dal foro; raddrizzata resta dentro.",
+      },
+      {
+        q: "Quale filamento per una porta esposta al sole?",
+        options: ["PETG", "PLA", "È uguale"],
+        correct: 0,
+        explain: "Il PLA si ammorbidisce già a 55–60 °C: al sole d'estate le piastrine si piegherebbero.",
+      },
+    ],
+    make: "Una tenda antimosche sulla misura della tua porta, anche a due colori.",
+  },
+  {
     id: "laser-13",
     track: "laser",
     title: "Cerniera flessibile e puzzle col nome",

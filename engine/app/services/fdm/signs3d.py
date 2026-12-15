@@ -1456,3 +1456,4 @@ from . import bag3d  # noqa: E402,F401
 from . import garment3d  # noqa: E402,F401
 from . import belt3d  # noqa: E402,F401
 from . import shoe3d  # noqa: E402,F401
+from . import tenda3d  # noqa: E402,F401

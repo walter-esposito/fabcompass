@@ -289,6 +289,21 @@ def fdm_belt(az=-32, el=34) -> Image.Image:
     return render3d(parts, az, el)
 
 
+def fdm_curtain(az=-20, el=55) -> Image.Image:
+    """Tre file di piastrine appese, colori alternati."""
+    from app.services.fdm import signs3d, tenda3d as T
+    from app.services.fdm.parametric3d import _from_mf
+    cols = [c for _l, c in signs3d.KINDS["tenda"]["colors"]]
+    k = T.MATERIALS["petg"]
+    parts = []
+    for s in range(3):
+        items = T.chain([(f"P{i}", T.plate_cs("rombi", k["c"]), T.LB) for i in range(4)], k["T"])
+        for i, (_n, m) in enumerate(items):
+            v, f = _from_mf(m.translate((s * T.STRAND, 0, 0)))
+            parts.append((v[f], hexrgb(cols[(i + s) % 2])))
+    return render3d(parts, az, el)
+
+
 def fdm_shoe(az=-32, el=34) -> Image.Image:
     """Ciabatta destra con la fascia piegata ad arco sopra la suola."""
     import numpy as np
@@ -705,6 +720,7 @@ def main() -> None:
         "fdm-tessuto": F("tessuto", {"width": 70, "height": 70, "colors": "due"}, az=-30, el=40),
         "fdm-cintura": lambda: place(fdm_belt(az=-15, el=50), "fdm"),
         "fdm-scarpa": lambda: place(fdm_shoe(az=-40, el=30), "fdm"),
+        "fdm-tenda": lambda: place(fdm_curtain(az=-10, el=70), "fdm"),
         "fdm-tulle": F("tulle", {"pattern": "squame", "width": 70, "height": 60}, az=-25, el=55),
         "fdm-vestito": F("vestito", {"garment": "top", "bust": 60, "length": 30, "bed": "35", "mesh": "grande"}, az=-20, el=55),
         "fdm-borsa": lambda: place(fdm_bag({"width": 170, "height": 120, "depth": 60, "handles": "manici"},
