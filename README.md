@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.7.7-beta), Windows.** The main features are
+> **Status: public beta (0.8.0-beta), Windows.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -27,7 +27,7 @@ The app speaks English and Italian.
 ## What you can do
 
 **Start from an idea, not from a file.** The *What do you want to make?* page
-collects 101 guided tools: say what you need (a gift, a sign, a spare part,
+collects 108 guided tools: say what you need (a gift, a sign, a spare part,
 an engraving) and it takes you to the right tool.
 
 **3D printing**
@@ -38,6 +38,11 @@ an engraving) and it takes you to the right tool.
   a catalogue of 179 numbered parts (3001, 3039, 1751…; needs OpenSCAD, free).
 - **Figurine from a photo:** from a photo of a person, a colour figurine with
   a big head, with hair, beard and glasses chosen from the photo.
+- **Fashion and home, print-in-place:** chainmail fabric, printing on tulle
+  (automatic pause), an assemble-it-yourself bag, clothing panels, a link
+  belt (also coiled and printed in one piece), TPU slippers, sandals, closed
+  shoes and mesh sneakers on your size, and a plate-link fly curtain printed
+  already joined.
 - **Plate with several objects:** different ideas and your own STL/3MF/OBJ
   files in one print, arranged automatically on the plate; what doesn't fit
   goes on another plate.
@@ -111,7 +116,7 @@ Last full check: 14 December 2026.
 
 **Automatic tests (no machines)**
 
-- 1792 automatic engine tests, all passing, plus the interface build.
+- 1944 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -257,7 +262,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.7.7-beta), Windows.** Le funzioni principali sono
+> **Stato: beta pubblica (0.8.0-beta), Windows.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -267,7 +272,7 @@ le stesse parole, e viceversa.
 ## Cosa puoi fare
 
 **Partire da un'idea, non da un file.** La pagina *Cosa vuoi fare?* raccoglie
-101 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
+108 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
 ricambio, un'incisione) e ti porta allo strumento giusto.
 
 **Stampa 3D**
@@ -278,6 +283,10 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
   pezzi con il loro numero (3001, 3039, 1751…; serve OpenSCAD, gratuito).
 - **Pupazzetto da foto:** dalla foto di una persona un pupazzetto a colori con
   la testa grande, con capelli, barba e occhiali scelti dalla foto.
+- **Moda e casa, stampate già unite:** tessuto a maglie, stampa sul tulle
+  (pausa automatica), borsa montabile, pannelli per vestiti, cintura a maglie
+  (anche arrotolata in un pezzo), ciabatte, sandali, scarpe chiuse e sneaker
+  traforate in TPU sul tuo numero, tenda antimosche a piastrine già unite.
 - **Piatto con più oggetti:** idee diverse e i tuoi file STL/3MF/OBJ in una
   sola stampa (per esempio quattro mattoncini, una targa e uno stencil),
   disposti da soli in base al piatto; quello che non ci sta va su un altro piatto.
@@ -350,7 +359,7 @@ Ultima verifica completa: 14 dicembre 2026.
 
 **Prove automatiche (senza macchine)**
 
-- 1792 test automatici del motore, tutti superati, più la compilazione
+- 1944 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

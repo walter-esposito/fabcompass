@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.8.0-beta",
+    "it": [
+      "Nuovo gruppo «Moda e tessuti»: tessuto a maglie, stampa sul tulle con pausa automatica, borsa montabile, pannelli per vestiti, cintura a maglie e scarpe in TPU sul tuo numero.",
+      "Cintura anche arrotolata e stampata in un pezzo solo, con le cerniere già unite: niente da montare e più forte a trazione.",
+      "Scarpe: ciabatte, infradito, sandali, scarpa chiusa tipo mocassino e sneaker traforate con o senza lacci, senza supporti.",
+      "Tenda antimosche a piastrine: le file escono dalla stampante già unite, sulla misura della tua porta.",
+      "Descrivilo e lo disegna l'IA: ora anche con un'IA sul tuo PC (Ollama, LM Studio, vLLM), senza Claude.",
+      "Se un pezzo non sta sul piatto, FabCompass lo dice in chiaro prima di preparare la stampa."
+    ],
+    "en": [
+      "New «Fashion and fabrics» group: chainmail fabric, printing on tulle with an automatic pause, an assemble-it-yourself bag, clothing panels, a link belt and TPU shoes in your size.",
+      "Belt also coiled and printed in a single piece, with the hinges already joined: nothing to assemble and stronger in tension.",
+      "Shoes: slippers, flip-flops, sandals, a loafer-style closed shoe and mesh sneakers with or without laces, no supports.",
+      "Plate-link fly curtain: the strands come off the printer already joined, sized to your door.",
+      "Describe it and AI draws it: now also with an AI on your PC (Ollama, LM Studio, vLLM), without Claude.",
+      "If a part doesn't fit the plate, FabCompass says so clearly before preparing the print."
+    ]
+  },
+  {
     "version": "0.7.7-beta",
     "it": [
       "Prima di stampare: accanto ad «Avvia stampa» scegli se fare il livellamento del piatto, la calibrazione del flusso e (sulle Bambu Lab) il controllo delle vibrazioni. Le scelte restano salvate per ogni stampante.",
