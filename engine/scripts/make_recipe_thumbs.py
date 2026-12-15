@@ -274,6 +274,48 @@ def fdm_bag(params: dict, az=-32, el=34) -> Image.Image:
     return render3d(parts, az, el)
 
 
+def fdm_belt(az=-32, el=34) -> Image.Image:
+    """Fibbia e prime maglie montate in fila, a due colori."""
+    from app.services.fdm import belt3d, signs3d
+    from app.services.fdm.parametric3d import _from_mf
+    p = signs3d.parse_params("cintura", {"colors": "due", "waist": 60})
+    cols = [c for _l, c in signs3d.KINDS["cintura"]["colors"]]
+    items, _n, _l = belt3d.pieces(p)
+    parts, x = [], 0.0
+    for i, (_nm, c, m) in enumerate(items[:6] + items[-2:]):
+        v, f = _from_mf(m.translate((x, 0, 0)))
+        x += belt3d.BUCKLE_LEN if i == 0 else belt3d.LINK_LEN
+        parts.append((v[f], hexrgb(cols[c])))
+    return render3d(parts, az, el)
+
+
+def fdm_shoe(az=-32, el=34) -> Image.Image:
+    """Ciabatta destra con la fascia piegata ad arco sopra la suola."""
+    import numpy as np
+    from app.services.fdm import shoe3d as Z, signs3d
+    from app.services.fdm.parametric3d import _from_mf
+    cols = [c for _l, c in signs3d.KINDS["scarpa"]["colors"]]
+    sole, poly = Z.sole_solid(40, False, False, "ciabatta", "rombi")
+    ans, straps = Z.anchors("ciabatta", poly, 40, False)
+    st = straps[0]
+    a, b = ans[0], ans[1]
+    v, f = _from_mf(sole)
+    parts = [(v[f], hexrgb(cols[0]))]
+    strap = Z.strap_solid(st).refine_to_length(2.0)
+    sv, sf = _from_mf(strap)
+    L = Z.strap_length(st)
+    tail = Z.SOLE_T + Z.RECESS
+    cx, ra, rb = (a.x + b.x) / 2, (b.x - a.x) / 2, st["h"]
+    out = np.zeros_like(sv)
+    for i, (x, y, z) in enumerate(sv):
+        s = min(max((x - tail) / (L - 2 * tail), 0.0), 1.0)
+        th = np.pi * (1 - s)
+        r = 1.0 + z / max(ra, rb)
+        out[i] = (cx + ra * r * np.cos(th), a.y - st["w"] / 2 + y, Z.SOLE_T + rb * r * np.sin(th))
+    parts.append((out[sf], hexrgb(cols[1])))
+    return render3d(parts, az, el)
+
+
 def fdm_two(ep: str, body: dict, base: str, feat: str, az=-25, el=40) -> Image.Image:
     r = client.post(f"/api/fdm/{ep}/preview", json=body)
     r.raise_for_status()
@@ -661,6 +703,8 @@ def main() -> None:
         "fdm-snodato": F("snodato", {"source": "drago"}, el=50),
         "fdm-mappa": F("mappa", {"width": 100}, az=-30, el=35),
         "fdm-tessuto": F("tessuto", {"width": 70, "height": 70, "colors": "due"}, az=-30, el=40),
+        "fdm-cintura": lambda: place(fdm_belt(az=-15, el=50), "fdm"),
+        "fdm-scarpa": lambda: place(fdm_shoe(az=-40, el=30), "fdm"),
         "fdm-tulle": F("tulle", {"pattern": "squame", "width": 70, "height": 60}, az=-25, el=55),
         "fdm-vestito": F("vestito", {"garment": "top", "bust": 60, "length": 30, "bed": "35", "mesh": "grande"}, az=-20, el=55),
         "fdm-borsa": lambda: place(fdm_bag({"width": 170, "height": 120, "depth": 60, "handles": "manici"},
