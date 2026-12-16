@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>FabCompass</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #0f1218; color: #e6e8ee; font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+         display: flex; align-items: center; justify-content: center; user-select: none; }
+  .box { width: 360px; }
+  h1 { font-size: 17px; margin: 0 0 12px; }
+  .bar { height: 12px; border-radius: 6px; background: #252b36; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #ff7a29; transition: width .2s; }
+  .run .fill { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  .mb { margin-top: 6px; font-size: 12px; color: #9aa3b2; text-align: right; }
+  p { margin: 8px 0 0; color: #9aa3b2; font-size: 13px; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1 id="t">Scarico l'aggiornamento…</h1>
+    <div class="bar run" id="b"><div class="fill" id="f"></div></div>
+    <div class="mb" id="m">&nbsp;</div>
+    <p id="d">Non chiudere FabCompass: quando il download finisce si chiude, si aggiorna e si riapre da solo.</p>
+  </div>
+  <script>
+    // FabCompass (lib.rs) chiama queste funzioni con window.eval mentre scarica
+    var en = location.hash.indexOf("en") >= 0;
+    if (en) {
+      document.documentElement.lang = "en";
+      document.getElementById("t").textContent = "Downloading the update…";
+      document.getElementById("d").textContent = "Don't close FabCompass: when the download ends it closes, updates and reopens by itself.";
+    }
+    function mb(n) { return (n / 1048576).toFixed(0); }
+    window.prog = function (got, total) {
+      var b = document.getElementById("b"), f = document.getElementById("f");
+      if (total > 0) {
+        b.className = "bar";
+        var pc = Math.min(100, Math.floor(got * 100 / total));
+        f.style.width = pc + "%";
+        document.getElementById("t").textContent =
+          (en ? "Downloading the update… " : "Scarico l'aggiornamento… ") + pc + "%";
+        document.getElementById("m").textContent = mb(got) + (en ? " of " : " di ") + mb(total) + " MB";
+      } else {
+        document.getElementById("m").textContent = mb(got) + " MB";
+      }
+    };
+    window.installing = function () {
+      document.getElementById("b").className = "bar";
+      document.getElementById("f").style.width = "100%";
+      document.getElementById("t").textContent = en ? "Installing…" : "Installo…";
+      document.getElementById("m").innerHTML = "&nbsp;";
+    };
+  </script>
+</body>
+</html>

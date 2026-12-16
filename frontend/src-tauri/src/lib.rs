@@ -13,7 +13,8 @@
 // chiede «Aggiorna ora / Piu' tardi», scarica l'installatore firmato, FERMA IL
 // MOTORE (altrimenti i suoi file restano bloccati e l'installatore non li puo'
 // sostituire) e lo avvia: l'installatore chiude FabCompass, aggiorna e lo
-// riapre. Con --aggiorna-subito non chiede niente (serve alle prove).
+// riapre. Mentre scarica mostra una finestrella con la barra
+// (splash/aggiorna.html). Con --aggiorna-subito non chiede niente (serve alle prove).
 // Diario in %LOCALAPPDATA%\com.orcaforge.app\logs\aggiornamenti.log.
 
 use std::io::{Read, Write};
@@ -154,6 +155,28 @@ fn show_error(app: &tauri::AppHandle, text: String, it: bool) {
         .blocking_show();
 }
 
+/// Finestrella «Scarico l'aggiornamento… 45%» (splash/aggiorna.html, nel
+/// pacchetto dell'app): la barra la muove check_update con eval.
+fn progress_window(app: &tauri::AppHandle, it: bool) -> Option<tauri::WebviewWindow> {
+    let page = if it { "aggiorna.html#it" } else { "aggiorna.html#en" };
+    let built = tauri::WebviewWindowBuilder::new(app, "aggiornamento", tauri::WebviewUrl::App(page.into()))
+        .title(if it { "Aggiornamento di FabCompass" } else { "FabCompass update" })
+        .inner_size(460.0, 190.0)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .always_on_top(true)
+        .center()
+        .build();
+    match built {
+        Ok(w) => Some(w),
+        Err(e) => {
+            update_log(app, &format!("finestra del download non aperta: {e}"));
+            None
+        }
+    }
+}
+
 /// Controlla e (se l'utente vuole) installa l'aggiornamento. Gira in un
 /// thread suo: le finestre di domanda sono bloccanti.
 fn check_update(app: tauri::AppHandle, ask: bool) {
@@ -214,9 +237,32 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
             return;
         }
     }
-    let bytes = match tauri::async_runtime::block_on(update.download(|_, _| {}, || {})) {
+    // finestrella con la barra: senza, un download lento (90 s il 2026-12-16)
+    // sembra un clic andato a vuoto e si chiude FabCompass a metà
+    let win = progress_window(&app, it);
+    let (mut got, mut last) = (0u64, Instant::now());
+    let download = update.download(
+        |chunk, total| {
+            got += chunk as u64;
+            if last.elapsed() >= Duration::from_millis(150) {
+                last = Instant::now();
+                if let Some(w) = &win {
+                    let _ = w.eval(&format!("window.prog&&prog({got},{})", total.unwrap_or(0)));
+                }
+            }
+        },
+        || {
+            if let Some(w) = &win {
+                let _ = w.eval("window.installing&&installing()");
+            }
+        },
+    );
+    let bytes = match tauri::async_runtime::block_on(download) {
         Ok(b) => b,
         Err(e) => {
+            if let Some(w) = &win {
+                let _ = w.close();
+            }
             update_log(&app, &format!("download non riuscito: {e}"));
             show_error(
                 &app,
@@ -233,6 +279,9 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
     update_log(&app, &format!("scaricata {new} ({} byte, firma valida): installo", bytes.len()));
     stop_engine(&app);
     if let Err(e) = update.install(bytes) {
+        if let Some(w) = &win {
+            let _ = w.close();
+        }
         update_log(&app, &format!("installazione non riuscita: {e}"));
         show_error(
             &app,
@@ -274,6 +323,23 @@ pub fn run() {
                 }
                 // la pagina di avvio mostra da sola il messaggio di errore
             });
+            // solo in sviluppo: mostra la barra del download con un finto download
+            if cfg!(debug_assertions) && std::env::args().any(|a| a == "--prova-barra") {
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(2));
+                    let Some(w) = progress_window(&h, system_is_italian()) else { return };
+                    std::thread::sleep(Duration::from_secs(2));
+                    let total: u64 = 134_194_656;
+                    for i in 0..=50u64 {
+                        let _ = w.eval(&format!("window.prog&&prog({},{total})", total * i / 50));
+                        std::thread::sleep(Duration::from_millis(120));
+                    }
+                    let _ = w.eval("window.installing&&installing()");
+                    std::thread::sleep(Duration::from_secs(3));
+                    let _ = w.close();
+                });
+            }
             let now = std::env::args().any(|a| a == "--aggiorna-subito");
             if now || !cfg!(debug_assertions) {
                 let h = app.handle().clone();
