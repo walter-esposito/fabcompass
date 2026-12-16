@@ -42,7 +42,7 @@ const RECIPE_META: Record<string, Meta> = {
   "fdm-formine": { kw: "formina formine biscotti cookie cutter tagliabiscotti cucina dolci pasta forno natale bambini", text: true },
   "fdm-vaso": { kw: "vaso portapenne penne fiori pianta matite vase spirale scrivania ~casa ~decorazione" },
   "laser-prova": { kw: "prova test griglia potenza velocita materiale taratura calibrazione ~inizio", lesson: "laser-6" },
-  "laser-foto": { kw: "foto incisa incidere fotografia ritratto immagine legno ardesia pelle engrave photo ~regalo ~ia ~ai", family: "foto-incisa", lesson: "laser-7" },
+  "laser-foto": { kw: "foto incisa incidere fotografia ritratto immagine legno ardesia pelle engrave photo galvo fibra mopa b4 commarker inox acciaio alluminio anodizzato ottone piastrina medaglietta ~regalo ~ia ~ai", family: "foto-incisa", lesson: "laser-7" },
   "laser-portachiavi": { kw: "portachiavi keychain legno nome anello ~regalo ~foto ~logo ~immagine", family: "portachiavi", lesson: "laser-4", text: true },
   "laser-targhetta": { kw: "targhetta targa porta scrivania insegna nome ufficio campanello cartello sign negozio ~logo ~marchio ~foto ~immagine", family: "insegna", lesson: "laser-4", text: true },
   "laser-sottobicchiere": { kw: "sottobicchiere sottobicchieri coaster bicchiere tavola legno ~regalo", family: "sottobicchiere", lesson: "laser-4", text: true },

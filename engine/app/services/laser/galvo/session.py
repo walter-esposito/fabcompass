@@ -41,7 +41,14 @@ def galvo_conf(machine: dict) -> dict:
 
 
 def is_galvo(machine: dict) -> bool:
+    """Galvo con scheda JCZ: FabCompass lo comanda direttamente via USB."""
     return (machine.get("gcode_dialect") or "") == "jcz_galvo"
+
+
+def is_any_galvo(machine: dict) -> bool:
+    """Qualsiasi laser a specchi (anche con schede che FabCompass non
+    comanda, come la BSL dei Monport): niente G-code."""
+    return (machine.get("gcode_dialect") or "").endswith("_galvo")
 
 
 def _source(machine: dict) -> str:
@@ -263,9 +270,13 @@ def lens_check(lens_mm: float, measured: float, side: float = LENS_SQUARE) -> di
 
 
 def color_checks(machine: dict, layers: list, confirmations: List[str], lens_ok: bool,
-                 lens_mm: float) -> List[str]:
+                 lens_mm: float, photo: bool = False) -> List[str]:
     why = []
-    if W.family(machine) != "infrarosso" or (machine.get("laser") or {}).get("source") != "mopa":
+    src = (machine.get("laser") or {}).get("source")
+    if photo:
+        if W.family(machine) != "infrarosso":
+            why.append("La foto con l'invio diretto si fa con i laser galvo a fibra (MOPA o fibra normale).")
+    elif W.family(machine) != "infrarosso" or src != "mopa":
         why.append("I colori sul metallo con l'invio diretto si fanno solo con un laser a fibra MOPA.")
     if not lens_ok:
         why.append("Prima verifica la lente: la luce rossa disegna un quadrato di 50 mm e tu lo misuri.")

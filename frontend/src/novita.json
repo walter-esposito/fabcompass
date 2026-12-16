@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.8.1-beta",
+    "it": [
+      "Foto incisa anche con i laser galvo a fibra come il ComMarker B4 MOPA: puntini su righe fitte e invio diretto col cavo USB, su inox, alluminio anodizzato, ardesia e ottone.",
+      "Nuovo profilo Monport UV Pro 6W: laser UV a 355 nm per il cristallo. Ha una scheda BSL, quindi FabCompass prepara i file e il lavoro parte dal suo programma.",
+      "Aggiornamenti: mentre scarica la versione nuova FabCompass mostra una finestrella con la barra e i MB."
+    ],
+    "en": [
+      "Photo engraving also with fibre galvo lasers like the ComMarker B4 MOPA: dots on tight lines and direct sending over USB, on stainless steel, anodised aluminium, slate and brass.",
+      "New Monport UV Pro 6W profile: a 355 nm UV laser for crystal. It has a BSL board, so FabCompass prepares the files and the job starts from its own software.",
+      "Updates: while it downloads the new version FabCompass shows a small window with a progress bar and the MB."
+    ]
+  },
+  {
     "version": "0.8.0-beta",
     "it": [
       "Nuovo gruppo «Moda e tessuti»: tessuto a maglie, stampa sul tulle con pausa automatica, borsa montabile, pannelli per vestiti, cintura a maglie e scarpe in TPU sul tuo numero.",

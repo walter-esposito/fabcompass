@@ -1719,8 +1719,8 @@ def _laser_machine(machine_id: str) -> MachineProfile:
     m = MACHINES[machine_id]
     if m.process != Process.LASER:
         raise HTTPException(status_code=404, detail=f"{m.name} non e' un laser")
-    if m.gcode_dialect == "jcz_galvo":
-        # i galvo JCZ non leggono G-code: si comandano dalla scheda Cristallo
+    if m.gcode_dialect.endswith("_galvo"):
+        # i galvo non leggono G-code: si comandano dalla scheda Cristallo
         raise HTTPException(status_code=422, detail=f"{m.name} è un laser galvo e non usa il G-code: "
                             "usalo dalla scheda «Cristallo» della pagina Laser")
     return m

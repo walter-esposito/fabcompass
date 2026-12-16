@@ -144,3 +144,6 @@
   margin-top: 8px;
   image-rendering: auto;
 }
+
+/* foto incisa sul galvo a fibra (GalvoPhotoPanel, 2026-12-16) */
+.galvo-photo-preview { display: block; max-width: 100%; max-height: 420px; image-rendering: auto; border-radius: 6px; margin: 6px 0; }

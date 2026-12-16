@@ -35,7 +35,8 @@ protezioni.
 | Makera Z1 Pro modulo laser | G-code laser Makera | G-code + invio USB base | G-code formato modulo laser Makera; invio con Makera Controller o chiavetta. |
 | xTool D1 / D1 Pro | G-code xTool, Wi-Fi (HTTP porta 8080) | G-code + invio Wi-Fi | Riquadro con la croce rossa, invio, avanzamento, pausa e stop. Protocollo preso da progetti open source; mai provato su una xTool vera. |
 | xTool S1, F1, F1 Ultra, P2 | protocollo proprietario | Prepara il file | File da aprire in xTool Creative Space o LightBurn. |
-| Galvo fibra/MOPA con scheda JCZ EZCAD2 (ComMarker B4 e simili) | USB diretto, comandi JCZ (da MeerK40t) | Invio diretto | Luce rossa, contorno, verifica lente, colori sul metallo. Provato solo col simulatore della scheda; EZCAD3 non supportata. |
+| Galvo fibra/MOPA con scheda JCZ EZCAD2 (ComMarker B4 e simili) | USB diretto, comandi JCZ (da MeerK40t) | Invio diretto | Luce rossa, contorno, verifica lente, colori sul metallo, foto incisa (dal 2026-12-16). Provato solo col simulatore della scheda; EZCAD3 non supportata. |
+| Galvo UV con scheda BSL (Monport UV Pro / GM 6W) | Nessuno (scheda BSL, driver Cypress) | Solo file | Foto nel cristallo come file di puntini (.ply); il lavoro parte da BSLAppSimple o LightBurn. |
 | CO2 con scheda Ruida, K40 | protocolli proprietari | Prepara il file | File da aprire in LightBurn / RDWorks o MeerK40t / K40 Whisperer. |
 | Glowforge e altri laser chiusi | nessuna interfaccia aperta | Prepara il file | Esporta SVG/DXF da aprire nel programma del produttore. |
 

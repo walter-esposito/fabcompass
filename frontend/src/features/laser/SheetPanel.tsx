@@ -74,7 +74,7 @@ export default function SheetPanel() {
       .machines()
       .then((m) => {
         // i galvo JCZ non usano il G-code: solo nella scheda Cristallo
-        const laser = m.filter((x) => x.process === "laser" && x.gcode_dialect !== "jcz_galvo");
+        const laser = m.filter((x) => x.process === "laser" && !x.gcode_dialect.endsWith("_galvo"));
         if (!alive.current) return;
         setMachines(laser);
         setMachineId((cur) => (laser.some((x) => x.id === cur) ? cur : laser[0]?.id || ""));

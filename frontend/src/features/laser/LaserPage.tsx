@@ -28,6 +28,7 @@ import BusyIndicator from "../../components/BusyIndicator";
 // ToolpathViewer vive ancora in features/cnc: in fase 1 si sposterà in ui/ condivisa.
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import CrystalPanel from "./CrystalPanel";
+import GalvoPhotoPanel from "./GalvoPhotoPanel";
 import MetalColorPanel from "./MetalColorPanel";
 import FocusPanel from "./FocusPanel";
 import ConnectPanel from "./ConnectPanel";
@@ -82,6 +83,8 @@ export default function LaserPage() {
   const [machineId, setMachineId] = useState("");
   const [materialId, setMaterialId] = useState("");
   const [tab, setTab] = useState<"disegno" | "casse" | "foto" | "idee" | "foglio" | "prova" | "cristallo" | "metallo" | "fuoco" | "collega">("disegno");
+  // scheda Foto: laser a portale (G-code) o galvo a fibra (invio diretto)
+  const [photoKind, setPhotoKind] = useState<"portale" | "galvo">("portale");
   const idea = useDeepLink(["disegno", "casse", "foto", "idee", "foglio", "prova", "cristallo", "metallo", "fuoco", "collega"] as const, setTab);
   const [origin, setOrigin] = useState<"bottom_left" | "design">("bottom_left");
   const [file, setFile] = useState<File | null>(null);
@@ -113,8 +116,8 @@ export default function LaserPage() {
     api
       .machines()
       .then((m) => {
-        // i galvo JCZ (B4, UV) non usano il G-code: solo nella scheda Cristallo
-        const laser = m.filter((x) => x.process === "laser" && x.gcode_dialect !== "jcz_galvo");
+        // i galvo (B4, UV, Monport) non usano il G-code: solo nella scheda Cristallo
+        const laser = m.filter((x) => x.process === "laser" && !x.gcode_dialect.endsWith("_galvo"));
         setMachines(laser);
         setMachineId((cur) => cur || laser[0]?.id || "");
       })
@@ -269,7 +272,24 @@ export default function LaserPage() {
       />
 
       {tab === "foto" ? (
-        <LaserIdeas key="foto" only={["foto"]} intro={t("Carica una foto: l'anteprima mostra come verrà incisa. Le foto con un soggetto ben illuminato e lo sfondo semplice vengono meglio.")} />
+        <>
+          <div className="panel guided-step">
+            <div className="muted small">{t("Che laser usi?")}</div>
+            <div className="row-buttons">
+              <button className={photoKind === "portale" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setPhotoKind("portale")}>
+                {t("A portale (diodo, CO2)")}
+              </button>{" "}
+              <button className={photoKind === "galvo" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setPhotoKind("galvo")}>
+                {t("Galvo a fibra (ComMarker B4 e simili)")}
+              </button>
+            </div>
+          </div>
+          {photoKind === "galvo" ? (
+            <GalvoPhotoPanel />
+          ) : (
+            <LaserIdeas key="foto" only={["foto"]} intro={t("Carica una foto: l'anteprima mostra come verrà incisa. Le foto con un soggetto ben illuminato e lo sfondo semplice vengono meglio.")} />
+          )}
+        </>
       ) : tab === "idee" ? (
         <LaserIdeas
           key={`idee-${idea ?? ""}`}

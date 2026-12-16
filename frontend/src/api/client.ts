@@ -912,6 +912,10 @@ export const api = {
     http<GalvoState & { bounds: number[] }>("/api/laser/metalcolor/galvo/frame", { method: "POST", body: JSON.stringify(body) }),
   metalGalvoStart: (body: MetalWork & { confirmations: string[]; sim: boolean }) =>
     http<GalvoState>("/api/laser/metalcolor/galvo/start", { method: "POST", body: JSON.stringify(body) }),
+  // foto incisa sul galvo a fibra (B4), 2026-12-16
+  galvoPhotoInfo: () => http<GalvoPhotoInfo>("/api/laser/galvophoto/info"),
+  galvoPhotoPreview: (body: MetalWork) =>
+    http<GalvoPhotoPreview>("/api/laser/galvophoto/preview", { method: "POST", body: JSON.stringify(body) }),
   metalColorPreview: (body: MetalImageRequest) =>
     http<MetalImageResult>("/api/laser/metalcolor/preview", { method: "POST", body: JSON.stringify(body) }),
   metalColorZip: async (what: "grid" | "image", body: object): Promise<Blob> => {
@@ -2982,6 +2986,8 @@ export interface MetalMachine {
   id: string;
   name: string;
   galvo: boolean;
+  // false: galvo con una scheda che FabCompass non comanda (BSL dei Monport)
+  direct?: boolean;
   heads: MetalHead[];
   can_color: boolean;
   lens: { lens_mm: number | null; lens_checked: string | null } | null;
@@ -3000,12 +3006,55 @@ export interface MetalColorMachines {
 export interface MetalWork {
   machine_id: string;
   head?: string;
-  what: "grid" | "image" | "fuoco";
+  what: "grid" | "image" | "fuoco" | "photo";
   grid?: MetalGrid;
   image_b64?: string;
   width?: number;
   colors?: MetalColor[];
   length?: number;
+  // foto incisa sul galvo a fibra (2026-12-16)
+  material?: string;
+  dither?: string;
+  detail?: string;
+  background?: string;
+  contrast?: number;
+  brightness?: number;
+  negative?: boolean;
+  params?: Record<string, number>;
+}
+export interface GalvoPhotoMaterial {
+  id: string;
+  label: string;
+  invert: boolean;
+  power: number;
+  speed: number;
+  freq: number;
+  pulse?: number;
+}
+export interface GalvoPhotoMachine {
+  id: string;
+  name: string;
+  galvo: true;
+  direct: boolean;
+  source: "mopa" | "fiber" | null;
+  why: string | null;
+  heads: MetalHead[];
+  can_color: boolean;
+  lens: { lens_mm: number | null; lens_checked: string | null } | null;
+  lens_profile: number | null;
+}
+export interface GalvoPhotoInfo {
+  machines: GalvoPhotoMachine[];
+  materials: Record<string, GalvoPhotoMaterial[]>;
+  details: Record<string, number>;
+}
+export interface GalvoPhotoPreview {
+  preview_png: string;
+  size: [number, number];
+  time: string;
+  seconds: number;
+  params: { power: number; speed: number; freq: number; pulse: number; interval: number; passes: number };
+  notes: string[];
 }
 export interface MetalGridResult {
   grid: MetalGrid;

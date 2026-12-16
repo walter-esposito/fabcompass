@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.8.0-beta), Windows.** The main features are
+> **Status: public beta (0.8.1-beta), Windows.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -112,11 +112,11 @@ Last full check: 14 December 2026.
 | Bambu Lab A1 mini | Complete prints |
 | Makera Z1 Pro (CNC) | Connection, status, axis movement, light, air blast on the part, ioniser, machine fan, file list, camera. **A complete job has not been run yet.** |
 | Makera Carvera and Carvera Air (CNC and laser module) | **Never tested on a real machine.** Every command (model, axis travel, light, vacuum, compressed air, fan, tool change, probe, memory) is checked against Makera's official firmware and a simulator. |
-| Galvo lasers with a JCZ/EZCAD2 board (ComMarker B4 and UV/green lasers) and photos inside K9 crystal | **No real laser job.** Direct USB connection without EZCAD: protocol, red light, points and Z axis tested only on the board simulator. On the B4 (1064 nm fibre) FabCompass only uses the red light; inside crystal you need green or UV lasers. |
+| Galvo lasers with a JCZ/EZCAD2 board (ComMarker B4 and UV/green lasers) and photos inside K9 crystal | **No real laser job.** Direct USB connection without EZCAD: protocol, red light, points and Z axis tested only on the board simulator. Photos on metal and slate with the B4 (fibre) go through the same direct sending, tested only on the simulator. Inside crystal you need green or UV lasers. Monport UV lasers have a BSL board: FabCompass only prepares the files. |
 
 **Automatic tests (no machines)**
 
-- 1944 automatic engine tests, all passing, plus the interface build.
+- 1949 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -262,7 +262,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.8.0-beta), Windows.** Le funzioni principali sono
+> **Stato: beta pubblica (0.8.1-beta), Windows.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -355,11 +355,11 @@ Ultima verifica completa: 14 dicembre 2026.
 | Bambu Lab A1 mini | Stampe complete |
 | Makera Z1 Pro (CNC) | Collegamento, stato, movimento degli assi, luce, soffio d'aria sul pezzo, ionizzatore, ventola della macchina, elenco dei file, fotocamera. **Una lavorazione completa non è ancora stata fatta.** |
 | Makera Carvera e Carvera Air (CNC e modulo laser) | **Mai provate su una macchina vera.** Ogni comando (modello, corsa degli assi, luce, aspiratore, aria compressa, ventola, cambio utensile, sonda, memoria) è controllato sul firmware ufficiale di Makera e su un simulatore. |
-| Laser galvo con scheda JCZ/EZCAD2 (ComMarker B4 e laser UV/verdi) e foto nel cristallo K9 | **Nessun lavoro laser vero.** Collegamento diretto via USB senza EZCAD: protocollo, luce rossa, punti e asse Z provati solo sul simulatore della scheda. Sul B4 (fibra 1064 nm) FabCompass usa solo la luce rossa; dentro il cristallo servono laser verdi o UV. |
+| Laser galvo con scheda JCZ/EZCAD2 (ComMarker B4 e laser UV/verdi) e foto nel cristallo K9 | **Nessun lavoro laser vero.** Collegamento diretto via USB senza EZCAD: protocollo, luce rossa, punti e asse Z provati solo sul simulatore della scheda. Le foto su metallo e ardesia col B4 (fibra) passano dallo stesso invio diretto, provato solo sul simulatore. Dentro il cristallo servono laser verdi o UV. I Monport UV hanno una scheda BSL: FabCompass prepara solo i file. |
 
 **Prove automatiche (senza macchine)**
 
-- 1944 test automatici del motore, tutti superati, più la compilazione
+- 1949 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

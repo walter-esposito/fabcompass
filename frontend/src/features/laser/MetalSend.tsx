@@ -26,10 +26,27 @@ const CHECK_LABELS: Record<string, string> = {
 const LENSES = [70, 110, 150, 175, 200, 254, 300];
 
 export default function MetalSend({ machine, work, n, title }: { machine: MetalMachine; work: MetalWork; n: number; title: string }) {
+  if (machine.galvo && machine.direct === false) return <OwnSoftware machine={machine} n={n} title={title} />;
   return machine.galvo ? (
     <GalvoSend machine={machine} work={work} n={n} title={title} />
   ) : (
     <DiodeSend machine={machine} work={work} n={n} title={title} />
+  );
+}
+
+// galvo con una scheda che FabCompass non comanda (BSL dei Monport UV):
+// niente invio, si usa il programma della macchina
+function OwnSoftware({ machine, n, title }: { machine: MetalMachine; n: number; title: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="panel guided-step">
+      <h3>
+        <span className="guided-n">{n}</span> {title}
+      </h3>
+      <div className="status-warn">
+        {t("{{m}} ha una scheda che FabCompass non comanda direttamente: il lavoro si avvia dal programma della macchina (per esempio BSLAppSimple o LightBurn).", { m: machine.name })}
+      </div>
+    </div>
   );
 }
 

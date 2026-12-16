@@ -1283,6 +1283,8 @@ export const LESSONS: Lesson[] = [
       "«Puntini» va bene quasi sempre, soprattutto per volti e foto. «Retino» fa un disegno regolare, da fumetto. «Sfumature» varia la potenza: rende bene solo su legni chiari e uniformi.",
       "Sui materiali scuri (ardesia, alluminio anodizzato) il laser incide chiaro: la foto va al negativo. FabCompass lo fa da solo per i materiali scuri.",
       "Prima fai la prova materiale: un riquadro di potenze e velocità ti dice quale combinazione dà il nero pieno senza bruciare.",
+      "Con un laser galvo a fibra (come il ComMarker B4 MOPA) scegli «Galvo a fibra»: la foto diventa puntini su righe fitte (0,04–0,08 mm) e va al laser col cavo USB, dopo la verifica della lente con la luce rossa. Va su inox, alluminio anodizzato, ardesia e ottone; sul legno il laser a fibra lavora male.",
+      "Non tutti i galvo si collegano a FabCompass: quelli con scheda JCZ (B4) sì; quelli con scheda BSL (Monport UV) si usano col loro programma (BSLAppSimple o LightBurn).",
     ],
     tool: { to: "/laser?tab=foto", label: "Apri la scheda «Foto» del laser" },
     steps: [
@@ -1290,6 +1292,7 @@ export const LESSONS: Lesson[] = [
       "Larghezza 60 mm, materiale compensato chiaro, retinatura «Puntini».",
       "Guarda l'anteprima dall'alto, poi prova «Retino» e «Sfumature» e confronta.",
       "Cambia il materiale in ardesia: guarda la foto che passa al negativo.",
+      "Se hai un galvo a fibra: premi «Galvo a fibra», scegli acciaio inox e 25 mm di larghezza, e guarda puntini e tempo stimato.",
     ],
     quiz: [
       {
@@ -1309,6 +1312,18 @@ export const LESSONS: Lesson[] = [
         options: ["Su legni chiari e uniformi", "Sull'acrilico trasparente", "Sempre"],
         correct: 0,
         explain: "Le sfumature funzionano se il materiale scurisce in modo regolare con la potenza: legno chiaro sì, molti altri materiali no.",
+      },
+      {
+        q: "Hai un ComMarker B4 MOPA e vuoi una foto su una piastrina di inox. Cosa scegli?",
+        options: ["«Galvo a fibra»: puntini su righe e invio diretto dopo la verifica della lente", "Un lavoro G-code come per il laser a diodo", "Il B4 non può incidere foto"],
+        correct: 0,
+        explain: "I galvo non leggono il G-code: FabCompass trasforma la foto in righe marcate e le manda alla scheda JCZ con il cavo USB.",
+      },
+      {
+        q: "Il tuo Monport UV ha la scheda BSL. Come lo usi con FabCompass?",
+        options: ["Prepari il file in FabCompass e avvii il lavoro dal programma della macchina", "FabCompass lo comanda direttamente come il B4", "Non si può usare"],
+        correct: 0,
+        explain: "FabCompass comanda direttamente solo le schede JCZ. Con la BSL il lavoro parte da BSLAppSimple o da LightBurn.",
       },
     ],
     make: "Incidi la stessa foto da 60 mm con «Puntini» e con «Sfumature» sullo stesso legno e tieni quella che preferisci.",

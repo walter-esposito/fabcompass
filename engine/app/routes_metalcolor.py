@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from .services.laser import galvo_photo as GP
 from .services.laser import metal_color as MC
 from .services.laser.galvo import session as S
 
@@ -76,13 +77,22 @@ class WorkIn(BaseModel):
     """Un lavoro: la griglia di prova, l'immagine o la prova del fuoco."""
     machine_id: str
     head: Optional[str] = None
-    what: str = "grid"                 # grid | image | fuoco
+    what: str = "grid"                 # grid | image | fuoco | photo (foto sul galvo)
     grid: Dict[str, Any] = Field(default_factory=dict)
     image_b64: str = ""
     width: float = 40.0
     colors: List[Dict[str, Any]] = Field(default_factory=list)
     clean: float = 0.3
     length: float = 100.0              # prova del fuoco
+    # foto incisa sul galvo a fibra (galvo_photo)
+    material: str = "inox"
+    dither: str = "puntini"
+    detail: str = "normale"
+    brightness: float = 0.0
+    contrast: float = 10.0
+    negative: bool = False
+    background: str = "tieni"
+    params: Dict[str, Any] = Field(default_factory=dict)
 
 
 class GalvoStartIn(WorkIn):
@@ -115,7 +125,9 @@ async def mc_machines() -> dict:
         if m.get("process") != "laser":
             continue
         g = S.is_galvo(m)
-        out.append({"id": mid, "name": m["name"], "galvo": g, "heads": MC.heads(m),
+        # galvo: niente G-code; direct: FabCompass lo comanda (scheda JCZ)
+        out.append({"id": mid, "name": m["name"], "galvo": S.is_any_galvo(m), "direct": g,
+                    "heads": MC.heads(m),
                     "can_color": MC.can_color(m), "lens": MC.get_lens(mid) if g else None,
                     "lens_profile": S.galvo_conf(m)["lens_mm"] if g else None})
     return {"machines": out, "materials": MC.MATERIALS, "default_grid": MC.DEFAULT_GRID,
@@ -207,6 +219,9 @@ async def mc_image_zip(body: ImageIn) -> Response:
 
 def _work(body: WorkIn, m: dict):
     """(tela, livelli, nome) del lavoro chiesto."""
+    if body.what == "photo":
+        cv, layers, _p, _n = _photo(body, m)
+        return cv, layers, "foto_galvo"
     if body.what == "fuoco":
         h = MC.head_of(m, body.head)
         cv, layers = MC.focus_ramp(float(body.length), _kind(m, h))
@@ -218,7 +233,58 @@ def _work(body: WorkIn, m: dict):
     if body.what == "image":
         cv, layers, _p = _image(body.image_b64, body.width, body.colors, body.clean, h["kind"])
         return cv, layers, "colori_metallo"
-    raise ValueError("lavoro: grid, image o fuoco")
+    raise ValueError("lavoro: grid, image, fuoco o photo")
+
+
+def _photo(body: WorkIn, m: dict):
+    try:
+        data = base64.b64decode(body.image_b64 or "", validate=False)
+    except Exception:
+        raise ValueError("Foto non leggibile.") from None
+    if not data:
+        raise ValueError("Carica una foto.")
+    return GP.photo_layers(data, float(body.width), body.material, GP.source_of(m) or "",
+                           body.dither, body.detail, float(body.brightness), float(body.contrast),
+                           bool(body.negative), body.background, body.params)
+
+
+@router.get("/api/laser/galvophoto/info")
+async def gp_info() -> dict:
+    """Laser galvo per la foto: quelli a fibra con scheda JCZ si comandano
+    da FabCompass; gli altri (UV, schede BSL) hanno il loro perche'."""
+    from . import main as M
+    out = []
+    for mid in M._machine_ids_mine_first():
+        m = M._effective_machine(mid)
+        if m.get("process") != "laser" or not S.is_any_galvo(m):
+            continue
+        src = GP.source_of(m)
+        why = None
+        if src is None:
+            why = ("Questo laser non è a fibra: le foto sui metalli e sull'ardesia si fanno con i galvo "
+                   "a fibra. Per il cristallo usa la scheda «Cristallo».")
+        elif not S.is_galvo(m):
+            why = "Questo laser ha una scheda che FabCompass non comanda: usa il suo programma."
+        out.append({"id": mid, "name": m["name"], "galvo": True, "direct": S.is_galvo(m),
+                    "source": src, "why": why, "heads": MC.heads(m), "can_color": MC.can_color(m),
+                    "lens": MC.get_lens(mid) if S.is_galvo(m) else None,
+                    "lens_profile": S.galvo_conf(m)["lens_mm"]})
+    return {"machines": out, "materials": {s: GP.materials(s) for s in ("mopa", "fiber")},
+            "details": GP.DETAILS}
+
+
+@router.post("/api/laser/galvophoto/preview")
+async def gp_preview(body: WorkIn) -> dict:
+    m = _any_laser(body.machine_id)
+    try:
+        cv, layers, rgb, notes = await asyncio.to_thread(_photo, body, m)
+        secs = await asyncio.to_thread(GP.seconds, cv, layers)
+        png = await asyncio.to_thread(GP.preview_png, rgb)
+    except ValueError as exc:
+        raise _err(exc) from exc
+    p = layers[0][2]
+    return {"preview_png": png, "size": [round(cv.w, 1), round(cv.h, 1)], "time": MC.fmt_time(secs),
+            "seconds": round(secs), "params": p, "notes": notes}
 
 
 @router.post("/api/laser/metalcolor/focus.zip")
@@ -358,7 +424,7 @@ async def mc_galvo_start(body: GalvoStartIn) -> dict:
     conf = list(body.confirmations)
     if body.what == "fuoco":
         conf.append("fuoco")                   # la prova serve proprio a trovarlo
-    why = S.color_checks(m, layers, conf, bool(lens["lens_checked"]), lens_mm)
+    why = S.color_checks(m, layers, conf, bool(lens["lens_checked"]), lens_mm, photo=body.what == "photo")
     if why:
         raise HTTPException(status_code=422, detail=" ".join(why))
     try:

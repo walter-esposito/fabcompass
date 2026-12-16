@@ -7,7 +7,8 @@ import GalvoPanel from "./GalvoPanel";
 // Foto dentro un blocco di cristallo K9 (2026-12-06, richiesta dell'utente:
 // incidere foto nei cristalli con i laser UV/verdi, senza aprire altri
 // programmi). Engine: services/laser/crystal.py (puntini) e
-// services/laser/galvo (scheda JCZ via USB).
+// services/laser/galvo (scheda JCZ via USB). Monport UV (scheda BSL,
+// 2026-12-16): solo il file dei puntini.
 
 const BLOCKS: { id: string; label: string; size: [number, number, number] }[] = [
   { id: "50x80x50", label: "50 × 80 × 50 mm (ritratto)", size: [50, 80, 50] },
@@ -37,13 +38,17 @@ export default function CrystalPanel() {
     api
       .machines()
       .then((m) => {
-        const galvo = m.filter((x) => x.process === "laser" && x.gcode_dialect === "jcz_galvo");
+        const galvo = m.filter((x) => x.process === "laser" && x.gcode_dialect.endsWith("_galvo"));
         setMachines(galvo);
         setMachineId((cur) => cur || galvo[0]?.id || "");
       })
       .catch(() => setError(t("Il motore di calcolo non risponde: riavvia FabCompass e riprova.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const machine = machines.find((m) => m.id === machineId);
+  // scheda JCZ: FabCompass la comanda; BSL (Monport): solo il file
+  const direct = machine?.gcode_dialect === "jcz_galvo";
 
   const block = useMemo<number[]>(() => {
     if (blockId !== "altro") return BLOCKS.find((b) => b.id === blockId)!.size;
@@ -253,7 +258,15 @@ export default function CrystalPanel() {
         </div>
       )}
 
-      {machineId && (
+      {machine && !direct && (
+        <div className="panel guided-step">
+          <div className="status-warn">
+            {t("{{m}} ha una scheda che FabCompass non comanda direttamente: salva i puntini (.ply) e aprili nel programma della macchina. Per una foto piana nel vetro puoi anche caricare la foto nel programma della macchina con l'incisione interna 2D.", { m: machine.name })}
+          </div>
+        </div>
+      )}
+
+      {machineId && direct && (
         <GalvoPanel
           machineId={machineId}
           bounds={s && s.x && s.y ? { x0: s.x[0], y0: s.y[0], x1: s.x[1], y1: s.y[1] } : null}

@@ -1,0 +1,18 @@
+{
+  "id": "monport_uv_pro_6w",
+  "name": "Monport UV Pro 6W (GM 6W UV)",
+  "brand": "Monport",
+  "model": "UV 355 nm 6 W galvo, raffreddato ad acqua, scheda BSL",
+  "process": "laser",
+  "bed": {"x": 150.0, "y": 150.0, "z": 0.0},
+  "home_origin": "center",
+  "gcode_dialect": "bsl_galvo",
+  "postprocessor": "bsl_galvo",
+  "spindle": {},
+  "laser": {"max_power_w": 6, "wavelength_nm": 355, "source": "uv", "power_unit": "percent", "default_power": 60},
+  "galvo": {"board": "bsl", "lens_mm": 150.0, "z_axis": null},
+  "heads": [{"id": "uv6", "name": "Sorgente UV 355 nm 6 W", "source": "uv", "power_w": 6}],
+  "connection": {"type": "file_only"},
+  "file_extension": ".ply",
+  "notes": "Dal manuale Monport della serie GM UV (2026): laser UV 355 nm da 6 W raffreddato ad acqua, campo 150 x 150 mm, fino a 350 mm fra lente e piano, colonna che sale e scende con i tasti, doppia luce rossa per il fuoco, presa per l'asse rotante. La scheda e' BSL (driver Cypress, programma BSLAppSimple; anche LightBurn importando il file dei parametri sulla chiavetta): FabCompass NON la comanda direttamente come le schede JCZ. Da FabCompass: foto nel cristallo come file di puntini e file per gli altri lavori, da aprire nel programma della macchina. Mai provato su una macchina vera (2026-12-16)."
+}
