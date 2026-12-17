@@ -66,9 +66,21 @@ def test_attacco_con_la_stessa_fessura(hanger):
     assert y0 - (-T.HANGER_LEN) >= 3 and x1 - x0 < T.HANGER_W - 10   # con la traversina sotto e ai lati
 
 
+def test_fianchi_dritti_e_file_accostate():
+    a, _b = T.strip_cs("rombi", 1.2)
+    mf = _mf()
+    for s in (T.NECK + 0.1, 20.0, T.HOLE_S, T.HALF - 1.1):
+        row = a ^ mf.CrossSection.square((40, 0.2), True).translate((0, s))
+        x0, _y0, x1, _y1 = row.bounds()
+        assert x1 - x0 == pytest.approx(T.WIDE, abs=0.05)
+    assert T.STRAND - T.WIDE <= 1.0
+    # il collo stretto della piastrina sotto resta dietro la punta di quella sopra
+    assert T.HOLE_S + T.HOLE_R + (T.NECK - T.HL / 2) <= T.HALF
+
+
 def test_conti_della_porta():
     pl = T.plan(BASE)
-    assert pl["strands"] == 33 and pl["per"] * T.PITCH + T.HANGER_LEN >= 2200
+    assert pl["strands"] == 34 and pl["per"] * T.PITCH + T.HANGER_LEN >= 2200
     assert pl["beds"] * pl["per_bed"] >= pl["total"]
 
 

@@ -44,7 +44,7 @@ WIDE = 26.0              # larghezza massima
 HOLE_S, HOLE_R = 35.0, 5.4            # foro tondo dove sta la cerniera della piastrina sotto
 SLIT_PLAY = 0.9          # il taglio stretto è largo spessore + questo
 PITCH = 37.0             # di quanto scende ogni piastrina nella fila appesa
-STRAND = 28.0            # distanza fra due file
+STRAND = WIDE + 0.5      # distanza fra due file: i fianchi si sfiorano
 GAP = 3.0                # aria fra le strisce sul piatto
 HANGER_LEN = 44.0
 HANGER_W = 24.0
@@ -54,8 +54,12 @@ PROCESS = {"enable_support": "0", "brim_type": "no_brim", "layer_height": "0.2",
            "wall_loops": "2", "top_shell_layers": "3", "bottom_shell_layers": "3"}
 
 # contorno di metà A (lato destro, dalla cerniera alla punta): (x, s)
-_HALF = [(HWID / 2, HL / 2), (HWID / 2, HL / 2 + 1.5), (WIDE / 2, 12.0), (WIDE / 2, 22.0), (10.0, 30.0),
-         (10.5, 38.0), (7.5, HALF)]
+# fianchi DRITTI (richiesta dell'utente): appese, le file si toccano e non lasciano passare le mosche.
+# Si allarga a tutta larghezza entro NECK dalla cerniera: quel tratto stretto resta coperto dalla
+# punta della piastrina sopra (la cerniera appoggia in fondo al suo foro).
+NECK = 8.5
+_HALF = [(HWID / 2, HL / 2), (HWID / 2, HL / 2 + 0.5), (WIDE / 2, NECK), (WIDE / 2, HALF - 1.0),
+         (WIDE / 2 - 1.0, HALF)]
 
 
 def _cs(points):
