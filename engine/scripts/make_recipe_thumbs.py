@@ -303,16 +303,27 @@ def fdm_shoe_closed(az=-40, el=28) -> Image.Image:
 
 
 def fdm_curtain(az=-20, el=55) -> Image.Image:
-    """Tre file di piastrine appese, colori alternati."""
+    """Tre file di piastrine piegate e agganciate una dentro l'altra, colori alternati."""
     from app.services.fdm import signs3d, tenda3d as T
-    from app.services.fdm.parametric3d import _from_mf
+    from app.services.fdm.parametric3d import _from_mf, _mf
+    mf = _mf()
     cols = [c for _l, c in signs3d.KINDS["tenda"]["colors"]]
     k = T.MATERIALS["petg"]
+    m = T.strip("rombi", k)
+    big = mf.Manifold.cube((100, 100, 20)).translate((-50, 0, -5))
+    a = m ^ big.translate((0, T.HL / 2, 0))
+    b = m ^ big.translate((0, -100 - T.HL / 2, 0))
+    af = a.mirror((0, 1, 0)).mirror((0, 0, 1)).translate((0, 0, 2 * k["T"]))
+    r = T.HL / 3.14159
+    arc = (mf.Manifold.cylinder(T.HWID, r + k["H"] / 2, r + k["H"] / 2, 48, True)
+           - mf.Manifold.cylinder(T.HWID + 1, r - k["H"] / 2, r - k["H"] / 2, 48, True))
+    arc = arc.rotate((0, 90, 0)) ^ mf.Manifold.cube((20, 20, 20)).translate((-10, 0, -10))
+    arc = arc.translate((0, -T.HL / 2, k["T"]))
+    link = b + af + arc
     parts = []
     for s in range(3):
-        items = T.chain([(f"P{i}", T.plate_cs("rombi", k["c"]), T.LB) for i in range(4)], k["T"])
-        for i, (_n, m) in enumerate(items):
-            v, f = _from_mf(m.translate((s * T.STRAND, 0, 0)))
+        for i in range(4):
+            v, f = _from_mf(link.translate((s * T.STRAND, -i * T.PITCH, (i % 2) * 2.6 * k["T"])))
             parts.append((v[f], hexrgb(cols[(i + s) % 2])))
     return render3d(parts, az, el)
 
