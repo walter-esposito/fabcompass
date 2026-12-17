@@ -2739,31 +2739,31 @@ export const LESSONS: Lesson[] = [
     minutes: 5,
     goal: "Stampare le piastrine della tenda per la porta, piegarle e agganciarle una dentro l'altra come quelle vere, sulla misura della porta.",
     learn: [
-      "Ogni piastrina è una striscia sola stampata piatta: due metà uguali unite in mezzo da una cerniera sottile, come le piastrine vere che si piegano in due.",
-      "Per agganciarla infili la striscia nella fessura in fondo alla piastrina di sopra fino alla cerniera, la pieghi in due e premi i due perni di una metà nei fori dell'altra finché scattano.",
-      "La cerniera abbraccia la traversina sotto la fessura: ogni piastrina è un anello chiuso dentro quello di sopra, come una catenella. Niente colla e niente supporti.",
+      "Ogni piastrina è una striscia sola stampata piatta: due metà uguali unite in mezzo da una cerniera sottile. Ogni metà ha una fessura a buco di serratura: un foro tondo in basso e un taglio stretto che sale.",
+      "Per agganciarla la pieghi in due, infili una metà di taglio nella fessura della piastrina di sopra, fai scendere la cerniera nel foro tondo e la giri piatta.",
+      "La cerniera, larga, resta nel foro e non risale nel taglio stretto; le sue due metà pendono davanti e dietro e tengono unite quelle della piastrina di sopra. Niente colla e niente supporti.",
       "In cima a ogni fila c'è un attacco con la stessa fessura: con un foro per una vite su un listello, oppure ad anello per un bastone.",
       "Una porta intera sono quasi duemila piastrine e qualche chilo di filamento: si stampa lo stesso piatto molte volte. Il PETG si piega senza rompersi e regge il sole; il PLA a freddo si spezza sulla cerniera e al sole si deforma.",
     ],
     tool: { to: "/fdm?tab=retro&idea=tenda", label: "Apri la «Tenda antimosche a piastrine»" },
     steps: [
       "Misura larghezza e altezza della porta.",
-      "Stampa la «Prova» (un attacco e due piastrine), piegale e agganciale: tira la fila e controlla che non si apra.",
+      "Stampa la «Prova» (un attacco e due piastrine), piegale e agganciale: tira la fila e controlla che non si sganci.",
       "Stampa gli attacchi e poi il piatto di piastrine tante volte quante dice FabCompass.",
       "Aggancia le piastrine una sotto l'altra partendo dall'attacco e fissa gli attacchi sopra la porta.",
     ],
     quiz: [
       {
         q: "Come si aggancia una piastrina a quella di sopra?",
-        options: ["Si infila nella fessura di quella sopra, si piega in due sulla cerniera e si chiude con i perni", "Si incolla sotto quella di sopra", "Si stampano già attaccate e non si toccano"],
+        options: ["Si piega in due, una metà passa di taglio nella fessura di quella sopra e la cerniera si gira piatta nel foro", "Si incolla sotto quella di sopra", "Si stampano già attaccate e non si toccano"],
         correct: 0,
-        explain: "Come nelle tende vere: la striscia piegata abbraccia la traversina sotto la fessura e i perni a scatto la tengono chiusa.",
+        explain: "Come nelle tende vere: di taglio passa dalla fessura lunga, piatta la cerniera è più larga del taglio stretto e resta nel foro.",
       },
       {
         q: "Perché la cerniera in mezzo è più sottile del resto?",
         options: ["Per piegarla in due senza spezzarla", "Per risparmiare filamento", "Perché la stampante non riesce a farla spessa"],
         correct: 0,
-        explain: "Uno strato sottile si piega facilmente; le metà spesse restano rigide e tengono i perni.",
+        explain: "Uno strato sottile si piega facilmente; le metà spesse restano rigide.",
       },
       {
         q: "Quale filamento per una porta esposta al sole?",

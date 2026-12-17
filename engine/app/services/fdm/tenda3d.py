@@ -1,18 +1,21 @@
-"""Tenda antimosche a piastrine (2026-12-15; rifatta il 2026-12-17 sulla
-richiesta dell'utente: «i pezzi veri sono uno solo piegato in due e infilato»).
+"""Tenda antimosche a piastrine (2026-12-15; rifatta il 2026-12-17 come i pezzi
+veri: «sono uno solo piegato in due e infilato», e studiando il brevetto
+italiano scaduto/ritirato EP0440004 del 1991 sullo stesso genere).
 
-Disegno nostro dello stesso genere (non la copia di un prodotto): ogni
-piastrina è UNA striscia stampata piatta, due metà uguali unite in mezzo da una
-cerniera sottile. Per montarla si infila la striscia nella fessura in fondo
-alla piastrina di sopra, la si piega in due sulla cerniera e le due metà si
-chiudono una sull'altra con due perni a scatto. La cerniera abbraccia la
-traversina sotto la fessura: la fila diventa una catenella, ogni anello dentro
-quello di sopra, come le tende vere.
+Disegno nostro: ogni piastrina è UNA striscia stampata piatta, due metà uguali
+unite in mezzo da una cerniera sottile. Ogni metà ha una fessura a buco di
+serratura: un foro tondo in basso e un taglio stretto che sale verso la
+cerniera. Piegata in due, le due fessure combaciano.
 
-Coordinate della striscia: cerniera al centro (s = 0), metà «A» verso +y con i
-perni, metà «B» verso -y con i fori dei perni. Piegando A su B (giro attorno
-all'asse x) il punto (x, s) va su (x, -s): perni, fessure e trafori sono
-specchiati e combaciano.
+Montaggio (come le tende vere): si piega la piastrina nuova e se ne infila UNA
+metà di taglio nella fessura della piastrina di sopra (il taglio stretto più il
+foro sono più lunghi della metà è larga), si fa scendere la cerniera nel foro
+tondo e la si gira piatta. La cerniera, larga, resta nel foro e non risale nel
+taglio stretto; le due metà pendono davanti e dietro alla piastrina di sopra e
+ne tengono unite le due metà. Niente colla, niente perni.
+
+Coordinate della striscia: cerniera al centro (s = 0), metà «A» verso +y,
+metà «B» verso -y, specchiata: piegando A su B il punto (x, s) va su (x, -s).
 """
 
 from __future__ import annotations
@@ -34,34 +37,34 @@ MATERIALS: Dict[str, Dict[str, float]] = {
     "pla": {"T": 1.2, "H": 0.6, "rho": 1.24},
     "tpu": {"T": 1.4, "H": 0.8, "rho": 1.21},
 }
-HL = 9.0                 # lunghezza della cerniera (abbraccia la traversina della piastrina sopra)
-HWID = 8.0               # larghezza della cerniera
-HALF = 41.0              # dal centro della cerniera alla punta di una metà
-WIDE = 27.0              # larghezza massima
-SLOT_W, SLOT_S = 10.5, (33.5, 37.5)   # fessura per la piastrina sotto (traversina da 37,5 a 41)
-PEGS = [(-6.0, 26.0), (6.0, 26.0)]    # perni sulla metà A, fori sulla metà B
-PEG_R, HEAD_R, HEAD_TOP_R, HEAD_H, SPLIT = 2.0, 2.55, 1.8, 1.4, 1.2
-HOLE_W, HOLE_L = 4.4, 5.4             # foro del perno, allungato per perdonare la piega
+HL = 10.0                # lunghezza della cerniera (abbraccia le due metà della piastrina sopra)
+HWID = 10.0              # larghezza della cerniera
+HALF = 44.0              # dal centro della cerniera alla punta di una metà
+WIDE = 26.0              # larghezza massima
+HOLE_S, HOLE_R = 35.0, 5.4            # foro tondo dove sta la cerniera della piastrina sotto
+SLIT_PLAY = 0.9          # il taglio stretto è largo spessore + questo
 PITCH = 37.0             # di quanto scende ogni piastrina nella fila appesa
 STRAND = 28.0            # distanza fra due file
 GAP = 3.0                # aria fra le strisce sul piatto
-HANGER_LEN = 20.0
-HANGER_DX, HANGER_DY = 25.0, 46.0     # passo degli attacchi sul piatto
+HANGER_LEN = 44.0
+HANGER_W = 24.0
+HANGER_DX, HANGER_DY = 28.0, 62.0     # passo degli attacchi sul piatto
 PROCESS = {"enable_support": "0", "brim_type": "no_brim", "layer_height": "0.2",
            "initial_layer_print_height": "0.2", "elefant_foot_compensation": "0.1",
            "wall_loops": "2", "top_shell_layers": "3", "bottom_shell_layers": "3"}
 
 # contorno di metà A (lato destro, dalla cerniera alla punta): (x, s)
-_HALF = [(HWID / 2, HL / 2), (HWID / 2, HL / 2 + 2.0), (13.5, 13.0), (10.5, 22.0), (13.5, 30.0),
-         (9.0, 39.0), (6.0, HALF)]
+_HALF = [(HWID / 2, HL / 2), (HWID / 2, HL / 2 + 1.5), (WIDE / 2, 12.0), (WIDE / 2, 22.0), (10.0, 30.0),
+         (10.5, 38.0), (7.5, HALF)]
 
 
 def _cs(points):
     return _mf().CrossSection([points])
 
 
-def _mirror(cs):
-    return cs.mirror((0, 1))
+def _area(pts):
+    a = np.asarray(pts)
+    return float(np.sum(a[:, 0] * np.roll(a[:, 1], -1) - np.roll(a[:, 0], -1) * a[:, 1]))
 
 
 def _rhombus(cx, cy, d):
@@ -75,91 +78,79 @@ def half_cs():
     return _cs(list(reversed(pts)) if _area(pts) < 0 else pts)
 
 
-def _area(pts):
-    a = np.asarray(pts)
-    return float(np.sum(a[:, 0] * np.roll(a[:, 1], -1) - np.roll(a[:, 0], -1) * a[:, 1]))
+def slit_w(T: float) -> float:
+    return T + SLIT_PLAY
+
+
+def opening() -> float:
+    """Lunghezza della fessura (foro + taglio): deve far passare una metà di taglio."""
+    return WIDE + 1.0
+
+
+def keyhole_cs(T: float, hole_s: float = HOLE_S):
+    """Foro tondo per la cerniera e taglio stretto che sale verso la cerniera
+    (verso s più piccoli); misure per una fessura con il foro centrato in hole_s."""
+    mf = _mf()
+    hole = mf.CrossSection.circle(HOLE_R, 64).translate((0, hole_s))
+    top = hole_s + HOLE_R - opening()
+    w = slit_w(T)
+    slit = mf.CrossSection.square((w, hole_s - top)).translate((-w / 2, top))
+    return hole + slit
 
 
 def decor_cs(style: str):
     mf = _mf()
     holes = []
     if style == "rombi":
-        holes += [_rhombus(0, 14.5, 3.4), _rhombus(-4.2, 18.0, 3.4), _rhombus(4.2, 18.0, 3.4),
-                  _rhombus(0, 21.5, 3.4), _rhombus(0, 26.0, 3.0)]
+        for x in (-7.0, 7.0):
+            holes += [_rhombus(x, s, 3.4) for s in (15.0, 20.5, 26.0)]
+        holes += [_rhombus(0, 9.5, 2.8)]
     elif style == "righe":
-        for s in (14.5, 18.0, 21.5):
-            holes.append(mf.CrossSection.square((9.0, 1.4), True).translate((0, s)))
+        for x in (-7.0, 7.0):
+            holes += [mf.CrossSection.square((6.0, 1.2), True).translate((x, s)) for s in (15.0, 19.0, 23.0, 27.0)]
     return mf.CrossSection.batch_boolean(holes, mf.OpType.Add) if holes else None
 
 
-def slot_cs():
-    lo, hi = SLOT_S
-    return _mf().CrossSection.square((SLOT_W, hi - lo)).translate((-SLOT_W / 2, lo))
-
-
-def strip_cs(style: str):
+def strip_cs(style: str, T: float):
     """Le due metà piatte, senza cerniera (A in alto, B specchiata in basso)."""
-    mf = _mf()
-    a = half_cs() - slot_cs()
+    a = half_cs() - keyhole_cs(T)
     d = decor_cs(style)
     if d is not None:
         a = a - d
-    b = _mirror(a)
-    holes = []
-    for x, s in PEGS:
-        r = HOLE_W / 2
-        ob = mf.CrossSection.circle(r, 32).translate((x, -s - (HOLE_L - HOLE_W) / 2)) + \
-            mf.CrossSection.circle(r, 32).translate((x, -s + (HOLE_L - HOLE_W) / 2)) + \
-            mf.CrossSection.square((HOLE_W, HOLE_L - HOLE_W), True).translate((x, -s))
-        holes.append(ob)
-    b = b - mf.CrossSection.batch_boolean(holes, mf.OpType.Add)
-    return a, b
+    return a, a.mirror((0, 1))
 
 
 def hinge_cs():
     return _mf().CrossSection.square((HWID, HL + 1.0), True)
 
 
-def peg(x: float, s: float, T: float):
-    """Perno a scatto: gambo che attraversa la metà B, testa a cono spaccata."""
-    mf = _mf()
-    shaft_h = T + 0.2
-    shaft = mf.Manifold.cylinder(shaft_h + 0.01, PEG_R, PEG_R, 32)
-    head = mf.Manifold.cylinder(HEAD_H, HEAD_R, HEAD_TOP_R, 32).translate((0, 0, shaft_h))
-    p = shaft + head
-    cut = mf.Manifold.cube((SPLIT, 2 * HEAD_R + 1, shaft_h + HEAD_H)).translate(
-        (-SPLIT / 2, -HEAD_R - 0.5, 0.4))
-    return (p - cut).translate((x, s, T))
-
-
 def strip(style: str, k: Dict[str, float]):
-    """Una piastrina stampabile: metà spesse T, cerniera sottile H, perni su A."""
-    a, b = strip_cs(style)
-    m = (a + b).extrude(k["T"]) + hinge_cs().extrude(k["H"])
-    for x, s in PEGS:
-        m = m + peg(x, s, k["T"])
-    return m
+    """Una piastrina stampabile: metà spesse T, cerniera sottile H."""
+    a, b = strip_cs(style, k["T"])
+    return (a + b).extrude(k["T"]) + hinge_cs().extrude(k["H"])
 
 
-def hanger_cs(kind: str):
+def hanger_cs(kind: str, T: float):
     """Attacco in cima alla fila: foro per una vite o anello per un bastone,
-    in basso la fessura dove si infila la prima piastrina."""
+    in basso la stessa fessura delle piastrine dove si aggancia la prima."""
     mf = _mf()
+    w = HANGER_W
     if kind == "bastone":
-        ring = mf.CrossSection.circle(11.0, 64).translate((0, 4.0)) - mf.CrossSection.circle(7.0, 64).translate((0, 4.0))
-        base = mf.CrossSection.square((18.0, HANGER_LEN - 4)).translate((-9.0, -HANGER_LEN))
+        ring = mf.CrossSection.circle(11.0, 64).translate((0, 4.0))
+        base = mf.CrossSection.square((w, HANGER_LEN - 4)).translate((-w / 2, -HANGER_LEN))
         cs = (ring + base) - mf.CrossSection.circle(7.0, 64).translate((0, 4.0))
     else:
-        cs = mf.CrossSection.square((20.0, HANGER_LEN)).translate((-10.0, -HANGER_LEN))
+        cs = mf.CrossSection.square((w, HANGER_LEN)).translate((-w / 2, -HANGER_LEN))
         cs = cs.offset(-1.5, mf.JoinType.Round).offset(1.5, mf.JoinType.Round)
         cs = cs - mf.CrossSection.circle(2.3, 32).translate((0, -6.0))
-    lo, hi = SLOT_S
-    slot = mf.CrossSection.square((SLOT_W, hi - lo)).translate((-SLOT_W / 2, -HANGER_LEN + HALF - hi))  # traversina come nelle piastrine
-    return cs - slot
+    # fessura col foro in basso: (s cresce verso il basso nella striscia, qui y scende)
+    bottom = HALF - HOLE_S            # stessa traversina delle piastrine
+    key = keyhole_cs(T, 0.0).mirror((0, 1)).translate((0, -HANGER_LEN + bottom))
+    return cs - key
 
 
 def hanger(kind: str, k: Dict[str, float]):
-    return hanger_cs(kind).extrude(2 * k["T"])
+    return hanger_cs(kind, k["T"]).extrude(2 * k["T"])
 
 
 def plan(p: dict) -> Dict[str, float]:
@@ -187,16 +178,16 @@ def build_tenda(p: dict, colors: List[str], preview: bool) -> S.Model:
     grams = one.volume() / 1000 * k["rho"]
     lay = one.rotate((0, 0, 90))         # lunga in orizzontale
     if what == "prova":
-        laid = [("Attacco", 0, hanger(p["hanger"], k).translate((0, 14.0, 0)))]
+        laid = [("Attacco", 0, hanger(p["hanger"], k).rotate((0, 0, 90)).translate((0, WIDE + GAP, 0)))]
         for i in range(2):
-            laid.append((f"Piastrina {i + 1}", (i % 2) if two else 0,
-                         lay.translate((0, -18.0 - i * (WIDE + GAP), 0))))
+            laid.append((f"Piastrina {i + 1}", (i % 2) if two else 0, lay.translate((0, -i * (WIDE + GAP), 0))))
         notes = [
-            "Prova: un attacco e due piastrine. Infila la prima piastrina nella fessura dell'attacco fino alla "
-            "cerniera, piegala in due e premi i due perni nei loro fori finché scattano.",
-            "Poi infila la seconda nella fessura in fondo alla prima e chiudila allo stesso modo: tira la fila, "
-            "non deve aprirsi. Se i perni entrano troppo duri ristampa in PETG, se escono da soli prova il TPU.",
-            "La cerniera è sottile apposta: piegala piano una volta sola. In PLA scaldala prima con un phon.",
+            "Prova: un attacco e due piastrine. Piega la prima piastrina in due sulla cerniera, infila una metà "
+            "di taglio nella fessura dell'attacco, fai scendere la cerniera nel foro tondo e girala piatta: "
+            "le due metà pendono davanti e dietro all'attacco.",
+            "Aggancia la seconda alla prima allo stesso modo, nella fessura in fondo alla prima. Tira la fila: "
+            "non deve sganciarsi. Si stacca solo girando la piastrina di taglio e sfilandola dalla fessura.",
+            "La cerniera è sottile apposta: piegala piano. In PLA scaldala prima con un phon.",
         ]
     elif what == "attacchi":
         n = min(pl["strands"], pl["hangers_bed"])
@@ -236,10 +227,11 @@ def _notes(p, pl, grams) -> List[str]:
         f"piastrine, {pl['total']} piastrine in tutto (circa {kg:.1f} kg di filamento).".replace(".0 kg", " kg"),
         f"Su questo piatto ci sono {pl['per_bed']} piastrine. " +
         (f"Stampalo {pl['beds']} volte." if pl["beds"] > 1 else "Basta questo piatto."),
-        "Ogni piastrina è una striscia sola: si infila nella fessura in fondo alla piastrina di sopra fino alla "
-        "cerniera in mezzo, si piega in due e si premono i due perni nei fori dell'altra metà finché scattano.",
-        "La prima di ogni fila si infila nella fessura dell'«Attacco» (scegli «Attacchi» in «Cosa stampare»).",
-        "Prima di tutto stampa la «Prova» e controlla che i perni tengano e la cerniera non si spezzi.",
+        "Ogni piastrina è una striscia sola: piegala in due sulla cerniera, infila una metà di taglio nella "
+        "fessura della piastrina di sopra, fai scendere la cerniera nel foro tondo in fondo e girala piatta.",
+        "La cerniera resta nel foro e tiene unite le due metà della piastrina di sopra: niente colla.",
+        "La prima di ogni fila si aggancia alla fessura dell'«Attacco» (scegli «Attacchi» in «Cosa stampare»).",
+        "Prima di tutto stampa la «Prova» e controlla che la cerniera si pieghi senza spezzarsi.",
         "È un lavoro lungo: comincia da una finestra piccola o da qualche fila e allarga col tempo.",
     ]
     if p["colors"] == "alterne":
@@ -280,8 +272,8 @@ KINDS = {
     "tenda": {
         "label": "Tenda antimosche a piastrine", "group": "Casa e ufficio",
         "desc": "La tenda per la porta fatta di piastrine come quelle vere: ogni piastrina è una striscia che si "
-                "infila in quella di sopra, si piega in due e si chiude con due perni a scatto. Con trafori e uno o "
-                "due colori, sulla misura della tua porta.",
+                "piega in due e si aggancia nella fessura di quella sopra. Con trafori e uno o due colori, sulla "
+                "misura della tua porta.",
         "colors": [("Piastrine", "#4a7fc1"), ("Secondo colore", "#f2f2f2")],
         "fields": FIELDS,
     },
