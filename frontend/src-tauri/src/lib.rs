@@ -63,9 +63,21 @@ fn start_engine(app: &tauri::AppHandle) -> Result<Option<Child>, String> {
         .resource_dir()
         .map_err(|e| e.to_string())?
         .join("engine");
-    let exe = dir.join("orcaforge-engine.exe");
+    let exe = dir.join(if cfg!(windows) { "orcaforge-engine.exe" } else { "orcaforge-engine" });
     if !exe.is_file() {
         return Err(format!("motore non trovato: {}", exe.display()));
+    }
+    #[cfg(unix)]
+    {
+        // Linux (2026-12-20): se il pacchetto ha perso il bit di esecuzione lo rimettiamo
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&exe) {
+            let mut perm = meta.permissions();
+            if perm.mode() & 0o111 == 0 {
+                perm.set_mode(0o755);
+                let _ = std::fs::set_permissions(&exe, perm);
+            }
+        }
     }
     let mut cmd = Command::new(&exe);
     cmd.current_dir(&dir).env("ORCAFORGE_PORT", PORT.to_string());
@@ -73,6 +85,12 @@ fn start_engine(app: &tauri::AppHandle) -> Result<Option<Child>, String> {
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    #[cfg(unix)]
+    {
+        // gruppo di processi suo: all'uscita si chiudono anche OrcaSlicer e gli altri figli
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
     }
     cmd.spawn().map(Some).map_err(|e| e.to_string())
 }
@@ -88,6 +106,12 @@ fn stop_engine(app: &tauri::AppHandle) {
             let _ = Command::new("taskkill")
                 .args(["/PID", &child.id().to_string(), "/T", "/F"])
                 .creation_flags(0x0800_0000)
+                .status();
+        }
+        #[cfg(unix)]
+        {
+            let _ = Command::new("kill")
+                .args(["-TERM", &format!("-{}", child.id())])
                 .status();
         }
         let _ = child.kill();

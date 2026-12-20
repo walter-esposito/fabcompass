@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.8.1-beta), Windows.** The main features are
+> **Status: public beta (0.8.2-beta), Windows and Linux.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -116,7 +116,7 @@ Last full check: 14 December 2026.
 
 **Automatic tests (no machines)**
 
-- 1949 automatic engine tests, all passing, plus the interface build.
+- 1960 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -154,12 +154,17 @@ Last full check: 14 December 2026.
 
 ## Installation
 
-Download the Windows installer from the
-[Releases](../../releases) page and run it. At first start a short guide
-checks that your PC has everything (OrcaSlicer for 3D printing).
+Download the installer from the [Releases](../../releases) page:
 
-During the beta FabCompass is available only for **Windows**. The **macOS**
-and **Linux** versions will come once out of beta.
+- **Windows:** the `…_x64-setup.exe` file; run it.
+- **Linux** (new in 0.8.2-beta, **not yet tested on a real PC**): the
+  `.AppImage` (any distribution: make it executable with
+  `chmod +x` and open it; it updates itself) or the `.deb` (Debian, Ubuntu,
+  Mint; no automatic updates). For USB machines your user must be in the
+  `dialout` group.
+
+At first start a short guide checks that your PC has everything (OrcaSlicer
+for 3D printing). The **macOS** version will come once out of beta.
 
 ## Free, forever
 
@@ -262,7 +267,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.8.1-beta), Windows.** Le funzioni principali sono
+> **Stato: beta pubblica (0.8.2-beta), Windows e Linux.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -359,7 +364,7 @@ Ultima verifica completa: 14 dicembre 2026.
 
 **Prove automatiche (senza macchine)**
 
-- 1949 test automatici del motore, tutti superati, più la compilazione
+- 1960 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta
@@ -403,12 +408,18 @@ Ultima verifica completa: 14 dicembre 2026.
 
 ## Installazione
 
-Scarica l'installatore per Windows dalla pagina
-[Releases](../../releases) e avvialo. Al primo avvio una breve guida
-controlla che sul PC ci sia tutto (OrcaSlicer per la stampa 3D).
+Scarica l'installatore dalla pagina [Releases](../../releases):
 
-Durante la beta FabCompass è disponibile solo per **Windows**. Le versioni
-per **macOS** e **Linux** arriveranno appena si esce dalla beta.
+- **Windows:** il file `…_x64-setup.exe`; avvialo.
+- **Linux** (novità della 0.8.2-beta, **non ancora provato su un PC
+  vero**): l'`.AppImage` (qualsiasi distribuzione: rendilo eseguibile con
+  `chmod +x` e aprilo; si aggiorna da solo) oppure il `.deb` (Debian,
+  Ubuntu, Mint; senza aggiornamenti automatici). Per le macchine via USB il
+  tuo utente deve stare nel gruppo `dialout`.
+
+Al primo avvio una breve guida controlla che sul PC ci sia tutto
+(OrcaSlicer per la stampa 3D). La versione per **macOS** arriverà appena si
+esce dalla beta.
 
 ## Gratis, per sempre
 

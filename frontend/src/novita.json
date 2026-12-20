@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.8.2-beta",
+    "it": [
+      "Tenda antimosche rifatta come le piastrine vere: ogni piastrina è una striscia che si piega in due e si aggancia nella fessura di quella sopra, con i fianchi dritti perché tra le file non passino le mosche.",
+      "FabCompass c'è anche per Linux: AppImage (si aggiorna da solo) e pacchetto .deb. È la prima versione, non ancora provata su un PC vero."
+    ],
+    "en": [
+      "Fly curtain redone like the real links: each link is a strip that folds in two and hooks into the slot of the one above, with straight sides so flies can't get between the strands.",
+      "FabCompass is also available for Linux: AppImage (updates itself) and a .deb package. It's the first version, not yet tested on a real PC."
+    ]
+  },
+  {
     "version": "0.8.1-beta",
     "it": [
       "Foto incisa anche con i laser galvo a fibra come il ComMarker B4 MOPA: puntini su righe fitte e invio diretto col cavo USB, su inox, alluminio anodizzato, ardesia e ottone.",

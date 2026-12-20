@@ -1,6 +1,6 @@
 """Avvio del motore nella versione installata (beta, 2026-11-30).
 
-PyInstaller ne fa `orcaforge-engine.exe` (vedi orcaforge-engine.spec); la
+PyInstaller ne fa `orcaforge-engine.exe` (su Linux `orcaforge-engine`) (vedi orcaforge-engine.spec); la
 finestra Tauri lo avvia in sottofondo e lo chiude all'uscita. Il motore
 serve anche la pagina (cartella `ui` accanto, vedi fondo di app/main.py).
 
@@ -30,13 +30,24 @@ def _log_to_file() -> None:
     if f.exists() and f.stat().st_size > 5_000_000:      # tiene solo l'ultimo avvio grande
         f.replace(logs / "engine.old.log")
     stream = open(f, "a", encoding="utf-8", buffering=1)
-    sys.stdout = sys.stdout or stream
-    sys.stderr = sys.stderr or stream
+    sys.stdout = stream
+    sys.stderr = stream
+
+
+def _no_terminal() -> bool:
+    """Senza console (Windows) o avviato dalla finestra (Linux: l'uscita
+    andrebbe persa): si scrive nel file di registro."""
+    if sys.stdout is None or sys.stderr is None:
+        return True
+    try:
+        return bool(getattr(sys, "frozen", False)) and not sys.stderr.isatty()
+    except (AttributeError, ValueError, OSError):
+        return True
 
 
 def main() -> None:
     multiprocessing.freeze_support()
-    if sys.stdout is None or sys.stderr is None:
+    if _no_terminal():
         _log_to_file()
     base = _base()
     ui = base / "ui"

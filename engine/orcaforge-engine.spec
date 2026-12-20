@@ -6,6 +6,7 @@
 #
 # Esce engine/dist/orcaforge-engine/ (cartella, avvio veloce: niente
 # scompattamento a ogni apertura). Tauri la mette nell'installatore.
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_delvewheel_libs_directory, collect_submodules
@@ -43,8 +44,11 @@ for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fu
     datas += d
     binaries += b
     hiddenimports += h
-# PyAV (timelapse MP4): le DLL di FFmpeg stanno in site-packages/av.libs
-datas, binaries = collect_delvewheel_libs_directory("av", datas=datas, binaries=binaries)
+# PyAV (timelapse MP4): su Windows le DLL di FFmpeg stanno in site-packages/av.libs
+# (delvewheel); su Linux PyInstaller trova da solo le .so collegate
+WIN = sys.platform == "win32"
+if WIN:
+    datas, binaries = collect_delvewheel_libs_directory("av", datas=datas, binaries=binaries)
 
 a = Analysis(
     [str(HERE / "orcaforge_engine.py")],
@@ -63,7 +67,7 @@ exe = EXE(
     exclude_binaries=True,
     name="orcaforge-engine",
     console=False,          # nessuna finestra nera: lo avvia la finestra di FabCompass
-    icon=str(HERE.parent / "frontend" / "src-tauri" / "icons" / "icon.ico"),
+    icon=str(HERE.parent / "frontend" / "src-tauri" / "icons" / "icon.ico") if WIN else None,
     upx=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="orcaforge-engine", upx=False)

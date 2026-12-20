@@ -1,4 +1,5 @@
-# Installatore Windows di FabCompass (beta, 2026-11-30).
+# Installatori di FabCompass: Windows (beta, 2026-11-30) e Linux (AppImage e
+# .deb, dal 2026-12-20).
 # Parte a mano (Actions → «Installatore beta» → Run workflow) o con un tag
 # v0.1.0-beta…: in quel caso crea anche una release in BOZZA da controllare
 # prima di pubblicarla. Stessi passi di scripts/build-beta.ps1.
@@ -83,40 +84,156 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: npx tauri build
 
-      - name: latest.json per gli aggiornamenti automatici
-        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            frontend/src-tauri/target/release/bundle/nsis/*.exe
+            frontend/src-tauri/target/release/bundle/nsis/*.exe.sig
+
+  linux:
+    # AppImage (si aggiorna da solo) e .deb (Debian, Ubuntu, Mint). Ubuntu
+    # 22.04: le librerie di sistema piu' vecchie, cosi' gira anche sulle
+    # distribuzioni di qualche anno fa.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Librerie per la finestra (WebKitGTK)
         run: |
-          $conf = Get-Content frontend/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
-          $v = $conf.version
-          $exe = Get-ChildItem frontend/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
-          $sig = Get-Content "$($exe.FullName).sig" -Raw
-          if (-not $sig) { throw "manca la firma dell'installatore (.sig): segreto TAURI_SIGNING_PRIVATE_KEY?" }
-          $name = $exe.Name -replace ' ', '.'
-          # novità della versione (frontend/src/novita.json, italiano e inglese):
-          # l'app le mostra nella finestra «Aggiorna ora» nella lingua di Windows
-          $notes = "FabCompass $v"
-          $nov = Get-Content frontend/src/novita.json -Raw -Encoding utf8 | ConvertFrom-Json
-          $entry = $nov | Where-Object { $_.version -eq $v } | Select-Object -First 1
-          if ($entry) { $notes = ([ordered]@{ it = @($entry.it); en = @($entry.en) } | ConvertTo-Json -Compress -Depth 3) }
-          else { Write-Warning "novita.json non ha la versione ${v}: la finestra di aggiornamento non mostra l'elenco" }
-          $json = [ordered]@{
-            version   = $v
-            notes     = $notes
-            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            platforms = [ordered]@{
-              "windows-x86_64" = [ordered]@{
-                signature = $sig.Trim()
-                url       = "https://github.com/${{ github.repository }}/releases/download/v$v/$name"
-              }
-            }
-          }
-          $json | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM frontend/src-tauri/target/release/bundle/nsis/latest.json
-          Get-Content frontend/src-tauri/target/release/bundle/nsis/latest.json
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: Pagina (frontend/dist)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Motore (PyInstaller)
+        working-directory: engine
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "pyinstaller>=6.10"
+          python -c "import manifold3d as m; m.CrossSection([[(0,0),(1,0),(0,1)]], m.FillRule.EvenOdd); print('manifold3d ok')"
+          python -m PyInstaller orcaforge-engine.spec --noconfirm
+
+      - name: Il motore parte da solo?
+        working-directory: engine/dist/orcaforge-engine
+        run: |
+          ./orcaforge-engine &
+          pid=$!
+          ok=""
+          for i in $(seq 1 60); do
+            sleep 2
+            if curl -sf http://127.0.0.1:8000/health | grep -q '"ok": *true'; then ok=1; break; fi
+          done
+          page=$(curl -sf http://127.0.0.1:8000/fdm || true)
+          video=$(curl -sf http://127.0.0.1:8000/health/video || true)
+          kill $pid || true
+          cat ~/.orcaforge/logs/engine.log 2>/dev/null | tail -20 || true
+          [ -n "$ok" ] || { echo "il motore non risponde su /health"; exit 1; }
+          echo "$page" | grep -q '<div id="root">' || { echo "il motore non serve la pagina"; exit 1; }
+          echo "$video" | grep -q '"ok": *true' || { echo "il motore non sa fare i video MP4 (PyAV/FFmpeg)"; exit 1; }
+
+      - name: Installatori (Tauri, AppImage e .deb, firmati per gli aggiornamenti)
+        working-directory: frontend
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          NO_STRIP: "true"
+        run: npx tauri build --bundles appimage,deb
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FabCompass-setup
-          path: frontend/src-tauri/target/release/bundle/nsis/*.exe
+          name: linux
+          path: |
+            frontend/src-tauri/target/release/bundle/appimage/*.AppImage
+            frontend/src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            frontend/src-tauri/target/release/bundle/deb/*.deb
+
+  release:
+    # latest.json con le piattaforme riuscite e release in bozza, tutto in un
+    # solo passo (piu' job che caricano sulla stessa bozza ne creano due).
+    # Se Linux fallisce si pubblica lo stesso Windows.
+    needs: [windows, linux]
+    if: ${{ always() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+
+      - name: latest.json per gli aggiornamenti automatici
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime, glob, json, os
+          conf = json.load(open("frontend/src-tauri/tauri.conf.json", encoding="utf-8"))
+          v = conf["version"]
+          base = f"https://github.com/{os.environ['REPO']}/releases/download/v{v}/"
+          def entry(pattern):
+              files = [f for f in glob.glob(pattern) if not f.endswith(".sig")]
+              if not files:
+                  return None
+              f = files[0]
+              sig = open(f + ".sig", encoding="utf-8").read().strip()
+              if not sig:
+                  raise SystemExit(f"manca la firma di {f}")
+              return {"signature": sig, "url": base + os.path.basename(f).replace(" ", ".")}
+          plat = {}
+          w = entry("out/windows/*.exe")
+          if not w:
+              raise SystemExit("manca l'installatore Windows")
+          plat["windows-x86_64"] = w
+          l = entry("out/linux/appimage/*.AppImage") or entry("out/linux/*.AppImage")
+          if l:
+              plat["linux-x86_64"] = l
+          else:
+              print("::warning::niente AppImage: l'aggiornamento automatico c'e' solo per Windows")
+          # novita' della versione (frontend/src/novita.json, italiano e inglese)
+          notes = f"FabCompass {v}"
+          nov = json.load(open("frontend/src/novita.json", encoding="utf-8"))
+          e = next((x for x in nov if x["version"] == v), None)
+          if e:
+              notes = json.dumps({"it": e["it"], "en": e["en"]}, ensure_ascii=False, separators=(",", ":"))
+          else:
+              print(f"::warning::novita.json non ha la versione {v}")
+          out = {"version": v, "notes": notes,
+                 "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                 "platforms": plat}
+          json.dump(out, open("out/latest.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          print(json.dumps(out, ensure_ascii=False, indent=2))
+          PY
+          find out -type f | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: latest
+          path: out/latest.json
 
       - name: Release in bozza (solo con un tag)
         if: startsWith(github.ref, 'refs/tags/')
@@ -124,7 +241,11 @@ jobs:
         with:
           draft: true
           prerelease: false
+          fail_on_unmatched_files: false
           files: |
-            frontend/src-tauri/target/release/bundle/nsis/*.exe
-            frontend/src-tauri/target/release/bundle/nsis/*.exe.sig
-            frontend/src-tauri/target/release/bundle/nsis/latest.json
+            out/windows/*.exe
+            out/windows/*.exe.sig
+            out/linux/appimage/*.AppImage
+            out/linux/appimage/*.AppImage.sig
+            out/linux/deb/*.deb
+            out/latest.json
