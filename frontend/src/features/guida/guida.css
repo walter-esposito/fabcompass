@@ -364,3 +364,20 @@
 .firstrun-tools a:hover {
   text-decoration: underline;
 }
+
+/* Come installare Claude Code (ClaudeInstall.tsx) */
+.claude-install p {
+  margin: 6px 0;
+}
+
+.claude-install-cmd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.claude-install-cmd code {
+  overflow-wrap: anywhere;
+}

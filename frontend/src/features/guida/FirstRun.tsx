@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type SetupStatus } from "../../api/client";
 import { ON_THIS_PC } from "../../desktopLinks";
+import ClaudeInstall from "./ClaudeInstall";
 import "./guida.css";
 
 // Guida al primo avvio (beta con installatore, 2026-11-30).
@@ -107,7 +108,7 @@ export default function FirstRun() {
           need: "Facoltativo: descrivi a parole il pezzo o il disegno e Claude lo prepara. Richiede un abbonamento Claude a pagamento (Pro o superiore). In alternativa, gratis: un'IA sul tuo PC con Ollama o LM Studio, da scegliere nella chat.",
           path: st.claude,
           url: st.claude_url,
-          how: "Segui le istruzioni per Windows sul sito; poi, la prima volta, FabCompass ti fa fare l'accesso.",
+          how: "",
           extra: st.claude && !st.claude_logged_in ? "Installato, ma manca l'accesso: lo fai la prima volta che lo usi da «Descrivilo e lo disegna l'IA»." : undefined,
         },
       ]
@@ -171,7 +172,10 @@ export default function FirstRun() {
                   </div>
                   <div className="muted small">{t(x.need)}</div>
                   {x.extra && <div className="hint-warn small">{t(x.extra)}</div>}
-                  {!x.path && (
+                  {x.name === "Claude Code" && st && (
+                    <ClaudeInstall platform={st.platform} claude={Boolean(st.claude)} bash={Boolean(st.bash)} />
+                  )}
+                  {!x.path && x.how && (
                     <div className="small">
                       <a href={x.url} target="_blank" rel="noreferrer">
                         {t("Scarica {{name}}", { name: x.name })} ↗

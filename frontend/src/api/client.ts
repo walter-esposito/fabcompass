@@ -1135,7 +1135,7 @@ export const api = {
   // Claude Code dentro FabCompass: chat «Descrivi il pezzo» (2026-11-29)
   setup: () => http<SetupStatus>("/api/setup"),
   claudeStatus: () =>
-    http<{ claude: string | null; logged_in: boolean; ai?: AiSettings; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
+    http<{ claude: string | null; platform: string; bash: string | null; logged_in: boolean; ai?: AiSettings; openscad: string | null; openscad_url: string; folder: string; workspace: boolean }>(
       "/api/claude/status",
     ),
   // la stessa chat con un'IA locale: Ollama, LM Studio, vLLM… (2026-12-15)
@@ -3179,6 +3179,9 @@ export type SetupStatus = {
   claude: string | null;
   claude_logged_in: boolean;
   claude_url: string;
+  platform: string;
+  /** Git Bash: serve a Claude Code su Windows */
+  bash: string | null;
 };
 
 export interface AiSettings {

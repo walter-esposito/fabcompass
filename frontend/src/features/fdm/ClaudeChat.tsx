@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api, type ClaudeArea, type ClaudeRun } from "../../api/client";
 import type { FdmMachine } from "./types";
 import AiChoice from "./AiChoice";
+import ClaudeInstall from "../guida/ClaudeInstall";
 
 // «Descrivi il pezzo e lo disegna Claude» (2026-11-29, richiesta dell'utente:
 // chi non è esperto non deve aprire un terminale). FabCompass avvia Claude
@@ -194,13 +195,10 @@ export default function ClaudeChat({
 
       <AiChoice onChange={() => void loadStatus()} />
 
-      {status && !local && !status.claude && (
+      {status && !local && (!status.claude || (status.platform === "win32" && !status.bash)) && (
         <div className="hint-warn small">
           {t("Serve Claude Code, che richiede un abbonamento Claude a pagamento (Pro o superiore):")}{" "}
-          <a href="https://claude.com/product/claude-code" target="_blank" rel="noreferrer">
-            {t("come installarlo")}
-          </a>
-          {t(". Poi premi")}{" "}
+          <ClaudeInstall platform={status.platform} claude={Boolean(status.claude)} bash={Boolean(status.bash)} />
           <button type="button" className="link-btn" onClick={() => void loadStatus()}>
             {t("Controlla di nuovo")}
           </button>

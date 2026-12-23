@@ -7667,5 +7667,11 @@
   "Non riesco a capire di chi è questo PC nella rete Tailscale (ha un'etichetta?): senza saperlo non apro l'accesso.": "I can't tell who owns this PC on the Tailscale network (is it tagged?): without knowing that I won't open access.",
   "Tailscale su questo PC pubblica già altre pagine su tutte le porte che posso usare.": "Tailscale on this PC already publishes other pages on every port I can use.",
   "Manca un permesso nella tua rete Tailscale: apri la pagina, conferma, poi torna qui e premi di nuovo «Attiva».": "Your Tailscale network is missing a permission: open the page, confirm, then come back here and press «Turn on» again.",
-  "Si può cambiare solo dal PC dove gira FabCompass.": "This can only be changed on the PC where FabCompass runs."
+  "Si può cambiare solo dal PC dove gira FabCompass.": "This can only be changed on the PC where FabCompass runs.",
+  "Claude Code c'è, ma manca Git (gratuito): senza, Claude non riesce a preparare i pezzi.": "Claude Code is there, but Git (free) is missing: without it Claude can't prepare the parts.",
+  "Attenzione: l'app Claude da scrivania non basta. Serve Claude Code, che si installa a parte così:": "Careful: the Claude desktop app isn't enough. You need Claude Code, which is installed separately like this:",
+  "Premi il tasto Windows, scrivi «cmd» e apri «Prompt dei comandi».": "Press the Windows key, type «cmd» and open «Command Prompt».",
+  "Apri il Terminale.": "Open the Terminal.",
+  "Copia questo comando, incollalo lì e premi Invio:": "Copy this command, paste it there and press Enter:",
+  "Quando ha finito, torna qui e premi «Controlla di nuovo». Non serve riavviare FabCompass.": "When it's done, come back here and press «Check again». No need to restart FabCompass."
 }

@@ -218,3 +218,25 @@ def test_open_url_solo_http_e_dalla_pagina(monkeypatch):
                headers={"Origin": "http://127.0.0.1:8000"})
     assert r.status_code == 200 and opened == ["https://openscad.org/downloads.html"]
     assert c.get("/health").json()["desktop"] is False
+
+
+def test_programma_installato_con_fabcompass_aperto(monkeypatch, tmp_path):
+    """Il PATH nuovo sta nel registro, non nel processo gia' avviato."""
+    import os
+    from app.services import tool_paths as TP
+    old, new = tmp_path / "vecchia", tmp_path / "nuova"
+    old.mkdir(); new.mkdir()
+    exe = new / ("claude.exe" if os.name == "nt" else "claude")
+    exe.write_bytes(b""); exe.chmod(0o755)
+    monkeypatch.setattr(CR.Path, "home", lambda: tmp_path)
+    for v in ("APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(v, str(tmp_path))
+    monkeypatch.setenv("PATH", str(old))
+    monkeypatch.setattr(TP.sys, "platform", "win32")
+    monkeypatch.setattr(TP, "_registry_path", lambda: [str(old) + os.sep])
+    assert CR.find_claude() is None
+    monkeypatch.setattr(TP, "_registry_path", lambda: [str(old), "", str(new)])
+    assert CR.find_claude().lower() == str(exe).lower()
+    assert os.environ["PATH"].split(os.pathsep) == [str(old), str(new)]
+    CR.find_claude()
+    assert os.environ["PATH"].count(str(new)) == 1

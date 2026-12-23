@@ -6081,9 +6081,11 @@ def _flat_bed(area: str):
 @app.get("/api/claude/status")
 def claude_status() -> dict:
     from .services import claude_runner, claude_workspace, openscad
-    from .services import local_agent
+    from .services import local_agent, tool_paths
+    tool_paths.refresh_path()
     d = claude_workspace.folder(EXPORT_DIR)
     return {"claude": claude_runner.find_claude(), "logged_in": claude_runner.logged_in(),
+            "platform": sys.platform, "bash": tool_paths.find_bash(),
             "ai": local_agent.public_prefs(),
             "openscad": openscad.find(), "openscad_url": openscad.DOWNLOAD_URL,
             "folder": str(d), "workspace": (d / claude_workspace.FILE).exists()}
@@ -6098,7 +6100,8 @@ def setup_status() -> dict:
     cosa manca. OrcaSlicer serve per la stampa 3D; OpenSCAD e Claude Code
     sono facoltativi (misure modificabili, «Descrivilo e lo disegna Claude»)."""
     from . import __version__
-    from .services import claude_runner, openscad
+    from .services import claude_runner, openscad, tool_paths
+    tool_paths.refresh_path()       # programmi installati con FabCompass aperto
     from .services.fdm import slicer as fdm_slicer
     orca = None
     for m in MACHINES.values():
@@ -6112,7 +6115,8 @@ def setup_status() -> dict:
             "orcaslicer": orca, "orcaslicer_url": ORCASLICER_URL,
             "openscad": openscad.find(), "openscad_url": openscad.DOWNLOAD_URL,
             "claude": claude, "claude_logged_in": bool(claude) and claude_runner.logged_in(),
-            "claude_url": "https://claude.com/product/claude-code"}
+            "claude_url": "https://code.claude.com/docs/en/setup",
+            "platform": sys.platform, "bash": tool_paths.find_bash()}
 
 
 @app.post("/api/claude/login")

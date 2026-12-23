@@ -70,11 +70,15 @@ def system_prompt(area: str) -> str:
 
 
 def find_claude() -> Optional[str]:
+    from .tool_paths import refresh_path
+    refresh_path()          # installato con FabCompass gia' aperto
     cands = [shutil.which("claude")]
     home = Path.home()
     cands += [str(home / ".local" / "bin" / ("claude.exe" if sys.platform == "win32" else "claude"))]
     if os.environ.get("APPDATA"):
         cands.append(str(Path(os.environ["APPDATA"]) / "npm" / "claude.cmd"))
+    if os.environ.get("LOCALAPPDATA"):
+        cands.append(str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "WinGet" / "Links" / "claude.exe"))
     for c in cands:
         if c and Path(c).is_file():
             return c
