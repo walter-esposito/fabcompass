@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.9.0-beta",
+    "it": [
+      "FabCompass dal telefono, anche fuori casa: la nuova pagina «Server e telefono» ti guida passo passo con Tailscale e un codice QR. Entra solo il tuo account.",
+      "Modalità server (Windows): FabCompass parte con il PC e resta acceso accanto all'orologio, anche con la finestra chiusa e lo schermo spento.",
+      "Dal telefono laser e CNC partono solo se confermi di essere davanti alla macchina; pausa e stop funzionano sempre.",
+      "Menu e pagine si adattano agli schermi stretti. L'accesso dal telefono non è ancora stato provato con un telefono vero."
+    ],
+    "en": [
+      "FabCompass on your phone, even away from home: the new «Server and phone» page guides you step by step with Tailscale and a QR code. Only your account gets in.",
+      "Server mode (Windows): FabCompass starts with the PC and stays on next to the clock, even with the window closed and the screen off.",
+      "From the phone, lasers and CNCs start only if you confirm you're in front of the machine; pause and stop always work.",
+      "Menu and pages adapt to narrow screens. Phone access hasn't been tested with a real phone yet."
+    ]
+  },
+  {
     "version": "0.8.2-beta",
     "it": [
       "Tenda antimosche rifatta come le piastrine vere: ogni piastrina è una striscia che si piega in due e si aggancia nella fessura di quella sopra, con i fianchi dritti perché tra le file non passino le mosche.",

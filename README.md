@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.8.2-beta), Windows and Linux.** The main features are
+> **Status: public beta (0.9.0-beta), Windows and Linux.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -116,7 +116,7 @@ Last full check: 14 December 2026.
 
 **Automatic tests (no machines)**
 
-- 1960 automatic engine tests, all passing, plus the interface build.
+- 1969 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -171,7 +171,8 @@ turn on server mode (FabCompass starts with Windows and keeps running next to
 the clock, even with the screen off) and follow the guide to open it from your
 phone through [Tailscale](https://tailscale.com), also away from home. It
 starts when you sign in to Windows; the pages are not yet designed for small
-screens.
+screens. From the phone, lasers and CNCs start only if you confirm you are in
+front of the machine. **Not yet tested with a real phone.**
 
 ## Free, forever
 
@@ -274,7 +275,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.8.2-beta), Windows e Linux.** Le funzioni principali sono
+> **Stato: beta pubblica (0.9.0-beta), Windows e Linux.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -371,7 +372,7 @@ Ultima verifica completa: 14 dicembre 2026.
 
 **Prove automatiche (senza macchine)**
 
-- 1960 test automatici del motore, tutti superati, più la compilazione
+- 1969 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta
@@ -433,7 +434,8 @@ puoi attivare la modalità server (FabCompass parte con Windows e resta acceso
 accanto all'orologio, anche a schermo spento) e seguire la guida per aprirlo
 dal telefono con [Tailscale](https://tailscale.com), anche fuori casa. Parte
 quando fai l'accesso a Windows; le pagine non sono ancora pensate per gli
-schermi piccoli.
+schermi piccoli. Dal telefono laser e CNC partono solo se confermi di essere
+davanti alla macchina. **Non ancora provato con un telefono vero.**
 
 ## Gratis, per sempre
 

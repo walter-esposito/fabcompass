@@ -123,3 +123,40 @@ def test_modalita_server(client, monkeypatch, tmp_path):
     assert json.loads(config.SERVER_PATH.read_text(encoding="utf-8"))["enabled"] is True
     assert client.post("/api/server/mode", json={"on": False}).json()["enabled"] is False
     assert runs[-1] is None
+
+
+def test_laser_e_cnc_dal_telefono_solo_con_conferma(client, ts):
+    client.post("/api/server/phone", json={"on": True})
+    phone = _from(ME)
+    here = {**phone, "X-FabCompass-Presente": "si"}
+    blocked = ["/api/cnc/machines/x/send?job_id=a&dry_run=false", "/api/cnc/machines/x/files/play",
+               "/api/cnc/machines/x/jog", "/api/cnc/machines/x/home", "/api/cnc/machines/x/resume",
+               "/api/cnc/machines/x/autolevel", "/api/cnc/machines/x/comando-nuovo",
+               "/api/laser/machines/x/send?job_id=a&dry_run=0", "/api/laser/jobs/a/frame?dry_run=false",
+               "/api/laser/machines/x/send?dry_run=true&dry_run=false",
+               "/api/laser/rotary/turn", "/api/galvo/x/crystal/start", "/api/galvo/x/frame",
+               "/api/laser/metalcolor/galvo/start", "/api/laser/metalcolor/lens/square"]
+    free = ["/api/cnc/machines/x/stop", "/api/cnc/machines/x/pause", "/api/cnc/machines/x/hold",
+            "/api/galvo/x/stop", "/api/cnc/machines/x/send?job_id=a", "/api/laser/machines/x/send?dry_run=true"]
+    for path in blocked:
+        assert client.post(path, json={}, headers=phone).status_code == 428, path
+        assert client.post(path, json={}, headers=here).status_code != 428, path
+        assert client.post(path, json={}).status_code != 428, path          # dal PC non cambia niente
+    for path in free:
+        assert client.post(path, json={}, headers=phone).status_code != 428, path
+    # la conferma non basta a un estraneo
+    assert client.post(blocked[1], json={}, headers={**here, "Tailscale-User-Login": "altro@example.com"}).status_code == 403
+
+
+def test_invio_usb_e_macchine_in_rete(client, ts):
+    from app.main import MACHINES
+    from app.models import Process
+    client.post("/api/server/phone", json={"on": True})
+    phone = _from(ME)
+    for cmd, code in (("stop", 404), ("pause", 404), ("resume", 428), ("power+", 428)):
+        assert client.post("/api/grbl/x/control", json={"cmd": cmd}, headers=phone).status_code == code
+    fdm = next(i for i, m in MACHINES.items() if m.process == Process.FDM)
+    laser = next(i for i, m in MACHINES.items() if m.process == Process.LASER)
+    for path in ("/api/queue/{}/next", "/api/printers/{}/resume", "/api/printers/{}/start"):
+        assert client.post(path.format(laser), json={"file": "a"}, headers=phone).status_code == 428
+        assert client.post(path.format(fdm), json={"file": "a"}, headers=phone).status_code != 428

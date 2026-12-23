@@ -240,7 +240,7 @@ from .routes_galvo import router as _galvo_router  # noqa: E402
 app.include_router(_galvo_router)
 
 # modalita' server e accesso dal telefono con Tailscale (2026-12-23)
-from .routes_server import local_only as _local_only, router as _server_router  # noqa: E402
+from .routes_server import local_only as _local_only, require_presence as _require_presence, router as _server_router  # noqa: E402
 from .services.server_mode import RemoteGuard as _RemoteGuard  # noqa: E402
 
 app.include_router(_server_router)
@@ -1648,8 +1648,10 @@ class _GrblCtrl(BaseModel):
 
 
 @app.post("/api/grbl/{machine_id}/control")
-def grbl_stream_control(machine_id: str, body: _GrblCtrl) -> dict:
+def grbl_stream_control(machine_id: str, body: _GrblCtrl, request: Request) -> dict:
     """pause | resume | stop | feed+ | feed- | feed0 | power+ | power- | power0"""
+    if body.cmd not in ("pause", "stop"):
+        _require_presence(request)
     from .services.cnc import grbl_stream
     s = grbl_stream.get(machine_id)
     if s is None:
@@ -9302,10 +9304,19 @@ def queue_move(machine_id: str, job_id: str, delta: int = -1) -> dict:
     return _queue_payload()
 
 
+def _presence_unless_fdm(machine_id: str, request: Request) -> None:
+    # anche un laser o una CNC puo' essere collegato come "stampante"
+    # (Moonraker, OctoPrint): dal telefono vale la stessa conferma
+    m = MACHINES.get(machine_id)
+    if m is not None and m.process != Process.FDM:
+        _require_presence(request)
+
+
 @app.post("/api/queue/{machine_id}/next")
-async def queue_next(machine_id: str) -> dict:
+async def queue_next(machine_id: str, request: Request) -> dict:
     """Carica e avvia la prima stampa in coda (dopo la conferma
     dell'utente che il piatto e' libero). Solo a stampante ferma."""
+    _presence_unless_fdm(machine_id, request)
     items = pqueue.all_queues().get(machine_id) or []
     if not items:
         raise HTTPException(status_code=404, detail="coda vuota")
@@ -9339,10 +9350,11 @@ async def queue_next(machine_id: str) -> dict:
 
 
 @app.post("/api/printers/{machine_id}/start")
-async def printer_start(machine_id: str, body: _FileBody) -> dict:
+async def printer_start(machine_id: str, body: _FileBody, request: Request) -> dict:
     """Avvia la stampa del file remoto (client.start). 404/409/502;
     422 se file e' assente."""
     _get_machine(machine_id)
+    _presence_unless_fdm(machine_id, request)
     file = (body.file or "").strip()
     if not file:
         raise HTTPException(status_code=422, detail="file e' richiesto")
@@ -9419,8 +9431,9 @@ async def printer_pause(machine_id: str) -> dict:
 
 
 @app.post("/api/printers/{machine_id}/resume")
-async def printer_resume(machine_id: str) -> dict:
+async def printer_resume(machine_id: str, request: Request) -> dict:
     """Riprende una stampa in pausa (client.resume)."""
+    _presence_unless_fdm(machine_id, request)
     client = _require_client(machine_id)
     try:
         await client.resume()

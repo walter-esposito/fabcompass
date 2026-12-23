@@ -258,7 +258,7 @@ export default function ServerPage() {
             <ul>
               <li>
                 <strong>{t("Non avviare laser o CNC se non c'è nessuno davanti alla macchina.")}</strong>{" "}
-                {t("Dal telefono guarda e controlla; per fermare in emergenza usa sempre il pulsante sulla macchina, perché la rete può cadere.")}
+                {t("Dal telefono FabCompass li fa partire solo se confermi di essere lì; pausa e stop funzionano sempre. Per un'emergenza usa il pulsante sulla macchina, perché la rete può cadere.")}
               </li>
               <li>{t("Entra solo il tuo account Tailscale: chi ha il telefono sbloccato può comandare le macchine. Se lo perdi, toglilo dalla pagina «Machines» di Tailscale.")}</li>
               <li>{t("Il nome del PC nella rete Tailscale finisce in un registro pubblico dei certificati: se contiene il tuo nome, cambialo in Tailscale prima di attivare.")}</li>

@@ -30,6 +30,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import parse_qs
 
 from .. import config
 
@@ -262,6 +263,39 @@ def is_remote(headers: Dict[bytes, bytes]) -> bool:
     return any(h in headers for h in _REMOTE_HEADERS)
 
 
+# --- laser e CNC da lontano --------------------------------------------------
+# Dal telefono cio' che muove una macchina o accende un laser parte solo se
+# l'utente conferma di esserci davanti (richiesta del 2026-12-24): la pagina
+# lo chiede e ripete la richiesta con questa intestazione. Pausa, stop, file
+# e simulazioni restano liberi. Sotto cnc/machines e galvo vale il contrario
+# del solito: un comando nuovo nasce bloccato, i sicuri sono elencati.
+
+PRESENCE_HEADER = b"x-fabcompass-presente"
+PRESENCE_TEXT = ("Laser e CNC partono dal telefono solo se confermi di essere davanti alla macchina.")
+_MACHINE = re.compile(r"^/api/(cnc/machines|galvo)/[^/]+/(.+?)/?$")
+_MACHINE_SAFE = {"pause", "stop", "hold", "disconnect", "connection", "output",
+                 "files", "files/upload", "files/upload-job"}
+_LASER = re.compile(r"^/api/laser/(machines/[^/]+/send|jobs/[^/]+/frame|rotary/turn"
+                    r"|metalcolor/galvo/.+|metalcolor/lens/(square|use))/?$")
+
+
+def needs_presence(method: str, path: str, query: str = "") -> bool:
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    m = _MACHINE.match(path)
+    if not (m and m.group(2) not in _MACHINE_SAFE) and not _LASER.match(path):
+        return False
+    if path.rstrip("/").endswith(("/send", "/frame")) and not path.startswith(("/api/galvo", "/api/laser/metalcolor")):
+        # dry_run manca = simulazione (il default di queste rotte)
+        values = parse_qs(query, keep_blank_values=True).get("dry_run", ["true"])
+        return any(v.lower() != "true" for v in values)
+    return True
+
+
+def presence_missing(headers: Dict[bytes, bytes]) -> bool:
+    return is_remote(headers) and headers.get(PRESENCE_HEADER) != b"si"
+
+
 class RemoteGuard:
     """ASGI puro (niente BaseHTTPMiddleware: rovinerebbe i flussi delle
     telecamere). Le richieste di questo PC passano senza controlli."""
@@ -288,18 +322,21 @@ class RemoteGuard:
                 login = headers.get(b"tailscale-user-login", b"").decode("latin-1").strip().casefold()
                 owner = (self._allowed() or "").casefold()
                 if not login or login != owner:
-                    return await self._refuse(scope, send)
+                    return await self._refuse(scope, send, 403, (
+                        "Accesso non permesso: su questo FabCompass entra solo chi ha attivato "
+                        "l'accesso dal telefono, con lo stesso account Tailscale."))
+                if (scope["type"] == "http" and presence_missing(headers) and needs_presence(
+                        scope["method"], scope["path"], scope.get("query_string", b"").decode("latin-1"))):
+                    return await self._refuse(scope, send, 428, PRESENCE_TEXT)
         return await self.app(scope, receive, send)
 
     @staticmethod
-    async def _refuse(scope, send) -> None:
+    async def _refuse(scope, send, status: int, text: str) -> None:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
             return
-        body = json.dumps({"detail": "Accesso non permesso: su questo FabCompass entra solo chi ha attivato "
-                                     "l'accesso dal telefono, con lo stesso account Tailscale."},
-                          ensure_ascii=False).encode("utf-8")
-        await send({"type": "http.response.start", "status": 403,
+        body = json.dumps({"detail": text}, ensure_ascii=False).encode("utf-8")
+        await send({"type": "http.response.start", "status": status,
                     "headers": [(b"content-type", b"application/json; charset=utf-8"),
                                 (b"content-length", str(len(body)).encode())]})
         await send({"type": "http.response.body", "body": body})

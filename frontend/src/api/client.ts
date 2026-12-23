@@ -21,6 +21,7 @@ import type {
   Tool,
 } from "../types";
 import type { FdmJob } from "../features/fdm/types";
+import i18n from "../i18n";
 
 // Base path: in dev il proxy di Vite inverte /api e /health verso 127.0.0.1:8000,
 // quindi BASE resta vuoto. In Tauri/Capacitor si imposta VITE_ORCA_ENGINE
@@ -47,13 +48,30 @@ export function setColorMix(spec: PartMixSpec | null) {
   colorMixHeader = spec ? JSON.stringify(spec) : null;
 }
 
+// Dal telefono (Tailscale) il motore risponde 428 ai comandi che muovono laser
+// e CNC finché non si conferma di essere davanti alla macchina. Gli avvii lo
+// chiedono ogni volta; gli spostamenti a mano, che si ripetono, ogni 5 minuti.
+const HAND_MOVES = /\/(jog|goto|zero|safe-z|overrides|control)(\?|$)/;
+let presentUntil = 0;
+function confirmPresence(path: string): boolean {
+  if (HAND_MOVES.test(path) && Date.now() < presentUntil) return true;
+  const ok = window.confirm(
+    i18n.t("Sei davanti alla macchina?\n\nQuesto comando può muoverla o accendere il laser. Premi OK solo se sei lì, con la zona libera e le protezioni a posto."),
+  );
+  presentUntil = ok ? Date.now() + 5 * 60_000 : 0;
+  return ok;
+}
+
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const mixHeader: Record<string, string> =
     colorMixHeader && init?.method === "POST" && /^\/api\/fdm\/.+job$/.test(path) ? { "X-Color-Mix": colorMixHeader } : {};
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...mixHeader },
-    ...init,
-  });
+  const send = (extra: Record<string, string>) =>
+    fetch(`${BASE}${path}`, {
+      headers: { "Content-Type": "application/json", ...mixHeader, ...extra },
+      ...init,
+    });
+  let res = await send({});
+  if (res.status === 428 && confirmPresence(path)) res = await send({ "X-FabCompass-Presente": "si" });
   if (!res.ok) throw new Error(await parseError(res));
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

@@ -30,6 +30,13 @@ def local_only(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Si può cambiare solo dal PC dove gira FabCompass.")
 
 
+def require_presence(request: Request) -> None:
+    """Per le rotte in cui il percorso non basta a capire se una macchina si
+    muove: dal telefono serve la conferma (vedi server_mode.needs_presence)."""
+    if S.presence_missing(dict(request.scope.get("headers") or [])):
+        raise HTTPException(status_code=428, detail=S.PRESENCE_TEXT)
+
+
 def _payload(request: Request) -> dict:
     remote = _remote(request)
     return {"supported": S.supported(), "enabled": bool(S.load().get("enabled")),
