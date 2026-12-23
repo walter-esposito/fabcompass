@@ -23,7 +23,12 @@ function onClick(e: MouseEvent) {
   });
 }
 
+/** false se la pagina è aperta dal telefono (Tailscale) e non sul PC del motore */
+export const ON_THIS_PC = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+
 export function setupDesktopLinks() {
+  // dal telefono (Tailscale) i link si aprono sul telefono, non sul PC del motore
+  if (!ON_THIS_PC) return;
   fetch("/health")
     .then((r) => r.json())
     .then((h: { desktop?: boolean }) => {

@@ -17,3 +17,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
+
+# modalità server (src/server.rs): solo Windows, su Linux l'icona chiederebbe
+# una libreria in più (libayatana-appindicator)
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"

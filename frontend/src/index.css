@@ -2245,6 +2245,54 @@ li {
     grid-template-columns: 1fr;
   }
 }
+/* Telefono (2026-12-23): sotto i 720 px la barra laterale diventa una testata
+   e il menu si apre a richiesta. La finestra del programma è minimo 900 px. */
+.menu-toggle {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .sidebar {
+    position: sticky;
+    right: 0;
+    bottom: auto;
+    width: auto;
+    max-height: 100dvh;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    padding: 0 4px;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+    min-height: 40px;
+    margin-left: auto;
+  }
+
+  .sidebar:not(.menu-open) > :not(.brand) {
+    display: none;
+  }
+
+  .side-link {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .content {
+    margin-left: 0;
+    padding: 12px;
+  }
+
+  /* le tabelle larghe scorrono nel loro riquadro, non tutta la pagina */
+  .panel {
+    overflow-x: auto;
+  }
+}
+
 /* ---------- Combined panel classes ---------- */
 
 /* Step bar panel (guida wizard): tighter spacing above the content. */

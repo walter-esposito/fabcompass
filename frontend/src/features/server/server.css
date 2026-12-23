@@ -1,0 +1,94 @@
+/* Server e telefono (2026-12-23) */
+.srv {
+  max-width: 860px;
+}
+
+.srv .panel {
+  margin-bottom: 16px;
+}
+
+.srv details {
+  margin-top: 12px;
+}
+
+.srv summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.srv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.srv-ok {
+  color: var(--ok);
+}
+
+.srv-note {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--info);
+}
+
+.srv-steps {
+  display: grid;
+  gap: 18px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srv-step {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.srv-step h3 {
+  margin: 3px 0 4px;
+}
+
+.srv-step h3 .srv-ok {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.srv-num {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.srv-done .srv-num {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.srv-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.srv-qr img {
+  width: 190px;
+  height: 190px;
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.srv-qr code {
+  overflow-wrap: anywhere;
+}
+
+.srv-safe {
+  border-left: 3px solid var(--warn);
+}

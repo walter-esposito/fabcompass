@@ -239,6 +239,13 @@ from .routes_galvo import router as _galvo_router  # noqa: E402
 
 app.include_router(_galvo_router)
 
+# modalita' server e accesso dal telefono con Tailscale (2026-12-23)
+from .routes_server import local_only as _local_only, router as _server_router  # noqa: E402
+from .services.server_mode import RemoteGuard as _RemoteGuard  # noqa: E402
+
+app.include_router(_server_router)
+app.add_middleware(_RemoteGuard)
+
 # colori sul metallo con il laser MOPA (2026-12-11)
 from .routes_metalcolor import router as _metalcolor_router  # noqa: E402
 
@@ -386,9 +393,7 @@ def open_url(body: OpenUrlIn, request: Request) -> dict:
     OrcaSlicer, YouTube...) si aprono nel browser di sistema, non in una
     finestrella dentro FabCompass. Solo http/https e solo dalla pagina di
     FabCompass stessa."""
-    origin = request.headers.get("origin") or ""
-    if origin and not re.match(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
-        raise HTTPException(status_code=403, detail="origine non ammessa")
+    _local_only(request)
     if not re.match(r"^https?://[^\s]+$", body.url) or len(body.url) > 2000:
         raise HTTPException(status_code=422, detail="indirizzo non valido")
     if sys.platform == "win32":
@@ -9607,6 +9612,7 @@ async def printer_camera_stream(machine_id: str, camera: Optional[str] = None) -
 # API, cosi' non servono CORS ne' un secondo server. Tutto cio' che non e'
 # /api o un file vero torna index.html (i link come /fdm?job=… funzionano).
 # Va registrata per ULTIMA: le rotte delle API hanno la precedenza.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 _UI_DIR = Path(os.environ["ORCAFORGE_UI_DIR"]) if os.environ.get("ORCAFORGE_UI_DIR") else None
 
 

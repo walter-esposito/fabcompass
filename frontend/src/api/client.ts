@@ -571,7 +571,29 @@ export interface GalvoState {
   sim_state?: { light: boolean; jumps: number; fired: number; marked?: number };
 }
 
+/** Modalità server e accesso dal telefono (engine routes_server.py). */
+export interface ServerStatus {
+  supported: boolean;
+  enabled: boolean;
+  /** la pagina è aperta da un altro dispositivo */
+  remote: boolean;
+  tailscale: {
+    installed: boolean;
+    connected: boolean;
+    state: string | null;
+    serving: boolean;
+    url: string | null;
+    public: boolean;
+    phones: { name: string; os: string; online: boolean }[];
+  };
+}
+
 export const api = {
+  serverStatus: () => http<ServerStatus>("/api/server"),
+  serverMode: (on: boolean) =>
+    http<ServerStatus>("/api/server/mode", { method: "POST", body: JSON.stringify({ on }) }),
+  serverPhone: (on: boolean) =>
+    http<ServerStatus>("/api/server/phone", { method: "POST", body: JSON.stringify({ on }) }),
   health: () => http<Health>("/health"),
   updateCheck: () =>
     http<{ current: string; latest: string | null; available: boolean; url: string; error: string | null }>("/api/update"),

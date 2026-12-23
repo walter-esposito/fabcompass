@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import LanguageSwitcher from "./components/LanguageSwitcher";
@@ -18,6 +18,7 @@ import LaserPage from "./features/laser/LaserPage";
 import ProfilesPage from "./features/profiles/ProfilesPage";
 import SitesPage from "./features/sites/SitesPage";
 import InventoryPage from "./features/inventory/InventoryPage";
+import ServerPage from "./features/server/ServerPage";
 import IntentSearch from "./features/guida/IntentSearch";
 
 type NavItem = { to: string; label: string };
@@ -54,6 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/profiles", label: "Profili" },
       { to: "/compatibilita", label: "Compatibilità" },
       { to: "/account", label: "Account portali" },
+      { to: "/server", label: "Server e telefono" },
       { to: "/il-progetto", label: "Il progetto" },
     ],
   },
@@ -155,12 +157,24 @@ function IntentModal() {
 
 export default function App() {
   const { t } = useTranslation();
+  // schermi stretti: la barra laterale diventa una testata con il menu a comparsa
+  const [menu, setMenu] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => setMenu(false), [pathname]);
   return (
     <div className="app">
-      <aside className="sidebar">
+      <aside className={menu ? "sidebar menu-open" : "sidebar"}>
         <div className="brand">
           <span className="brand-dot" aria-hidden="true" />
           FabCompass
+          <button
+            type="button"
+            className="btn btn-secondary menu-toggle"
+            aria-expanded={menu}
+            onClick={() => setMenu((v) => !v)}
+          >
+            ☰ {t("Menu")}
+          </button>
         </div>
         <IntentModal />
         <nav className="nav">
@@ -205,6 +219,7 @@ export default function App() {
           <Route path="/profiles" element={<ProfilesPage />} />
           <Route path="/compatibilita" element={<CompatibilityPage />} />
           <Route path="/account" element={<AccountPage />} />
+          <Route path="/server" element={<ServerPage />} />
           <Route path="/il-progetto" element={<AboutPage />} />
         </Routes>
       </main>

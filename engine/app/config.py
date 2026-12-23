@@ -35,6 +35,9 @@ MACHINE_TWEAKS_PATH = DATA_DIR / "machine_tweaks.json"
 OUTCOMES_PATH = DATA_DIR / "outcomes.json"
 # Controlli prima di usare una macchina (services/readiness.py)
 READINESS_PATH = DATA_DIR / "readiness.json"
+# Modalita' server e accesso dal telefono (services/server_mode.py). La legge
+# anche la finestra Tauri: stesso percorso in src-tauri/src/lib.rs
+SERVER_PATH = DATA_DIR / "server.json"
 # Mappe del piano CNC (cnc/autolevel.py): <machine_id>.json
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type SetupStatus } from "../../api/client";
+import { ON_THIS_PC } from "../../desktopLinks";
 import "./guida.css";
 
 // Guida al primo avvio (beta con installatore, 2026-11-30).
@@ -15,7 +16,8 @@ export const OPEN_SETUP_EVENT = "orcaforge:setup";
 
 function seen(): boolean {
   try {
-    return window.localStorage.getItem(KEY) === "done";
+    // dal telefono i controlli del PC non servono
+    return !ON_THIS_PC || window.localStorage.getItem(KEY) === "done";
   } catch {
     return true; // senza storage non la riproponiamo a ogni pagina
   }
@@ -144,7 +146,7 @@ export default function FirstRun() {
             <div className="firstrun-note">
               <strong>{t("Windows chiede il permesso per la rete?")}</strong>
               <p>
-                {t("Rispondi «Consenti» sulle reti private (quella di casa): serve a trovare e controllare le stampanti e il laser in rete. FabCompass non è raggiungibile da altri computer: risponde solo a questo PC.")}
+                {t("Rispondi «Consenti» sulle reti private (quella di casa): serve a trovare e controllare le stampanti e il laser in rete. FabCompass non è raggiungibile da altri computer, a meno che tu apra l'accesso dal telefono in «Server e telefono».")}
               </p>
             </div>
           </>

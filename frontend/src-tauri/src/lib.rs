@@ -16,16 +16,23 @@
 // riapre. Mentre scarica mostra una finestrella con la barra
 // (splash/aggiorna.html). Con --aggiorna-subito non chiede niente (serve alle prove).
 // Diario in %LOCALAPPDATA%\com.orcaforge.app\logs\aggiornamenti.log.
+//
+// Modalità server (Windows, 2026-12-23): vedi server.rs. Una sola copia alla
+// volta: riaprire FabCompass mostra la finestra di quella già accesa.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
+
+#[cfg(windows)]
+mod server;
 
 const PORT: u16 = 8000;
 
@@ -81,6 +88,10 @@ fn start_engine(app: &tauri::AppHandle) -> Result<Option<Child>, String> {
     }
     let mut cmd = Command::new(&exe);
     cmd.current_dir(&dir).env("ORCAFORGE_PORT", PORT.to_string());
+    if let Ok(me) = std::env::current_exe() {
+        // per l'avvio con Windows della modalità server
+        cmd.env("ORCAFORGE_SHELL_EXE", me);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -203,7 +214,17 @@ fn progress_window(app: &tauri::AppHandle, it: bool) -> Option<tauri::WebviewWin
 
 /// Controlla e (se l'utente vuole) installa l'aggiornamento. Gira in un
 /// thread suo: le finestre di domanda sono bloccanti.
-fn check_update(app: tauri::AppHandle, ask: bool) {
+/// `tell`: chiesto dall'utente, quindi risponde anche se non c'è niente di nuovo.
+fn check_update(app: tauri::AppHandle, ask: bool, tell: bool) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return; // la domanda è già aperta o sta già scaricando
+    }
+    run_update(app, ask, tell);
+    BUSY.store(false, Ordering::SeqCst);
+}
+
+fn run_update(app: tauri::AppHandle, ask: bool, tell: bool) {
     let current = app.package_info().version.to_string();
     let it = system_is_italian();
     let updater = match app.updater() {
@@ -217,11 +238,33 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
         Ok(Some(u)) => u,
         Ok(None) => {
             update_log(&app, &format!("nessun aggiornamento (installata {current})"));
+            if tell {
+                app.dialog()
+                    .message(if it {
+                        format!("Hai già l'ultima versione ({current}).")
+                    } else {
+                        format!("You already have the latest version ({current}).")
+                    })
+                    .title(if it { "Aggiornamento di FabCompass" } else { "FabCompass update" })
+                    .kind(MessageDialogKind::Info)
+                    .blocking_show();
+            }
             return;
         }
         Err(e) => {
             // senza internet o GitHub irraggiungibile: si riprova al prossimo avvio
             update_log(&app, &format!("controllo non riuscito: {e}"));
+            if tell {
+                show_error(
+                    &app,
+                    if it {
+                        format!("Non riesco a controllare gli aggiornamenti: {e}")
+                    } else {
+                        format!("I can't check for updates: {e}")
+                    },
+                    it,
+                );
+            }
             return;
         }
     };
@@ -319,8 +362,39 @@ fn check_update(app: tauri::AppHandle, ask: bool) {
     }
 }
 
+/// Mostra la finestra. La pagina si carica quando il motore risponde; se c'è
+/// già resta dov'era, a meno che si chieda una pagina precisa.
+fn open_page(app: &tauri::AppHandle, path: Option<&'static str>) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+    let loaded = w.url().map(|u| u.port() == Some(PORT)).unwrap_or(false);
+    if loaded && path.is_none() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(90) {
+            if engine_alive() {
+                let url = format!("http://127.0.0.1:{PORT}/{}", path.unwrap_or(""));
+                if let Ok(u) = tauri::Url::parse(&url) {
+                    let _ = w.navigate(u);
+                }
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        // la pagina di avvio mostra da sola il messaggio di errore
+    });
+}
+
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // per primo: la seconda copia deve chiudersi prima di fare altro
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_page(app, None)));
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine(Mutex::new(None)))
@@ -331,22 +405,20 @@ pub fn run() {
                 Ok(child) => *app.state::<Engine>().0.lock().unwrap() = child,
                 Err(e) => eprintln!("FabCompass: {e}"),
             }
-            std::thread::spawn(move || {
-                let t0 = Instant::now();
-                while t0.elapsed() < Duration::from_secs(90) {
-                    if engine_alive() {
-                        if let Some(w) = handle.get_webview_window("main") {
-                            let url = format!("http://127.0.0.1:{PORT}/");
-                            if let Ok(u) = tauri::Url::parse(&url) {
-                                let _ = w.navigate(u);
-                            }
-                        }
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(300));
+            #[cfg(windows)]
+            let hidden = match server::setup(&handle) {
+                Ok(()) => server::start_hidden(),
+                Err(e) => {
+                    update_log(&handle, &format!("icona accanto all'orologio non creata: {e}"));
+                    false
                 }
-                // la pagina di avvio mostra da sola il messaggio di errore
-            });
+            };
+            #[cfg(not(windows))]
+            let hidden = false;
+            // nascosta la pagina non si carica: niente richieste a vuoto per giorni
+            if !hidden {
+                open_page(&handle, None);
+            }
             // solo in sviluppo: mostra la barra del download con un finto download
             if cfg!(debug_assertions) && std::env::args().any(|a| a == "--prova-barra") {
                 let h = app.handle().clone();
@@ -370,10 +442,22 @@ pub fn run() {
                 std::thread::spawn(move || {
                     // prima lascia partire il motore e la pagina
                     std::thread::sleep(Duration::from_secs(if now { 2 } else { 8 }));
-                    check_update(h, !now);
+                    check_update(h, !now, false);
                 });
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // modalità server: la X nasconde, si chiude dall'icona accanto all'orologio
+            #[cfg(windows)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && server::enabled() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            #[cfg(not(windows))]
+            let _ = (window, event);
         })
         .build(tauri::generate_context!())
         .expect("errore all'avvio di FabCompass");

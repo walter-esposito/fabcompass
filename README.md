@@ -166,6 +166,13 @@ Download the installer from the [Releases](../../releases) page:
 At first start a short guide checks that your PC has everything (OrcaSlicer
 for 3D printing). The **macOS** version will come once out of beta.
 
+**Always-on PC and phone (Windows):** in *System → Server and phone* you can
+turn on server mode (FabCompass starts with Windows and keeps running next to
+the clock, even with the screen off) and follow the guide to open it from your
+phone through [Tailscale](https://tailscale.com), also away from home. It
+starts when you sign in to Windows; the pages are not yet designed for small
+screens.
+
 ## Free, forever
 
 FabCompass is and will stay free, with no ads and no affiliate links in the
@@ -420,6 +427,13 @@ Scarica l'installatore dalla pagina [Releases](../../releases):
 Al primo avvio una breve guida controlla che sul PC ci sia tutto
 (OrcaSlicer per la stampa 3D). La versione per **macOS** arriverà appena si
 esce dalla beta.
+
+**PC sempre acceso e telefono (Windows):** in *Sistema → Server e telefono*
+puoi attivare la modalità server (FabCompass parte con Windows e resta acceso
+accanto all'orologio, anche a schermo spento) e seguire la guida per aprirlo
+dal telefono con [Tailscale](https://tailscale.com), anche fuori casa. Parte
+quando fai l'accesso a Windows; le pagine non sono ancora pensate per gli
+schermi piccoli.
 
 ## Gratis, per sempre
 
