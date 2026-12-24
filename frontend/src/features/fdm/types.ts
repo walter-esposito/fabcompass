@@ -10,6 +10,9 @@ export type FdmJobStatus = JobStatus | "error";
 export interface FdmJob extends Omit<Job, "status"> {
   status: FdmJobStatus;
   error?: string | null;
+  // solo nell'elenco GET /api/fdm/jobs
+  est_time_min?: number | null;
+  filament_g?: number[] | null;
 }
 
 // Blocco "slicer" del profilo macchina (campo extra, extra="allow" nell'engine).

@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.9.0-beta), Windows and Linux.** The main features are
+> **Status: public beta (0.10.0-beta), Windows and Linux.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -93,7 +93,7 @@ afterwards depends on the printer:
 | Klipper / Moonraker | Snapmaker U1, Voron, Qidi, Sovol SV08, Creality K1/K2 (root) | Full control |
 | Bambu Lab on LAN | A1, A1 mini, P1S, X1C, H2D | Full control |
 | PrusaLink, OctoPrint | Prusa MK4, Core One, any printer with OctoPrint | Full control |
-| Anycubic | Kobra 3 / S1 with Rinkhals; the others with their own slicer or a USB stick | Full or file only |
+| Anycubic | Kobra X in LAN mode, no plugin (new, tested only with a simulated printer); Kobra 3 / S1 with Rinkhals; the others with their own slicer or a USB stick | Full or file only |
 | CNC and laser | Grbl (Genmitsu 3018…), Makera Z1 Pro / Carvera, Grbl lasers | G-code and USB sending |
 
 We only use **official or open** interfaces: no keys extracted from
@@ -170,9 +170,10 @@ for 3D printing). The **macOS** version will come once out of beta.
 turn on server mode (FabCompass starts with Windows and keeps running next to
 the clock, even with the screen off) and follow the guide to open it from your
 phone through [Tailscale](https://tailscale.com), also away from home. It
-starts when you sign in to Windows; the pages are not yet designed for small
-screens. From the phone, lasers and CNCs start only if you confirm you are in
-front of the machine. **Not yet tested with a real phone.**
+starts when you sign in to Windows. On the phone you get a dedicated view with
+large buttons: machines with camera and progress, print queues, a guided print
+from a model, spool inventory. On the PC nothing changes. From the phone,
+lasers and CNCs start only if you confirm you are in front of the machine.
 
 ## Free, forever
 
@@ -275,7 +276,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.9.0-beta), Windows e Linux.** Le funzioni principali sono
+> **Stato: beta pubblica (0.10.0-beta), Windows e Linux.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -349,7 +350,7 @@ dopo dipende dalla stampante:
 | Klipper / Moonraker | Snapmaker U1, Voron, Qidi, Sovol SV08, Creality K1/K2 (root) | Controllo completo |
 | Bambu Lab in LAN | A1, A1 mini, P1S, X1C, H2D | Controllo completo |
 | PrusaLink, OctoPrint | Prusa MK4, Core One, qualsiasi stampante con OctoPrint | Controllo completo |
-| Anycubic | Kobra 3 / S1 con Rinkhals; le altre col loro slicer o con la chiavetta | Completo o solo file |
+| Anycubic | Kobra X in Modalità LAN, senza plugin (novità, provata solo con una stampante simulata); Kobra 3 / S1 con Rinkhals; le altre col loro slicer o con la chiavetta | Completo o solo file |
 | CNC e laser | Grbl (Genmitsu 3018…), Makera Z1 Pro / Carvera, laser Grbl | G-code e invio USB |
 
 Usiamo solo interfacce **ufficiali o aperte**: niente chiavi estratte dai
@@ -433,9 +434,10 @@ esce dalla beta.
 puoi attivare la modalità server (FabCompass parte con Windows e resta acceso
 accanto all'orologio, anche a schermo spento) e seguire la guida per aprirlo
 dal telefono con [Tailscale](https://tailscale.com), anche fuori casa. Parte
-quando fai l'accesso a Windows; le pagine non sono ancora pensate per gli
-schermi piccoli. Dal telefono laser e CNC partono solo se confermi di essere
-davanti alla macchina. **Non ancora provato con un telefono vero.**
+quando fai l'accesso a Windows. Sul telefono trovi una vista apposta con
+pulsanti grandi: macchine con telecamera e avanzamento, code di stampa, stampa
+guidata da un modello, magazzino delle bobine. Sul PC non cambia niente. Dal
+telefono laser e CNC partono solo se confermi di essere davanti alla macchina.
 
 ## Gratis, per sempre
 

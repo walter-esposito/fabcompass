@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type QueueItem } from "../../api/client";
+import { QUEUE_CHANGED } from "../queue/overview";
+import StartSheet from "../queue/StartSheet";
 
 // Coda di stampa della stampante (2026-11-21): compare solo se ci sono
 // stampe in coda. La prossima parte SOLO quando l'utente conferma che il
 // piatto e' libero.
 
-export const QUEUE_CHANGED = "orcaforge:queue";
+export { QUEUE_CHANGED };
 
 function fmtMin(m: number | null | undefined): string {
   if (!m) return "";
@@ -18,10 +20,7 @@ function fmtMin(m: number | null | undefined): string {
 export default function QueuePanel({ machineId, idle }: { machineId: string; idle: boolean }) {
   const { t } = useTranslation();
   const [items, setItems] = useState<QueueItem[]>([]);
-  const [sure, setSure] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
+  const [start, setStart] = useState<QueueItem | null>(null);
 
   const load = useCallback(() => {
     api
@@ -40,22 +39,10 @@ export default function QueuePanel({ machineId, idle }: { machineId: string; idl
     };
   }, [load]);
 
-  async function next() {
-    setBusy(true);
-    setErr("");
-    try {
-      await api.queueNext(machineId);
-      setMsg(t("Stampa avviata."));
-      setSure(false);
-      load();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!items.length) return null;
+  const sheet = start && (
+    <StartSheet machineId={machineId} item={start} onClose={() => setStart(null)} onStarted={load} />
+  );
+  if (!items.length) return sheet;
   return (
     <div className="queue">
       <strong>{t("In coda: {{n}}", { n: items.length })}</strong>
@@ -85,19 +72,14 @@ export default function QueuePanel({ machineId, idle }: { machineId: string; idl
       </ol>
       {idle ? (
         <div className="queue-next">
-          <label className="small queue-check">
-            <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-            {t("Ho tolto il pezzo di prima: il piatto è libero e pulito")}
-          </label>
-          <button type="button" className="btn btn-primary" disabled={!sure || busy} onClick={() => void next()}>
-            {busy ? t("Avvio…") : t("Avvia la prossima")}
+          <button type="button" className="btn btn-primary" onClick={() => setStart(items[0])}>
+            {t("Avvia la prossima")}
           </button>
         </div>
       ) : (
         <div className="muted small">{t("Quando la stampante ha finito potrai avviare la prossima da qui.")}</div>
       )}
-      {msg && <div className="status-ok">✓ {msg}</div>}
-      {err && <div className="status-err">{err}</div>}
+      {sheet}
     </div>
   );
 }

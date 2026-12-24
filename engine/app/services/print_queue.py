@@ -33,6 +33,10 @@ def all_queues() -> Dict[str, List[dict]]:
     return _load()
 
 
+def job_ids() -> set:
+    return {i["job_id"] for q in _load().values() for i in q}
+
+
 def add(machine_id: str, job_id: str) -> List[dict]:
     data = _load()
     q = data.setdefault(machine_id, [])

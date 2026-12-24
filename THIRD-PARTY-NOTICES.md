@@ -154,6 +154,13 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
 - **Backend (Python):** FastAPI, Starlette, Uvicorn, Pydantic, httpx,
   paho-mqtt, ezdxf — licenze MIT/BSD/Apache-2.0; Pillow (lettura foto
   PNG/JPEG per litofanie e foto a strati) — licenza HPND (MIT-CMU).
+- **Anycubic in LAN (Kobra X):** [cryptography](https://github.com/pyca/cryptography)
+  — licenza Apache-2.0 oppure BSD-3-Clause. Il client è scritto per
+  FabCompass a partire dal protocollo documentato da progetti della community
+  con licenza MIT: [anycubic-lan](https://github.com/Nino6689/anycubic-lan)
+  (Nino Bondonno), [kobra-x-mcp](https://github.com/fralapo/kobra-x-mcp)
+  (fralapo) e [kobrax_plugin](https://github.com/NokoLiko/kobrax_plugin)
+  (Nico). Nessun certificato o file di Anycubic è incluso.
 - **Ritaglio del soggetto dalle foto (sagome, formine):** onnxruntime —
   licenza MIT; modelli U²-Net (`u2net_human_seg`, `u2netp`, pesi del
   progetto [U-2-Net](https://github.com/xuebinqin/U-2-Net), Apache-2.0)

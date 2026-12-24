@@ -34,6 +34,7 @@ const HTTP_SECRET: Partial<Record<FormType, string>> = {
 const TYPE_LABEL: Record<string, string> = {
   moonraker: "Klipper / Moonraker",
   bambu_lan: "Bambu LAN",
+  anycubic_lan: "Anycubic LAN",
   prusalink: "PrusaLink",
   octoprint: "OctoPrint",
   usb: "USB",
@@ -52,6 +53,8 @@ const PRUSALINK_GUIDE =
   "Stampanti Prusa recenti (MK4/MK4S, Core One, XL, Mini, MK3.9) con PrusaLink. 1) Sul display: Impostazioni → Rete → collega il Wi-Fi (o il cavo) e attiva PrusaLink. 2) Nella stessa schermata trovi l'indirizzo IP, l'utente (di solito 'maker') e la password: copiali qui. 3) Porta 80 (già compilata). 4) Per stampare serve la chiavetta USB inserita nella stampante (MK4/Core One/XL): i file vengono caricati lì. 5) Premi 'Prova connessione'.";
 const OCTOPRINT_GUIDE =
   "Qualsiasi stampante collegata a OctoPrint (di solito un Raspberry Pi con OctoPi). 1) Indirizzo: quello che usi nel browser per aprire OctoPrint (es. 192.168.1.30 o octopi.local); porta 80 se non l'hai cambiata (5000 se OctoPrint gira su un PC). 2) Chiave API: in OctoPrint apri Impostazioni (chiave inglese) → Application Keys → scrivi 'FabCompass' e premi Generate, poi copiala qui. 3) La stampante deve risultare collegata in OctoPrint (Connection → Connect). 4) Premi 'Prova connessione'.";
+const ANYCUBIC_GUIDE =
+  "Anycubic Kobra X, senza plugin e senza cloud. 1) Sul display: Impostazioni → Rete → collega il Wi-Fi e accendi «Modalità LAN». 2) Copia qui l'indirizzo IP che vedi nella stessa schermata: non servono codici, la stampante li dà da sola. 3) Premi 'Prova connessione', poi 'Salva'. Finché la Modalità LAN è accesa l'app Anycubic non vede la stampante. Le altre Anycubic recenti usano lo stesso collegamento, ma non le abbiamo provate.";
 const RINKHALS_GUIDE =
   "Anycubic Kobra 3 / S1: di serie accettano solo Anycubic Slicer Next. Con il firmware open Rinkhals (github.com/rinkhals-community/Rinkhals) diventano stampanti Moonraker e FabCompass le comanda come le altre. Installazione: 1) scarica dalla pagina Releases il file per la tua stampante e rinominalo update.swu; 2) copialo in una cartella chiamata aGVscF9zb3Nf su una chiavetta USB FAT32; 3) inserisci la chiavetta nella stampante e attendi. Poi qui: IP della stampante e porta 7125. Rinkhals è un progetto della community, non di Anycubic: leggi le istruzioni del progetto prima di installarlo.";
 const BAMBU_LAN_GUIDE =
@@ -547,9 +550,11 @@ export function ConfigForm({
   // Prefill in modifica: type dall'attuale, host/port/uuid dalla riga
   // (port null/assente se non moonraker, uuid se non bambu_lan).
   const [type, setType] = useState<FormType>(
-    conn.type === "bambu_lan" || conn.type === "prusalink" || conn.type === "octoprint"
+    conn.type === "bambu_lan" || conn.type === "anycubic_lan" || conn.type === "prusalink" || conn.type === "octoprint"
       ? conn.type
-      : "moonraker",
+      : conn.type === "handoff"
+        ? "anycubic_lan"
+        : "moonraker",
   );
   const [username, setUsername] = useState("maker");
   const [host, setHost] = useState(conn.host ?? "");
@@ -597,7 +602,7 @@ export function ConfigForm({
       }
       if (accessCode.trim() !== "") cfg.access_code = accessCode.trim();
       if (type === "prusalink" && username.trim() !== "") cfg.username = username.trim();
-    } else {
+    } else if (type === "bambu_lan") {
       if (uuid.trim() !== "") cfg.uuid = uuid.trim();
       if (accessCode.trim() !== "") cfg.access_code = accessCode.trim();
     }
@@ -692,7 +697,9 @@ export function ConfigForm({
             ? t(PRUSALINK_GUIDE)
             : type === "octoprint"
               ? t(OCTOPRINT_GUIDE)
-              : t(BAMBU_LAN_GUIDE)}
+              : type === "anycubic_lan"
+                ? t(ANYCUBIC_GUIDE)
+                : t(BAMBU_LAN_GUIDE)}
       </div>
       <label>
         {t("Tipo connessione")}
@@ -712,6 +719,7 @@ export function ConfigForm({
         >
           <option value="moonraker">{t("Klipper / Moonraker")}</option>
           <option value="bambu_lan">{t("Bambu-LAN")}</option>
+          <option value="anycubic_lan">{t("Anycubic LAN (Kobra X)")}</option>
           <option value="prusalink">{t("PrusaLink (Prusa)")}</option>
           <option value="octoprint">OctoPrint</option>
         </select>

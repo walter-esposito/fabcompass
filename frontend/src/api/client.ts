@@ -107,6 +107,32 @@ export interface QueueItem {
   added: string;
   est_time_min: number | null;
   filament_g: number[] | null;
+  filaments?: { type: string; color: string | null }[];
+}
+
+// Riepilogo di tutte le macchine (telefono e pagina Code)
+export interface OverviewStatus {
+  online: boolean;
+  state: "idle" | "printing" | "paused" | "cancelling" | "error" | "offline" | "attention" | "not_configured";
+  progress?: number | null;
+  file?: string | null;
+  nozzle_temp?: number | null;
+  bed_temp?: number | null;
+  time_remaining_min?: number | null;
+  detail?: string | null;
+}
+export interface OverviewMachine {
+  id: string;
+  name: string;
+  process: "fdm" | "cnc" | "laser";
+  /** come si comanda; "none" = non collegata */
+  kind: "printer" | "makera" | "grbl" | "galvo" | "none";
+  camera: boolean;
+  status: OverviewStatus;
+}
+export interface Overview {
+  machines: OverviewMachine[];
+  queues: Record<string, QueueItem[]>;
 }
 
 // Controllo errori
@@ -448,7 +474,7 @@ export interface CalibSpec {
 // Stampante trovata nella rete (GET /api/network/discover)
 export interface NetworkDevice {
   ip: string;
-  kind: "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "makera";
+  kind: "moonraker" | "bambu_lan" | "anycubic_lan" | "prusalink" | "octoprint" | "makera";
   port: number;
   name: string | null;
   brand: string | null;
@@ -1200,7 +1226,9 @@ export const api = {
       `/api/queue/${encodeURIComponent(machineId)}/move?job_id=${encodeURIComponent(jobId)}&delta=${delta}`,
       { method: "POST" },
     ),
-  queueNext: (machineId: string) => http<{ started: string }>(`/api/queue/${encodeURIComponent(machineId)}/next`, { method: "POST" }),
+  queueNext: (machineId: string, body: { job_id?: string; mapping?: (number | null)[] } = {}) =>
+    http<{ started: string }>(`/api/queue/${encodeURIComponent(machineId)}/next`, { method: "POST", body: JSON.stringify(body) }),
+  overview: () => http<Overview>("/api/overview"),
 
   // Controllo errori con la fotocamera
   watch: (machineId: string) => http<WatchInfo>(`/api/printers/${encodeURIComponent(machineId)}/watch`),
@@ -2139,6 +2167,9 @@ export const api = {
   cameraStreamUrl: (machineId: string, nonce = 0, camera?: string): string =>
     `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/stream?n=${nonce}` +
     (camera ? `&camera=${encodeURIComponent(camera)}` : ""),
+
+  cameraSnapshotUrl: (machineId: string, nonce = 0): string =>
+    `${BASE}/api/printers/${encodeURIComponent(machineId)}/camera/snapshot?n=${nonce}`,
 
   cameraError: async (machineId: string, camera?: string): Promise<string | null> => {
     const res = await fetch(

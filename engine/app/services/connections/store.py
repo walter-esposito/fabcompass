@@ -80,7 +80,7 @@ def is_network_configured(conn: dict) -> bool:
     if not isinstance(conn, dict):
         return False
     conn_type = conn.get("type")
-    if conn_type == "moonraker":
+    if conn_type in ("moonraker", "anycubic_lan"):
         return bool(conn.get("host"))
     if conn_type == "bambu_lan":
         return (

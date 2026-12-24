@@ -41,7 +41,8 @@ from .bambu_lan import BAMBU_CA_CERT, _build_tls_context
 
 BAMBU_SSDP_PORT = 2021
 BAMBU_ST = "urn:bambulab-com:device:3dprinter:1"
-SCAN_PORTS = (7125, 8883, 80)
+ANYCUBIC_PORT = 18910
+SCAN_PORTS = (7125, 8883, 80, ANYCUBIC_PORT)
 CONNECT_TIMEOUT_S = 0.8
 HTTP_TIMEOUT_S = 2.0
 MAX_PARALLEL = 192
@@ -142,6 +143,18 @@ _KNOWN_BRANDS = {"snapmaker", "creality", "anycubic", "elegoo", "sovol", "qidi",
                  "voron", "flashforge", "artillery", "prusa", "ratrig", "bambu"}
 
 
+def parse_anycubic(info: Any) -> Optional[Dict[str, Any]]:
+    """Risposta di :18910/info di una Anycubic recente. mode "cloud" = la
+    modalita' LAN e' spenta. Il token e l'indirizzo di invio firmato, che sono
+    nella stessa risposta, non escono da qui."""
+    if not isinstance(info, dict) or not info.get("ctrlType"):
+        return None
+    model = re.sub(r"^anycubic\s+", "", str(info.get("modelName") or ""), flags=re.I) or None
+    return {"kind": "anycubic_lan", "brand": "Anycubic", "model": model,
+            "name": info.get("deviceName") or None, "serial": info.get("cn") or None,
+            "firmware": None, "mode": str(info["ctrlType"])}
+
+
 def classify_http(status: int, headers: Dict[str, str], body: str) -> Optional[str]:
     """Pagina sulla porta 80 -> "prusalink" | "octoprint" | "moonraker_web"
     | None (altro dispositivo: router, TV, ...)."""
@@ -221,6 +234,10 @@ async def _identify(client: httpx.AsyncClient, ip: str, ports: List[int]) -> Lis
         if pi is not None or moon_port == 7125:
             si = await _get_json(client, f"{base}/machine/system_info")
             out.append({"ip": ip, "port": moon_port, **parse_moonraker(pi, si)})
+    if ANYCUBIC_PORT in ports:
+        dev = parse_anycubic(await _get_json(client, f"http://{ip}:{ANYCUBIC_PORT}/info"))
+        if dev:
+            out.append({"ip": ip, "port": ANYCUBIC_PORT, **dev})
     if 8883 in ports:
         serial = await _bambu_serial(ip)
         if serial:
@@ -304,7 +321,7 @@ async def _scan(nets: List[str], skip: set) -> List[Dict[str, Any]]:
 async def discover(seconds: float = 4.0, wide: bool = False) -> Dict[str, Any]:
     """Cerca le stampanti: annunci Bambu + Makera + prova delle porte.
     Ritorna {devices, networks, took_ms}; ogni dispositivo ha ip, kind
-    (moonraker | bambu_lan | prusalink | octoprint | makera), port e, se
+    (moonraker | bambu_lan | anycubic_lan | prusalink | octoprint | makera), port e, se
     noti, name/brand/model/serial/firmware."""
     from ..cnc import machine as cnc_machine
 
@@ -353,6 +370,8 @@ def compatible(machine: dict, kind: str) -> bool:
         return dialect == "smoothieware"
     if proc != "fdm" or machine.get("id") == "fdm_generic":
         return False
+    if kind == "anycubic_lan":
+        return _norm(machine.get("brand")) == "anycubic"
     if ((machine.get("connection") or {}).get("type")) == "handoff":
         return False  # solo con lo slicer del produttore
     if kind == "bambu_lan":

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import LanguageSwitcher from "./components/LanguageSwitcher";
@@ -20,6 +20,9 @@ import SitesPage from "./features/sites/SitesPage";
 import InventoryPage from "./features/inventory/InventoryPage";
 import ServerPage from "./features/server/ServerPage";
 import IntentSearch from "./features/guida/IntentSearch";
+import QueuePage from "./features/queue/QueuePage";
+import MobileApp from "./features/mobile/MobileApp";
+import useIsPhone from "./features/mobile/useIsPhone";
 
 type NavItem = { to: string; label: string };
 type NavGroup = { title: string; items: NavItem[] };
@@ -39,6 +42,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/cnc", label: "CNC" },
       { to: "/laser", label: "Laser" },
       { to: "/fdm", label: "Stampa 3D" },
+      { to: "/code", label: "Code di stampa" },
     ],
   },
   {
@@ -155,7 +159,24 @@ function IntentModal() {
   );
 }
 
+// Sul telefono «/» e «/m/…» sono l'interfaccia con la barra in basso; le
+// pagine complete restano tutte, col pulsante per tornare.
 export default function App() {
+  const phone = useIsPhone();
+  const { pathname } = useLocation();
+  // chi riapre la scheda rimasta sulla vecchia pagina iniziale
+  const [first] = useState(pathname);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (pathname !== first) setMoved(true);
+  }, [pathname, first]);
+  const inMobile = pathname === "/" || pathname === "/m" || pathname.startsWith("/m/");
+  if (phone && !moved && pathname === "/guida") return <Navigate to="/m/macchine" replace />;
+  if (phone && inMobile) return <MobileApp />;
+  return <FullApp phone={phone} />;
+}
+
+function FullApp({ phone }: { phone: boolean }) {
   const { t } = useTranslation();
   // schermi stretti: la barra laterale diventa una testata con il menu a comparsa
   const [menu, setMenu] = useState(false);
@@ -213,6 +234,8 @@ export default function App() {
           <Route path="/cnc" element={<CncPage />} />
           <Route path="/laser" element={<LaserPage />} />
           <Route path="/fdm" element={<FdmPage />} />
+          <Route path="/code" element={<QueuePage />} />
+          <Route path="/m/*" element={<Navigate to="/guida" replace />} />
           <Route path="/cerca" element={<SitesPage />} />
           <Route path="/importa" element={<ImportPage />} />
           <Route path="/magazzino" element={<InventoryPage />} />
@@ -223,6 +246,11 @@ export default function App() {
           <Route path="/il-progetto" element={<AboutPage />} />
         </Routes>
       </main>
+      {phone && (
+        <Link to="/m/macchine" className="btn btn-primary m-return">
+          ‹ {t("Versione telefono")}
+        </Link>
+      )}
     </div>
   );
 }

@@ -17,6 +17,7 @@ const CONN_LABEL: Record<string, string> = {
   prusalink: "PrusaLink",
   octoprint: "OctoPrint",
   bambu_lan: "Bambu LAN",
+  anycubic_lan: "Anycubic LAN",
 };
 
 function compact(s: string): string {

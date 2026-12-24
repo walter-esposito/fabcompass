@@ -307,7 +307,7 @@ export interface PrinterStatus {
 export interface ConnectionInfo {
   machine_id: string;
   name: string;
-  type: "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "usb" | "handoff" | "makera" | "xtool" | "none";
+  type: "moonraker" | "bambu_lan" | "anycubic_lan" | "prusalink" | "octoprint" | "usb" | "handoff" | "makera" | "xtool" | "none";
   // processo della macchina (fdm / cnc / laser)
   process?: "fdm" | "cnc" | "laser";
   configured: boolean;
@@ -322,7 +322,7 @@ export interface ConnectionInfo {
 }
 
 export interface ConnectionConfig {
-  type: "moonraker" | "bambu_lan" | "prusalink" | "octoprint";
+  type: "moonraker" | "bambu_lan" | "anycubic_lan" | "prusalink" | "octoprint";
   host: string;
   port?: number;
   uuid?: string;

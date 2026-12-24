@@ -187,7 +187,7 @@ export default function ProfilesPage() {
                     {list.map((m) => {
                       const c = connById.get(m.id);
                       const st = statusOf(c);
-                      const canConnect = !!c && !c.configured && c.type !== "usb" && c.type !== "handoff";
+                      const canConnect = !!c && !c.configured && c.type !== "usb" && (c.type !== "handoff" || !!m.connection?.lan);
                       return (
                         <div key={m.id} className="prof-card">
                           <div className="prof-card-head">
@@ -413,7 +413,10 @@ function AddWizard({
           ) : c?.type === "usb" || !c ? (
             <p className="muted">{t("Si usa con il cavo USB o con la chiavetta / scheda di memoria: non c'è niente da collegare.")}</p>
           ) : c.type === "handoff" ? (
-            <p className="muted">{c.detail}</p>
+            <>
+              <p className="muted">{c.detail}</p>
+              {!!picked.connection?.lan && <NetworkScan focus={picked.id} compact />}
+            </>
           ) : (
             <>
               <p className="muted">

@@ -6,6 +6,7 @@ e PrinterOfflineError. Factory: connection_from_profile(machine) -> client
 o None per macchine locali (usb / senza connessione di rete).
 """
 
+from .anycubic_lan import AnycubicLanClient
 from .bambu_lan import BambuLanClient, normalize_report
 from .base import (
     NotConfiguredError,
@@ -27,6 +28,7 @@ from .store import (
 )
 
 __all__ = [
+    "AnycubicLanClient",
     "BambuLanClient",
     "MoonrakerClient",
     "OctoPrintClient",

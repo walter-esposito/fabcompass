@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.10.0-beta",
+    "it": [
+      "FabCompass sul telefono ha una grafica tutta sua, con pulsanti grandi: Macchine (telecamera, avanzamento, pausa e stop), Code, Stampa, Magazzino. Sul PC resta tutto com'era.",
+      "Nuova pagina «Code di stampa»: tutte le stampanti in una schermata, con percentuale, ora di fine e lavori in attesa. Prima di partire scegli la bobina giusta per ogni colore.",
+      "Anycubic Kobra X collegata in rete, senza plugin: invio, avvio, pausa, stop, bobine e telecamera. Accendi «Modalità LAN» sullo schermo della stampante, poi Profili → Cerca in rete. Provata solo con una stampante simulata: se ne hai una, dicci com'è andata.",
+      "Code più sicure: due tocchi vicini non avviano due stampe e i lavori in attesa non vengono più cancellati.",
+      "Dopo aver installato Claude Code, «Controlla di nuovo» lo trova subito invece di dire ancora «Manca»."
+    ],
+    "en": [
+      "FabCompass on your phone now has its own look, with large buttons: Machines (camera, progress, pause and stop), Queues, Print, Inventory. On the PC everything stays the same.",
+      "New «Print queues» page: all printers on one screen, with percentage, end time and waiting jobs. Before starting, you pick the right spool for each colour.",
+      "Anycubic Kobra X connected over the network, no plugin needed: send, start, pause, stop, spools and camera. Turn on «LAN Mode» on the printer's screen, then Profiles → Search the network. Tested only with a simulated printer: if you have one, tell us how it went.",
+      "Safer queues: two quick taps no longer start two prints, and waiting jobs are no longer deleted.",
+      "After installing Claude Code, «Check again» finds it right away instead of still saying «Missing»."
+    ]
+  },
+  {
     "version": "0.9.0-beta",
     "it": [
       "FabCompass dal telefono, anche fuori casa: la nuova pagina «Server e telefono» ti guida passo passo con Tailscale e un codice QR. Entra solo il tuo account.",

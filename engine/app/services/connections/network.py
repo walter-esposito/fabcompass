@@ -32,6 +32,7 @@ TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
 SERVICE_PORTS: Dict[str, List[Tuple[int, str]]] = {
     "moonraker": [(7125, "Moonraker (comandi e file)")],
     "bambu_lan": [(8883, "MQTT (stato e comandi)"), (990, "FTPS (invio file)")],
+    "anycubic_lan": [(18910, "Anycubic LAN (collegamento e file)"), (9883, "MQTT (stato e comandi)")],
     "prusalink": [(80, "PrusaLink (comandi e file)")],
     "octoprint": [(80, "OctoPrint (comandi e file)")],
 }
@@ -194,6 +195,8 @@ async def diagnose(conn_type: str, host: str, port: Optional[int], check=None) -
             hint = ("La stampante è raggiungibile ma il servizio non ascolta: "
                     + ("attiva 'Solo LAN' nel menu Rete della stampante."
                        if conn_type == "bambu_lan" else
+                       "accendi la Modalità LAN sul display (Impostazioni → Rete)."
+                       if conn_type == "anycubic_lan" else
                        "controlla la porta nel profilo (Moonraker usa di solito 7125)."
                        if conn_type == "moonraker" else
                        "controlla la porta (di solito 80) e che il servizio sia attivo."))

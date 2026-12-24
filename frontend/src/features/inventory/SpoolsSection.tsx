@@ -508,7 +508,7 @@ function AddSpool({ prefill, spoolman, onClose, onAdded }: { prefill: Prefill; s
 
 // --------------------------------------------- cosa c'è nelle stampanti
 
-const SLOT_TYPES = new Set(["moonraker", "bambu_lan"]);
+const SLOT_TYPES = new Set(["moonraker", "bambu_lan", "anycubic_lan"]);
 
 function LoadedSlots({ onAdd }: { onAdd: (p: Prefill) => void }) {
   const { t } = useTranslation();

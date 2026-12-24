@@ -21,7 +21,7 @@
     "system": {"vendor": "Anycubic", "machine": "Anycubic Kobra X 0.4 nozzle", "process": "0.20mm Standard @Anycubic Kobra X 0.4 nozzle", "filament": "Anycubic PLA @Anycubic Kobra X 0.4 nozzle"},
     "process": {}
   },
-  "connection": {"type": "handoff", "port": null, "app": "Anycubic Slicer Next", "usb": "chiavetta USB"},
+  "connection": {"type": "handoff", "lan": "anycubic_lan", "port": null, "app": "Anycubic Slicer Next", "usb": "chiavetta USB"},
   "file_extension": ".gcode",
   "limits": {},
   "calibration": {

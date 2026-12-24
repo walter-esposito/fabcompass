@@ -684,7 +684,7 @@ def test_conn_test_422(client):
     assert r.status_code == 422
     assert (
         r.json()["detail"]
-        == "test di rete disponibile solo per: moonraker, bambu_lan, prusalink, octoprint"
+        == "test di rete disponibile solo per: moonraker, bambu_lan, prusalink, octoprint, anycubic_lan"
     )
     # host vuoto
     r = client.post(

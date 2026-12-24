@@ -17,6 +17,7 @@ export const CONNECTIONS_CHANGED = "orcaforge:connections";
 const KIND_LABEL: Record<NetworkDevice["kind"], string> = {
   moonraker: "Klipper / Moonraker",
   bambu_lan: "Bambu Lab",
+  anycubic_lan: "Anycubic LAN",
   prusalink: "PrusaLink",
   octoprint: "OctoPrint",
   makera: "Makera (CNC)",
@@ -139,6 +140,7 @@ function DeviceRow({
     setBusy(true);
     try {
       if (dev.kind === "makera") await api.cncSetConnection(machine, dev.ip, dev.port);
+      else if (dev.kind === "anycubic_lan") await api.saveConnectionConfig(machine, { type: "anycubic_lan", host: dev.ip });
       else await api.saveConnectionConfig(machine, { type: "moonraker", host: dev.ip, port: dev.port });
       done(t("✓ Collegata a {{name}}.", { name: machineName }));
     } catch (e) {
@@ -172,6 +174,11 @@ function DeviceRow({
       {dev.kind === "bambu_lan" && dev.mode === "cloud" && !dev.linked && (
         <p className="muted small">
           {t("La stampante è collegata al cloud Bambu: per comandarla da qui può servire la «Modalità sviluppatore» nelle impostazioni LAN della stampante.")}
+        </p>
+      )}
+      {dev.kind === "anycubic_lan" && dev.mode === "cloud" && (
+        <p className="status-warn">
+          {t("La Modalità LAN è spenta: accendila sul display (Impostazioni → Rete → Modalità LAN). Finché è accesa l'app Anycubic non vede la stampante.")}
         </p>
       )}
       {msg ? (

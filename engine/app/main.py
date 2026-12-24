@@ -73,6 +73,7 @@ from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
 from .services import timelapse as tl
 from .services import failure_watch as fwatch
+from .services import overview as overview_svc
 from .services import print_queue as pqueue
 from .services.fdm import overhangs as fdm_overhangs
 from .services.fdm import bumpmesh
@@ -109,6 +110,7 @@ from .services import academy
 from .services import my_machines
 from .services.sites.search import SOURCE_NAMES
 from .services.connections import (
+    AnycubicLanClient,
     BambuLanClient,
     MoonrakerClient,
     NotConfiguredError,
@@ -177,7 +179,10 @@ def _prune_jobs() -> None:
     try:
         overflow = len(_JOBS) - MAX_JOBS
         if overflow > 0:
-            oldest = sorted(_JOBS.values(), key=lambda j: (j.created, j.id))[:overflow]
+            # le stampe in coda aspettano il loro turno: non si buttano mai
+            queued = pqueue.job_ids()
+            oldest = sorted((j for j in _JOBS.values() if j.id not in queued),
+                            key=lambda j: (j.created, j.id))[:overflow]
             for job in oldest:
                 _JOBS.pop(job.id, None)
                 _remove_job_files(job)
@@ -416,7 +421,17 @@ def _machine_ids_mine_first() -> List[str]:
 
 @app.get("/api/machines")
 def list_machines() -> List[dict]:
-    return [MACHINES[i].model_dump() for i in _machine_ids_mine_first()]
+    out = []
+    for i in _machine_ids_mine_first():
+        m = MACHINES[i].model_dump()
+        conn = m.get("connection") or {}
+        # Kobra X collegata in LAN: non passa piu' dallo slicer del produttore
+        if conn.get("type") == "handoff":
+            eff = conn_store.effective_connection(m)
+            if conn_store.is_network_configured(eff):
+                m["connection"] = {**conn, "type": eff["type"]}
+        out.append(m)
+    return out
 
 
 @app.get("/api/tools")
@@ -5901,9 +5916,11 @@ async def create_fdm_coaster_job(body: CoasterJobParamsIn) -> dict:
 @app.get("/api/fdm/jobs")
 def list_fdm_jobs() -> List[dict]:
     # CNC, laser e FDM condividono _JOBS: filtro per processo.
-    # "preview" esclusa dal payload job: e' dell'endpoint dedicato /preview.
+    # "preview" esclusa dal payload job: e' dell'endpoint dedicato /preview;
+    # tempo e grammi pero' servono per scegliere cosa mettere in coda.
     return [
-        _job_payload(j)
+        {**_job_payload(j), "est_time_min": (j.preview or {}).get("est_time_min"),
+         "filament_g": (j.preview or {}).get("filament_g")}
         for j in _JOBS.values()
         if j.process == Process.FDM
     ]
@@ -8815,7 +8832,7 @@ async def sites_load(source: str, id: str, body: _SiteLoadBody) -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 
-_CONN_TYPES = ("moonraker", "bambu_lan", "prusalink", "octoprint")
+_CONN_TYPES = ("moonraker", "bambu_lan", "prusalink", "octoprint", "anycubic_lan")
 # tipi HTTP con porta configurabile e un segreto (access_code): password
 # PrusaLink (utente "maker"), chiave API OctoPrint
 _HTTP_SECRET_TYPES = {"prusalink": "password", "octoprint": "chiave API"}
@@ -8825,8 +8842,13 @@ _CONN_NOT_CONFIGURED_DETAIL = "non configurata per il controllo di rete"
 def _handoff_detail(conn: dict) -> str:
     """Stampanti senza accesso da FabCompass (connection.type=handoff)."""
     app_name = conn.get("app") or "lo slicer del produttore"
+    if conn.get("lan") == "anycubic_lan":
+        return ("accendi la Modalità LAN sul display (Impostazioni → Rete) e cercala qui: FabCompass "
+                f"la comanda direttamente. Senza collegamento si usa {app_name} o la chiavetta USB")
     return (f"si invia da {app_name} (LAN) o con chiavetta USB: FabCompass "
             "prepara il file e lo apre per te")
+
+
 def _image_type(data: bytes) -> str:
     """Tipo dell'immagine della fotocamera (PrusaLink restituisce PNG)."""
     return "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
@@ -8888,7 +8910,7 @@ _BAMBU_CLIENTS: Dict[str, tuple] = {}
 
 
 def _client_for(m: dict):
-    """connection_from_profile con cache dei soli BambuLanClient (chiave =
+    """connection_from_profile con cache dei client MQTT, Bambu e Anycubic (chiave =
     config effettiva: una modifica della connessione ricrea il client)."""
     machine_id = str(m.get("id"))
     key = json.dumps(m.get("connection") or {}, sort_keys=True, default=str)
@@ -8899,7 +8921,7 @@ def _client_for(m: dict):
     if cached is not None:
         _BAMBU_CLIENTS.pop(machine_id, None)
         _close_conn_client(cached[1])
-    if isinstance(client, BambuLanClient):
+    if isinstance(client, (BambuLanClient, AnycubicLanClient)):
         _BAMBU_CLIENTS[machine_id] = (key, client)
     return client
 
@@ -9057,6 +9079,8 @@ def save_connection_config(machine_id: str, body: _ConnConfigBody) -> dict:
             if port is None:
                 port = MoonrakerClient.DEFAULT_PORT
         cfg["port"] = port
+    elif conn_type == "anycubic_lan":
+        pass    # basta l'indirizzo: le credenziali le da' la stampante
     elif conn_type in _HTTP_SECRET_TYPES:
         # PrusaLink / OctoPrint: porta (default 80) + segreto obbligatorio
         # alla prima configurazione, conservato se non ripetuto.
@@ -9183,6 +9207,8 @@ async def test_connection(body: _ConnConfigBody) -> dict:
                                          (body.username or "").strip() or "maker")
             else:
                 client = OctoPrintClient(host, body.access_code.strip(), port)
+        elif conn_type == "anycubic_lan":
+            client = AnycubicLanClient(host)
         elif conn_type == "bambu_lan":
             client = BambuLanClient(
                 host, (body.uuid or "").strip(), body.access_code.strip()
@@ -9195,7 +9221,7 @@ async def test_connection(body: _ConnConfigBody) -> dict:
         check = getattr(client, "check", None)
         if check is not None:
             # check() solleva col motivo (codice errato, non pronta, ...)
-            await asyncio.wait_for(check(), timeout=_CONN_TEST_TIMEOUT_S)
+            await asyncio.wait_for(check(), timeout=15.0 if conn_type == "anycubic_lan" else _CONN_TEST_TIMEOUT_S)
             ok = True
         else:
             ok = await asyncio.wait_for(
@@ -9261,6 +9287,20 @@ async def printer_upload(machine_id: str, body: _JobIdBody) -> dict:
 # ------------------------------------------------ coda di stampa (2026-11-21)
 
 
+# materiali e colori delle stampe in coda (il G-code di un lavoro non cambia)
+_QUEUE_FILAMENTS: Dict[str, list] = {}
+
+
+def _queue_filaments(job: Job) -> list:
+    if job.id not in _QUEUE_FILAMENTS:
+        try:
+            rows = fdm_slicer.gcode_filaments(job.gcode_path)
+        except Exception:  # noqa: BLE001 - solo un'informazione in piu'
+            rows = []
+        _QUEUE_FILAMENTS[job.id] = [{"type": f["type"], "color": f["color"]} for f in rows if f["used"]]
+    return _QUEUE_FILAMENTS[job.id]
+
+
 def _queue_payload() -> dict:
     pqueue.prune(set(_JOBS.keys()))
     out = {}
@@ -9272,7 +9312,8 @@ def _queue_payload() -> dict:
                 continue
             pv = job.preview or {}
             rows.append({"job_id": job.id, "name": job.name, "added": it["added"],
-                         "est_time_min": pv.get("est_time_min"), "filament_g": pv.get("filament_g")})
+                         "est_time_min": pv.get("est_time_min"), "filament_g": pv.get("filament_g"),
+                         "filaments": _queue_filaments(job)})
         if rows:
             out[mid] = rows
     return {"queues": out}
@@ -9308,6 +9349,69 @@ def queue_move(machine_id: str, job_id: str, delta: int = -1) -> dict:
     return _queue_payload()
 
 
+# ------------------------------------------------ riepilogo (2026-12-24)
+# Per il telefono e la pagina Code: le macchine dell'utente con lo stato
+# (services/overview.py) e le code, in una richiesta sola.
+
+def _overview_machine(mid: str):
+    """(descrizione, funzione che legge lo stato o None se non collegata)"""
+    from .services.cnc import grbl_stream
+    m = _effective_machine(mid)
+    conn = conn_store.effective_connection(m)
+    dialect, process = m.get("gcode_dialect") or "", str(getattr(m.get("process"), "value", m.get("process")))
+    info = {"id": mid, "name": m.get("name"), "process": process, "kind": "none", "camera": False}
+
+    async def grbl() -> dict:
+        s = grbl_stream.get(mid)
+        return overview_svc.from_grbl(s.info()) if s else overview_svc.status("idle")
+
+    async def makera() -> dict:
+        from .services.cnc import makera_play
+        if makera_play.active(mid):
+            return overview_svc.from_play(makera_play.state(mid))
+        return overview_svc.from_makera(await asyncio.to_thread(cnc_machine.machine_status, m))
+
+    async def galvo() -> dict:
+        from .services.laser.galvo import session
+        return overview_svc.from_galvo(session.state(m))
+
+    async def printer() -> dict:
+        return await printer_status(mid)
+
+    if dialect == "smoothieware":
+        if conn.get("host"):
+            info.update(kind="makera", camera=bool((m.get("makera") or {}).get("camera", True)))
+            return info, makera
+    elif m.get("galvo"):
+        info["kind"] = "galvo"
+        return info, galvo
+    elif conn.get("type") == "xtool" or _is_grbl_usb(m):
+        # una xTool o una Grbl e' "collegata" quando ha indirizzo o porta
+        if conn.get("host") or conn.get("port"):
+            info["kind"] = "grbl"
+            return info, grbl
+    elif conn_store.is_network_configured(conn):
+        info.update(kind="printer", camera=True)
+        return info, printer
+    return info, None
+
+
+@app.get("/api/overview")
+async def overview() -> dict:
+    queues = _queue_payload()["queues"]
+    ids = list(_mine_payload()["ids"])
+    # una coda si vede sempre, anche se la stampante non e' fra le "mie"
+    ids += [i for i in queues if i not in ids and i in MACHINES]
+    rows = [_overview_machine(i) for i in ids]
+    # il modulo laser della Makera e' la stessa macchina della CNC
+    if any(i["kind"] == "makera" for i, _ in rows):
+        rows = [(i, r) for i, r in rows if not (i["kind"] == "none" and str(
+            MACHINES[i["id"]].gcode_dialect) == "makera_laser")]
+    states = await overview_svc.collect([(i["id"], r) for i, r in rows if r])
+    off = overview_svc.status("not_configured")
+    return {"machines": [{**i, "status": states.get(i["id"], off)} for i, _ in rows], "queues": queues}
+
+
 def _presence_unless_fdm(machine_id: str, request: Request) -> None:
     # anche un laser o una CNC puo' essere collegato come "stampante"
     # (Moonraker, OctoPrint): dal telefono vale la stessa conferma
@@ -9316,11 +9420,32 @@ def _presence_unless_fdm(machine_id: str, request: Request) -> None:
         _require_presence(request)
 
 
+class _QueueStart(BaseModel):
+    job_id: Optional[str] = None            # None = la prima della coda
+    # bobina/testina per ogni filamento del file (come /printers/{id}/start)
+    mapping: Optional[List[Optional[int]]] = None
+
+
+_QUEUE_STARTING: set = set()
+
+
 @app.post("/api/queue/{machine_id}/next")
-async def queue_next(machine_id: str, request: Request) -> dict:
-    """Carica e avvia la prima stampa in coda (dopo la conferma
-    dell'utente che il piatto e' libero). Solo a stampante ferma."""
+async def queue_next(machine_id: str, request: Request, body: Optional[_QueueStart] = None) -> dict:
+    """Carica e avvia una stampa in coda (dopo la conferma dell'utente che
+    il piatto e' libero). Solo a stampante ferma, una alla volta: due
+    tocchi (o due telefoni) non fanno partire due stampe."""
     _presence_unless_fdm(machine_id, request)
+    if machine_id in _QUEUE_STARTING:
+        raise HTTPException(status_code=409, detail="Sto già avviando una stampa su questa stampante.")
+    _QUEUE_STARTING.add(machine_id)
+    try:
+        return await _queue_start(machine_id, body or _QueueStart())
+    finally:
+        _QUEUE_STARTING.discard(machine_id)
+        overview_svc.forget(machine_id)
+
+
+async def _queue_start(machine_id: str, body: _QueueStart) -> dict:
     items = pqueue.all_queues().get(machine_id) or []
     if not items:
         raise HTTPException(status_code=404, detail="coda vuota")
@@ -9331,9 +9456,11 @@ async def queue_next(machine_id: str, request: Request) -> dict:
         raise _conn_http_error(exc) from exc
     if st.get("state") not in ("idle", "complete", "standby"):
         raise HTTPException(status_code=409, detail="La stampante non è libera: aspetta che finisca.")
-    job_id = items[0]["job_id"]
+    job_id = body.job_id or items[0]["job_id"]
+    if not any(i["job_id"] == job_id for i in items):
+        raise HTTPException(status_code=404, detail="Questa stampa non è più in coda.")
     job = _JOBS.get(job_id)
-    if job and len((job.preview or {}).get("filament_g") or []) > 1:
+    if job and body.mapping is None and len((job.preview or {}).get("filament_g") or []) > 1:
         raise HTTPException(status_code=409, detail=(
             "È una stampa a più colori: aprila e avviala dalla pagina Stampa 3D per scegliere "
             "le bobine."))
@@ -9342,11 +9469,11 @@ async def queue_next(machine_id: str, request: Request) -> dict:
     if not remote:
         raise HTTPException(status_code=409, detail="Questa stampante non si avvia via rete: usa la chiavetta.")
     prep = await _prestart_values(machine_id, client)
+    extra: Dict[str, Any] = {"prepare": prep} if prep else {}
+    if body.mapping is not None:
+        extra["mapping"] = body.mapping
     try:
-        if prep:
-            await client.start(remote, prepare=prep)
-        else:
-            await client.start(remote)
+        await client.start(remote, **extra)
     except Exception as exc:
         raise _conn_http_error(exc) from exc
     pqueue.remove(job_id)

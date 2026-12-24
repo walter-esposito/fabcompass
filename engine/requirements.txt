@@ -10,6 +10,8 @@ svgpathtools>=1.7
 pyserial>=3.5
 httpx>=0.28.1
 paho-mqtt>=2.0
+# Anycubic in modalita' LAN (Kobra X): credenziali cifrate AES. Apache-2.0/BSD-3
+cryptography>=43
 
 trimesh>=4.0
 # Booleane robuste (dividere i modelli grandi con fori per i perni): Apache-2.0

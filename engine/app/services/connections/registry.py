@@ -2,7 +2,7 @@
 
 Il blocco "connection" del profilo macchina (engine/profiles/machines/*.json)
 ha la forma:
-    {"type": "moonraker" | "bambu_lan" | "prusalink" | "octoprint" | "usb",
+    {"type": "moonraker" | "bambu_lan" | "anycubic_lan" | "prusalink" | "octoprint" | "usb",
      "host": ..., "port"?: ..., "uuid"?: ..., "username"?: ...,
      "access_code"?: ...}  (access_code = codice Bambu, password PrusaLink,
      chiave API OctoPrint: il segreto non viene mai restituito dalle API)
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from .anycubic_lan import AnycubicLanClient
 from .bambu_lan import BambuLanClient
 from .base import NotConfiguredError, PrinterConnection
 from .moonraker import MoonrakerClient
@@ -47,6 +48,10 @@ def connection_from_profile(machine: dict) -> Optional[PrinterConnection]:
                 "bambu_lan: connection richiede host, uuid e access_code"
             )
         return BambuLanClient(host, uuid, access_code)
+    if conn_type == "anycubic_lan":
+        if not host:
+            raise NotConfiguredError("anycubic_lan: manca l'indirizzo IP")
+        return AnycubicLanClient(host)
     if conn_type in ("prusalink", "octoprint"):
         secret = conn.get("access_code")
         if not host or not secret:
