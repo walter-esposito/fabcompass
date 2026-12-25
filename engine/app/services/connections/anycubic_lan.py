@@ -443,7 +443,12 @@ class AnycubicLanClient(PrinterConnection):
     def _upload(self, local_path: str, name: str) -> str:
         from ..fdm.slicer import gcode_filaments
 
-        url = urlsplit(str(self._info().get("fileUploadurl") or ""))
+        # la Kobra X vera (firmware 1.2.0.2) lo dice nei messaggi di stato;
+        # altre fonti lo riportano in /info. Il codice «s» cambia: si rilegge.
+        self._connect()
+        self._ask("info")
+        said = (self._state.get("info", {}).get("urls") or {}).get("fileUploadurl")
+        url = urlsplit(str(said or self._info().get("fileUploadurl") or ""))
         if not url.path or not url.query:
             raise PrinterOfflineError("la stampante non accetta file adesso: riprova fra poco")
         size = os.path.getsize(local_path)
@@ -567,9 +572,32 @@ class AnycubicLanClient(PrinterConnection):
             self._connect()
             if self._cam is None or not self._cam.alive():
                 self._publish("video", "startCapture", {})
-                self._cam = _Camera(f"http://{self._host}:{CAMERA_PORT}/flv")
+                self._cam = _Camera(self._video_url(), on_idle=self._camera_off)
             return self._cam.latest()
         return await asyncio.to_thread(run)
+
+    def _camera_off(self) -> None:
+        """Nessuno guarda più: si spegne il video, e con lui la luce che la
+        stampante accende da sola quando il video parte."""
+        try:
+            self._publish("video", "stopCapture", {})
+        except Exception:  # noqa: BLE001 - stampante già spenta
+            pass
+
+    def _video_url(self) -> str:
+        """L'indirizzo del video lo dà la stampante (Kobra X vera, firmware
+        1.2.0.2: «rtspUrl» = http://IP:18088/live/…, con /flv risponde 404)."""
+        if "urls" not in self._state.get("info", {}):
+            self._refresh()
+        url = str((self._state.get("info", {}).get("urls") or {}).get("rtspUrl") or "")
+        try:
+            parts = urlsplit(url)
+            # solo la stampante stessa, mai un altro indirizzo
+            if parts.scheme == "http" and parts.hostname == self._host:
+                return url
+        except ValueError:
+            pass
+        return f"http://{self._host}:{CAMERA_PORT}/flv"
 
 
 class _Camera:
@@ -579,8 +607,9 @@ class _Camera:
     IDLE_S = 15.0
     EVERY_S = 0.4
 
-    def __init__(self, url: str, opener: Optional[Callable[[str], Any]] = None) -> None:
-        self._url, self._open = url, opener or _open_video
+    def __init__(self, url: str, opener: Optional[Callable[[str], Any]] = None,
+                 on_idle: Optional[Callable[[], None]] = None) -> None:
+        self._url, self._open, self._on_idle = url, opener or _open_video, on_idle
         self._cond = threading.Condition()
         self._jpeg, self._n, self._error = b"", 0, ""
         self._wanted = time.monotonic()
@@ -608,13 +637,14 @@ class _Camera:
             return self._jpeg
 
     def _run(self) -> None:
-        error = "video interrotto"
+        error, idle = "video interrotto", False
         try:
             with self._open(self._url) as video:
                 last = 0.0
-                for frame in video.decode(video=0):
+                for frame in _good_frames(video):
                     now = time.monotonic()
-                    if self._halt or now - self._wanted > self.IDLE_S:
+                    idle = now - self._wanted > self.IDLE_S
+                    if self._halt or idle:
                         break
                     if now - last < self.EVERY_S:
                         continue
@@ -630,11 +660,32 @@ class _Camera:
             self._halt = True
             self._error = error
             self._cond.notify_all()
+        if idle and self._on_idle:
+            self._on_idle()
 
 
 def _open_video(url: str):
     import av
-    return av.open(url, timeout=(8.0, 8.0))
+    # la Kobra X vera ci mette 8 s ad aprirsi con l'analisi normale del flusso
+    return av.open(url, format="flv", timeout=(8.0, 8.0),
+                   options={"seekable": "0", "fflags": "nobuffer", "analyzeduration": "500000", "probesize": "100000"})
+
+
+def _good_frames(video: Any):
+    """Immagini del video saltando i pacchetti rovinati (la Kobra X ne manda)."""
+    import av
+    bad = 0
+    for packet in video.demux(video=0):
+        try:
+            frames = packet.decode()
+        except av.error.InvalidDataError:
+            bad += 1
+            if bad > 200:       # nessuna immagine buona da un pezzo
+                raise
+            continue
+        for frame in frames:
+            bad = 0
+            yield frame
 
 
 def _tls(cred: dict) -> ssl.SSLContext:

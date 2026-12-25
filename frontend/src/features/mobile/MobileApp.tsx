@@ -1,32 +1,17 @@
-import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
 import QueueBoard from "../queue/QueueBoard";
 import { useOverview } from "../queue/overview";
 import MachineDetail from "./MachineDetail";
 import MachinesTab from "./MachinesTab";
+import PhoneTabs from "./PhoneTabs";
 import PrintTab from "./PrintTab";
 import StockTab from "./StockTab";
 import "./mobile.css";
 
 // Interfaccia per il telefono (2026-12-24): barra in basso e pagine corte.
 // Le pagine complete del PC restano raggiungibili da «Altro».
-
-const ICONS: Record<string, string> = {
-  macchine: "M4 5h16v10H4z M8 19h8 M12 15v4",
-  code: "M4 6h2 M9 6h11 M4 12h2 M9 12h11 M4 18h2 M9 18h11",
-  stampa: "M12 4v16 M4 12h16",
-  magazzino: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
-  altro: "M5 12h.01 M12 12h.01 M19 12h.01",
-};
-
-const TABS: [string, string][] = [
-  ["macchine", "Macchine"],
-  ["code", "Code"],
-  ["stampa", "Stampa"],
-  ["magazzino", "Magazzino"],
-  ["altro", "Altro"],
-];
 
 const FULL: { title: string; items: [string, string][] }[] = [
   { title: "Lavorare", items: [["/fdm", "Stampa 3D"], ["/cnc", "CNC"], ["/laser", "Laser"], ["/cerca", "Cerca modelli"], ["/importa", "Importa"]] },
@@ -87,17 +72,7 @@ export default function MobileApp() {
           <Route path="*" element={<Navigate to="/m/macchine" replace />} />
         </Routes>
       </main>
-      <nav className="m-tabs" aria-label={t("Menu")}>
-        {TABS.map(([id, label]) => (
-          <NavLink key={id} to={`/m/${id}`} className={({ isActive }) => (isActive ? "m-tab active" : "m-tab")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d={ICONS[id]} />
-            </svg>
-            {t(label)}
-            {id === "code" && queued > 0 && <b>{queued}</b>}
-          </NavLink>
-        ))}
-      </nav>
+      <PhoneTabs queued={queued} />
     </div>
   );
 }

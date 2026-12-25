@@ -72,5 +72,5 @@
 .m-inline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 
 /* ritorno dalle pagine complete */
-.m-return { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 60; box-shadow: var(--shadow-lg); border-radius: 999px; min-height: 46px; }
+.app-phone .content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .m-wait span { animation: none; width: 100%; opacity: 0.5; } }

@@ -66,7 +66,9 @@ class FakeKobra:
     def __init__(self, tmp):
         self.mode, self.uploads, self.commands, self.start_state = "lan", {}, [], "preheating"
         self.info = {"state": "free", "project": None, "last_project": None,
-                     "temp": {"curr_nozzle_temp": 25, "curr_hotbed_temp": 24}}
+                     "temp": {"curr_nozzle_temp": 25, "curr_hotbed_temp": 24},
+                     # come la Kobra X vera: gli indirizzi arrivano con lo stato
+                     "urls": {"fileUploadurl": "http://10.255.255.1:18910/gcode_upload?s=segreto"}}
         self.boxes = [{"id": -1, "loaded_slot": -1, "slots": [
             {"index": 0, "type": "PLA", "color": [255, 0, 0], "status": 5},
             {"index": 1, "type": "", "color": [0, 0, 0], "status": 0},
@@ -99,13 +101,14 @@ class FakeKobra:
                 self.wfile.write(body)
 
             def do_GET(self):
-                if self.path == "/flv":
+                if self.path == "/live/abc":
                     return self._send(fake.flv, "video/x-flv")
+                if self.path == "/flv":                 # la Kobra X vera risponde così
+                    return self.send_error(404)
                 self._send({"ctrlType": fake.mode, "token": TOKEN, "modelId": "20030",
                             "modelName": "Anycubic Kobra X", "cn": "SN1",
                             # l'indirizzo dato dalla stampante non va seguito alla cieca
-                            "ctrlInfoUrl": "http://10.255.255.1:18910/ctrl",
-                            "fileUploadurl": "http://10.255.255.1:18910/gcode_upload?s=segreto"})
+                            "ctrlInfoUrl": "http://10.255.255.1:18910/ctrl"})
 
             def do_POST(self):
                 u = urlsplit(self.path)
@@ -322,8 +325,37 @@ def test_light_and_camera(client, kobra):
         await client.set_light(True)
         assert await client.light_is_on() is True and kobra.light == 1
         assert kobra.commands[-1][0] == "web"
+        kobra.info["urls"] = {**kobra.info["urls"], "rtspUrl": f"http://127.0.0.1:{kobra.http_port}/live/abc"}
+        client._seen = 0.0
+        await client.check()
         assert (await client.camera_snapshot())[:2] == b"\xff\xd8"
+        # un altro indirizzo non si segue: si torna a quello della stampante
+        client._state["info"]["urls"] = {"rtspUrl": "http://10.255.255.1:18088/live/abc"}
+        assert client._video_url() == f"http://127.0.0.1:{A.CAMERA_PORT}/flv"
     asyncio.run(go())
+
+
+def test_camera_skips_bad_packets_and_switches_off(monkeypatch):
+    import av
+
+    class Packet:
+        def __init__(self, frames):
+            self.frames = frames
+
+        def decode(self):
+            if self.frames is None:
+                raise av.error.InvalidDataError(1094995529, "Invalid data")
+            return self.frames
+
+    class Video:
+        def demux(self, video=0):
+            return iter([Packet(None), Packet(["a"]), Packet(None), Packet(["b", "c"])])
+
+    assert list(A._good_frames(Video())) == ["a", "b", "c"]
+    off = threading.Event()
+    monkeypatch.setattr(A._Camera, "IDLE_S", -1.0)
+    A._Camera("x", opener=lambda _u: av.open(io.BytesIO(_flv())), on_idle=off.set)
+    assert off.wait(5)
 
 
 def test_lan_mode_off_and_reconnection(client, kobra):

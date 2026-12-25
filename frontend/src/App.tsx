@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import LanguageSwitcher from "./components/LanguageSwitcher";
@@ -22,7 +22,9 @@ import ServerPage from "./features/server/ServerPage";
 import IntentSearch from "./features/guida/IntentSearch";
 import QueuePage from "./features/queue/QueuePage";
 import MobileApp from "./features/mobile/MobileApp";
+import PhoneTabs from "./features/mobile/PhoneTabs";
 import useIsPhone from "./features/mobile/useIsPhone";
+import useFreshVersion from "./features/mobile/useFreshVersion";
 
 type NavItem = { to: string; label: string };
 type NavGroup = { title: string; items: NavItem[] };
@@ -160,9 +162,10 @@ function IntentModal() {
 }
 
 // Sul telefono «/» e «/m/…» sono l'interfaccia con la barra in basso; le
-// pagine complete restano tutte, col pulsante per tornare.
+// pagine complete restano tutte, con la stessa barra in basso.
 export default function App() {
   const phone = useIsPhone();
+  useFreshVersion(phone);
   const { pathname } = useLocation();
   // chi riapre la scheda rimasta sulla vecchia pagina iniziale
   const [first] = useState(pathname);
@@ -183,7 +186,7 @@ function FullApp({ phone }: { phone: boolean }) {
   const { pathname } = useLocation();
   useEffect(() => setMenu(false), [pathname]);
   return (
-    <div className="app">
+    <div className={phone ? "app app-phone" : "app"}>
       <aside className={menu ? "sidebar menu-open" : "sidebar"}>
         <div className="brand">
           <span className="brand-dot" aria-hidden="true" />
@@ -246,11 +249,7 @@ function FullApp({ phone }: { phone: boolean }) {
           <Route path="/il-progetto" element={<AboutPage />} />
         </Routes>
       </main>
-      {phone && (
-        <Link to="/m/macchine" className="btn btn-primary m-return">
-          ‹ {t("Versione telefono")}
-        </Link>
-      )}
+      {phone && <PhoneTabs />}
     </div>
   );
 }
