@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.10.1-beta",
+    "it": [
+      "Anycubic Kobra X provata su una stampante vera: corretti l'invio dei file e la telecamera, che nella 0.10.0 non funzionavano. Primo pezzo stampato, con pausa e ripresa.",
+      "Mentre la stampante si prepara vedi cosa fa (si scalda, livella il piatto) invece di una percentuale finta.",
+      "Telefono: i cinque pulsanti in basso ora ci sono su ogni pagina, e dopo un aggiornamento del PC la pagina si ricarica da sola."
+    ],
+    "en": [
+      "Anycubic Kobra X tested on a real printer: fixed file sending and the camera, which didn't work in 0.10.0. First part printed, with pause and resume.",
+      "While the printer gets ready you see what it's doing (heating up, leveling the bed) instead of a made-up percentage.",
+      "Phone: the five buttons at the bottom are now on every page, and after the PC is updated the page reloads by itself."
+    ]
+  },
+  {
     "version": "0.10.0-beta",
     "it": [
       "FabCompass sul telefono ha una grafica tutta sua, con pulsanti grandi: Macchine (telecamera, avanzamento, pausa e stop), Code, Stampa, Magazzino. Sul PC resta tutto com'era.",

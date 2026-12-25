@@ -75,6 +75,14 @@ _ERRORS = {
 _STARTED = ("preheating", "auto_leveling", "heating", "cooling", "purging", "wiping", "sweeping",
             "calibrating", "feeding", "printing")
 
+# cosa fa prima di stampare (visti sulla Kobra X vera: auto_leveling, preheating)
+_PREPARING = {
+    "preheating": "la stampante si scalda", "heating": "la stampante si scalda",
+    "auto_leveling": "livella il piatto", "calibrating": "si calibra", "cooling": "si raffredda",
+    "purging": "pulisce l'ugello", "wiping": "pulisce l'ugello", "sweeping": "pulisce l'ugello",
+    "feeding": "carica il filamento",
+}
+
 
 # ---------------------------------------------------------------- funzioni pure
 
@@ -145,16 +153,18 @@ def normalize(info: Dict[str, Any]) -> PrinterStatus:
     elif "paus" in raw or job.get("pause") == 1:
         state = "paused"
     else:
-        state = "printing"
+        state, detail = "printing", _PREPARING.get(raw)
+    # prima del primo strato la stampante manda percentuali e tempi finti
+    preparing = state == "printing" and raw in _PREPARING
     live = job is not None and state in ("printing", "paused", "cancelling")
     pct = _num((job or {}).get("progress"))
     name = str((job or {}).get("filename") or "").replace("\\", "/").rsplit("/", 1)[-1]
     return make_status(
         True, state,
-        progress=min(1.0, max(0.0, pct / 100)) if live and pct is not None else None,
+        progress=min(1.0, max(0.0, pct / 100)) if live and pct is not None and not preparing else None,
         file=name or None if live else None,
         nozzle_temp=_num(temp.get("curr_nozzle_temp")), bed_temp=_num(temp.get("curr_hotbed_temp")),
-        time_remaining_min=_num((job or {}).get("remain_time")) if live else None,
+        time_remaining_min=_num((job or {}).get("remain_time")) if live and not preparing else None,
         detail=detail)
 
 

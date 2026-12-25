@@ -109,7 +109,7 @@ const ROWS: Row[] = [
     protocol: "Anycubic LAN (Modalità LAN accesa sul display)",
     level: "full",
     what: "Invio, avvio con scelta dello slot, pausa, stato, luce e fotocamera, senza plugin e senza cloud. Il file si prepara con Anycubic Slicer Next, che deve essere installato.",
-    verified: "provato con una stampante simulata; non ancora su una Kobra X vera",
+    verified: "provato su una Kobra X vera: invio, avvio, pausa, ripresa e telecamera",
   },
   {
     printers: "Altre Anycubic di serie",

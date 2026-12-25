@@ -7773,6 +7773,12 @@
   "Anycubic LAN (Kobra X)": "Anycubic LAN (Kobra X)",
   "Anycubic LAN (Modalità LAN accesa sul display)": "Anycubic LAN (LAN mode turned on from the display)",
   "Invio, avvio con scelta dello slot, pausa, stato, luce e fotocamera, senza plugin e senza cloud. Il file si prepara con Anycubic Slicer Next, che deve essere installato.": "Upload, start with slot choice, pause, status, light and camera, no plugin and no cloud. The file is prepared with Anycubic Slicer Next, which must be installed.",
-  "provato con una stampante simulata; non ancora su una Kobra X vera": "tested with a simulated printer; not yet on a real Kobra X",
-  "Altre Anycubic di serie": "Other stock Anycubic printers"
+  "provato su una Kobra X vera: invio, avvio, pausa, ripresa e telecamera": "tested on a real Kobra X: send, start, pause, resume and camera",
+  "Altre Anycubic di serie": "Other stock Anycubic printers",
+  "la stampante si scalda": "the printer is heating up",
+  "livella il piatto": "leveling the bed",
+  "si calibra": "calibrating",
+  "si raffredda": "cooling down",
+  "pulisce l'ugello": "cleaning the nozzle",
+  "carica il filamento": "loading the filament"
 }

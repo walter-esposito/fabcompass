@@ -17,8 +17,8 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.10.0-beta), Windows and Linux.** The main features are
-> tested on real machines (Snapmaker U1, Bambu Lab A1 mini); others are
+> **Status: public beta (0.10.1-beta), Windows and Linux.** The main features are
+> tested on real machines (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
 > Since 0.7.0-beta FabCompass **updates itself**: at startup it checks for a
@@ -93,7 +93,7 @@ afterwards depends on the printer:
 | Klipper / Moonraker | Snapmaker U1, Voron, Qidi, Sovol SV08, Creality K1/K2 (root) | Full control |
 | Bambu Lab on LAN | A1, A1 mini, P1S, X1C, H2D | Full control |
 | PrusaLink, OctoPrint | Prusa MK4, Core One, any printer with OctoPrint | Full control |
-| Anycubic | Kobra X in LAN mode, no plugin (new, tested only with a simulated printer); Kobra 3 / S1 with Rinkhals; the others with their own slicer or a USB stick | Full or file only |
+| Anycubic | Kobra X in LAN mode, no plugin (tested with a real print); Kobra 3 / S1 with Rinkhals; the others with their own slicer or a USB stick | Full or file only |
 | CNC and laser | Grbl (Genmitsu 3018…), Makera Z1 Pro / Carvera, Grbl lasers | G-code and USB sending |
 
 We only use **official or open** interfaces: no keys extracted from
@@ -137,7 +137,7 @@ Last full check: 14 December 2026.
   the automatic tests: neither the Mecpow X5 Pro nor the Z1 laser module has
   been used. If you have a laser and try it, tell us how it went.
 - A complete CNC job on the Z1 Pro and any job on the Genmitsu 3018.
-- Anycubic printers and the other Bambu Lab models: the file is prepared,
+- The other Anycubic printers and Bambu Lab models: the file is prepared,
   but sending and control have not been tested on the machines.
 - **Before printing** (bed leveling, flow calibration, vibration check):
   built following Bambu Studio and the public Snapmaker U1 firmware, not yet
@@ -276,8 +276,8 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.10.0-beta), Windows e Linux.** Le funzioni principali sono
-> provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini); altre sono
+> **Stato: beta pubblica (0.10.1-beta), Windows e Linux.** Le funzioni principali sono
+> provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
 > Dalla 0.7.0-beta FabCompass **si aggiorna da solo**: all'avvio controlla se c'è
@@ -350,7 +350,7 @@ dopo dipende dalla stampante:
 | Klipper / Moonraker | Snapmaker U1, Voron, Qidi, Sovol SV08, Creality K1/K2 (root) | Controllo completo |
 | Bambu Lab in LAN | A1, A1 mini, P1S, X1C, H2D | Controllo completo |
 | PrusaLink, OctoPrint | Prusa MK4, Core One, qualsiasi stampante con OctoPrint | Controllo completo |
-| Anycubic | Kobra X in Modalità LAN, senza plugin (novità, provata solo con una stampante simulata); Kobra 3 / S1 con Rinkhals; le altre col loro slicer o con la chiavetta | Completo o solo file |
+| Anycubic | Kobra X in Modalità LAN, senza plugin (provata con una stampa vera); Kobra 3 / S1 con Rinkhals; le altre col loro slicer o con la chiavetta | Completo o solo file |
 | CNC e laser | Grbl (Genmitsu 3018…), Makera Z1 Pro / Carvera, laser Grbl | G-code e invio USB |
 
 Usiamo solo interfacce **ufficiali o aperte**: niente chiavi estratte dai
@@ -396,7 +396,7 @@ Ultima verifica completa: 14 dicembre 2026.
   Z1 sono stati usati. Se hai un laser e lo provi, raccontaci com'è andata.
 - Una lavorazione CNC completa sulla Z1 Pro e qualsiasi lavoro sulla
   Genmitsu 3018.
-- Le stampanti Anycubic e le altre Bambu Lab: il file viene preparato, ma
+- Le altre stampanti Anycubic e Bambu Lab: il file viene preparato, ma
   l'invio e il controllo non sono stati provati sulle macchine.
 - **Prima di stampare** (livellamento, calibrazione del flusso, vibrazioni):
   fatto seguendo Bambu Studio e il firmware pubblico della Snapmaker U1, non

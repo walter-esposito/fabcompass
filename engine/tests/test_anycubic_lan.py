@@ -412,5 +412,9 @@ def test_states():
     assert n(project={"state": "printing", "pause": 1}) == "paused"
     assert n(project={"state": "stopping"}) == "cancelling"
     assert n(project={"state": "failed"}) == "error"
+    # valori presi da una Kobra X vera
+    lev = A.normalize({"state": "busy", "project": {"state": "auto_leveling", "progress": 10, "remain_time": 0}})
+    assert (lev["state"], lev["progress"], lev["time_remaining_min"], lev["detail"]) == (
+        "printing", None, None, "livella il piatto")
     done = A.normalize({"state": "free", "project": None, "last_project": {"state": "finished"}})
     assert (done["state"], done["detail"]) == ("idle", "stampa completata")

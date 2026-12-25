@@ -185,7 +185,7 @@ export default function MachineDetail({ data, refresh }: { data: Overview; refre
       )}
       {m.camera && s.online && <Camera key={m.id} m={m} />}
       <Running m={m} />
-      {s.detail && s.state !== "idle" && s.state !== "not_configured" && <p className="m-alert">{s.detail}</p>}
+      {s.detail && s.state !== "idle" && s.state !== "not_configured" && <p className={s.state === "printing" ? "muted" : "m-alert"}>{t(s.detail)}</p>}
       <Controls m={m} refresh={refresh} />
       {m.kind === "printer" && s.online && (
         <div className="m-facts">
