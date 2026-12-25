@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.10.1-beta), Windows and Linux.** The main features are
+> **Status: public beta (0.11.0-beta), Windows and Linux.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -116,7 +116,7 @@ Last full check: 14 December 2026.
 
 **Automatic tests (no machines)**
 
-- 1969 automatic engine tests, all passing, plus the interface build.
+- 1987 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -276,7 +276,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.10.1-beta), Windows e Linux.** Le funzioni principali sono
+> **Stato: beta pubblica (0.11.0-beta), Windows e Linux.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -373,7 +373,7 @@ Ultima verifica completa: 14 dicembre 2026.
 
 **Prove automatiche (senza macchine)**
 
-- 1969 test automatici del motore, tutti superati, più la compilazione
+- 1987 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

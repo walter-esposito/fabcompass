@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.11.0-beta",
+    "it": [
+      "Accademia con slide animate: ognuna delle 62 lezioni si apre con disegni che si muovono e poche parole. Un tocco mette in pausa, col dito o con le frecce vai avanti e indietro.",
+      "Il testo completo di ogni lezione c'è ancora, sotto «Leggi tutti i dettagli».",
+      "Lezione CNC 8 corretta: se il bordo del pezzo è bruciato bisogna avanzare più svelti o abbassare i giri, non rallentare.",
+      "Il pulsante della luce della stampante si aggiorna da solo, anche se la luce si accende in un altro modo. Sulla Kobra X vera è ancora da provare.",
+      "iPhone: toccando un campo la pagina non si ingrandisce più, e i link per tornare indietro sono più grandi."
+    ],
+    "en": [
+      "Academy with animated slides: each of the 62 lessons opens with moving drawings and few words. Tap to pause, swipe or use the arrows to go back and forth.",
+      "The full text of every lesson is still there, under «Read all the details».",
+      "CNC lesson 8 corrected: if the edge of the part is burnt, feed faster or lower the spindle speed, don't slow down.",
+      "The printer light button updates by itself, even when the light is turned on some other way. Still to be tested on a real Kobra X.",
+      "iPhone: tapping a field no longer zooms the page, and the back links are larger."
+    ]
+  },
+  {
     "version": "0.10.1-beta",
     "it": [
       "Anycubic Kobra X provata su una stampante vera: corretti l'invio dei file e la telecamera, che nella 0.10.0 non funzionavano. Primo pezzo stampato, con pausa e ripresa.",
