@@ -1,6 +1,6 @@
 # Accademia (percorsi per imparare)
 
-Aggiornato: 2026-11-05. Pagina `/accademia` (voce di menu "Accademia").
+Aggiornato: 2026-12-25. Pagina `/accademia` (voce di menu "Accademia").
 
 Obiettivo: chi conosce un processo ma non gli altri impara le basi di CNC,
 laser e stampa 3D con piccoli progetti di prova, diventando autonomo.
@@ -18,6 +18,19 @@ laser e stampa 3D con piccoli progetti di prova, diventando autonomo.
   (250), Esperto (450), Maestro (700). Medaglie per percorso. Lezioni
   sbloccate in sequenza. Progressi in `localStorage`
   (`orcaforge.accademia.v1`).
+
+## Slide animate (2026-12-25)
+Ogni lezione si apre con 2-6 slide animate al posto dell'elenco «Cosa
+imparerai» (202 slide, 87 scene); il testo completo resta sotto «Leggi tutti i
+dettagli». Codice in `frontend/src/features/academy/slides/`:
+- `decks.ts`: le slide di ogni lezione (scena, opzioni, titolo corto e una riga
+  facoltativa). Lezione nuova = aggiungere qui le sue slide.
+- `scenes*.tsx`: disegni SVG, funzioni del tempo p da 0 a 1; a p = 1 deve
+  restare il disegno che spiega il concetto. `kit.tsx`: attrezzi comuni.
+- `SlideDeck.tsx`: avvio automatico, pausa con un tocco, dito o frecce per
+  scorrere; ferme fuori dallo schermo e con le animazioni ridotte del sistema.
+- `npm run check:slides`: ogni lezione ha slide, ogni scena si disegna a ogni
+  istante, testi corti e tradotti. `--html file` salva i fotogrammi.
 
 ## File di prova
 Generati dall'engine (`engine/app/services/academy.py`, endpoint

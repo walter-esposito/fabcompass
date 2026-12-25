@@ -70,7 +70,7 @@ an engraving) and it takes you to the right tool.
 
 **And also**
 - **Search and Import:** find models on the best-known sites and import them in one click.
-- **Academy and Materials:** short lessons with quizzes and material sheets, written for beginners.
+- **Academy and Materials:** short lessons with animated slides, quizzes and material sheets, written for beginners.
 - **Checks for every machine:** icons that show at a glance which calibrations and tests are done and which are missing (3D printing per filament, laser, CNC).
 
 ## Artificial intelligence, only on your PC
@@ -327,7 +327,7 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
 
 **E poi**
 - **Cerca e Importa:** trova modelli sui siti più noti e importali in un clic.
-- **Accademia e Materiali:** lezioni brevi con quiz e schede sui materiali, scritte per chi comincia.
+- **Accademia e Materiali:** lezioni brevi con slide animate, quiz e schede sui materiali, scritte per chi comincia.
 - **Controlli di ogni macchina:** icone che dicono subito quali calibrazioni e prove sono fatte e quali mancano (stampa 3D per filamento, laser, CNC).
 
 ## Intelligenza artificiale, solo sul tuo PC

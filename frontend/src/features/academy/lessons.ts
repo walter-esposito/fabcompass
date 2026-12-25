@@ -391,7 +391,7 @@ export const LESSONS: Lesson[] = [
     goal: "Correggere il profilo di taglio leggendo il risultato di una prova su scarto.",
     learn: [
       "I valori consigliati sono un punto di partenza prudente: se il taglio non convince, si correggono in \"Avanzate\" un valore alla volta.",
-      "Il bordo scheggiato o bruciato si corregge con avanzamento o profondità per passata più bassi; le code agli angoli con avanzamento più lento.",
+      "Il bordo scheggiato si corregge con avanzamento o profondità per passata più bassi; quello bruciato, al contrario, avanzando più svelto o abbassando i giri, perché la fresa sta sfregando; le code agli angoli con avanzamento più lento.",
       "Il materiale non è mai uguale: prima del pezzo vero si rifà un taglio di prova e si annotano i valori che funzionano.",
     ],
     sample: "cnc_test_corrivo",

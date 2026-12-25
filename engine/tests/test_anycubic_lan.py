@@ -325,6 +325,9 @@ def test_light_and_camera(client, kobra):
         await client.set_light(True)
         assert await client.light_is_on() is True and kobra.light == 1
         assert kobra.commands[-1][0] == "web"
+        # la stampante l'ha spenta da sola: si vede alla lettura dopo
+        kobra.light, client._light_seen = 0, 0.0
+        assert await client.light_is_on() is False
         kobra.info["urls"] = {**kobra.info["urls"], "rtspUrl": f"http://127.0.0.1:{kobra.http_port}/live/abc"}
         client._seen = 0.0
         await client.check()

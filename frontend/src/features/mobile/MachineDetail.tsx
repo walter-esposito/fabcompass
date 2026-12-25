@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type Overview, type OverviewMachine } from "../../api/client";
+import usePrinterLight from "../connections/usePrinterLight";
 import { QueueCard, Running, StatePill } from "../queue/QueueBoard";
 import { errText, isBusy, useVisible } from "../queue/overview";
 
@@ -64,31 +65,11 @@ function Camera({ m }: { m: OverviewMachine }) {
 
 function Light({ id }: { id: string }) {
   const { t } = useTranslation();
-  const [on, setOn] = useState<boolean | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    api
-      .printerLight(id)
-      .then((r) => alive && setOn(r.supported ? r.on : undefined))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  if (on === undefined) return null;
-  async function flip() {
-    setBusy(true);
-    try {
-      setOn((await api.setPrinterLight(id, !on)).on);
-    } catch (e) {
-      window.alert(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { light, busy, toggle } = usePrinterLight(id);
+  if (!light?.supported) return null;
+  const on = !!light.on;
   return (
-    <button type="button" className={on ? "btn btn-secondary m-light on" : "btn btn-secondary m-light"} aria-pressed={!!on} disabled={busy} onClick={() => void flip()}>
+    <button type="button" className={on ? "btn btn-secondary m-light on" : "btn btn-secondary m-light"} aria-pressed={on} disabled={busy} onClick={() => void toggle().catch((e) => window.alert(errText(e)))}>
       💡 {on ? t("Luce accesa") : t("Luce spenta")}
     </button>
   );

@@ -1,0 +1,25 @@
+/* Slide animate dell'Accademia */
+.sl { max-width: 720px; margin: 12px 0 16px; border: 1px solid var(--border-strong); border-radius: 14px; overflow: hidden; background: var(--panel-2); }
+.sl-bars { display: flex; gap: 4px; padding: 2px 10px; background: #0d1119; }
+.sl-bars button { flex: 1; padding: 11px 0; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.sl-bars span { display: block; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; }
+.sl-bars i { display: block; height: 100%; background: var(--accent); }
+.sl-stage { position: relative; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; background: radial-gradient(circle at 50% 40%, #1c2433, #0d1119 75%); }
+.sl-stage svg { display: block; width: 100%; height: auto; font-family: inherit; }
+.sl-paused { position: absolute; right: 10px; top: 8px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: rgba(11, 14, 20, 0.75); color: #fff; font-size: 14px; pointer-events: none; }
+.sl-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 10px; min-height: 92px; }
+.sl-text { display: grid; gap: 2px; padding: 0 4px; }
+.sl-text strong { font-size: 17px; line-height: 1.25; }
+.sl-text span { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.sl-btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--panel); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+.sl-btn:nth-of-type(2) { font-size: 13px; }
+.sl-btn:disabled { opacity: 0.3; cursor: default; }
+.sl-bars button:focus-visible, .sl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.academy-more { margin: 0 0 12px; }
+.academy-more > summary { cursor: pointer; padding: 10px 0; color: var(--accent); font-weight: 600; }
+@media (max-width: 560px) {
+  .sl-foot { grid-template-columns: auto 1fr auto auto; min-height: 150px; align-content: start; }
+  .sl-text { grid-column: 1 / -1; order: -1; min-height: 78px; align-content: start; }
+  .sl-foot > .sl-btn:nth-of-type(1) { grid-column: 1; }
+  .sl-foot > .sl-btn:nth-of-type(2) { grid-column: 3; }
+}

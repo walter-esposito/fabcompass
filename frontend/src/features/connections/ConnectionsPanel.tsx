@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import usePrinterLight from "./usePrinterLight";
 import { api } from "../../api/client";
 import type {
   ConnectionConfig,
@@ -137,8 +138,6 @@ function ConnectionRow({
   const [cameraOpen, setCameraOpen] = useState(false);
   const [tlOpen, setTlOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
-  const [light, setLight] = useState<{ supported: boolean; on: boolean | null } | null>(null);
-  const [lightBusy, setLightBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -164,6 +163,7 @@ function ConnectionRow({
   // Makera (Z1 Pro / Carvera): si comanda dalla pagina CNC, qui niente
   // stato da stampante né pausa/annulla (sulla CNC li dà l'utente).
   const isMakera = conn.type === "makera" || conn.type === "xtool";   // xTool: dalla pagina Laser
+  const { light, busy: lightBusy, toggle: flipLight } = usePrinterLight(conn.machine_id, conn.configured && !isMakera);
 
   useEffect(() => {
     if (!conn.configured || isMakera) {
@@ -176,33 +176,11 @@ function ConnectionRow({
     return () => window.clearInterval(id);
   }, [loadStatus, conn.configured, isMakera]);
 
-  // Stato luce (una volta, quando la connessione è configurata).
-  useEffect(() => {
-    if (!conn.configured || isMakera) {
-      setLight(null);
-      return;
-    }
-    let cancelled = false;
-    api
-      .printerLight(conn.machine_id)
-      .then((l) => !cancelled && setLight({ supported: l.supported, on: l.on }))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [conn.configured, conn.machine_id, isMakera]);
-
   async function toggleLight() {
-    if (lightBusy || !light) return;
-    setLightBusy(true);
-    const next = !(light.on ?? false);
     try {
-      await api.setPrinterLight(conn.machine_id, next);
-      if (alive.current) setLight({ supported: true, on: next });
+      await flipLight();
     } catch (e) {
       if (alive.current) setActionErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (alive.current) setLightBusy(false);
     }
   }
 

@@ -12,6 +12,7 @@ import {
   type Lesson,
   type TrackId,
 } from "./lessons";
+import SlideDeck from "./slides/SlideDeck";
 import "./academy.css";
 
 // Accademia (2026-11-01): percorsi a lezioni brevi con file di prova,
@@ -353,12 +354,15 @@ function LessonCard({
           <p>
             <strong>{t("Obiettivo:")}</strong> {t(lesson.goal)}
           </p>
-          <h4>{t("Cosa imparerai")}</h4>
-          <ul>
-            {lesson.learn.map((x) => (
-              <li key={x}>{t(x)}</li>
-            ))}
-          </ul>
+          <SlideDeck id={lesson.id} />
+          <details className="academy-more">
+            <summary>{t("Leggi tutti i dettagli")}</summary>
+            <ul>
+              {lesson.learn.map((x) => (
+                <li key={x}>{t(x)}</li>
+              ))}
+            </ul>
+          </details>
           <h4>{t("Prova")}</h4>
           <ol>
             {lesson.steps.map((x) => (

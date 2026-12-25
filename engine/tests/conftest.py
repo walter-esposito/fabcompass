@@ -5,6 +5,10 @@ import pytest
 
 from app import config
 
+# borsa e cintura si importano a vicenda passando da qui: prima questo modulo,
+# come fa l'app, altrimenti test_bag e test_belt da soli non partono
+from app.services.fdm import signs3d  # noqa: F401
+
 
 @pytest.fixture(autouse=True)
 def _credenziali_isolate(tmp_path, monkeypatch):

@@ -56,6 +56,7 @@ CONNECT_TIMEOUT_S = 8.0
 REPLY_WAIT_S = 6.0
 START_WAIT_S = 20.0
 FRESH_S = 2.0             # stato piu' giovane: non si richiede
+LIGHT_FRESH_S = 3.0
 STALE_S = 20.0            # nessuna risposta da tanto: non e' piu' in linea
 
 _LAN_OFF = ("la modalità LAN è spenta: sul display della stampante apri Impostazioni → Rete → "
@@ -210,6 +211,7 @@ class AnycubicLanClient(PrinterConnection):
         self._n = 0
         self._state: Dict[str, Any] = {}             # tipo -> ultimi dati
         self._seen = 0.0                             # ultimo «info» ricevuto
+        self._light_seen = 0.0                       # ultimo stato della luce
         self._model = MODEL_KOBRA_X
         self._device = ""
         self._files: Dict[str, dict] = {}            # caricati: misura, md5, filamenti
@@ -328,6 +330,7 @@ class AnycubicLanClient(PrinterConnection):
                     for x in data.get("lights") or [data]:
                         if isinstance(x, dict) and "status" in x:
                             self._state["light"] = x
+                            self._light_seen = time.monotonic()
                 elif kind == "multiColorBox" and isinstance(data.get("multi_color_box"), list):
                     self._merge_boxes(data["multi_color_box"])
                 elif kind == "peripherie":
@@ -559,7 +562,8 @@ class AnycubicLanClient(PrinterConnection):
     async def light_is_on(self) -> Optional[bool]:
         try:
             await asyncio.to_thread(self._connect)
-            if "light" not in self._state:
+            # la luce cambia anche da sola (si accende col video): si richiede
+            if "light" not in self._state or time.monotonic() - self._light_seen > LIGHT_FRESH_S:
                 await asyncio.to_thread(self._ask, "light")
         except Exception:
             return None
@@ -574,6 +578,7 @@ class AnycubicLanClient(PrinterConnection):
         await asyncio.to_thread(self._command, "light", "control",
                                 {"type": kind, "status": int(on), "brightness": 100 if on else 0}, "web")
         self._state["light"] = {"type": kind, "status": int(on)}
+        self._light_seen = time.monotonic()
 
     # ------------------------------------------------------- fotocamera
 

@@ -23,7 +23,7 @@
 .m-machine.m-laser { border-left-color: var(--laser); }
 .m-machine:active { background: var(--panel-2); }
 .m-alert { color: var(--warn); background: rgba(251, 191, 36, 0.1); border-radius: 10px; padding: 10px 12px; display: grid; gap: 10px; justify-items: start; overflow-wrap: anywhere; }
-.m-back { justify-self: start; color: var(--accent); text-decoration: none; font-size: 16px; font-weight: 600; padding: 6px 10px 6px 0; background: none; border: 0; font-family: inherit; }
+.m-back { justify-self: start; color: var(--accent); text-decoration: none; font-size: 16px; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px 6px 0; background: none; border: 0; font-family: inherit; }
 .m-link { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; color: var(--text); text-decoration: none; font: inherit; font-weight: 600; text-align: left; }
 .m-link > span:last-child { flex: none; color: var(--muted); }
 .m-group, .m-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
