@@ -47,6 +47,10 @@ def _no_terminal() -> bool:
 
 def main() -> None:
     multiprocessing.freeze_support()
+    if len(sys.argv) == 3 and sys.argv[1] == "--scan-worker":
+        # «Copia un oggetto»: la ricostruzione gira in un processo suo
+        from app.services.scan3d.worker import main as scan
+        sys.exit(scan(sys.argv[2:]))
     if _no_terminal():
         _log_to_file()
     base = _base()

@@ -7,6 +7,7 @@ import MachineDetail from "./MachineDetail";
 import MachinesTab from "./MachinesTab";
 import PhoneTabs from "./PhoneTabs";
 import PrintTab from "./PrintTab";
+import ScanPage from "../scan/ScanPage";
 import StockTab from "./StockTab";
 import "./mobile.css";
 
@@ -14,7 +15,7 @@ import "./mobile.css";
 // Le pagine complete del PC restano raggiungibili da «Altro».
 
 const FULL: { title: string; items: [string, string][] }[] = [
-  { title: "Lavorare", items: [["/fdm", "Stampa 3D"], ["/cnc", "CNC"], ["/laser", "Laser"], ["/cerca", "Cerca modelli"], ["/importa", "Importa"]] },
+  { title: "Lavorare", items: [["/m/copia", "Copia un oggetto"], ["/fdm", "Stampa 3D"], ["/cnc", "CNC"], ["/laser", "Laser"], ["/cerca", "Cerca modelli"], ["/importa", "Importa"]] },
   { title: "Imparare", items: [["/guida", "Guida"], ["/accademia", "Accademia"], ["/materiali", "Materiali"]] },
   { title: "Sistema", items: [["/magazzino", "Magazzino completo"], ["/profiles", "Profili"], ["/account", "Account portali"], ["/server", "Server e telefono"], ["/il-progetto", "Il progetto"]] },
 ];
@@ -67,6 +68,7 @@ export default function MobileApp() {
             }
           />
           <Route path="/m/stampa" element={data ? <PrintTab data={data} refresh={reload} /> : wait} />
+          <Route path="/m/copia" element={<ScanPage phone />} />
           <Route path="/m/magazzino" element={<StockTab />} />
           <Route path="/m/altro" element={<MoreTab />} />
           <Route path="*" element={<Navigate to="/m/macchine" replace />} />

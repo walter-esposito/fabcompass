@@ -18,6 +18,7 @@ import LaserPage from "./features/laser/LaserPage";
 import ProfilesPage from "./features/profiles/ProfilesPage";
 import SitesPage from "./features/sites/SitesPage";
 import InventoryPage from "./features/inventory/InventoryPage";
+import ScanPage from "./features/scan/ScanPage";
 import ServerPage from "./features/server/ServerPage";
 import IntentSearch from "./features/guida/IntentSearch";
 import QueuePage from "./features/queue/QueuePage";
@@ -44,6 +45,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/cnc", label: "CNC" },
       { to: "/laser", label: "Laser" },
       { to: "/fdm", label: "Stampa 3D" },
+      { to: "/copia", label: "Copia un oggetto" },
       { to: "/code", label: "Code di stampa" },
     ],
   },
@@ -237,6 +239,8 @@ function FullApp({ phone }: { phone: boolean }) {
           <Route path="/cnc" element={<CncPage />} />
           <Route path="/laser" element={<LaserPage />} />
           <Route path="/fdm" element={<FdmPage />} />
+          <Route path="/copia" element={phone ? <Navigate to="/m/copia" replace /> : <ScanPage />} />
+          <Route path="/m/copia" element={<Navigate to="/copia" replace />} />
           <Route path="/code" element={<QueuePage />} />
           <Route path="/m/*" element={<Navigate to="/guida" replace />} />
           <Route path="/cerca" element={<SitesPage />} />

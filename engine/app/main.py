@@ -256,6 +256,11 @@ from .routes_metalcolor import router as _metalcolor_router  # noqa: E402
 
 app.include_router(_metalcolor_router)
 
+# «Copia un oggetto»: dal video del telefono al pezzo 3D (2026-12-26)
+from .routes_scan import router as _scan_router  # noqa: E402
+
+app.include_router(_scan_router)
+
 # Colore misto o sfumato per ogni pezzo (2026-12-11, fdm/partmix.py): i
 # generatori a colori hanno ognuno il suo endpoint .../job; la scelta dei
 # colori misti arriva a tutti nello stesso modo, nell'intestazione

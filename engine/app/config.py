@@ -42,6 +42,8 @@ SERVER_PATH = DATA_DIR / "server.json"
 HEIGHTMAPS_DIR = DATA_DIR / "heightmaps"
 # Timelapse delle stampe (services/timelapse.py): animazioni WebP + foto
 TIMELAPSE_DIR = DATA_DIR / "timelapse"
+# Oggetti copiati dal video del telefono (services/scan3d)
+SCANS_DIR = DATA_DIR / "scansioni"
 # Coda di stampa (services/print_queue.py)
 QUEUE_PATH = DATA_DIR / "queue.json"
 # Mappe (services/maps.py): copia dei dati gia' scaricati (quote e
@@ -83,6 +85,8 @@ MAX_JOBS = 50
 JOB_DIR_MAX_AGE_DAYS = 7
 # Upload: dimensione massima (MB) accettata dai POST; se superata -> HTTP 413.
 MAX_UPLOAD_MB = 512
+# Video di «Copia un oggetto» (services/scan3d): un minuto in 4K sta sotto 1 GB
+MAX_VIDEO_MB = 1500
 
 for _p in (DATA_DIR, DESIGNS_DIR, GCODE_DIR, JOBS_DIR):
     _p.mkdir(parents=True, exist_ok=True)

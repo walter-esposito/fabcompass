@@ -5,7 +5,7 @@ import { api, type OptionalModel } from "../api/client";
 // Funzioni facoltative con un modello grande (2026-11-23): niente download
 // finché l'utente non lo chiede; barra di avanzamento; si può togliere.
 
-export default function OptionalModelGate({ id, onReady }: { id: string; onReady: (ready: boolean) => void }) {
+export default function OptionalModelGate({ id, onReady, title, text }: { id: string; onReady: (ready: boolean) => void; title?: string; text?: (mb: number) => string }) {
   const { t } = useTranslation();
   const [st, setSt] = useState<OptionalModel | null>(null);
   const [err, setErr] = useState("");
@@ -41,7 +41,7 @@ export default function OptionalModelGate({ id, onReady }: { id: string; onReady
   }
 
   async function remove() {
-    if (!window.confirm(t("Tolgo il modello? Libera {{mb}} MB; per usare di nuovo questa funzione andrà riscaricato.", { mb: st?.mb ?? 0 }))) return;
+    if (!window.confirm(text ? t("Li tolgo? Per usare di nuovo questa funzione andranno riscaricati.") : t("Tolgo il modello? Libera {{mb}} MB; per usare di nuovo questa funzione andrà riscaricato.", { mb: st?.mb ?? 0 }))) return;
     try {
       const s = await api.optionalModelRemove(id);
       setSt(s);
@@ -55,7 +55,7 @@ export default function OptionalModelGate({ id, onReady }: { id: string; onReady
   if (st.ready) {
     return (
       <div className="muted small optional-model-ok">
-        {t("Modello installato sul tuo PC.")}{" "}
+        {text ? t("Programmi installati sul PC.") : t("Modello installato sul tuo PC.")}{" "}
         <button type="button" className="link-btn" onClick={() => void remove()}>
           {t("Toglilo (libera {{mb}} MB)", { mb: st.mb })}
         </button>
@@ -65,11 +65,13 @@ export default function OptionalModelGate({ id, onReady }: { id: string; onReady
   const pct = st.total ? Math.round((100 * st.done) / st.total) : 0;
   return (
     <div className="optional-model">
-      <div className="optional-model-title">{t("Funzione facoltativa e sperimentale")}</div>
+      <div className="optional-model-title">{title ?? t("Funzione facoltativa e sperimentale")}</div>
       <p className="small">
-        {t("Serve un modello di intelligenza artificiale da {{mb}} MB (licenza {{license}}), scaricato una volta sola. Poi gira sul tuo PC: la foto non esce di casa. Se non ti interessa, puoi ignorare questa idea.", { mb: st.mb, license: st.license })}
+        {text ? text(st.mb) : t("Serve un modello di intelligenza artificiale da {{mb}} MB (licenza {{license}}), scaricato una volta sola. Poi gira sul tuo PC: la foto non esce di casa. Se non ti interessa, puoi ignorare questa idea.", { mb: st.mb, license: st.license })}
       </p>
-      {st.running ? (
+      {st.blocked ? (
+        <div className="status-err">{t(st.blocked)}</div>
+      ) : st.running ? (
         <>
           <div className="optional-model-bar">
             <div style={{ width: pct + "%" }} />
@@ -80,7 +82,7 @@ export default function OptionalModelGate({ id, onReady }: { id: string; onReady
         </>
       ) : (
         <button type="button" className="btn btn-primary" onClick={() => void start()}>
-          {t("Scarica il modello ({{mb}} MB)", { mb: st.mb })}
+          {text ? t("Scarica ({{mb}} MB)", { mb: st.mb }) : t("Scarica il modello ({{mb}} MB)", { mb: st.mb })}
         </button>
       )}
       {(st.error || err) && (

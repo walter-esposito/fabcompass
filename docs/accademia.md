@@ -1,6 +1,6 @@
 # Accademia (percorsi per imparare)
 
-Aggiornato: 2026-12-25. Pagina `/accademia` (voce di menu "Accademia").
+Aggiornato: 2026-12-26. Pagina `/accademia` (voce di menu "Accademia").
 
 Obiettivo: chi conosce un processo ma non gli altri impara le basi di CNC,
 laser e stampa 3D con piccoli progetti di prova, diventando autonomo.
@@ -21,7 +21,7 @@ laser e stampa 3D con piccoli progetti di prova, diventando autonomo.
 
 ## Slide animate (2026-12-25)
 Ogni lezione si apre con 2-6 slide animate al posto dell'elenco «Cosa
-imparerai» (202 slide, 87 scene); il testo completo resta sotto «Leggi tutti i
+imparerai» (208 slide, 91 scene); il testo completo resta sotto «Leggi tutti i
 dettagli». Codice in `frontend/src/features/academy/slides/`:
 - `decks.ts`: le slide di ogni lezione (scena, opzioni, titolo corto e una riga
   facoltativa). Lezione nuova = aggiungere qui le sue slide.

@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.11.0-beta), Windows and Linux.** The main features are
+> **Status: public beta (0.12.0-beta), Windows and Linux.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -27,7 +27,7 @@ The app speaks English and Italian.
 ## What you can do
 
 **Start from an idea, not from a file.** The *What do you want to make?* page
-collects 108 guided tools: say what you need (a gift, a sign, a spare part,
+collects 109 guided tools: say what you need (a gift, a sign, a spare part,
 an engraving) and it takes you to the right tool.
 
 **3D printing**
@@ -38,6 +38,11 @@ an engraving) and it takes you to the right tool.
   a catalogue of 179 numbered parts (3001, 3039, 1751…; needs OpenSCAD, free).
 - **Figurine from a photo:** from a photo of a person, a colour figurine with
   a big head, with hair, beard and glasses chosen from the photo.
+- **Copy an object:** walk around it with your phone, upload the video and get
+  a closed 3D part in its real size, thanks to a sheet you print and put under
+  it. Plain or shiny objects get a simpler shape, from their outline. It runs
+  on your PC, no NVIDIA card needed (COLMAP + OpenMVS, downloaded
+  only if you use it; on Linux Ubuntu 24.04 or newer).
 - **Fashion and home, print-in-place:** chainmail fabric, printing on tulle
   (automatic pause), an assemble-it-yourself bag, clothing panels, a link
   belt (also coiled and printed in one piece), TPU slippers, sandals, closed
@@ -114,9 +119,14 @@ Last full check: 14 December 2026.
 | Makera Carvera and Carvera Air (CNC and laser module) | **Never tested on a real machine.** Every command (model, axis travel, light, vacuum, compressed air, fan, tool change, probe, memory) is checked against Makera's official firmware and a simulator. |
 | Galvo lasers with a JCZ/EZCAD2 board (ComMarker B4 and UV/green lasers) and photos inside K9 crystal | **No real laser job.** Direct USB connection without EZCAD: protocol, red light, points and Z axis tested only on the board simulator. Photos on metal and slate with the B4 (fibre) go through the same direct sending, tested only on the simulator. Inside crystal you need green or UV lasers. Monport UV lasers have a BSL board: FabCompass only prepares the files. |
 
+**Copy an object from a video:** tested on computer-generated videos of known
+parts (82.2 × 45.3 × 80.0 mm measured, 82 × 45 × 80 real), including plain and
+shiny ones, and on a public set of 47 real photos. **Never tested yet with a
+real phone video.**
+
 **Automatic tests (no machines)**
 
-- 1987 automatic engine tests, all passing, plus the interface build.
+- 2006 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -229,7 +239,8 @@ is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and in the
 [Italian section](#progetti-di-terze-parti) below. In short:
 
 - **External programs:** OrcaSlicer (AGPL-3.0), Anycubic Slicer Next
-  (AGPL-3.0), OpenSCAD (GPL-2.0+), stable-diffusion.cpp (MIT).
+  (AGPL-3.0), OpenSCAD (GPL-2.0+), stable-diffusion.cpp (MIT), COLMAP
+  (BSD-3-Clause) and OpenMVS (AGPL-3.0) to copy an object from a video.
 - **Printers and services FabCompass talks to:** Klipper / Moonraker
   (GPL-3.0), PrusaLink (GPL-3.0), OctoPrint (AGPL-3.0), Rinkhals (MIT),
   Spoolman (MIT).
@@ -276,7 +287,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.11.0-beta), Windows e Linux.** Le funzioni principali sono
+> **Stato: beta pubblica (0.12.0-beta), Windows e Linux.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -286,7 +297,7 @@ le stesse parole, e viceversa.
 ## Cosa puoi fare
 
 **Partire da un'idea, non da un file.** La pagina *Cosa vuoi fare?* raccoglie
-108 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
+109 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
 ricambio, un'incisione) e ti porta allo strumento giusto.
 
 **Stampa 3D**
@@ -297,6 +308,11 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
   pezzi con il loro numero (3001, 3039, 1751…; serve OpenSCAD, gratuito).
 - **Pupazzetto da foto:** dalla foto di una persona un pupazzetto a colori con
   la testa grande, con capelli, barba e occhiali scelti dalla foto.
+- **Copia un oggetto:** gli giri intorno con il telefono, carichi il video e
+  ottieni un pezzo 3D chiuso con le misure vere, grazie a un foglio da stampare
+  e mettergli sotto. Se è liscio o lucido la forma, più semplice, viene dal
+  contorno. Lavora sul tuo PC, senza scheda NVIDIA (COLMAP + OpenMVS,
+  scaricati solo se la usi; su Linux Ubuntu 24.04 o più recente).
 - **Moda e casa, stampate già unite:** tessuto a maglie, stampa sul tulle
   (pausa automatica), borsa montabile, pannelli per vestiti, cintura a maglie
   (anche arrotolata in un pezzo), ciabatte, sandali, scarpe chiuse e sneaker
@@ -371,9 +387,14 @@ Ultima verifica completa: 14 dicembre 2026.
 | Makera Carvera e Carvera Air (CNC e modulo laser) | **Mai provate su una macchina vera.** Ogni comando (modello, corsa degli assi, luce, aspiratore, aria compressa, ventola, cambio utensile, sonda, memoria) è controllato sul firmware ufficiale di Makera e su un simulatore. |
 | Laser galvo con scheda JCZ/EZCAD2 (ComMarker B4 e laser UV/verdi) e foto nel cristallo K9 | **Nessun lavoro laser vero.** Collegamento diretto via USB senza EZCAD: protocollo, luce rossa, punti e asse Z provati solo sul simulatore della scheda. Le foto su metallo e ardesia col B4 (fibra) passano dallo stesso invio diretto, provato solo sul simulatore. Dentro il cristallo servono laser verdi o UV. I Monport UV hanno una scheda BSL: FabCompass prepara solo i file. |
 
+**Copia un oggetto con un video:** provata su video generati al computer di
+pezzi noti (misurati 82,2 × 45,3 × 80,0 mm, veri 82 × 45 × 80), anche lisci e
+lucidi, e su una serie pubblica di 47 foto vere. **Mai provata finora con un
+vero video del telefono.**
+
 **Prove automatiche (senza macchine)**
 
-- 1987 test automatici del motore, tutti superati, più la compilazione
+- 2006 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta
@@ -508,6 +529,13 @@ autori. Qui l'elenco in breve; licenze, versioni e dettagli d'uso sono in
 | [OctoPrint](https://github.com/OctoPrint/OctoPrint) | Stampanti con OctoPrint | AGPL-3.0 |
 | [Rinkhals](https://github.com/rinkhals-community/Rinkhals) | Firmware aperto per Anycubic Kobra 3 / S1 | MIT |
 | [Spoolman](https://github.com/Donkie/Spoolman) | Magazzino delle bobine | MIT |
+
+**Copia un oggetto con un video (si scaricano solo se la usi)**
+
+| Progetto | A cosa serve | Licenza |
+|---|---|---|
+| [COLMAP](https://github.com/colmap/colmap) | Capisce da dove è stato ripreso l'oggetto | BSD-3-Clause |
+| [OpenMVS](https://github.com/cdcseacave/openMVS) | Ricostruisce la superficie | AGPL-3.0 |
 
 **Modelli di intelligenza artificiale (girano sul PC, si scaricano solo se li usi)**
 

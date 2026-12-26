@@ -190,6 +190,15 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   (ogni modello con la licenza di origine). Scaricato SOLO se l'utente lo
   chiede (434 MB), verificato con lo SHA-256, rimovibile dall'app; gira sul PC.
   Superficie estratta con manifold3d (Apache-2.0).
+- **Copia un oggetto con un video (facoltativo):**
+  [COLMAP](https://github.com/colmap/colmap) 4.2.1 (BSD-3-Clause, ETH Zurich e
+  UNC Chapel Hill), pacchetto Python ufficiale `pycolmap`, per le posizioni
+  della camera, e [OpenMVS](https://github.com/cdcseacave/openMVS) 2.4.0
+  (AGPL-3.0, cDc e collaboratori) per la superficie. Pacchetti originali degli
+  autori, NON inclusi nell'installatore: scaricati da PyPI e GitHub SOLO se
+  l'utente lo chiede (46 MB su Windows, 204 MB su Linux), verificati con lo
+  SHA-256, rimovibili dall'app; girano sul PC. Foglio, misure e chiusura del
+  solido (Poisson su griglia, dall'idea di Kazhdan e Hoppe) sono scritti da capo.
 - **Foto rimessa di fronte e immagine da descrizione (facoltativo):** modello
   [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)
   (Black Forest Labs, Apache-2.0) quantizzato GGUF Q4_0 da

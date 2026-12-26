@@ -30,6 +30,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "MY_MACHINES_PATH", tmp_path / "my_machines.json")
     monkeypatch.setattr(config, "HEIGHTMAPS_DIR", tmp_path / "heightmaps")
     monkeypatch.setattr(config, "TIMELAPSE_DIR", tmp_path / "timelapse")
+    monkeypatch.setattr(config, "SCANS_DIR", tmp_path / "scansioni")
     monkeypatch.setattr(config, "SERVER_PATH", tmp_path / "server.json")
     monkeypatch.setattr(config, "QUEUE_PATH", tmp_path / "queue.json")
     # mappe: mai la cache o le nazioni scaricate dall'utente

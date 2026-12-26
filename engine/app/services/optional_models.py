@@ -77,6 +77,49 @@ MODELS["imagegen"] = {
     "dirs": ["sdcpp-79dc7ca"],
 }
 
+# «Copia un oggetto» (2026-12-26): COLMAP (BSD-3-Clause; il pacchetto Python
+# ufficiale pycolmap, cp312 come il nostro motore) per le posizioni della camera
+# e OpenMVS (AGPL-3.0, come FabCompass) per la superficie. Solo processore.
+# SHA-256 pubblicati da PyPI e da GitHub.
+_PYPI = "https://files.pythonhosted.org/packages/"
+_MVS = "https://github.com/cdcseacave/openMVS/releases/download/v2.4.0/"
+_SCAN = {
+    "win32": [
+        ("pycolmap-4.2.1-win.zip",
+         _PYPI + "80/ab/bc60b841c8be56354bfad1b4c7b1f9b15ba92e4f2285f394b3a5dbaa27c7/pycolmap-4.2.1-cp312-cp312-win_amd64.whl",
+         "b6a562b33bcbf0757c7b28c33b9166e095fa5451f9a4b38236018cf8a8d49380", 23973043),
+        ("openmvs-2.4.0-win.zip", _MVS + "OpenMVS_Windows_x64.zip",
+         "0c31660c15c9ebc4c106873cf67564d9570d404aef7a6403451da1b6178b2167", 22363227),
+    ],
+    "linux": [
+        ("pycolmap-4.2.1-linux.zip",
+         _PYPI + "a5/9a/a76e54e33730eceecb5da7eca38ad939cd6c69633339b3a53cf7299f7ea9/pycolmap-4.2.1-cp312-cp312-manylinux_2_28_x86_64.whl",
+         "711cef7bd0d30326a5d75967043371c98667f24db305b8cd5cd19339d02a7073", 38191187),
+        ("openmvs-2.4.0-linux.zip", _MVS + "OpenMVS_Ubuntu_x64.zip",
+         "7104ae1ddd6ca38fbca9e0e4a70b20af59e21e0b497eb7181c864fbf38ca8d00", 165398013),
+    ],
+    "darwin": [
+        ("pycolmap-4.2.1-mac.zip",
+         _PYPI + "5a/1c/a3a80bb2a2b705b2e94074498fcd8a9de031f16a14fedaeb9a3628e7abb0/pycolmap-4.2.1-cp312-cp312-macosx_14_0_arm64.whl",
+         "1cacb57103909bb0adec666b06122add8ea8024682d83fc5903145e01297f243", 20785309),
+        ("openmvs-2.4.0-mac.zip", _MVS + "OpenMVS_macOS_arm64.zip",
+         "3d4c616c97031b1ab6e2eecb0ddd5614fb99513c0782a32c9350602faf38799b", 68347008),
+    ],
+}
+
+
+def _scan_files():
+    import sys
+    return _SCAN["win32" if sys.platform.startswith("win") else ("darwin" if sys.platform == "darwin" else "linux")]
+
+
+MODELS["scan3d"] = {
+    "label": "Copia un oggetto dal video (COLMAP + OpenMVS)",
+    "license": "BSD-3-Clause + AGPL-3.0",
+    "files": _scan_files(),
+    "dirs": ["scan3d"],
+}
+
 _DL: Dict[str, Dict[str, Any]] = {}
 
 
@@ -95,12 +138,24 @@ def ready(model: str) -> bool:
                for n, _u, _s, size in files(model))
 
 
+def blocked(model: str) -> "str | None":
+    """Perché su questo sistema non può funzionare (prima di scaricare)."""
+    import platform
+    import sys
+    if model == "scan3d" and sys.platform.startswith("linux"):
+        name, ver = platform.libc_ver()
+        nums = [int(x) for x in ver.split(".")[:2] if x.isdigit()]
+        if name == "glibc" and nums < [2, 38]:       # OpenMVS 2.4.0 è compilato su Ubuntu 24.04
+            return "Su questo Linux non può funzionare: serve Ubuntu 24.04 o più recente."
+    return None
+
+
 def state(model: str) -> Dict[str, Any]:
     total = sum(f[3] for f in files(model))
     d = _DL.get(model, {})
     return {"id": model, "ready": ready(model), "running": bool(d.get("running")),
             "done": int(d.get("done", 0)), "total": total, "mb": round(total / 1e6),
-            "error": d.get("error"), "license": MODELS[model]["license"]}
+            "error": d.get("error"), "blocked": blocked(model), "license": MODELS[model]["license"]}
 
 
 def download(model: str) -> None:

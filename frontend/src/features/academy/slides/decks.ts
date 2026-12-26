@@ -346,4 +346,13 @@ export const DECKS: Record<string, Slide[]> = {
     { s: "bars", o: { items: [["Piastrine per una porta", 0.95, "quasi 2000"], ["Filamento", 0.6, "qualche chilo", "var(--fdm)"]] }, h: "Una porta è un lavoro lungo", d: "Si ristampa lo stesso piatto tante volte." },
     { s: "list", o: { items: [["ok", "PETG: si piega e regge il sole"], ["no", "PLA: a freddo si spezza"]] }, h: "Meglio il PETG" },
   ],
+  "fdm-31": [
+    { s: "scanSheet", h: "Il foglio dà le misure", d: "Stampalo al 100%: la riga deve essere 100 mm." },
+    { s: "scanWalk", h: "Due giri lenti: uno basso e uno dall'alto", d: "Ti muovi tu, l'oggetto resta fermo." },
+    { s: "scanFrames", h: "FabCompass tiene solo le immagini nitide", d: "Per questo è meglio andare piano." },
+    { s: "scanSolid", h: "Dai particolari alla forma", d: "Il fondo non si vede: diventa piatto." },
+    { s: "scanHelp", h: "Lucido o tutto liscio? Aiutalo", d: "Talco contro i riflessi, puntini dove non c'è niente da vedere." },
+    { s: "scanShadow", h: "Se i particolari non bastano, vale il contorno", d: "La forma è più semplice: le conche non si vedono." },
+    { s: "list", o: { items: [["ok", "Statuine, manopole, decorazioni"], ["warn", "Incastri e filetti: ridisegnali col calibro"], ["1", "Controlla l'altezza prima di stampare"]] }, h: "A cosa serve la copia" },
+  ],
 };

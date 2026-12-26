@@ -26,6 +26,12 @@ const PRINTER = "fabcompass.phone.printer";
 // resta in memoria passando da una sezione all'altra
 let draftFile: File | null = null;
 
+/** Modello pronto da un'altra pagina: «Stampa» si apre già sulle scelte. */
+export function openInPrintTab(f: File) {
+  draftFile = f;
+  store(PREP, "");
+}
+
 function stored(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -148,6 +154,9 @@ function PickModel({ onFile }: { onFile: (f: File) => void }) {
           }}
         />
       </label>
+      <Link to="/m/copia" className="m-link">
+        {t("Copia un oggetto con un video")} <span aria-hidden="true">›</span>
+      </Link>
       <form
         className="m-search"
         onSubmit={(e) => {

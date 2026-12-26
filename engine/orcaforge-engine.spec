@@ -36,6 +36,9 @@ hiddenimports = collect_submodules("app") + [
     "uvicorn.lifespan.on", "multipart", "python_multipart",
     # mappe della nazione (services/maps_local.py): protobuf col motore in C
     "google.protobuf.descriptor_pool", "google.protobuf.message_factory", "google._upb._message",
+    # «Copia un oggetto»: pycolmap si scarica a parte e si importa da
+    # ~/.orcaforge/models; queste le usa lui e PyInstaller non può saperlo
+    "numpy.typing", "concurrent.futures", "textwrap", "enum", "ctypes", "platform", "sqlite3",
 ]
 # librerie con file dati o librerie native proprie
 for pkg in ("manifold3d", "onnxruntime", "trimesh", "ezdxf", "svgpathtools", "fullcontrol", "segno", "paho",

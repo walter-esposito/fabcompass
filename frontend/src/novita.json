@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.12.0-beta",
+    "it": [
+      "Nuovo «Copia un oggetto»: giri intorno a un oggetto con il telefono, carichi il video e ottieni un pezzo 3D chiuso, pronto da stampare. Tre passi, senza impostazioni da scegliere.",
+      "Un foglio da stampare e mettere sotto l'oggetto dà le misure vere. Se non puoi stamparlo, alla fine scrivi quanto è alto.",
+      "Se l'oggetto è liscio o lucido, FabCompass ricava la forma dal suo contorno: più semplice, ma si riconosce.",
+      "Tutto lavora sul tuo PC, senza scheda NVIDIA: la prima volta scarica 46 MB (su Linux 204 MB e serve Ubuntu 24.04 o più recente). Provato con video simulati e con foto vere, non ancora con un video vero del telefono: se lo provi, dicci com'è andata.",
+      "Accademia: nuova lezione «Copiare un oggetto con un video», con slide animate.",
+      "Accademia: le lezioni si aprono subito sotto il blocco che scegli (CNC, Laser, Stampa 3D), non più in fondo alla pagina."
+    ],
+    "en": [
+      "New «Copy an object»: walk around an object with your phone, upload the video and get a closed 3D part, ready to print. Three steps, no settings to choose.",
+      "A sheet you print and put under the object gives the real size. If you can't print it, you type the height at the end.",
+      "If the object is plain or shiny, FabCompass works out the shape from its outline: simpler, but recognisable.",
+      "Everything runs on your PC, no NVIDIA card needed: the first time it downloads 46 MB (204 MB on Linux, which needs Ubuntu 24.04 or newer). Tested with simulated videos and real photos, not yet with a real phone video: if you try it, tell us how it went.",
+      "Academy: new lesson «Copying an object with a video», with animated slides.",
+      "Academy: lessons now open right under the block you choose (CNC, Laser, 3D printing), no longer at the bottom of the page."
+    ]
+  },
+  {
     "version": "0.11.0-beta",
     "it": [
       "Accademia con slide animate: ognuna delle 62 lezioni si apre con disegni che si muovono e poche parole. Un tocco mette in pausa, col dito o con le frecce vai avanti e indietro.",

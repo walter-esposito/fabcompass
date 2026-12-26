@@ -1879,6 +1879,51 @@ export const api = {
     http<LocalMapsState>(`/api/maps/local/${encodeURIComponent(id)}`, { method: "POST" }),
   localMapRemove: (id: string) =>
     http<LocalMapsState>(`/api/maps/local/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  // «Copia un oggetto»: dal video del telefono al pezzo 3D
+  scanList: () => http<{ scans: Scan[] }>("/api/scan"),
+  scanGet: (id: string) => http<Scan>(`/api/scan/${id}`),
+  scanDelete: (id: string) => http<{ ok: boolean }>(`/api/scan/${id}`, { method: "DELETE" }),
+  scanRetry: (id: string, quality?: string) =>
+    http<Scan>(`/api/scan/${id}/retry`, { method: "POST", body: JSON.stringify({ quality }) }),
+  scanSize: (id: string, height_mm: number) =>
+    http<Scan>(`/api/scan/${id}/size`, { method: "POST", body: JSON.stringify({ height_mm }) }),
+  scanPhotoUrl: (id: string) => `${BASE}/api/scan/${id}/photo`,
+  scanSheetUrl: (size: string, lang: string) => `${BASE}/api/scan/sheet.pdf?size=${size}&lang=${lang}`,
+  scanStl: async (id: string, name: string): Promise<File> => {
+    const res = await fetch(`${BASE}/api/scan/${id}/stl`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return new File([await res.blob()], `${name}.stl`, { type: "model/stl" });
+  },
+  // XMLHttpRequest: fetch non dice a che punto è il caricamento
+  scanUpload: (
+    file: File,
+    o: { name: string; ruler_mm: number; quality: string },
+    onProgress: (k: number) => void,
+  ): { done: Promise<Scan>; abort: () => void } => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(o)) form.append(k, String(v));
+    form.append("file", file);
+    const x = new XMLHttpRequest();
+    const done = new Promise<Scan>((ok, no) => {
+      x.open("POST", `${BASE}/api/scan`);
+      x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+      x.onload = () => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(x.responseText);
+        } catch {
+          /* corpo non JSON */
+        }
+        if (x.status >= 200 && x.status < 300) return ok(body as Scan);
+        const d = (body as { detail?: unknown } | null)?.detail;
+        no(new Error(typeof d === "string" ? d : d ? JSON.stringify(d) : `HTTP ${x.status}`));
+      };
+      x.onerror = () => no(new Error("Caricamento interrotto: controlla la connessione e riprova."));
+      x.onabort = () => no(new Error("abort"));
+      x.send(form);
+    });
+    return { done, abort: () => x.abort() };
+  },
   optionalModel: (id: string) => http<OptionalModel>(`/api/models/${encodeURIComponent(id)}`),
   optionalModelDownload: (id: string) =>
     http<OptionalModel>(`/api/models/${encodeURIComponent(id)}/download`, { method: "POST" }),
@@ -2836,6 +2881,24 @@ export interface LocalMapsState {
   job: { running: boolean; id: string; phase: string; pct: number; error: string; done_id: string };
 }
 
+export interface Scan {
+  id: string;
+  name: string;
+  created: number;
+  options: { sheet?: string; quality?: string };
+  state: "waiting" | "running" | "done" | "error";
+  step: "frames" | "points" | "cameras" | "dense" | "surface" | "solid" | null;
+  progress: number;
+  elapsed_s?: number;
+  photo: boolean;
+  warnings: { text: string; values: Record<string, number> }[];
+  error: string | null;
+  can_retry: boolean;
+  size_mm: [number, number, number] | null;
+  /** misure vere (foglio riconosciuto o altezza scritta dall'utente) */
+  real: boolean;
+}
+
 export interface OptionalModel {
   id: string;
   ready: boolean;
@@ -2843,6 +2906,7 @@ export interface OptionalModel {
   done: number;
   total: number;
   mb: number;
+  blocked?: string | null;
   error: string | null;
   license: string;
 }
