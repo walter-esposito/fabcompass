@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -20,6 +20,13 @@ import "./academy.css";
 // sempre piu' autonomi. Progressi salvati nel browser (localStorage).
 
 const STORAGE_KEY = "orcaforge.accademia.v1";
+const TRACK_KEY = "orcaforge.accademia.percorso";
+
+/** Il percorso aperto l'ultima volta: si riparte da lì. */
+function lastTrack(): TrackId {
+  const saved = localStorage.getItem(TRACK_KEY);
+  return TRACKS.find((tr) => tr.id === saved)?.id ?? "base";
+}
 
 // Ordine in cui mostrare le risposte di una domanda: mescolato (nei dati la
 // giusta è quasi sempre la prima) ma sempre uguale per la stessa domanda,
@@ -112,14 +119,25 @@ function levelOf(xp: number) {
 export default function AcademyPage() {
   const { t } = useTranslation();
   const [progress, setProgress] = useState<Progress>(loadProgress);
-  const [track, setTrack] = useState<TrackId>("base");
+  const [track, setTrack] = useState<TrackId | null>(lastTrack);
   const [openId, setOpenId] = useState<string | null>(null);
+  // blocco appena aperto: quello sopra si chiude e sposta la pagina, quindi
+  // lo si riporta in vista
+  const show = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = show.current && document.getElementById(show.current);
+    show.current = null;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top < 60 || top > window.innerHeight * 0.4) el.scrollIntoView({ block: "start" });
+  }, [track, openId]);
   // /accademia?lesson=fdm-7 (ricerca "Cosa vuoi fare?"): apre la lezione
   const [sp] = useSearchParams();
   const linkLesson = sp.get("lesson");
   useEffect(() => {
     const l = LESSONS.find((x) => x.id === linkLesson);
     if (l) {
+      show.current = `lesson-${l.id}`;
       setTrack(l.track);
       setOpenId(l.id);
     }
@@ -129,13 +147,15 @@ export default function AcademyPage() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
   }, [progress]);
 
+  useEffect(() => {
+    if (track) localStorage.setItem(TRACK_KEY, track);
+  }, [track]);
+
   const totalXp = useMemo(
     () => LESSONS.reduce((sum, l) => sum + lessonXp(progress[l.id]), 0),
     [progress],
   );
   const level = levelOf(totalXp);
-  const lessons = LESSONS.filter((l) => l.track === track);
-  const trackInfo = TRACKS.find((t) => t.id === track)!;
 
   function update(id: string, patch: (p: LessonProgress) => LessonProgress) {
     setProgress((cur) => ({ ...cur, [id]: patch(cur[id] ?? EMPTY) }));
@@ -205,63 +225,74 @@ export default function AcademyPage() {
           const done = ls.filter((l) => progress[l.id]?.done).length;
           const on = track === tr.id;
           return (
-            <button
-              key={tr.id}
-              type="button"
-              className={`panel academy-track-card academy-track-${tr.id}${on ? " academy-track-on" : ""}`}
-              onClick={() => {
-                setTrack(tr.id);
-                setOpenId(null);
-              }}
-            >
-              <div className="overline">{t(tr.badge)}</div>
-              <div className="academy-track-title">{t(tr.title)}</div>
-              <div className="muted small">
-                {done}/{ls.length} {t("lezioni completate")}
-              </div>
-            </button>
+            <Fragment key={tr.id}>
+              <button
+                id={`track-${tr.id}`}
+                type="button"
+                aria-expanded={on}
+                className={`panel academy-track-card academy-track-${tr.id}${on ? " academy-track-on" : ""}`}
+                onClick={() => {
+                  if (!on) show.current = `track-${tr.id}`;
+                  setTrack(on ? null : tr.id);
+                  setOpenId(null);
+                }}
+              >
+                <div className="overline">{t(tr.badge)}</div>
+                <div className="academy-track-title">{t(tr.title)}</div>
+                <div className="muted small">
+                  {done}/{ls.length} {t("lezioni completate")}
+                </div>
+              </button>
+              {on && (
+                <div className="academy-track-body">
+                  <p className="muted">{t(tr.intro)}</p>
+
+                  {ls.map((lesson, i) => {
+                    const p = progress[lesson.id];
+                    // aperta da un link ("Impara prima"): si legge anche se non ancora sbloccata
+                    const unlocked = i === 0 || !!progress[ls[i - 1].id]?.done || lesson.id === linkLesson;
+                    return (
+                      <LessonCard
+                        key={lesson.id}
+                        n={i + 1}
+                        lesson={lesson}
+                        route={tr.route}
+                        progress={p ?? EMPTY}
+                        unlocked={unlocked}
+                        open={openId === lesson.id}
+                        onToggle={() => {
+                          if (openId !== lesson.id) show.current = `lesson-${lesson.id}`;
+                          setOpenId(openId === lesson.id ? null : lesson.id);
+                        }}
+                        onUpdate={(fn) => update(lesson.id, fn)}
+                      />
+                    );
+                  })}
+
+                  {tr.id === "cnc" && (
+                    <div className="panel academy-links">
+                      <h3>{t("Per saperne di più")}</h3>
+                      <p className="muted small">
+                        {t("Guide scelte dalla lista della community «awesome-makera». Sono in inglese: il traduttore del browser funziona bene.")}
+                      </p>
+                      <ul>
+                        {CNC_GUIDES.map((g) => (
+                          <li key={g.url}>
+                            <a href={g.url} target="_blank" rel="noopener noreferrer">
+                              {g.title} ↗
+                            </a>
+                            <div className="muted small">{t(g.what)}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Fragment>
           );
         })}
       </div>
-      <p className="muted">{t(trackInfo.intro)}</p>
-
-      {lessons.map((lesson, i) => {
-        const p = progress[lesson.id];
-        // aperta da un link ("Impara prima"): si legge anche se non ancora sbloccata
-        const unlocked = i === 0 || !!progress[lessons[i - 1].id]?.done || lesson.id === linkLesson;
-        return (
-          <LessonCard
-            key={lesson.id}
-            n={i + 1}
-            lesson={lesson}
-            route={trackInfo.route}
-            progress={p ?? EMPTY}
-            unlocked={unlocked}
-            open={openId === lesson.id}
-            onToggle={() => setOpenId((cur) => (cur === lesson.id ? null : lesson.id))}
-            onUpdate={(fn) => update(lesson.id, fn)}
-          />
-        );
-      })}
-
-      {track === "cnc" && (
-        <div className="panel academy-links">
-          <h3>{t("Per saperne di più")}</h3>
-          <p className="muted small">
-            {t("Guide scelte dalla lista della community «awesome-makera». Sono in inglese: il traduttore del browser funziona bene.")}
-          </p>
-          <ul>
-            {CNC_GUIDES.map((g) => (
-              <li key={g.url}>
-                <a href={g.url} target="_blank" rel="noopener noreferrer">
-                  {g.title} ↗
-                </a>
-                <div className="muted small">{t(g.what)}</div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       <div className="panel">
         <button
@@ -338,7 +369,7 @@ function LessonCard({
   }
 
   return (
-    <div className={`panel academy-lesson${progress.done ? " academy-done" : ""}${unlocked ? "" : " academy-locked"}`}>
+    <div id={`lesson-${lesson.id}`} className={`panel academy-lesson${progress.done ? " academy-done" : ""}${unlocked ? "" : " academy-locked"}`}>
       <button className="academy-head" onClick={onToggle} disabled={!unlocked}>
         <span className={`guided-n${progress.done ? " academy-n-done" : unlocked ? "" : " academy-n-locked"}`}>
           {progress.done ? "✓" : unlocked ? n : "🔒"}

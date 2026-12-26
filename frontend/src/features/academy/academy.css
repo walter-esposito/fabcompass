@@ -25,6 +25,24 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
+  /* le altre card risalgono accanto a quella aperta */
+  grid-auto-flow: row dense;
+  margin-bottom: 12px;
+}
+
+.academy-track-cards > .panel {
+  margin: 0;
+}
+
+/* Lezioni del percorso aperto: subito sotto la sua card, a tutta larghezza. */
+.academy-track-body {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.academy-track-card,
+.academy-lesson {
+  scroll-margin-top: 68px;
 }
 
 .academy-track-card.academy-track-on {
