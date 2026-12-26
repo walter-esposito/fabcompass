@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.13.0-beta",
+    "it": [
+      "«Copia un oggetto» ora arriva anche alla CNC: un lato in rilievo, oppure l'oggetto intero in due metà da incollare.",
+      "E al laser: l'oggetto diventa fette numerate da incollare, con inciso il contorno di quella che va sopra e due fori per gli stecchini.",
+      "Il foglio da stampare: dall'iPhone lo stampi, lo invii o lo salvi in Foto; sul PC ora si apre nel browser (prima il pulsante non faceva niente).",
+      "Laser → Idee: ora si vedono tutte, anche ingranaggi, orologio, mappa della città, quadro a strati e puzzle col nome. Prima ne comparivano solo sette.",
+      "Rilievi CNC in circa metà tempo: la fresa scende veloce dove il legno è già tolto. Provato solo in simulazione: la prima volta resta vicino alla macchina.",
+      "Accademia: due lezioni nuove con slide animate, per scolpire un oggetto copiato e per rifarlo a fette."
+    ],
+    "en": [
+      "«Copy an object» now reaches the CNC too: one side in relief, or the whole object in two halves to glue together.",
+      "And the laser: the object becomes numbered slices to glue, with the outline of the next one engraved and two holes for sticks.",
+      "The sheet to print: from the iPhone you print it, send it or save it to Photos; on the PC it now opens in the browser (the button did nothing before).",
+      "Laser → Ideas: they all show now, including gears, clock, city map, layered picture and name puzzle. Only seven appeared before.",
+      "CNC reliefs in about half the time: the bit comes down fast where the wood is already gone. Tested in simulation only: stay near the machine the first time.",
+      "Academy: two new lessons with animated slides, to carve a copied object and to rebuild it in slices."
+    ]
+  },
+  {
     "version": "0.12.0-beta",
     "it": [
       "Nuovo «Copia un oggetto»: giri intorno a un oggetto con il telefono, carichi il video e ottieni un pezzo 3D chiuso, pronto da stampare. Tre passi, senza impostazioni da scegliere.",
