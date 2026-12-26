@@ -36,3 +36,4 @@
 .scan-steps summary { cursor: pointer; font-weight: 600; min-height: 32px; display: list-item; }
 .scan-steps details > p { margin-top: 6px; }
 .scan-more .scan-row { margin: 10px 0; }
+.scan-sheet { width: 100%; max-width: 420px; background: #fff; border-radius: 8px; -webkit-touch-callout: default; }

@@ -1,4 +1,4 @@
-import { ACC, Dim, FDM, INFO, LINE, MUT, Mark, Txt, lin, mix, range, rnd, seg, type Scene } from "./kit";
+import { ACC, CUT, Dim, FDM, INFO, LINE, MUT, Mark, STEEL, Txt, WOOD, WOOD_D, lin, mix, range, rnd, seg, type Scene } from "./kit";
 
 // Scene di «Copia un oggetto»: foglio, giri con il telefono, fotogrammi, forma.
 
@@ -238,4 +238,163 @@ const scanShadow: Scene = (p) => {
   );
 };
 
-export const SCAN_SCENES = { scanSheet, scanWalk, scanFrames, scanSolid, scanHelp, scanShadow };
+// mezza larghezza dell'oggetto all'altezza v (0 = base, 1 = cima)
+const half = (v: number) => (v < 0.45 ? 24 : v < 0.62 ? mix(24, 13, (v - 0.45) / 0.17) : 13 * Math.sqrt(Math.max(0.03, 1 - Math.max(0, (v - 0.86) / 0.14) ** 2)));
+
+const scanRelief: Scene = (p) => {
+  // di lato: l'oggetto intero si schiaccia in pochi millimetri
+  const k = seg(p, 0.25, 0.65);
+  const base = 152;
+  const tall = mix(76, 20, k);
+  const pts = range(41).map((i) => {
+    const x = -1 + i / 20;
+    return `${200 + x * 78},${base - tall * Math.sqrt(Math.max(0, 1 - x * x)) * (0.86 + 0.14 * Math.cos(x * 9))}`;
+  });
+  return (
+    <>
+      <rect x={70} y={base} width={260} height={34} fill={WOOD} stroke={WOOD_D} strokeWidth={2} />
+      <polygon points={`122,${base} ${pts.join(" ")} 278,${base}`} fill={k > 0.98 ? WOOD : FDM} stroke={WOOD_D} strokeWidth={2} />
+      <Dim x1={346} y1={base} x2={346} y2={base - tall} l={k < 0.97 ? "32 mm" : "6 mm"} k={seg(p, 0.05, 0.15)} dx={26} dy={5} />
+      <path d="M200,34V58M193,50L200,60L207,50" stroke={ACC} strokeWidth={3} fill="none" opacity={seg(p, 0.2, 0.3) * (1 - seg(p, 0.65, 0.75))} />
+      <Txt x={200} y={210} b k={seg(p, 0.7, 0.85)}>
+        un lato, schiacciato
+      </Txt>
+      <Mark x={40} y={60} m="ok" k={seg(p, 0.85, 1)} r={15} />
+    </>
+  );
+};
+
+const scanHalves: Scene = (p) => {
+  // due metà fresate, girate schiena contro schiena e incollate
+  const cut = seg(p, 0.02, 0.45);
+  const join = seg(p, 0.58, 0.85);
+  const S = 1.65;
+  const side = (s: 1 | -1) => {
+    const x = mix(200 + s * 92, 200, join);
+    const a = `M0,0V${-92 * S}`;
+    const edge = range(24)
+      .map((i) => i / 23)
+      .reverse()
+      .map((v) => `L${s * half(v) * S},${-v * 92 * S}`)
+      .join("");
+    return (
+      <g key={s} transform={`translate(${x} 188)`}>
+        <rect x={s > 0 ? 0 : -46} y={-160} width={46} height={164} fill={WOOD} stroke={WOOD_D} strokeWidth={2} opacity={1 - cut} />
+        <path d={`${a}${edge}Z`} fill={WOOD} stroke={WOOD_D} strokeWidth={2} opacity={mix(0.25, 1, cut)} />
+        {cut > 0 && cut < 1 && <rect x={s * half(1 - cut) * S + (s > 0 ? 0 : -26)} y={-92 * S * (1 - cut) - 5} width={26} height={10} fill={STEEL} />}
+        <path d={a} stroke={INFO} strokeWidth={3} opacity={seg(p, 0.5, 0.6) * (1 - join)} />
+      </g>
+    );
+  };
+  return (
+    <>
+      <path d="M60,192H340" stroke={LINE} strokeWidth={3} />
+      {side(-1)}
+      {side(1)}
+      <Mark x={60} y={34} m="1" k={seg(p, 0.02, 0.1) * (1 - join)} />
+      <Mark x={340} y={34} m="2" k={seg(p, 0.02, 0.1) * (1 - join)} />
+      <Txt x={200} y={214} b k={seg(p, 0.5, 0.6)}>
+        {join < 0.5 ? "colla sul lato piatto" : "oggetto intero"}
+      </Txt>
+      <Mark x={300} y={60} m="ok" k={seg(p, 0.88, 1)} r={15} />
+    </>
+  );
+};
+
+const scanUnder: Scene = (p) => {
+  // la fresa scende solo dall'alto: sotto la sporgenza il legno resta
+  const x = mix(70, 330, seg(p, 0.05, 0.7));
+  const top = x < 130 || x > 270 ? 176 : 92;
+  const left = seg(p, 0.75, 0.9);
+  return (
+    <>
+      <rect x={40} y={180} width={320} height={18} fill={WOOD} stroke={WOOD_D} />
+      <path d="M176,180V120H140V92H260V120H224V180Z" fill={FDM} />
+      <g fill={WOOD} stroke={WOOD_D} strokeDasharray="4 3">
+        <rect x={140} y={120} width={36} height={60} />
+        <rect x={224} y={120} width={36} height={60} />
+      </g>
+      <g transform={`translate(${x} ${top})`}>
+        <rect x={-9} y={-70} width={18} height={70} fill={STEEL} stroke={CUT} />
+        <path d="M-9,-12L9,-24M-9,-32L9,-44" stroke={CUT} strokeWidth={2} />
+      </g>
+      {[158, 242].map((q) => (
+        <circle key={q} cx={q} cy={150} r={24} fill="none" stroke="var(--err)" strokeWidth={3} opacity={left} />
+      ))}
+      <Txt x={200} y={216} b k={left}>
+        qui resta pieno
+      </Txt>
+    </>
+  );
+};
+
+const Slab = ({ x, y, v, n, k = 1, h = 11 }: { x: number; y: number; v: number; n: number; k?: number; h?: number }) => {
+  const r = half(v) * 1.75;
+  return (
+    <g opacity={k}>
+      <path d={`M${x - r},${y}V${y - h}H${x + r}V${y}A${r},${r * 0.3} 0 0 1 ${x - r},${y}Z`} fill={WOOD_D} />
+      <ellipse cx={x} cy={y - h} rx={r} ry={r * 0.3} fill={WOOD} stroke={CUT} strokeWidth={1.2} />
+      {n > 0 && r > 20 && (
+        <Txt x={x} y={y - h + 4} s={11} b c={CUT}>
+          {String(n)}
+        </Txt>
+      )}
+    </g>
+  );
+};
+
+const scanSlices: Scene = (p) => {
+  const N = 12;
+  const cut = seg(p, 0.1, 0.4) * N;
+  const go = seg(p, 0.5, 0.85);
+  return (
+    <>
+      <Thing x={90} y={196} s={1.75} o={1 - 0.7 * seg(p, 0.1, 0.4)} />
+      {range(N).map((i) => {
+        const v = (i + 0.5) / N;
+        const w = half(v) * 1.75;
+        const y = 196 - ((i + 1) * 161) / N;
+        return i < cut && <path key={i} d={`M${90 - w - 8},${y}H${90 + w + 8}`} stroke={INFO} strokeWidth={2} />;
+      })}
+      {range(N).map((i) => {
+        const v = (i + 0.5) / N;
+        const x = 200 + (i % 3) * 74;
+        const y = 60 + Math.floor(i / 3) * 46;
+        const r = half(v) * 1.05;
+        const k = seg(go, i / N / 1.5, i / N / 1.5 + 0.3);
+        return (
+          <g key={i} opacity={k}>
+            <ellipse cx={mix(90, x, k)} cy={mix(196 - v * 161, y, k)} rx={r} ry={r * 0.72} fill={WOOD} stroke="#ff3b30" strokeWidth={2} />
+            <Txt x={mix(90, x, k)} y={mix(196 - v * 161, y, k) + 5} s={12} b c={CUT}>
+              {String(i + 1)}
+            </Txt>
+          </g>
+        );
+      })}
+    </>
+  );
+};
+
+const scanStack: Scene = (p) => {
+  const N = 12;
+  const on = lin(p, 0.05, 0.85) * N;
+  return (
+    <>
+      <path d="M100,200H300" stroke={LINE} strokeWidth={3} />
+      {range(N).map((i) => {
+        const k = Math.min(1, Math.max(0, on - i));
+        if (k <= 0) return null;
+        return <Slab key={i} x={200} y={mix(40, 196 - i * 13, seg(k, 0, 1))} v={(i + 0.5) / N} n={k < 1 || i === N - 1 ? (i === N - 1 ? 0 : i + 1) : i + 1 < on ? 0 : i + 1} h={13} k={Math.min(1, k * 3)} />;
+      })}
+      <g stroke={ACC} strokeWidth={3} opacity={0.9 * (1 - seg(p, 0.86, 0.95))}>
+        <path d="M190,190V22M210,190V22" strokeDasharray="7 4" />
+      </g>
+      <Txt x={262} y={44} a="start" b c={ACC} k={seg(p, 0.1, 0.2)}>
+        stecchini
+      </Txt>
+      <Mark x={318} y={110} m="ok" k={seg(p, 0.9, 1)} r={15} />
+    </>
+  );
+};
+
+export const SCAN_SCENES = { scanSheet, scanWalk, scanFrames, scanSolid, scanHelp, scanShadow, scanRelief, scanHalves, scanUnder, scanSlices, scanStack };

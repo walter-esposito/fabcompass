@@ -1276,3 +1276,11 @@ KINDS["decorazione"] = {
     "fields": _decorazione_cnc_fields(),
 }
 BUILDERS["decorazione"] = build_decorazione_c
+
+
+# ------------------------------------------------ oggetto copiato dal video (2026-12-26)
+
+from . import scan_piece as _SCAN  # noqa: E402
+
+KINDS["oggetto"] = _SCAN.KIND
+BUILDERS["oggetto"] = _SCAN.build

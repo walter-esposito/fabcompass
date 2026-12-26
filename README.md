@@ -27,7 +27,7 @@ The app speaks English and Italian.
 ## What you can do
 
 **Start from an idea, not from a file.** The *What do you want to make?* page
-collects 109 guided tools: say what you need (a gift, a sign, a spare part,
+collects 111 guided tools: say what you need (a gift, a sign, a spare part,
 an engraving) and it takes you to the right tool.
 
 **3D printing**
@@ -68,10 +68,14 @@ an engraving) and it takes you to the right tool.
 - Toolpaths from DXF/SVG drawings (profiles with tabs, pockets, holes,
   engraving, V-carving), surfacing, ready-made ideas, PCBs from KiCad, a
   height map of the bed to work on uneven surfaces.
+- **Carve a copied object:** the object filmed with your phone, one side in
+  relief or whole, in two halves to glue together.
 - G-code for Grbl and Makera (Z1 Pro / Carvera).
 
 **Laser**
 - Engraving and cutting from drawings and photos, ready-made ideas, Grbl laser G-code.
+- **Copied object in slices:** numbered layers to cut and glue on top of each
+  other, with the outline of the next one engraved.
 
 **And also**
 - **Search and Import:** find models on the best-known sites and import them in one click.
@@ -126,7 +130,7 @@ real phone video.**
 
 **Automatic tests (no machines)**
 
-- 2006 automatic engine tests, all passing, plus the interface build.
+- 2020 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -297,7 +301,7 @@ le stesse parole, e viceversa.
 ## Cosa puoi fare
 
 **Partire da un'idea, non da un file.** La pagina *Cosa vuoi fare?* raccoglie
-109 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
+111 strumenti guidati: dici cosa ti serve (un regalo, un'insegna, un pezzo di
 ricambio, un'incisione) e ti porta allo strumento giusto.
 
 **Stampa 3D**
@@ -336,10 +340,14 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
 - Percorsi utensile da disegni DXF/SVG (contorni con ponticelli, tasche, fori,
   incisioni, fresa a V), spianatura, idee pronte, circuiti
   stampati da KiCad, mappa del piano per lavorare su superfici non perfette.
+- **Scolpisci un oggetto copiato:** l'oggetto ripreso con il telefono, un lato in
+  rilievo o intero, in due metà da incollare.
 - G-code per Grbl e Makera (Z1 Pro / Carvera).
 
 **Laser**
 - Incisione e taglio da disegni e foto, idee pronte, G-code Grbl laser.
+- **Oggetto copiato, a fette:** strati numerati da tagliare e incollare, con inciso
+  il contorno di quello che va sopra.
 
 **E poi**
 - **Cerca e Importa:** trova modelli sui siti più noti e importali in un clic.
@@ -394,7 +402,7 @@ vero video del telefono.**
 
 **Prove automatiche (senza macchine)**
 
-- 2006 test automatici del motore, tutti superati, più la compilazione
+- 2020 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

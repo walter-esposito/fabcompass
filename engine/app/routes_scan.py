@@ -49,6 +49,13 @@ async def scan_sheet(size: str = "a4", lang: str = "it") -> Response:
                     headers={"Content-Disposition": f'inline; filename="FabCompass-{size.upper()}.pdf"'})
 
 
+@router.get("/api/scan/sheet.png")
+async def scan_sheet_image(size: str = "a4", lang: str = "it") -> Response:
+    if size not in SH.SIZES:
+        raise HTTPException(status_code=422, detail="Formato del foglio sconosciuto.")
+    return Response(await asyncio.to_thread(SH.image, size, lang), media_type="image/png")
+
+
 @router.get("/api/scan")
 def scan_list() -> dict:
     return {"scans": ST.listing()}

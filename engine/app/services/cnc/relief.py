@@ -21,11 +21,12 @@ from typing import List, Tuple
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import grey_dilation
+from scipy.ndimage import grey_dilation, maximum_filter
 
 from .postprocessor import Move
 
 ALLOW = 0.3          # sovrametallo della sgrossatura (mm)
+AIR = 0.5            # in rapido si scende fin qui sopra il legno che resta (mm)
 
 
 def tool_heights(depth: np.ndarray, cell: float, tool_d: float, grid: float) -> Tuple[np.ndarray, float]:
@@ -90,6 +91,9 @@ def relief_moves(depth: np.ndarray, cell: float, x_left: float, y_top: float, to
     mv: List[Move] = [Move(comment="rilievo 3D"), Move(g="G0", z=clear_z)]
     zmin = float(tip.min())
     info = {"deepest": round(-zmin, 2), "levels": 0, "rows": 0}
+    # materiale che resta dopo la sgrossatura, sotto tutta la fresa: in finitura
+    # si scende in rapido fin quasi lì, non piano da sopra il pezzo
+    left = np.zeros_like(tip)
 
     # ---- sgrossatura
     if rough and zmin < -ALLOW - 0.05:
@@ -110,8 +114,9 @@ def relief_moves(depth: np.ndarray, cell: float, x_left: float, y_top: float, to
                     seq = range(a, b + 1) if not flip else range(b, a - 1, -1)
                     pts = [(float(xs[c]), float(ys[r]), float(zz[r, c])) for c in seq]
                     pts = _simplify(pts)
+                    # qui il livello prima ha già tolto tutto fino a `prev`
                     mv += [Move(g="G0", z=1.0), Move(g="G0", x=round(pts[0][0], 3), y=round(pts[0][1], 3)),
-                           Move(g="G1", z=round(pts[0][2], 3), f=plunge)]
+                           Move(g="G0", z=round(prev + AIR, 3)), Move(g="G1", z=round(pts[0][2], 3), f=plunge)]
                     first = True
                     for x, y, zv in pts[1:]:
                         mv.append(Move(g="G1", x=round(x, 3), y=round(y, 3), z=round(zv, 3), f=feed if first else None))
@@ -119,6 +124,9 @@ def relief_moves(depth: np.ndarray, cell: float, x_left: float, y_top: float, to
                 flip = not flip
             prev = L
             mv.append(Move(g="G0", z=clear_z))
+        reach = int(math.ceil((tool_d / 2) / g)) + rstep + 1
+        left = maximum_filter(np.where(tip + ALLOW < 0, tip + ALLOW, 0.0), size=2 * reach + 1,
+                              mode="constant", cval=0.0)
     # ---- finitura
     fstep = max(1, int(round(finish_step / g)))
     flip = False
@@ -130,6 +138,7 @@ def relief_moves(depth: np.ndarray, cell: float, x_left: float, y_top: float, to
             seq = range(a, b + 1) if not flip else range(b, a - 1, -1)
             pts = _simplify([(float(xs[c]), float(ys[r]), float(tip[r, c])) for c in seq])
             mv += [Move(g="G0", z=1.0), Move(g="G0", x=round(pts[0][0], 3), y=round(pts[0][1], 3)),
+                   Move(g="G0", z=round(float(left[r, seq[0]]) + AIR, 3)),
                    Move(g="G1", z=round(pts[0][2], 3), f=plunge)]
             first = True
             for x, y, zv in pts[1:]:

@@ -53,3 +53,40 @@ def test_relief_idea_job():
                                                                                  "thickness": 10},
                                                  "machine_id": "genmitsu_3018_rex"})
         assert bad.status_code == 422
+
+
+def test_le_discese_in_rapido_non_toccano_mai_il_legno():
+    """Si rifà il pezzo mossa per mossa: ogni G0 deve restare sopra il
+    materiale che c'è ancora sotto tutta la fresa."""
+    yy, xx = np.mgrid[0:160, 0:200] * 0.2
+    depth = np.clip(9 - 0.07 * ((xx - 20) ** 2 + (yy - 16) ** 2), 0, 9).astype(np.float32)
+    depth[60:75, 90:120] = 2.0                                     # un dosso dai fianchi ripidi
+    depth[:, 150:] = 12.0
+    d, cell = 3.0, 0.2
+    mv, _ = R.relief_moves(depth, cell, 0.0, 32.0, d, 800, 200, 1.2, 0.5)
+    top = np.zeros((190, 230))                                     # 3 mm di margine
+    n = int(np.ceil(d / 2 / cell))
+    b, a = np.mgrid[-n:n + 1, -n:n + 1]
+    disc = np.hypot(a, b) * cell <= d / 2 - 0.15                   # meno l'arrotondamento alla griglia
+    x = y = 0.0
+    z = 5.0
+    fast = 0
+    for m in mv:
+        if m.g is None:
+            continue
+        nx, ny = x if m.x is None else m.x, y if m.y is None else m.y
+        nz = z if m.z is None else m.z
+        k = max(1, int(np.hypot(nx - x, ny - y) / 0.15))
+        for t in (np.linspace(0, 1, k + 1) if m.g == "G1" else (1.0,)):   # risalire è sempre libero
+            j, i = int(round((x + (nx - x) * t) / cell)) + 15, int(round((y + (ny - y) * t) / cell)) + 15
+            if not (n <= i < 190 - n and n <= j < 230 - n):
+                continue
+            sub = top[i - n:i + n + 1, j - n:j + n + 1]
+            h = z + (nz - z) * t
+            if m.g == "G1":
+                sub[disc] = np.minimum(sub[disc], h)
+            else:
+                assert h > sub[disc].max() + 0.1, (m, sub[disc].max())
+                fast += h < 0
+        x, y, z = nx, ny, nz
+    assert fast > 50                                               # si scende davvero in rapido

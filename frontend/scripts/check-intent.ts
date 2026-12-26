@@ -42,6 +42,8 @@ const CASES: [string, string, string?][] = [
   ["un drago articolato", "fdm-snodato"],
   ["organizer per il cassetto delle viti", "fdm-gridfinity"],
   ["mappa della mia citta incisa", "laser-mappa"],
+  ["scolpire nel legno un oggetto copiato dal video", "cnc-copia"],
+  ["oggetto a fette di compensato", "laser-copia"],
   ["cornice per foto", "fdm-portafoto"],
   ["portachiavi con scritto Marco", "fdm-portachiavi", "Marco"],
   ["portachiavi in legno con la fresa", "cnc-portachiavi"],

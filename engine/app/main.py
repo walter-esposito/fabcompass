@@ -1764,6 +1764,8 @@ def _laser_idea_program(body: LaserIdeaIn, machine: MachineProfile, for_export: 
     sh = float(body.sheet_h or bed.get("y") or 300)
     if sw <= 0 or sh <= 0:
         raise ValueError("Misure del foglio non valide.")
+    # le idee a più pezzi si dispongono sul foglio scelto, non su tutto il piano
+    md["bed"] = {**bed, "x": sw, "y": sh}
     prog = laser_ideas.build(body.kind, body.params, md, body.material, body.overrides, body.quality,
                              body.cut, for_export=for_export)
     notes = list(prog.notes)
@@ -2497,11 +2499,17 @@ def _sheet_params(params: Dict[str, Any]) -> Dict[str, Any]:
 _SHEET_CACHE: "OrderedDict[str, Any]" = OrderedDict()
 
 
+def _scan_stamp(params: Dict[str, Any]) -> float:
+    """Un oggetto copiato può cambiare misura: l'anteprima va rifatta."""
+    from .services.scan3d import shape
+    return shape.stamp(params["scan"]) if params.get("scan") else 0.0
+
+
 def _sheet_item(spec: LaserSheetItemIn, body: LaserSheetIn, md: dict):
     """Programma di un oggetto, all'origine (in cache: l'anteprima si rifà a
     ogni modifica e le foto sono lente)."""
     key = json.dumps([spec.kind, spec.params, spec.cut, body.machine_id, body.material,
-                      body.quality, body.overrides], sort_keys=True, default=str)
+                      body.quality, body.overrides, _scan_stamp(spec.params)], sort_keys=True, default=str)
     hit = _SHEET_CACHE.get(key)
     if hit is None:
         try:
@@ -2680,7 +2688,7 @@ def _cnc_sheet_build(body: CncSheetIn):
     infos, built, notes = [], [], []
     for i, it in enumerate(body.items):
         key = json.dumps([it.kind, it.params, body.machine_id, body.material, body.tool_d, body.v_angle,
-                          body.flutes, body.thickness], sort_keys=True, default=str)
+                          body.flutes, body.thickness, _scan_stamp(it.params)], sort_keys=True, default=str)
         hit = _CNC_SHEET_CACHE.get(key)
         if hit is None:
             try:

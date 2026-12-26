@@ -5,6 +5,7 @@ import { api, type Scan } from "../../api/client";
 import OptionalModelGate from "../../components/OptionalModelGate";
 import StlPreview from "../fdm/StlPreview";
 import { openInPrintTab } from "../mobile/PrintTab";
+import { download, share } from "../../saveFile";
 import "./scan.css";
 
 // «Copia un oggetto» (2026-12-26): foglio da stampare, video dal telefono,
@@ -56,7 +57,45 @@ function HowTo() {
   );
 }
 
-function NewScan({ onAdded }: { onAdded: (s: Scan) => void }) {
+// Sul telefono il foglio passa dal menu di condivisione: lì ci sono Stampa e
+// Salva immagine. I file si preparano prima, perché il menu si apre solo se
+// parte subito dal tocco.
+function PhoneSheet({ size, lang }: { size: string; lang: string }) {
+  const { t } = useTranslation();
+  const [files, setFiles] = useState<{ pdf: File; png: File } | null>(null);
+  const [err, setErr] = useState("");
+  const [view, setView] = useState("");
+  useEffect(() => {
+    let on = true;
+    Promise.all([api.scanSheetFile(size, lang, "pdf"), api.scanSheetFile(size, lang, "png")])
+      .then(([pdf, png]) => on && setFiles({ pdf, png }))
+      .catch((e) => on && setErr(msg(e)));
+    return () => {
+      on = false;
+    };
+  }, [size, lang]);
+  useEffect(() => () => void (view && URL.revokeObjectURL(view)), [view]);
+  return (
+    <>
+      <div className="scan-row">
+        <button type="button" className="btn btn-secondary" disabled={!files} onClick={() => files && void share(files.pdf)}>
+          {t("Stampa o invia il foglio")}
+        </button>
+        <button type="button" className="btn btn-secondary" disabled={!files} onClick={() => files && void share(files.png)}>
+          {t("Salva l'immagine")}
+        </button>
+      </div>
+      {err && <div className="error" role="alert">{t(err)}</div>}
+      <details onToggle={(e) => e.currentTarget.open && files && !view && setView(URL.createObjectURL(files.png))}>
+        <summary>{t("Il menu non si apre?")}</summary>
+        <p>{t("Tieni premuto sull'immagine qui sotto e scegli «Salva in Foto».")}</p>
+        {view && <img className="scan-sheet" src={view} alt={t("Il foglio da stampare")} />}
+      </details>
+    </>
+  );
+}
+
+function NewScan({ phone, onAdded }: { phone: boolean; onAdded: (s: Scan) => void }) {
   const { t, i18n } = useTranslation();
   const [ruler, setRuler] = useState("100");
   const [name, setName] = useState("");
@@ -124,9 +163,13 @@ function NewScan({ onAdded }: { onAdded: (s: Scan) => void }) {
       <ol className="scan-steps">
         <li>
           <h2>{t("Stampa il foglio e mettici sopra l'oggetto")}</h2>
-          <a className="btn btn-secondary" href={api.scanSheetUrl("a4", lang)} target="_blank" rel="noreferrer">
-            {t("Apri il foglio da stampare")}
-          </a>
+          {phone ? (
+            <PhoneSheet size="a4" lang={lang} />
+          ) : (
+            <a className="btn btn-secondary" href={api.scanSheetUrl("a4", lang)} target="_blank" rel="noreferrer">
+              {t("Apri il foglio da stampare")}
+            </a>
+          )}
           <p>{t("Stampalo al 100%, su carta non lucida: dà al pezzo le misure vere.")}</p>
           <details>
             <summary>{t("Non puoi stampare?")}</summary>
@@ -193,12 +236,19 @@ function NewScan({ onAdded }: { onAdded: (s: Scan) => void }) {
               </label>
             </div>
             {badRuler && <p className="status-err">{t("Deve essere circa 100 mm: ristampa il foglio al 100%.")}</p>}
-            <p>
-              {t("Oggetto più grande di 15 cm?")}{" "}
-              <a href={api.scanSheetUrl("a3", lang)} target="_blank" rel="noreferrer">
-                {t("Usa il foglio A3")}
-              </a>
-            </p>
+            {phone ? (
+              <details>
+                <summary>{t("Oggetto più grande di 15 cm? Usa il foglio A3")}</summary>
+                <PhoneSheet size="a3" lang={lang} />
+              </details>
+            ) : (
+              <p>
+                {t("Oggetto più grande di 15 cm?")}{" "}
+                <a href={api.scanSheetUrl("a3", lang)} target="_blank" rel="noreferrer">
+                  {t("Usa il foglio A3")}
+                </a>
+              </p>
+            )}
           </details>
           <p className="muted small">{t("Il video resta sul tuo PC e si cancella da solo quando il pezzo è pronto.")}</p>
         </li>
@@ -256,12 +306,8 @@ function Result({ s, phone, onChange }: { s: Scan; phone: boolean; onChange: (s:
   }
   function save() {
     if (!file) return;
-    const u = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = u;
-    a.download = file.name;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(u), 10_000);
+    if (phone) void share(file);
+    else download(file);
   }
   const mm = (x: number) => x.toLocaleString(undefined, { maximumFractionDigits: 1 });
   return (
@@ -300,10 +346,21 @@ function Result({ s, phone, onChange }: { s: Scan; phone: boolean; onChange: (s:
         <button type="button" className="btn btn-primary" disabled={!file || !s.real} onClick={print}>
           {t("Stampalo in 3D")}
         </button>
+        {!phone && (
+          <>
+            <button type="button" className="btn btn-secondary" disabled={!s.real} onClick={() => navigate(`/cnc?tab=idee&idea=oggetto&scan=${s.id}`)}>
+              {t("Scolpiscilo con la CNC")}
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={!s.real} onClick={() => navigate(`/laser?tab=idee&idea=oggetto&scan=${s.id}`)}>
+              {t("Taglialo a fette con il laser")}
+            </button>
+          </>
+        )}
         <button type="button" className="btn btn-secondary" disabled={!file} onClick={save}>
-          {t("Scarica STL")}
+          {phone ? t("Salva o invia l'STL") : t("Scarica STL")}
         </button>
       </div>
+      {phone && <p className="muted small">{t("Lo vuoi in legno, con la CNC o il laser? Apri questo oggetto dal PC.")}</p>}
     </div>
   );
 }
@@ -417,6 +474,7 @@ export default function ScanPage({ phone = false }: { phone?: boolean }) {
       {(scans ?? []).filter((s) => s.state === "running" || s.state === "waiting").map(card)}
       {ready && (
         <NewScan
+          phone={phone}
           onAdded={(s) => {
             setScans((l) => [s, ...(l ?? [])]);
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -440,7 +498,7 @@ export default function ScanPage({ phone = false }: { phone?: boolean }) {
       />
     );
   }
-  const sub = t("Riprendi un oggetto con il telefono: FabCompass ne fa un pezzo 3D da stampare.");
+  const sub = t("Riprendi un oggetto con il telefono: FabCompass ne fa un pezzo 3D da stampare, scolpire o tagliare a fette.");
   if (phone)
     return (
       <div className="scan">

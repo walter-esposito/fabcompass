@@ -1889,6 +1889,11 @@ export const api = {
     http<Scan>(`/api/scan/${id}/size`, { method: "POST", body: JSON.stringify({ height_mm }) }),
   scanPhotoUrl: (id: string) => `${BASE}/api/scan/${id}/photo`,
   scanSheetUrl: (size: string, lang: string) => `${BASE}/api/scan/sheet.pdf?size=${size}&lang=${lang}`,
+  scanSheetFile: async (size: string, lang: string, ext: "pdf" | "png"): Promise<File> => {
+    const res = await fetch(`${BASE}/api/scan/sheet.${ext}?size=${size}&lang=${lang}`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return new File([await res.blob()], `FabCompass-${size.toUpperCase()}.${ext}`, { type: ext === "pdf" ? "application/pdf" : "image/png" });
+  },
   scanStl: async (id: string, name: string): Promise<File> => {
     const res = await fetch(`${BASE}/api/scan/${id}/stl`);
     if (!res.ok) throw new Error(await parseError(res));
@@ -2735,7 +2740,8 @@ export type FilamentColorsResponse = {
 export interface RetroField {
   key: string;
   label: string;
-  type: "text" | "number" | "choice" | "image" | "file";
+  /** "scan" = un oggetto di «Copia un oggetto» */
+  type: "text" | "number" | "choice" | "image" | "file" | "scan";
   default: string | number;
   max?: number;
   min?: number;

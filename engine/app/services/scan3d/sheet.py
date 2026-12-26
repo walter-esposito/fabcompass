@@ -73,6 +73,15 @@ TEXT = {
 
 
 def pdf(size: str = "a4", lang: str = "it") -> bytes:
+    return _page(size, lang, "PDF")
+
+
+def image(size: str = "a4", lang: str = "it") -> bytes:
+    """Lo stesso foglio come immagine, da salvare nella galleria del telefono."""
+    return _page(size, lang, "PNG")
+
+
+def _page(size: str, lang: str, kind: str) -> bytes:
     dpi = 300
     k = dpi / 25.4
     w, h = SIZES[size]
@@ -91,7 +100,10 @@ def pdf(size: str = "a4", lang: str = "it") -> bytes:
         d.line([(x, (y - t) * k), (x, (y + t) * k)], fill=0, width=int(0.3 * k))
     d.text(((MARGIN + RULER + 4) * k, (y - 1.7) * k), ruler, font=_font(int(2.4 * k)), fill=0)
     out = io.BytesIO()
-    im.save(out, "PDF", resolution=dpi, title=title)
+    if kind == "PDF":
+        im.save(out, "PDF", resolution=dpi, title=title)
+    else:
+        im.save(out, "PNG", dpi=(dpi, dpi))
     return out.getvalue()
 
 

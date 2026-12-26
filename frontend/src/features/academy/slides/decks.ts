@@ -355,4 +355,15 @@ export const DECKS: Record<string, Slide[]> = {
     { s: "scanShadow", h: "Se i particolari non bastano, vale il contorno", d: "La forma è più semplice: le conche non si vedono." },
     { s: "list", o: { items: [["ok", "Statuine, manopole, decorazioni"], ["warn", "Incastri e filetti: ridisegnali col calibro"], ["1", "Controlla l'altezza prima di stampare"]] }, h: "A cosa serve la copia" },
   ],
+  "cnc-14": [
+    { s: "scanRelief", h: "Rilievo: un lato solo, poco profondo", d: "Il modo più facile per cominciare." },
+    { s: "scanHalves", h: "Intero: due metà incollate", d: "Ogni metà ha il retro piatto: si fissa bene e si incolla bene." },
+    { s: "scanUnder", h: "La fresa arriva solo dall'alto", d: "Sotto le sporgenze il legno resta pieno: si toglie a mano." },
+    { s: "list", o: { items: [["1", "Scegli il lato più bello"], ["2", "Tavola spessa mezzo oggetto o più"], ["warn", "Fresa lunga quanto la profondità"]] }, h: "Prima di partire" },
+  ],
+  "laser-17": [
+    { s: "scanSlices", h: "L'oggetto diventa fette numerate", d: "Ogni fetta è spessa come il tuo pannello." },
+    { s: "scanStack", h: "Colla, stecchini, una fetta alla volta", d: "Il contorno inciso mostra dove va la prossima." },
+    { s: "list", o: { items: [["1", "Misura lo spessore col calibro"], ["2", "Prova il taglio su uno scarto"], ["warn", "Pannello sottile = tante fette"]] }, h: "Lo spessore decide tutto" },
+  ],
 };

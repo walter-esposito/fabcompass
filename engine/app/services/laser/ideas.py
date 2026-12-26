@@ -1471,3 +1471,11 @@ KINDS["polso"] = {
     "fields": _polso_laser_fields(),
 }
 BUILDERS["polso"] = build_polso_l
+
+
+# ------------------------------------------------ oggetto copiato dal video (2026-12-26)
+
+from . import scan_slices as _SCAN  # noqa: E402
+
+KINDS["oggetto"] = _SCAN.KIND
+BUILDERS["oggetto"] = _SCAN.build

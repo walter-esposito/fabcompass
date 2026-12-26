@@ -832,6 +832,8 @@ def parse_fields(fields: List[dict], raw: Optional[dict]) -> dict:
                 raise ValueError(f"{lab}: al massimo {f['max']} caratteri")
         elif f["type"] == FONT_FIELD:
             v = fonts3d.check_face(str(v))
+        elif f["type"] == "scan":           # id di un oggetto di «Copia un oggetto»
+            v = str(v or "")[:40]
         elif f["type"] == "image":
             v = str(v or "")
             if "," in v[:100]:

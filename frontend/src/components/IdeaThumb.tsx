@@ -66,6 +66,7 @@ const THUMBS: Record<string, Record<string, string>> = {
     decorazione: "cnc-decorazione",
     intarsio: "cnc-intarsio",
     mappa: "cnc-mappa",
+    oggetto: "cnc-copia",
   },
   laser: {
     foto: "laser-foto",
@@ -86,6 +87,7 @@ const THUMBS: Record<string, Record<string, string>> = {
     puzzle_nome: "laser-puzzle-nome",
     scatola_cerniera: "laser-scatola-cerniera",
     mappa_citta: "laser-mappa",
+    oggetto: "laser-copia",
   },
 };
 

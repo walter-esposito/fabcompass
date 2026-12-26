@@ -20,6 +20,7 @@ import LaserCamera from "./LaserCamera";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
+import ScanField from "../../components/ScanField";
 import BambuSuiteExport from "./BambuSuiteExport";
 import { smallThumb } from "../fdm/plateStore";
 import { sheetStore, storeBlobs } from "./sheetStore";
@@ -60,7 +61,12 @@ export function laserChecklist(machine: MachineProfile | undefined, t: (k: strin
   ];
 }
 
-export default function LaserIdeas({ only, intro, initialKind }: { only: string[]; intro: string; initialKind?: string }) {
+export default function LaserIdeas({ only, intro, initialKind }: {
+  /** solo queste idee; un elenco che finisce con "*" le mette prima e poi tutte le altre */
+  only: string[];
+  intro: string;
+  initialKind?: string;
+}) {
   const { t } = useTranslation();
   const prefill = useDeepText();
   const [kinds, setKinds] = useState<RetroKind[]>([]);
@@ -111,7 +117,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
     Promise.all([api.laserIdeaKinds(), api.machines()])
       .then(([k, m]) => {
         if (!alive.current) return;
-        const ks = k.kinds.filter((x) => only.includes(x.id)).sort((a, b) => only.indexOf(a.id) - only.indexOf(b.id));
+        const ks = only.flatMap((id) => (id === "*" ? k.kinds.filter((x) => !only.includes(x.id) && !["foto", "prova"].includes(x.id)) : k.kinds.filter((x) => x.id === id)));
         setKinds(ks);
         const first = pickKind(ks, initialKind);
         if (first) {
@@ -199,7 +205,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
   }
 
   const missingFile = kind
-    ? kind.fields.some((f) => (f.type === "image" || f.type === "file") && f.required && visible(f, values) && !values[f.key])
+    ? kind.fields.some((f) => (f.type === "image" || f.type === "file" || f.type === "scan") && f.required && visible(f, values) && !values[f.key])
     : false;
 
   const request = useMemo<LaserIdeaRequest | null>(() => {
@@ -323,6 +329,7 @@ export default function LaserIdeas({ only, intro, initialKind }: { only: string[
         </div>
       );
     }
+    if (f.type === "scan") return <ScanField key={f.key} label={t(f.label)} value={String(v)} onChange={(id) => set(f.key, id)} />;
     if (f.type === "text") {
       return (
         <label key={f.key}>

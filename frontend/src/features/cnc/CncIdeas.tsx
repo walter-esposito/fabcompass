@@ -18,6 +18,7 @@ import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
 import ImageAssist, { assistStyle } from "../fdm/ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
+import ScanField from "../../components/ScanField";
 import { smallThumb } from "../fdm/plateStore";
 import { cncSheetStore, storeBlobs } from "../laser/sheetStore";
 import "../fdm/fdm.css";
@@ -158,7 +159,7 @@ export default function CncIdeas({
   }
 
   const missingFile = kind
-    ? kind.fields.some((f) => f.type === "image" && f.required && visible(f, values) && !values[f.key])
+    ? kind.fields.some((f) => (f.type === "image" || f.type === "scan") && f.required && visible(f, values) && !values[f.key])
     : false;
 
   const request = useMemo<CncIdeaRequest | null>(() => {
@@ -276,6 +277,7 @@ export default function CncIdeas({
         </div>
       );
     }
+    if (f.type === "scan") return <ScanField key={f.key} label={t(f.label)} value={String(v)} onChange={(id) => set(f.key, id)} />;
     if (f.type === "text") {
       return (
         <label key={f.key}>

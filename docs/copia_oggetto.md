@@ -1,7 +1,7 @@
 # «Copia un oggetto»: dal video del telefono al pezzo 3D
 
 Pagina `/copia` (PC) e `/m/copia` (telefono). Fase 1: stampa 3D (2026-12-26).
-Fase 2, da fare: CNC (rilievo di un lato) e laser (fette numerate).
+Fase 2 (2026-12-26): CNC e laser, vedi sotto. Mai provati su macchina.
 
 ## Come funziona
 1. Foglio A4/A3 da stampare (`scan3d/sheet.py`): disegno irregolare fisso, di
@@ -32,6 +32,25 @@ cancella quando il pezzo è pronto. Dati in `~/.orcaforge/scansioni/<id>`.
 
 COLMAP e OpenMVS si scaricano su richiesta (`optional_models.py`, id `scan3d`).
 Linux: serve glibc 2.38 (Ubuntu 24.04), OpenMVS è compilato lì.
+
+## CNC e laser
+Sono idee normali (`oggetto`) delle pagine CNC e Laser, con un campo di tipo
+`scan`; `scan3d/shape.py` dà le altezze viste da un lato e le sezioni.
+- **CNC** (`cnc/scan_piece.py`): rilievo di un lato (profondità schiacciata) o
+  intero in due metà divise a metà profondità, piatte dietro. Attorno a ogni metà
+  un solco largo due frese; se la tavola è più sottile di mezzo oggetto la copia
+  si rimpicciolisce da sola. Sottosquadri pieni.
+- **Laser** (`laser/scan_slices.py`): sezioni a metà strato, numero e contorno
+  della fetta seguente incisi dove restano coperti, due fori per gli stecchini,
+  più fogli se serve («Foglio da preparare»).
+- `cnc/relief.py`: dal 2026-12-26 la fresa scende in rapido fin quasi al legno che
+  resta (prima piano da sopra il pezzo: tempo doppio). C'è un test che rifà il
+  pezzo mossa per mossa e controlla che i rapidi non lo tocchino.
+
+## Foglio dal telefono e dal PC
+Nell'app sulla schermata Home dell'iPhone un PDF aperto non ha il menu: si usa
+`navigator.share` (`src/saveFile.ts`) con PDF e PNG già scaricati. Nella finestra
+installata i link `_blank` non si aprono: `desktopLinks.ts` li manda al browser.
 
 ## Altri metodi valutati (2026-12-26)
 - **Modelli IA da foto a 3D** (TRELLIS.2, Hunyuan3D, SF3D, TripoSR): inventano

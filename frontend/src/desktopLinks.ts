@@ -14,7 +14,10 @@ function onClick(e: MouseEvent) {
   } catch {
     return;
   }
-  if (!/^https?:$/.test(url.protocol) || url.origin === window.location.origin) return;
+  if (!/^https?:$/.test(url.protocol)) return;
+  // anche le nostre pagine in una scheda nuova (foglio da stampare, guida
+  // materiali): la finestra di FabCompass non apre schede e il clic non faceva niente
+  if (url.origin === window.location.origin && a.target !== "_blank") return;
   e.preventDefault();
   void fetch("/api/open-url", {
     method: "POST",
