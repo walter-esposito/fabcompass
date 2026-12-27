@@ -428,6 +428,19 @@ class MoonrakerClient(PrinterConnection):
         except (httpx.HTTPError, ValueError, AttributeError) as exc:
             raise PrinterOfflineError(f"moonraker irraggiungibile: {exc}") from exc
 
+    async def usage_totals(self) -> Optional[Dict[str, float]]:
+        """Ore e kg di tutta la vita, dalla cronologia di Moonraker."""
+        from ..usage import moonraker_totals
+        try:
+            tot = await self._request("GET", "/server/history/totals")
+            if tot.status_code != 200:
+                return None      # cronologia non attiva
+            rec = await self._request("GET", "/server/history/list", params={"limit": 50, "order": "desc"})
+            jobs = (rec.json().get("result") or {}).get("jobs") if rec.status_code == 200 else None
+            return moonraker_totals((tot.json().get("result") or {}).get("job_totals"), jobs)
+        except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            raise PrinterOfflineError(f"moonraker irraggiungibile: {exc}") from exc
+
     async def filaments(self) -> list:
         """Bobine sulle testine (Snapmaker U1: print_task_config):
         [{slot, label, type, color, external}], slot = indice testina 0..3.

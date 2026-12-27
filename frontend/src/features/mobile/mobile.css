@@ -40,6 +40,14 @@
 .m-facts > div { flex: 1; min-width: 84px; display: grid; gap: 2px; background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
 .m-facts > div span { color: var(--muted); font-size: 13px; }
 .m-facts > div strong { font-size: 20px; line-height: 1.2; }
+.m-usage { display: grid; justify-items: start; gap: 2px; }
+.m-usage-row { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
+.m-usage-row strong { font-size: 17px; }
+.m-usage small { padding: 4px 2px 0; }
+.m-textbtn { min-height: 44px; padding: 0 2px; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; }
+.m-loaded { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.m-loaded li { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 10px 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; text-align: center; }
+.m-loaded strong { font-size: 14px; line-height: 1.2; overflow-wrap: anywhere; }
 .m-main .m-light.on { border-color: var(--warn); color: var(--warn); }
 
 .m-upload { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; text-align: center; }

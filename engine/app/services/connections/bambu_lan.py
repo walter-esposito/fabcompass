@@ -121,12 +121,21 @@ def normalize_report(payload: Dict[str, Any]) -> PrinterStatus:
         True,
         state,
         progress=_progress_from(print_payload),
-        file=_str(print_payload, ("gcode_file", "gcode_file_name", "v_gcode_file")),
+        file=_file_name(print_payload),
         nozzle_temp=_num(print_payload, ("nozzle_temper", "v_temperature_actual_0")),
         bed_temp=_num(print_payload, ("bed_temper", "v_temperature_actual_1")),
         time_remaining_min=remaining / 60.0 if remaining else None,
         detail=detail,
     )
+
+
+def _file_name(p: Dict[str, Any]) -> Optional[str]:
+    """Durante una stampa gcode_file puo' essere solo "plate_1.gcode" dentro
+    il .3mf (o vuoto): il nome che conosce l'utente e' subtask_name."""
+    name = _str(p, ("gcode_file", "gcode_file_name", "v_gcode_file"))
+    if not name or re.search(r"(^|/)plate_\d+\.gcode$", name):
+        return _str(p, ("subtask_name",)) or name
+    return name
 
 
 def _state_from(print_payload: Dict[str, Any]):

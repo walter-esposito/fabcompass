@@ -45,6 +45,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     # correzioni ai profili e diario «Com'è andata?» (2026-12-12)
     monkeypatch.setattr(config, "MACHINE_TWEAKS_PATH", tmp_path / "machine_tweaks.json")
     monkeypatch.setattr(config, "OUTCOMES_PATH", tmp_path / "outcomes.json")
+    monkeypatch.setattr(config, "USAGE_PATH", tmp_path / "usage.json")
 
 
 @pytest.fixture(autouse=True)

@@ -39,7 +39,7 @@ from fastapi.responses import (
     Response,
     StreamingResponse,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import DESIGNS_DIR, EXPORT_DIR, GCODE_DIR, JOB_DIR_MAX_AGE_DAYS, MAX_JOBS, MAX_UPLOAD_MB, PROFILES_DIR
 from .models import Job, JobStatus, MachineProfile, Material, Operation, OperationType, Process, Tool
@@ -73,6 +73,7 @@ from .services import nest_shapes
 from .services.laser import rotary as laser_rotary
 from .services import timelapse as tl
 from .services import failure_watch as fwatch
+from .services import usage as usage_svc
 from .services import overview as overview_svc
 from .services import print_queue as pqueue
 from .services.fdm import overhangs as fdm_overhangs
@@ -226,9 +227,11 @@ async def _lifespan(_app: FastAPI):
         log.warning("rilettura job: errore ignorato", exc_info=True)
     _prune_jobs()
     flusher = asyncio.create_task(_flush_jobs_loop())
+    counter = asyncio.create_task(_usage_loop())
     try:
         yield
     finally:
+        counter.cancel()
         flusher.cancel()
         try:
             await flusher
@@ -6505,6 +6508,7 @@ async def send_fdm_machine(machine_id: str, job_id: str = "", dry_run: bool = Tr
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"invio via rete non riuscito: {exc}") from exc
         job.status = JobStatus.SENT
+        await asyncio.to_thread(_note_sent, machine_id, remote, job)
         return {
             "dry_run": False,
             "machine": machine_id,
@@ -9294,6 +9298,7 @@ async def printer_upload(machine_id: str, body: _JobIdBody) -> dict:
         remote = await client.upload_file(str(gcode))
     except Exception as exc:
         raise _conn_http_error(exc) from exc
+    await asyncio.to_thread(_note_sent, machine_id, remote, job)
     return {"machine_id": machine_id, "remote_name": remote}
 
 
@@ -9421,8 +9426,69 @@ async def overview() -> dict:
         rows = [(i, r) for i, r in rows if not (i["kind"] == "none" and str(
             MACHINES[i["id"]].gcode_dialect) == "makera_laser")]
     states = await overview_svc.collect([(i["id"], r) for i, r in rows if r])
+    await asyncio.to_thread(_observe_usage, rows, states)
     off = overview_svc.status("not_configured")
     return {"machines": [{**i, "status": states.get(i["id"], off)} for i, _ in rows], "queues": queues}
+
+
+# ------------------------------------------- ore e filamento (2026-12-27)
+
+USAGE_EVERY_S = 60.0
+
+
+def _note_sent(machine_id: str, remote: Any, job: Job) -> None:
+    try:
+        usage_svc.sent(machine_id, str(remote or ""), (job.preview or {}).get("filament_g"))
+    except OSError:      # e' solo un conteggio: non ferma l'invio
+        log.warning("conteggio filamento: errore ignorato", exc_info=True)
+
+
+def _observe_usage(rows: list, states: dict) -> None:
+    for i, r in rows:
+        if r and i["kind"] == "printer" and i["process"] == "fdm":
+            try:
+                usage_svc.observe(i["id"], states.get(i["id"]) or {})
+            except (OSError, ValueError, TypeError, KeyError):
+                log.warning("conteggio ore: errore ignorato", exc_info=True)
+
+
+async def _usage_loop() -> None:
+    """Conta le stampe anche senza pagine aperte."""
+    while True:
+        await asyncio.sleep(USAGE_EVERY_S)
+        try:
+            rows = [_overview_machine(i) for i in _mine_payload()["ids"]]
+            rows = [(i, r) for i, r in rows if r and i["kind"] == "printer" and i["process"] == "fdm"]
+            states = await overview_svc.collect([(i["id"], r) for i, r in rows])
+            await asyncio.to_thread(_observe_usage, rows, states)
+        except Exception:
+            log.warning("conteggio ore: errore ignorato", exc_info=True)
+
+
+@app.get("/api/printers/{machine_id}/usage")
+async def printer_usage(machine_id: str) -> dict:
+    """Ore di stampa e kg di filamento: dalla stampante se li tiene lei,
+    altrimenti contati da FabCompass (services/usage.py)."""
+    client = _require_client(machine_id)
+    if hasattr(client, "usage_totals"):
+        try:
+            usage_svc.from_printer(machine_id, await client.usage_totals())
+        except PrinterOfflineError:
+            pass      # spenta: valgono gli ultimi totali letti
+    return {"machine_id": machine_id, **usage_svc.totals(machine_id)}
+
+
+class _UsageBody(BaseModel):
+    hours: Optional[float] = Field(default=None, ge=0, le=200000)
+    kg: Optional[float] = Field(default=None, ge=0, le=20000)
+
+
+@app.post("/api/printers/{machine_id}/usage")
+def set_printer_usage(machine_id: str, body: _UsageBody) -> dict:
+    """I totali che l'utente legge sul display: si continua da li'."""
+    _get_machine(machine_id)
+    usage_svc.correct(machine_id, body.hours, body.kg)
+    return {"machine_id": machine_id, **usage_svc.totals(machine_id)}
 
 
 def _presence_unless_fdm(machine_id: str, request: Request) -> None:

@@ -5,6 +5,7 @@ import { api, type Overview, type OverviewMachine } from "../../api/client";
 import usePrinterLight from "../connections/usePrinterLight";
 import { QueueCard, Running, StatePill } from "../queue/QueueBoard";
 import { errText, isBusy, useVisible } from "../queue/overview";
+import { LoadedSpools, UsageRow } from "./PrinterFacts";
 
 function Camera({ m }: { m: OverviewMachine }) {
   const { t } = useTranslation();
@@ -165,6 +166,7 @@ export default function MachineDetail({ data, refresh }: { data: Overview; refre
         </p>
       )}
       {m.camera && s.online && <Camera key={m.id} m={m} />}
+      {m.kind === "printer" && m.process === "fdm" && <UsageRow key={`u-${m.id}`} id={m.id} />}
       <Running m={m} />
       {s.detail && s.state !== "idle" && s.state !== "not_configured" && <p className={s.state === "printing" ? "muted" : "m-alert"}>{t(s.detail)}</p>}
       <Controls m={m} refresh={refresh} />
@@ -185,6 +187,7 @@ export default function MachineDetail({ data, refresh }: { data: Overview; refre
           <Light id={m.id} />
         </div>
       )}
+      {m.kind === "printer" && m.process === "fdm" && s.online && <LoadedSpools key={`s-${m.id}`} id={m.id} />}
       {m.process === "fdm" && (
         <section className="m-section">
           <h2>{t("In coda")}</h2>

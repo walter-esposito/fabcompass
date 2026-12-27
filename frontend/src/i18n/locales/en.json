@@ -8746,5 +8746,17 @@
   "Uso un pannello più sottile": "I use a thinner panel",
   "Tolgo gli stecchini": "I remove the sticks",
   "Fette più sottili fanno gradini più piccoli, ma ce ne sono di più da incollare.": "Thinner slices make smaller steps, but there are more to glue.",
-  "Una statuina a strati in cartone ondulato: costa niente ed è perfetta per provare.": "A layered figurine in corrugated cardboard: it costs nothing and is perfect for practice."
+  "Una statuina a strati in cartone ondulato: costa niente ed è perfetta per provare.": "A layered figurine in corrugated cardboard: it costs nothing and is perfect for practice.",
+  "Totali della stampante": "Printer totals",
+  "Se il display della stampante mostra i totali, scrivili qui: FabCompass continua da lì. Lascia vuoto quello che non sai.": "If the printer's display shows the totals, type them here: FabCompass carries on from there. Leave blank what you don't know.",
+  "Ore di stampa": "Print hours",
+  "Filamento usato (kg)": "Filament used (kg)",
+  "di stampa": "of printing",
+  "di filamento": "of filament",
+  "Contati da FabCompass dal {{d}}.": "Counted by FabCompass since {{d}}.",
+  "Filamento non contato per {{n}} stampe avviate da altri programmi.": "Filament not counted for {{n}} prints started from other programs.",
+  "Correggi i totali": "Correct the totals",
+  "Aggiungi le ore già fatte": "Add the hours already done",
+  "Bobine caricate": "Loaded spools",
+  "Sulla Bambu A1 le ore sono in Impostazioni → Dispositivo, seconda pagina.": "On the Bambu A1 the hours are in Settings → Device, second page."
 }

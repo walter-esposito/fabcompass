@@ -130,6 +130,16 @@ export interface OverviewMachine {
   camera: boolean;
   status: OverviewStatus;
 }
+/** ore di stampa e kg di filamento: "printer" = li tiene la stampante */
+export interface PrinterUsage {
+  source: "printer" | "counted";
+  hours: number;
+  kg: number;
+  since: string | null;
+  /** stampe di cui non si conosce il peso */
+  unknown: number;
+  corrected: boolean;
+}
 export interface Overview {
   machines: OverviewMachine[];
   queues: Record<string, QueueItem[]>;
@@ -2089,6 +2099,11 @@ export const api = {
       machine_id: string;
       filaments: { slot: number | null; label: string; type: string; color: string | null; external: boolean }[];
     }>(`/api/printers/${encodeURIComponent(machineId)}/filaments`),
+
+  printerUsage: (machineId: string) => http<PrinterUsage>(`/api/printers/${encodeURIComponent(machineId)}/usage`),
+
+  setPrinterUsage: (machineId: string, body: { hours?: number; kg?: number }) =>
+    http<PrinterUsage>(`/api/printers/${encodeURIComponent(machineId)}/usage`, { method: "POST", body: JSON.stringify(body) }),
 
   printerPause: (machineId: string) =>
     http<{ machine_id: string; ok: boolean }>(

@@ -130,7 +130,7 @@ real phone video.**
 
 **Automatic tests (no machines)**
 
-- 2020 automatic engine tests, all passing, plus the interface build.
+- 2033 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -185,7 +185,8 @@ turn on server mode (FabCompass starts with Windows and keeps running next to
 the clock, even with the screen off) and follow the guide to open it from your
 phone through [Tailscale](https://tailscale.com), also away from home. It
 starts when you sign in to Windows. On the phone you get a dedicated view with
-large buttons: machines with camera and progress, print queues, a guided print
+large buttons: machines with camera, progress, total hours, filament used and loaded
+spools, print queues, a guided print
 from a model, spool inventory. On the PC nothing changes. From the phone,
 lasers and CNCs start only if you confirm you are in front of the machine.
 
@@ -402,7 +403,7 @@ vero video del telefono.**
 
 **Prove automatiche (senza macchine)**
 
-- 2020 test automatici del motore, tutti superati, più la compilazione
+- 2033 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta
@@ -464,7 +465,8 @@ puoi attivare la modalità server (FabCompass parte con Windows e resta acceso
 accanto all'orologio, anche a schermo spento) e seguire la guida per aprirlo
 dal telefono con [Tailscale](https://tailscale.com), anche fuori casa. Parte
 quando fai l'accesso a Windows. Sul telefono trovi una vista apposta con
-pulsanti grandi: macchine con telecamera e avanzamento, code di stampa, stampa
+pulsanti grandi: macchine con telecamera, avanzamento, ore totali, filamento
+usato e bobine caricate, code di stampa, stampa
 guidata da un modello, magazzino delle bobine. Sul PC non cambia niente. Dal
 telefono laser e CNC partono solo se confermi di essere davanti alla macchina.
 
