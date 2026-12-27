@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.13.0-beta), Windows and Linux.** The main features are
+> **Status: public beta (0.14.0-beta), Windows and Linux.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -292,7 +292,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.13.0-beta), Windows e Linux.** Le funzioni principali sono
+> **Stato: beta pubblica (0.14.0-beta), Windows e Linux.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >

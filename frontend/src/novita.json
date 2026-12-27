@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.14.0-beta",
+    "it": [
+      "Telefono: tocchi una macchina e sotto la telecamera vedi ore di stampa, kg di filamento e bobine caricate in quel momento.",
+      "Le stampanti con Klipper e la Snapmaker U1 danno i totali veri. Bambu e Anycubic in rete non li danno: li conta FabCompass, e tu puoi scrivere le ore che leggi sul display.",
+      "Per CNC e laser vedi ore di lavoro e numero di lavori avviati da FabCompass, controlli fatti e utensile montato, se la macchina lo comunica.",
+      "Nuovo ingranaggio accanto allo stato della macchina: scegli la bobina, prepari la prova (temperatura, flusso, supporti…), la avvii e salvi il risultato, tutto dal telefono.",
+      "Per CNC e laser l'ingranaggio apre i controlli da fare, con la guida di ognuno.",
+      "Bambu Lab: il nome della stampa in corso ora è quello giusto, non più «plate_1»."
+    ],
+    "en": [
+      "Phone: tap a machine and under the camera you see print hours, kg of filament and the spools loaded right now.",
+      "Klipper printers and the Snapmaker U1 give the real totals. Bambu and Anycubic don't share them over the network: FabCompass counts them, and you can type the hours shown on the display.",
+      "For CNC and laser you see working hours and number of jobs started from FabCompass, checks done and the fitted tool, if the machine reports it.",
+      "New gear next to the machine's state: choose the spool, prepare the test (temperature, flow, supports…), start it and save the result, all from the phone.",
+      "For CNC and laser the gear opens the checks to do, each with its guide.",
+      "Bambu Lab: the name of the current print is now the right one, no longer «plate_1»."
+    ]
+  },
+  {
     "version": "0.13.0-beta",
     "it": [
       "«Copia un oggetto» ora arriva anche alla CNC: un lato in rilievo, oppure l'oggetto intero in due metà da incollare.",
