@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type Overview, type OverviewMachine } from "../../api/client";
+import { ReadinessIcons } from "../../components/Readiness";
 import usePrinterLight from "../connections/usePrinterLight";
 import { QueueCard, Running, StatePill } from "../queue/QueueBoard";
 import { errText, isBusy, useVisible } from "../queue/overview";
+import { Gear } from "./CalibPage";
 import { LoadedSpools, UsageRow } from "./PrinterFacts";
 
 function Camera({ m }: { m: OverviewMachine }) {
@@ -158,7 +160,10 @@ export default function MachineDetail({ data, refresh }: { data: Overview; refre
       </Link>
       <div className="q-head">
         <h1>{m.name}</h1>
-        <StatePill m={m} />
+        <span className="m-state">
+          <StatePill m={m} />
+          <Gear m={m} />
+        </span>
       </div>
       {m.kind === "none" && (
         <p className="muted">
@@ -166,7 +171,7 @@ export default function MachineDetail({ data, refresh }: { data: Overview; refre
         </p>
       )}
       {m.camera && s.online && <Camera key={m.id} m={m} />}
-      {m.kind === "printer" && m.process === "fdm" && <UsageRow key={`u-${m.id}`} id={m.id} />}
+      {m.kind !== "none" && <UsageRow key={`u-${m.id}`} id={m.id} fdm={m.process === "fdm"} />}
       <Running m={m} />
       {s.detail && s.state !== "idle" && s.state !== "not_configured" && <p className={s.state === "printing" ? "muted" : "m-alert"}>{t(s.detail)}</p>}
       <Controls m={m} refresh={refresh} />
@@ -186,6 +191,16 @@ export default function MachineDetail({ data, refresh }: { data: Overview; refre
           )}
           <Light id={m.id} />
         </div>
+      )}
+      {m.process !== "fdm" && (
+        <section className="m-section">
+          <h2>{t("Pronta per lavorare?")}</h2>
+          <Link to={`/m/macchine/${encodeURIComponent(m.id)}/calibra`} className="m-link">
+            <ReadinessIcons machineId={m.id} />
+            <span aria-hidden="true">›</span>
+          </Link>
+          {typeof s.tool === "number" && <p className="muted">{t("Utensile montato: T{{n}}", { n: s.tool })}</p>}
+        </section>
       )}
       {m.kind === "printer" && m.process === "fdm" && s.online && <LoadedSpools key={`s-${m.id}`} id={m.id} />}
       {m.process === "fdm" && (

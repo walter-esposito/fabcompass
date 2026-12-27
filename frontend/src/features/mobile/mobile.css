@@ -40,6 +40,18 @@
 .m-facts > div { flex: 1; min-width: 84px; display: grid; gap: 2px; background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
 .m-facts > div span { color: var(--muted); font-size: 13px; }
 .m-facts > div strong { font-size: 20px; line-height: 1.2; }
+.m-card { position: relative; display: grid; }
+.m-card .q-head { padding-right: 42px; }
+.m-gear { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; }
+.m-card > .m-gear { position: absolute; top: 5px; right: 5px; }
+.m-gear svg { width: 23px; height: 23px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
+.m-gear:active { background: var(--panel-2); }
+.m-state { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.m-check { gap: 8px; }
+.m-check-head { display: flex; align-items: center; gap: 12px; }
+.m-check-go { display: flex; gap: 10px; }
+.m-note { display: block; font-weight: 500; }
+.m-main .calib-svg { max-width: 100%; height: auto; }
 .m-usage { display: grid; justify-items: start; gap: 2px; }
 .m-usage-row { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
 .m-usage-row strong { font-size: 17px; }

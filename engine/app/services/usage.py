@@ -6,6 +6,9 @@ su A1 mini e Kobra X vere): li conta FabCompass guardando lo stato, da
 quando c'e' questa funzione. L'utente puo' scrivere i valori che legge sul
 display, e il conteggio prosegue da li'.
 
+CNC e laser: ore e numero di lavori avviati da FabCompass (nessuna lettura in
+piu' alla macchina: la Makera accetta un collegamento alla volta).
+
 File: config.USAGE_PATH = {machine_id: {"since", "seconds", "grams", "jobs",
 "unknown", "live", "sent", "printer"}}.
 - live = stampa in corso {file, t, p, s, g}: ultima lettura, avanzamento,
@@ -26,7 +29,8 @@ from .. import config
 
 KEEP_SENT = 60
 STEP = 180.0              # letture piu' lontane di cosi': il motore era fermo
-BUSY = ("printing", "paused", "cancelling")
+BUSY = ("printing", "paused", "cancelling", "attention")
+STILL = ("paused", "attention")      # ferma: aspetta l'utente
 PLA_G_PER_MM = 1.24 * 2.4053 / 1000     # filo da 1,75 mm, se la stampante non dice il peso
 _LOCK = threading.RLock()
 
@@ -125,10 +129,10 @@ def observe(mid: str, st: Dict[str, Any], now: Optional[float] = None) -> None:
             if not live:
                 live = r["live"] = {"file": file, "t": now, "p": p or 0.0, "s": 0.0, "g": None}
             dt = max(0.0, now - live["t"])
-            if not live.get("paused") and state != "paused":
+            if not live.get("paused") and state not in STILL:
                 live["s"] += dt
                 r["seconds"] += dt
-            live.update(t=now, paused=state == "paused", file=live.get("file") or file)
+            live.update(t=now, paused=state in STILL, file=live.get("file") or file)
             if p is not None:
                 live["p"] = max(live.get("p") or 0.0, p)
             if live["g"] is None:
@@ -168,11 +172,12 @@ def totals(mid: str) -> Dict[str, Any]:
     p = r.get("printer")
     if p:
         return {"source": "printer", "hours": p["hours"], "kg": p["kg"], "since": None, "unknown": 0,
-                "corrected": False}
+                "jobs": r.get("jobs") or 0, "corrected": False}
     live = r.get("live")
     return {"source": "counted", "hours": round((r.get("seconds") or 0) / 3600, 2),
             "kg": round(max(0.0, (r.get("grams") or 0) + (_used(live, False) if live else 0)) / 1000, 3),
             "since": r.get("since") or time.strftime("%Y-%m-%d"), "unknown": r.get("unknown") or 0,
+            "jobs": r.get("jobs") or 0,
             "corrected": bool(r.get("set"))}
 
 

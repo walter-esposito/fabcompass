@@ -130,7 +130,7 @@ real phone video.**
 
 **Automatic tests (no machines)**
 
-- 2033 automatic engine tests, all passing, plus the interface build.
+- 2035 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -403,7 +403,7 @@ vero video del telefono.**
 
 **Prove automatiche (senza macchine)**
 
-- 2033 test automatici del motore, tutti superati, più la compilazione
+- 2035 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

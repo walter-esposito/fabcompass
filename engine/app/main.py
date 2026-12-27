@@ -9433,7 +9433,8 @@ async def overview() -> dict:
 
 # ------------------------------------------- ore e filamento (2026-12-27)
 
-USAGE_EVERY_S = 60.0
+USAGE_TICK_S = 10.0        # lavori CNC e laser: sono gia' qui, non costa niente
+USAGE_PRINTERS = 6         # stampanti in rete: una volta al minuto
 
 
 def _note_sent(machine_id: str, remote: Any, job: Job) -> None:
@@ -9452,12 +9453,41 @@ def _observe_usage(rows: list, states: dict) -> None:
                 log.warning("conteggio ore: errore ignorato", exc_info=True)
 
 
+def _local_run(mid: str, kind: str) -> dict:
+    """Lavoro CNC o laser avviato da FabCompass, senza chiedere alla macchina."""
+    if kind == "makera":
+        from .services.cnc import makera_play
+        if makera_play.active(mid):
+            return overview_svc.from_play(makera_play.state(mid))
+    elif kind == "grbl":
+        from .services.cnc import grbl_stream
+        s = grbl_stream.get(mid)
+        if s:
+            return overview_svc.from_grbl(s.info())
+    elif kind == "galvo":
+        from .services.laser.galvo import session
+        if session.get(mid) is not None:
+            return overview_svc.from_galvo(session.state(_effective_machine(mid)))
+    return overview_svc.status("idle")
+
+
+def _observe_local(rows: list) -> None:
+    for i, _r in rows:
+        if i["process"] != "fdm" and i["kind"] in ("makera", "grbl", "galvo"):
+            usage_svc.observe(i["id"], _local_run(i["id"], i["kind"]))
+
+
 async def _usage_loop() -> None:
     """Conta le stampe anche senza pagine aperte."""
+    n = 0
     while True:
-        await asyncio.sleep(USAGE_EVERY_S)
+        await asyncio.sleep(USAGE_TICK_S)
+        n += 1
         try:
             rows = [_overview_machine(i) for i in _mine_payload()["ids"]]
+            await asyncio.to_thread(_observe_local, rows)
+            if n % USAGE_PRINTERS:
+                continue
             rows = [(i, r) for i, r in rows if r and i["kind"] == "printer" and i["process"] == "fdm"]
             states = await overview_svc.collect([(i["id"], r) for i, r in rows])
             await asyncio.to_thread(_observe_usage, rows, states)
@@ -9469,7 +9499,8 @@ async def _usage_loop() -> None:
 async def printer_usage(machine_id: str) -> dict:
     """Ore di stampa e kg di filamento: dalla stampante se li tiene lei,
     altrimenti contati da FabCompass (services/usage.py)."""
-    client = _require_client(machine_id)
+    m = _get_machine(machine_id)
+    client = _require_client(machine_id) if m.process == Process.FDM else None
     if hasattr(client, "usage_totals"):
         try:
             usage_svc.from_printer(machine_id, await client.usage_totals())

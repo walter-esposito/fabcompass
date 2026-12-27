@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
 import QueueBoard from "../queue/QueueBoard";
 import { useOverview } from "../queue/overview";
+import CalibPage from "./CalibPage";
 import MachineDetail from "./MachineDetail";
 import MachinesTab from "./MachinesTab";
 import PhoneTabs from "./PhoneTabs";
@@ -58,6 +59,7 @@ export default function MobileApp() {
         <Routes>
           <Route path="/m/macchine" element={data ? <MachinesTab data={data} /> : wait} />
           <Route path="/m/macchine/:id" element={data ? <MachineDetail data={data} refresh={reload} /> : wait} />
+          <Route path="/m/macchine/:id/calibra" element={data ? <CalibPage data={data} /> : wait} />
           <Route
             path="/m/code"
             element={

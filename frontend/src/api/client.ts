@@ -118,6 +118,8 @@ export interface OverviewStatus {
   file?: string | null;
   nozzle_temp?: number | null;
   bed_temp?: number | null;
+  /** CNC: numero dell'utensile montato */
+  tool?: number;
   time_remaining_min?: number | null;
   detail?: string | null;
 }
@@ -138,6 +140,8 @@ export interface PrinterUsage {
   since: string | null;
   /** stampe di cui non si conosce il peso */
   unknown: number;
+  /** lavori finiti o fermati, contati da FabCompass */
+  jobs: number;
   corrected: boolean;
 }
 export interface Overview {

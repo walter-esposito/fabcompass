@@ -82,7 +82,9 @@ def from_makera(s: dict) -> dict:
     state = _MAKERA.get(raw.lower(), "attention")
     known = raw.lower() in _MAKERA
     detail = s.get("halt_reason") or ("aspetta l'utensile" if raw.lower() == "tool" else None if known else raw)
-    return status(state, detail=detail,
+    tool = (s.get("tool") or [None])[0]
+    extra = {"tool": int(tool)} if isinstance(tool, (int, float)) and tool >= 1 else {}   # 0 = sonda
+    return status(state, detail=detail, **extra,
                   progress=pct / 100 if state in ("printing", "paused") and isinstance(pct, (int, float)) else None)
 
 

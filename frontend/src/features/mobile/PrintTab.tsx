@@ -32,6 +32,12 @@ export function openInPrintTab(f: File) {
   store(PREP, "");
 }
 
+/** Stampa già in preparazione (una calibrazione): «Stampa» si apre su quella. */
+export function openPrepared(jobId: string) {
+  draftFile = null;
+  store(PREP, jobId);
+}
+
 function stored(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -439,7 +445,9 @@ function Prepared({ jobId, data, refresh, onRetry, onReset }: { jobId: string; d
       </>
     );
   const g = grams(pv?.filament_g);
-  const needs = checks && !checks.supports_enabled && checks.overhangs?.needs_support;
+  // nelle prove di calibrazione le parti sospese sono volute
+  const test = /_prova_[a-z]+\./.test(job.name);
+  const needs = !test && checks && !checks.supports_enabled && checks.overhangs?.needs_support;
   return (
     <>
       <h1>{done === "started" ? t("Stampa avviata") : done === "queued" ? t("Messa in coda") : t("Pronta")}</h1>
@@ -483,6 +491,7 @@ function Prepared({ jobId, data, refresh, onRetry, onReset }: { jobId: string; d
           {t("Vedi le code")}
         </Link>
       )}
+      {done !== "" && test && <p>{t("Quando è finita, tocca l'ingranaggio accanto alla stampante: scegli il pezzo venuto meglio e il valore resta salvato.")}</p>}
       {done === "started" && m && (
         <Link to={`/m/macchine/${encodeURIComponent(m.id)}`} className="btn btn-primary q-wide">
           {t("Guarda la stampante")}

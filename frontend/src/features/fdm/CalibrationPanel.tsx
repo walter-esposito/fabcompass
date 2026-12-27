@@ -24,7 +24,7 @@ import type { FdmMachine } from "./types";
 // valore resta salvato per quella stampante e quel filamento: tutte le
 // stampe dopo lo usano da sole.
 
-interface TestInfo {
+export interface TestInfo {
   id: CalibTest;
   title: string;
   why: string;
@@ -33,7 +33,7 @@ interface TestInfo {
   fmt: (v: number) => string;
 }
 
-const TESTS: TestInfo[] = [
+export const TESTS: TestInfo[] = [
   {
     id: "temperatura",
     title: "Temperatura",
@@ -669,7 +669,7 @@ function JointsIntro() {
   );
 }
 
-function JointsAnswer({ machineId, joints, onSaved }: { machineId: string; joints?: JointFit; onSaved: () => void }) {
+export function JointsAnswer({ machineId, joints, onSaved }: { machineId: string; joints?: JointFit; onSaved: () => void }) {
   const { t } = useTranslation();
   const [ans, setAns] = useState<Partial<Record<JointKey, -1 | 0 | 1>>>({});
   const [saved, setSaved] = useState<JointFit | null>(null);
@@ -749,7 +749,7 @@ function JointsAnswer({ machineId, joints, onSaved }: { machineId: string; joint
 }
 
 // Disegno della prova con i valori di ogni piano o blocco.
-function CalibDrawing({ sp, label }: { sp: CalibSpec; label: (v: number, unit: string) => string }) {
+export function CalibDrawing({ sp, label }: { sp: CalibSpec; label: (v: number, unit: string) => string }) {
   const { t } = useTranslation();
   if (sp.test === "incastri") return null;
   if ((sp.test === "supporti" || sp.test === "interfaccia") && sp.values) {

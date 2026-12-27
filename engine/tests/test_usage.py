@@ -138,3 +138,31 @@ def test_usage_spenta_usa_gli_ultimi(monkeypatch):
     U.from_printer("snapmaker_u1", {"hours": 218.5, "kg": 3.57})
     monkeypatch.setattr(main, "_require_client", lambda m: Off())
     assert TestClient(main.app).get("/api/printers/snapmaker_u1/usage").json()["kg"] == 3.57
+
+
+def test_lavoro_cnc_da_fabcompass(monkeypatch):
+    from app.services.cnc import makera_play as MP
+    st = {"phase": "running", "percent": 10, "name": "a.nc"}
+    monkeypatch.setattr(MP, "active", lambda mid: st["phase"] != "idle")
+    monkeypatch.setattr(MP, "state", lambda mid: st)
+    run = lambda now: U.observe("makera_z1pro", main._local_run("makera_z1pro", "makera"), now=now)
+    run(0)
+    st["percent"] = 50
+    run(60)
+    st["phase"] = "tool"                      # aspetta la fresa: non e' lavoro
+    run(70)
+    run(1000)
+    st.update(phase="running", percent=99)
+    run(1010)
+    run(1070)
+    st["phase"] = "idle"
+    run(1080)
+    run(1090)
+    r = TestClient(main.app).get("/api/printers/makera_z1pro/usage").json()
+    assert r["jobs"] == 1 and r["source"] == "counted" and r["hours"] == pytest.approx(140 / 3600, abs=0.01)
+
+
+def test_utensile_nel_riepilogo():
+    from app.services import overview as O
+    assert O.from_makera({"state": "Idle", "tool": (2, 0.0)})["tool"] == 2
+    assert "tool" not in O.from_makera({"state": "Idle", "tool": (-1, 0.0)})

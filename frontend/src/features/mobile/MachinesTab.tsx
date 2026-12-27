@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Overview, OverviewMachine } from "../../api/client";
 import { Running, StatePill } from "../queue/QueueBoard";
 import { isBusy } from "../queue/overview";
+import { Gear } from "./CalibPage";
 
 export default function MachinesTab({ data }: { data: Overview }) {
   const { t } = useTranslation();
@@ -22,7 +23,8 @@ export default function MachinesTab({ data }: { data: Overview }) {
           const s = m.status;
           const n = data.queues[m.id]?.length ?? 0;
           return (
-            <Link key={m.id} to={`/m/macchine/${encodeURIComponent(m.id)}`} className={`q-card m-machine m-${m.process}`}>
+            <div key={m.id} className="m-card">
+            <Link to={`/m/macchine/${encodeURIComponent(m.id)}`} className={`q-card m-machine m-${m.process}`}>
               <div className="q-head">
                 <h2>{m.name}</h2>
                 <StatePill m={m} />
@@ -35,6 +37,8 @@ export default function MachinesTab({ data }: { data: Overview }) {
                 {n > 0 && <span>{t("{{n}} in coda", { n })}</span>}
               </div>
             </Link>
+            <Gear m={m} />
+            </div>
           );
         })}
       </div>
