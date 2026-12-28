@@ -22,7 +22,10 @@ sua licenza. Va installato dall'utente separatamente dove indicato.
 
 > I profili macchina in `engine/profiles/` sono scritti da FabCompass e si
 > limitano a **richiamare per nome** i preset forniti dallo slicer installato;
-> non contengono preset copiati da OrcaSlicer.
+> non contengono preset copiati da OrcaSlicer. Dal 28/12/2026 l'installatore
+> include a parte (cartella `orca_profiles`) i profili ufficiali delle stampanti
+> di OrcaSlicer 2.5.4, AGPL-3.0, raggruppati senza modificarne i valori
+> (`engine/scripts/orca_profiles_bundle.py`).
 
 ## Controllo stampanti e firmware (contattati via rete)
 

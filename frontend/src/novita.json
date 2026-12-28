@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.14.1-beta",
+    "it": [
+      "Importante, nel programma installato: alla domanda «Sicuro?» (avviare o fermare una stampa, eliminare un file) il comando partiva anche con «Annulla». Ora «Annulla» lo ferma davvero.",
+      "Stampa 3D con l'ultimo OrcaSlicer (2.5): i profili delle stampanti ora sono dentro FabCompass. Prima, con OrcaSlicer appena scaricato, le stampe non si preparavano.",
+      "Prima versione per Mac con chip Apple (M1 o successivo) e macOS 14 o più recente. Provata su un Mac virtuale, non ancora con macchine vere: se la usi, dicci com'è andata.",
+      "Dopo un aggiornamento FabCompass si riapre da solo anche su Linux e Mac."
+    ],
+    "en": [
+      "Important, in the installed program: when asked “Are you sure?” (starting or stopping a print, deleting a file) the command ran even if you chose “Cancel”. Now “Cancel” really stops it.",
+      "3D printing with the latest OrcaSlicer (2.5): the printer profiles are now included in FabCompass. Before, with a freshly downloaded OrcaSlicer, prints could not be prepared.",
+      "First version for Macs with an Apple chip (M1 or later) and macOS 14 or newer. Tested on a virtual Mac, not yet with real machines: if you use it, tell us how it went.",
+      "After an update FabCompass now reopens by itself on Linux and Mac too."
+    ]
+  },
+  {
     "version": "0.14.0-beta",
     "it": [
       "Telefono: tocchi una macchina e sotto la telecamera vedi ore di stampa, kg di filamento e bobine caricate in quel momento.",

@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.14.0-beta), Windows and Linux.** The main features are
+> **Status: public beta (0.14.1-beta), Windows, Linux and Mac.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -130,7 +130,7 @@ real phone video.**
 
 **Automatic tests (no machines)**
 
-- 2035 automatic engine tests, all passing, plus the interface build.
+- 2039 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -177,8 +177,15 @@ Download the installer from the [Releases](../../releases) page:
   Mint; no automatic updates). For USB machines your user must be in the
   `dialout` group.
 
+- **Mac** (new in 0.14.1-beta, Apple chip M1 or later, macOS 14 or newer,
+  **not yet tested with real machines**): open the `.dmg` and drag FabCompass
+  into Applications. It has no paid Apple signature, so the first time macOS
+  blocks it: go to *System Settings → Privacy & Security* and press *Open
+  Anyway*. When asked about the local network, answer *Allow*. It updates
+  itself.
+
 At first start a short guide checks that your PC has everything (OrcaSlicer
-for 3D printing). The **macOS** version will come once out of beta.
+for 3D printing).
 
 **Always-on PC and phone (Windows):** in *System → Server and phone* you can
 turn on server mode (FabCompass starts with Windows and keeps running next to
@@ -292,7 +299,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.14.0-beta), Windows e Linux.** Le funzioni principali sono
+> **Stato: beta pubblica (0.14.1-beta), Windows, Linux e Mac.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -403,7 +410,7 @@ vero video del telefono.**
 
 **Prove automatiche (senza macchine)**
 
-- 2035 test automatici del motore, tutti superati, più la compilazione
+- 2039 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta
@@ -456,9 +463,15 @@ Scarica l'installatore dalla pagina [Releases](../../releases):
   Ubuntu, Mint; senza aggiornamenti automatici). Per le macchine via USB il
   tuo utente deve stare nel gruppo `dialout`.
 
+- **Mac** (novità della 0.14.1-beta, chip Apple M1 o successivo, macOS 14 o
+  più recente, **non ancora provato con macchine vere**): apri il `.dmg` e
+  trascina FabCompass in Applicazioni. Non ha la firma a pagamento di Apple,
+  quindi la prima volta macOS lo blocca: vai in *Impostazioni di Sistema →
+  Privacy e sicurezza* e premi *Apri comunque*. Quando chiede della rete
+  locale, rispondi *Consenti*. Si aggiorna da solo.
+
 Al primo avvio una breve guida controlla che sul PC ci sia tutto
-(OrcaSlicer per la stampa 3D). La versione per **macOS** arriverà appena si
-esce dalla beta.
+(OrcaSlicer per la stampa 3D).
 
 **PC sempre acceso e telefono (Windows):** in *Sistema → Server e telefono*
 puoi attivare la modalità server (FabCompass parte con Windows e resta acceso
