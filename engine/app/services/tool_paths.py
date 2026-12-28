@@ -31,6 +31,13 @@ def _registry_path() -> List[str]:
 def refresh_path() -> None:
     """Aggiunge in coda al PATH le cartelle comparse dopo l'avvio: l'ordine
     di quelle gia' note non cambia. Vale anche per i programmi avviati dopo."""
+    if sys.platform == "darwin":
+        # un'app aperta dal Finder non riceve il PATH del Terminale: Homebrew
+        # e l'installatore di Claude Code mettono i programmi qui
+        have = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+        extra = [str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin"]
+        os.environ["PATH"] = os.pathsep.join([*have, *(p for p in extra if p not in have)])
+        return
     if sys.platform != "win32":
         return
     have = os.environ.get("PATH", "").split(os.pathsep)

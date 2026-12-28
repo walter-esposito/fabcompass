@@ -47,6 +47,10 @@ def _no_terminal() -> bool:
 
 def main() -> None:
     multiprocessing.freeze_support()
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        # il Python incluso non trova i certificati di sistema del Mac
+        import certifi
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
     if len(sys.argv) == 3 and sys.argv[1] == "--scan-worker":
         # «Copia un oggetto»: la ricostruzione gira in un processo suo
         from app.services.scan3d.worker import main as scan

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ask } from "../ask";
 import { useTranslation } from "react-i18next";
 import { api, type OptionalModel } from "../api/client";
 
@@ -41,7 +42,7 @@ export default function OptionalModelGate({ id, onReady, title, text }: { id: st
   }
 
   async function remove() {
-    if (!window.confirm(text ? t("Li tolgo? Per usare di nuovo questa funzione andranno riscaricati.") : t("Tolgo il modello? Libera {{mb}} MB; per usare di nuovo questa funzione andrà riscaricato.", { mb: st?.mb ?? 0 }))) return;
+    if (!(await ask(text ? t("Li tolgo? Per usare di nuovo questa funzione andranno riscaricati.") : t("Tolgo il modello? Libera {{mb}} MB; per usare di nuovo questa funzione andrà riscaricato.", { mb: st?.mb ?? 0 })))) return;
     try {
       const s = await api.optionalModelRemove(id);
       setSt(s);

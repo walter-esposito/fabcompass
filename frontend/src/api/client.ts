@@ -20,6 +20,7 @@ import type {
   SupportsMode,
   Tool,
 } from "../types";
+import { ask } from "../ask";
 import type { FdmJob } from "../features/fdm/types";
 import i18n from "../i18n";
 
@@ -53,9 +54,9 @@ export function setColorMix(spec: PartMixSpec | null) {
 // chiedono ogni volta; gli spostamenti a mano, che si ripetono, ogni 5 minuti.
 const HAND_MOVES = /\/(jog|goto|zero|safe-z|overrides|control)(\?|$)/;
 let presentUntil = 0;
-function confirmPresence(path: string): boolean {
+async function confirmPresence(path: string): Promise<boolean> {
   if (HAND_MOVES.test(path) && Date.now() < presentUntil) return true;
-  const ok = window.confirm(
+  const ok = await ask(
     i18n.t("Sei davanti alla macchina?\n\nQuesto comando può muoverla o accendere il laser. Premi OK solo se sei lì, con la zona libera e le protezioni a posto."),
   );
   presentUntil = ok ? Date.now() + 5 * 60_000 : 0;
@@ -71,7 +72,7 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
     });
   let res = await send({});
-  if (res.status === 428 && confirmPresence(path)) res = await send({ "X-FabCompass-Presente": "si" });
+  if (res.status === 428 && (await confirmPresence(path))) res = await send({ "X-FabCompass-Presente": "si" });
   if (!res.ok) throw new Error(await parseError(res));
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

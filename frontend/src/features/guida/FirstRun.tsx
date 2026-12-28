@@ -87,6 +87,7 @@ export default function FirstRun() {
 
   if (!open) return null;
 
+  const mac = st?.platform === "darwin";
   const tools: Tool[] = st
     ? [
         {
@@ -94,14 +95,18 @@ export default function FirstRun() {
           need: "Serve per la stampa 3D (gratuito). Per CNC e laser non serve.",
           path: st.orcaslicer,
           url: st.orcaslicer_url,
-          how: "Scarica il file che finisce con «Windows_Installer» (.exe), installalo lasciando la cartella proposta.",
+          how: mac
+            ? "Scarica il file per Mac (.dmg), aprilo e trascina OrcaSlicer nella cartella Applicazioni. Poi aprilo una volta."
+            : "Scarica il file che finisce con «Windows_Installer» (.exe), installalo lasciando la cartella proposta.",
         },
         {
           name: "OpenSCAD",
           need: "Facoltativo (gratuito): per i modelli con le misure modificabili e per far disegnare i pezzi all'IA.",
           path: st.openscad,
           url: st.openscad_url,
-          how: "Scarica la versione per Windows (Installer) e installala lasciando la cartella proposta.",
+          how: mac
+            ? "Scarica la versione per macOS e trascina OpenSCAD nella cartella Applicazioni. Poi aprilo una volta."
+            : "Scarica la versione per Windows (Installer) e installala lasciando la cartella proposta.",
         },
         {
           name: "Claude Code",
@@ -138,18 +143,37 @@ export default function FirstRun() {
             <p>
               {t("Un solo programma per CNC, laser e stampanti 3D, guidato passo passo. È gratis, per sempre. In tre passi controlliamo che sul PC ci sia tutto.")}
             </p>
-            <div className="firstrun-note">
-              <strong>{t("Windows ha mostrato «PC protetto da Windows»?")}</strong>
-              <p>
-                {t("È normale per i programmi nuovi che non hanno ancora una firma digitale a pagamento. FabCompass è open source: il codice è pubblico. Per installarlo avevi premuto «Ulteriori informazioni» e poi «Esegui comunque».")}
-              </p>
-            </div>
-            <div className="firstrun-note">
-              <strong>{t("Windows chiede il permesso per la rete?")}</strong>
-              <p>
-                {t("Rispondi «Consenti» sulle reti private (quella di casa): serve a trovare e controllare le stampanti e il laser in rete. FabCompass non è raggiungibile da altri computer, a meno che tu apra l'accesso dal telefono in «Server e telefono».")}
-              </p>
-            </div>
+            {mac ? (
+              <>
+                <div className="firstrun-note">
+                  <strong>{t("Il Mac non voleva aprire FabCompass?")}</strong>
+                  <p>
+                    {t("È normale per i programmi senza la firma a pagamento di Apple. FabCompass è open source: il codice è pubblico. Per aprirlo avevi premuto «Apri comunque» in Impostazioni di Sistema → Privacy e sicurezza.")}
+                  </p>
+                </div>
+                <div className="firstrun-note">
+                  <strong>{t("Il Mac chiede il permesso per la rete locale?")}</strong>
+                  <p>
+                    {t("Rispondi «Consenti»: serve a trovare e controllare le stampanti e il laser in rete. Se avevi detto di no, lo cambi in Impostazioni di Sistema → Privacy e sicurezza → Rete locale.")}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="firstrun-note">
+                  <strong>{t("Windows ha mostrato «PC protetto da Windows»?")}</strong>
+                  <p>
+                    {t("È normale per i programmi nuovi che non hanno ancora una firma digitale a pagamento. FabCompass è open source: il codice è pubblico. Per installarlo avevi premuto «Ulteriori informazioni» e poi «Esegui comunque».")}
+                  </p>
+                </div>
+                <div className="firstrun-note">
+                  <strong>{t("Windows chiede il permesso per la rete?")}</strong>
+                  <p>
+                    {t("Rispondi «Consenti» sulle reti private (quella di casa): serve a trovare e controllare le stampanti e il laser in rete. FabCompass non è raggiungibile da altri computer, a meno che tu apra l'accesso dal telefono in «Server e telefono».")}
+                  </p>
+                </div>
+              </>
+            )}
           </>
         )}
 

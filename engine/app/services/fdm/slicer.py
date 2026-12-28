@@ -242,6 +242,13 @@ def _exe_candidates(base: str, exe: str, only_exe: bool = False) -> List[str]:
     return cands
 
 
+def _mac_candidates(exe: str, only_exe: bool = False) -> List[str]:
+    """Programmi del Mac: <nome>.app in Applicazioni (di tutti o dell'utente)."""
+    names = [exe] if only_exe else [exe, "OrcaSlicer"]
+    return [str(root / f"{n}.app" / "Contents" / "MacOS" / n)
+            for n in dict.fromkeys(names) for root in (Path("/Applications"), Path.home() / "Applications")]
+
+
 def find_slicer(machine) -> Optional[str]:
     """Trova l'eseguibile OrcaSlicer.
 
@@ -273,6 +280,11 @@ def find_slicer(machine) -> Optional[str]:
 
     for sp in cfg.get("search_paths") or []:
         for cand in _exe_candidates(_expand(str(sp)), exe, only):
+            if Path(cand).is_file():
+                return cand
+
+    if platform.system() == "Darwin":
+        for cand in _mac_candidates(exe, only):
             if Path(cand).is_file():
                 return cand
 

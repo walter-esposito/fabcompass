@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ask } from "../../ask";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api, type FilamentSpool, type PrinterSlot, type SpoolCalibRow, type SpoolmanSync } from "../../api/client";
@@ -318,7 +319,7 @@ function EditSpool({ spool, onDone }: { spool: FilamentSpool; onDone: () => Prom
   }
 
   async function remove() {
-    if (!window.confirm(t("Eliminare questa bobina?"))) return;
+    if (!(await ask(t("Eliminare questa bobina?")))) return;
     setBusy(true);
     try {
       await api.spoolDelete(spool.id);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ask } from "../../ask";
 import { useTranslation } from "react-i18next";
 import { api, type Overview, type OverviewMachine, type QueueItem } from "../../api/client";
 import type { FdmJob } from "../fdm/types";
@@ -169,7 +170,7 @@ export function QueueCard({ m, items, refresh, bare = false }: { m: OverviewMach
                     disabled={busy}
                     aria-label={t("Togli dalla coda")}
                     title={t("Togli dalla coda")}
-                    onClick={() => window.confirm(t("Togliere «{{n}}» dalla coda?", { n: cleanName(it.name) })) && void run(() => api.queueRemove(it.job_id))}
+                    onClick={() => void ask(t("Togliere «{{n}}» dalla coda?", { n: cleanName(it.name) })).then((ok) => ok && void run(() => api.queueRemove(it.job_id)))}
                   >
                     ✕
                   </button>

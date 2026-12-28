@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ask } from "../../ask";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -109,7 +110,7 @@ export default function ProfilesPage() {
   }, [reload]);
 
   async function removeMachine(m: MachineProfile) {
-    if (!window.confirm(t("Togliere «{{name}}» dalle tue macchine?", { name: m.name }))) return;
+    if (!(await ask(t("Togliere «{{name}}» dalle tue macchine?", { name: m.name })))) return;
     try {
       if (m.user_added === true) {
         // aggiunta da te: si toglie anche il profilo

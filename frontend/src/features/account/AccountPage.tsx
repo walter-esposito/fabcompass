@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { tell } from "../../ask";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { CredentialStatus } from "../../types";
@@ -77,7 +78,7 @@ function Bookmarklet() {
       className="bookmarklet"
       onClick={(e) => {
         e.preventDefault();
-        alert(t("Non cliccarlo qui: trascinalo nella barra dei preferiti, poi usalo su makeronline.com."));
+        void tell(t("Non cliccarlo qui: trascinalo nella barra dei preferiti, poi usalo su makeronline.com."));
       }}
     >
       📋 {t("Copia token MakerOnline")}

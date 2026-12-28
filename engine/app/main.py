@@ -6164,6 +6164,8 @@ def claude_login() -> dict:
     if sys.platform == "win32":
         subprocess.Popen(["cmd", "/c", "start", "Claude Code", "cmd", "/k", exe], cwd=str(d),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif sys.platform == "darwin":
+        _launch(["open", "-a", "Terminal", exe])
     else:
         _launch([exe])
     return {"ok": True}
@@ -6412,6 +6414,8 @@ def claude_workspace_open() -> dict:
     d.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
         _launch(["explorer", str(d)])
+    elif sys.platform == "darwin":
+        _launch(["open", str(d)])
     return {"folder": str(d)}
 
 
@@ -6445,6 +6449,8 @@ async def fdm_handoff(job_id: str, action: str = Query(..., pattern="^(slicer|fo
             raise HTTPException(status_code=500, detail=f"{app_name} non si apre: {exc}") from None
     elif sys.platform == "win32":
         _launch(["explorer", f"/select,{dest}"])
+    elif sys.platform == "darwin":
+        _launch(["open", "-R", str(dest)])
     return {"path": str(dest), "file": dest.name, "folder": str(EXPORT_DIR), "app": app_name}
 
 

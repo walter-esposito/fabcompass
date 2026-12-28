@@ -34,7 +34,10 @@ use tauri_plugin_updater::UpdaterExt;
 #[cfg(windows)]
 mod server;
 
-const PORT: u16 = 8000;
+/// 8000; un'altra solo per provare FabCompass accanto a quello già aperto
+fn port() -> u16 {
+    std::env::var("ORCAFORGE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8000)
+}
 
 struct Engine(Mutex<Option<Child>>);
 
@@ -45,7 +48,7 @@ fn ping() -> String {
 
 /// true se sulla porta risponde proprio il motore di FabCompass
 fn engine_alive() -> bool {
-    let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
+    let addr = SocketAddr::from(([127, 0, 0, 1], port()));
     let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) else {
         return false;
     };
@@ -87,7 +90,7 @@ fn start_engine(app: &tauri::AppHandle) -> Result<Option<Child>, String> {
         }
     }
     let mut cmd = Command::new(&exe);
-    cmd.current_dir(&dir).env("ORCAFORGE_PORT", PORT.to_string());
+    cmd.current_dir(&dir).env("ORCAFORGE_PORT", port().to_string());
     if let Ok(me) = std::env::current_exe() {
         // per l'avvio con Windows della modalità server
         cmd.env("ORCAFORGE_SHELL_EXE", me);
@@ -159,7 +162,17 @@ fn system_is_italian() -> bool {
     (unsafe { GetUserDefaultUILanguage() } & 0x3ff) == 0x10
 }
 
-#[cfg(not(windows))]
+/// Sul Mac un'app aperta dal Finder non ha LANG: si chiede al sistema.
+#[cfg(target_os = "macos")]
+fn system_is_italian() -> bool {
+    Command::new("defaults")
+        .args(["read", "-g", "AppleLocale"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().starts_with("it"))
+        .unwrap_or(false)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn system_is_italian() -> bool {
     std::env::var("LANG").map(|l| l.starts_with("it")).unwrap_or(true)
 }
@@ -359,7 +372,42 @@ fn run_update(app: tauri::AppHandle, ask: bool, tell: bool) {
             },
             it,
         );
+        return;
     }
+    // su Windows ci pensa l'installatore a riaprire FabCompass; su Mac e
+    // Linux il programma e' gia' stato sostituito e tocca a noi
+    #[cfg(not(windows))]
+    app.restart();
+}
+
+/// Sul Mac la finestra ignora i pulsanti «Scarica» se nessuno se ne occupa:
+/// il file va in Download e il Finder si apre con il file selezionato.
+/// (tauri.macos.conf.json ha "create": false per questa finestra)
+#[cfg(target_os = "macos")]
+fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::webview::DownloadEvent;
+    let Some(conf) = app.config().app.windows.first().cloned() else { return Ok(()) };
+    let last: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+    tauri::WebviewWindowBuilder::from_config(app, &conf)?
+        .on_download(move |_w, ev| {
+            match ev {
+                DownloadEvent::Requested { destination, .. } => {
+                    if let Ok(mut l) = last.lock() {
+                        *l = Some(destination.clone());
+                    }
+                }
+                DownloadEvent::Finished { success, .. } => {
+                    let path = last.lock().ok().and_then(|mut l| l.take());
+                    if let (true, Some(p)) = (success, path) {
+                        let _ = Command::new("open").arg("-R").arg(p).spawn();
+                    }
+                }
+                _ => {}
+            }
+            true
+        })
+        .build()?;
+    Ok(())
 }
 
 /// Mostra la finestra. La pagina si carica quando il motore risponde; se c'è
@@ -369,15 +417,15 @@ fn open_page(app: &tauri::AppHandle, path: Option<&'static str>) {
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();
-    let loaded = w.url().map(|u| u.port() == Some(PORT)).unwrap_or(false);
+    let loaded = w.url().map(|u| u.port() == Some(port())).unwrap_or(false);
     if loaded && path.is_none() {
         return;
     }
     std::thread::spawn(move || {
         let t0 = Instant::now();
-        while t0.elapsed() < Duration::from_secs(90) {
+        while t0.elapsed() < Duration::from_secs(180) {
             if engine_alive() {
-                let url = format!("http://127.0.0.1:{PORT}/{}", path.unwrap_or(""));
+                let url = format!("http://127.0.0.1:{}/{}", port(), path.unwrap_or(""));
                 if let Ok(u) = tauri::Url::parse(&url) {
                     let _ = w.navigate(u);
                 }
@@ -401,6 +449,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![ping])
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(target_os = "macos")]
+            main_window(&handle)?;
             match start_engine(&handle) {
                 Ok(child) => *app.state::<Engine>().0.lock().unwrap() = child,
                 Err(e) => eprintln!("FabCompass: {e}"),

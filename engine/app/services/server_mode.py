@@ -109,6 +109,9 @@ def tailscale_exe() -> Optional[str]:
     found = shutil.which("tailscale")
     if found:
         return found
+    mac = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+    if sys.platform == "darwin" and mac.is_file():
+        return str(mac)
     for base in (os.environ.get("ProgramFiles"), r"C:\Program Files"):
         p = Path(base) / "Tailscale" / "tailscale.exe" if base else None
         if p and p.is_file():

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ask } from "../../ask";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type Scan } from "../../api/client";
@@ -372,7 +373,7 @@ function ScanCard({ s, open, phone, onToggle, onChange, onGone }: { s: Scan; ope
   const step = STEPS.findIndex(([k]) => k === s.step);
   const live = s.state === "running" || s.state === "waiting";
   async function remove() {
-    if (!window.confirm(live ? t("Fermo e cancello «{{n}}»?", { n: s.name }) : t("Cancello «{{n}}»?", { n: s.name }))) return;
+    if (!(await ask(live ? t("Fermo e cancello «{{n}}»?", { n: s.name }) : t("Cancello «{{n}}»?", { n: s.name })))) return;
     try {
       await api.scanDelete(s.id);
       onGone();

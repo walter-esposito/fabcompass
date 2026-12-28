@@ -142,6 +142,8 @@ def blocked(model: str) -> "str | None":
     """Perché su questo sistema non può funzionare (prima di scaricare)."""
     import platform
     import sys
+    if sys.platform == "darwin" and model in ("scan3d", "imagegen") and platform.machine() != "arm64":
+        return "Su questo Mac non può funzionare: serve un Mac con chip Apple (M1 o successivo)."
     if model == "scan3d" and sys.platform.startswith("linux"):
         name, ver = platform.libc_ver()
         nums = [int(x) for x in ver.split(".")[:2] if x.isdigit()]

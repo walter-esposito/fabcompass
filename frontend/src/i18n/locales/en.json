@@ -8785,5 +8785,12 @@
   "Ore della macchina": "Machine hours",
   "Se sai quante ore ha già lavorato, scrivile qui: FabCompass continua da lì.": "If you know how many hours it has already worked, type them here: FabCompass carries on from there.",
   "Ore di lavoro": "Working hours",
-  "Quando è finita, tocca l'ingranaggio accanto alla stampante: scegli il pezzo venuto meglio e il valore resta salvato.": "When it is finished, tap the gear next to the printer: choose the piece that came out best and the value stays saved."
+  "Quando è finita, tocca l'ingranaggio accanto alla stampante: scegli il pezzo venuto meglio e il valore resta salvato.": "When it is finished, tap the gear next to the printer: choose the piece that came out best and the value stays saved.",
+  "Il Mac non voleva aprire FabCompass?": "Did your Mac refuse to open FabCompass?",
+  "È normale per i programmi senza la firma a pagamento di Apple. FabCompass è open source: il codice è pubblico. Per aprirlo avevi premuto «Apri comunque» in Impostazioni di Sistema → Privacy e sicurezza.": "That's normal for programs without Apple's paid signature. FabCompass is open source: the code is public. To open it you pressed “Open Anyway” in System Settings → Privacy & Security.",
+  "Il Mac chiede il permesso per la rete locale?": "Is your Mac asking for local network permission?",
+  "Rispondi «Consenti»: serve a trovare e controllare le stampanti e il laser in rete. Se avevi detto di no, lo cambi in Impostazioni di Sistema → Privacy e sicurezza → Rete locale.": "Answer “Allow”: it is needed to find and control printers and lasers on the network. If you said no, change it in System Settings → Privacy & Security → Local Network.",
+  "Scarica il file per Mac (.dmg), aprilo e trascina OrcaSlicer nella cartella Applicazioni. Poi aprilo una volta.": "Download the Mac file (.dmg), open it and drag OrcaSlicer into the Applications folder. Then open it once.",
+  "Scarica la versione per macOS e trascina OpenSCAD nella cartella Applicazioni. Poi aprilo una volta.": "Download the macOS version and drag OpenSCAD into the Applications folder. Then open it once.",
+  "Su questo Mac non può funzionare: serve un Mac con chip Apple (M1 o successivo).": "It can't work on this Mac: a Mac with an Apple chip (M1 or later) is needed."
 }

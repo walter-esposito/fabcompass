@@ -21,13 +21,13 @@
   <div>
     <div class="ring" aria-hidden="true"></div>
     <h1>FabCompass si sta avviando…</h1>
-    <p>La prima volta ci vuole qualche secondo in più. Se Windows chiede il permesso per la rete, rispondi «Consenti»: serve a trovare le tue macchine.</p>
-    <p id="err">Il motore di FabCompass non è partito. Chiudi e riapri FabCompass; se succede ancora, il registro è in %USERPROFILE%\.orcaforge\logs\engine.log.</p>
+    <p>La prima volta può volerci anche un minuto o due. Se il computer chiede il permesso per la rete, rispondi «Consenti»: serve a trovare le tue macchine.</p>
+    <p id="err">Il motore di FabCompass non è partito. Chiudi e riapri FabCompass; se succede ancora, il registro è nella tua cartella personale, in .orcaforge/logs/engine.log.</p>
   </div>
   <script>
     // la finestra Tauri porta qui la pagina vera quando il motore risponde;
-    // se dopo 90 secondi siamo ancora qui, lo diciamo
-    setTimeout(function () { document.getElementById("err").style.display = "block"; }, 90000);
+    // se dopo 3 minuti siamo ancora qui, lo diciamo
+    setTimeout(function () { document.getElementById("err").style.display = "block"; }, 180000);
   </script>
 </body>
 </html>

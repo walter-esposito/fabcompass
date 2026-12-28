@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ask } from "../../ask";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type Overview, type OverviewMachine } from "../../api/client";
@@ -97,11 +98,11 @@ function Controls({ m, refresh }: { m: OverviewMachine; refresh: () => void }) {
   async function run(cmd: Cmd) {
     if (
       cmd === "stop" &&
-      !window.confirm(
+      !(await ask(
         m.process === "fdm"
           ? t("Fermare la stampa?\n\nLa stampa viene annullata e non si può riprendere: la testina si alza e i riscaldatori si spengono.")
           : t("Fermare il lavoro?\n\nIl lavoro si interrompe e non si può riprendere dallo stesso punto."),
-      )
+      ))
     )
       return;
     setBusy(cmd);

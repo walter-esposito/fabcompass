@@ -1,5 +1,5 @@
 # Installatori di FabCompass: Windows (beta, 2026-11-30) e Linux (AppImage e
-# .deb, dal 2026-12-20).
+# .deb, dal 2026-12-20) e Mac con chip Apple (.dmg, dal 2026-12-28).
 # Parte a mano (Actions → «Installatore beta» → Run workflow) o con un tag
 # v0.1.0-beta…: in quel caso crea anche una release in BOZZA da controllare
 # prima di pubblicarla. Stessi passi di scripts/build-beta.ps1.
@@ -14,6 +14,12 @@ name: Installatore beta
 
 on:
   workflow_dispatch:
+    inputs:
+      solo:
+        description: "Cosa costruire (le prove del Mac senza rifare tutto)"
+        type: choice
+        options: [tutto, mac]
+        default: tutto
   push:
     tags: ["v*"]
 
@@ -22,6 +28,7 @@ permissions:
 
 jobs:
   windows:
+    if: ${{ inputs.solo != 'mac' }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -92,6 +99,7 @@ jobs:
             frontend/src-tauri/target/release/bundle/nsis/*.exe.sig
 
   linux:
+    if: ${{ inputs.solo != 'mac' }}
     # AppImage (si aggiorna da solo) e .deb (Debian, Ubuntu, Mint). Ubuntu
     # 22.04: le librerie di sistema piu' vecchie, cosi' gira anche sulle
     # distribuzioni di qualche anno fa.
@@ -172,11 +180,163 @@ jobs:
             frontend/src-tauri/target/release/bundle/appimage/*.AppImage.sig
             frontend/src-tauri/target/release/bundle/deb/*.deb
 
+  mac:
+    # Solo chip Apple (M1 e successivi), macOS 14+: onnxruntime e PyAV non
+    # escono piu' per i Mac Intel. Firma "ad hoc" (niente abbonamento Apple):
+    # la prima volta si apre da Impostazioni -> Privacy e sicurezza.
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: Pagina (frontend/dist)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Motore (PyInstaller)
+        working-directory: engine
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "pyinstaller>=6.10"
+          python -c "import manifold3d as m; m.CrossSection([[(0,0),(1,0),(0,1)]], m.FillRule.EvenOdd); print('manifold3d ok')"
+          python -m PyInstaller orcaforge-engine.spec --noconfirm
+
+      - name: Installatore (Tauri, .dmg, firmato per gli aggiornamenti)
+        working-directory: frontend
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npx tauri build
+          v=$(python -c "import json; print(json.load(open('src-tauri/tauri.conf.json', encoding='utf-8'))['version'])")
+          cd src-tauri/target/release/bundle
+          ls -la dmg macos
+          mv macos/FabCompass.app.tar.gz "macos/FabCompass_${v}_aarch64.app.tar.gz"
+          mv macos/FabCompass.app.tar.gz.sig "macos/FabCompass_${v}_aarch64.app.tar.gz.sig"
+
+      - name: Installo dal .dmg e apro FabCompass
+        run: |
+          mkdir -p prova
+          hdiutil attach -nobrowse -mountpoint /tmp/fc frontend/src-tauri/target/release/bundle/dmg/*.dmg
+          ls -la /tmp/fc
+          ditto /tmp/fc/FabCompass.app /Applications/FabCompass.app
+          hdiutil detach /tmp/fc
+          du -sh /Applications/FabCompass.app
+          codesign --verify --deep --strict --verbose=2 /Applications/FabCompass.app
+          plutil -p /Applications/FabCompass.app/Contents/Info.plist
+          open /Applications/FabCompass.app
+          ok=""
+          for i in $(seq 1 90); do
+            sleep 2
+            if curl -sf http://127.0.0.1:8000/health | grep -q '"ok": *true'; then ok=1; echo "motore pronto dopo $((i*2)) s"; break; fi
+          done
+          tail -20 ~/.orcaforge/logs/engine.log || true
+          [ -n "$ok" ] || { screencapture -x prova/errore.png; echo "il motore non risponde su /health"; exit 1; }
+          curl -sf http://127.0.0.1:8000/fdm | grep -q '<div id="root">' || { echo "il motore non serve la pagina"; exit 1; }
+          curl -sf http://127.0.0.1:8000/health/video | grep -q '"ok": *true' || { echo "niente video MP4 (PyAV/FFmpeg)"; exit 1; }
+          curl -sf http://127.0.0.1:8000/api/setup
+          sleep 12
+          screencapture -x prova/finestra.png || true
+          osascript -e 'tell application "FabCompass" to quit' || pkill -x orcaforge
+          sleep 6
+          if pgrep -fl orcaforge-engine; then echo "il motore e' rimasto acceso dopo la chiusura"; exit 1; fi
+          echo "chiusura pulita"
+
+      - name: Conferme e scaricamenti nella finestra
+        run: |
+          python scripts/prova_finestra.py 8000 > prova/esito.txt &
+          sleep 2
+          open /Applications/FabCompass.app
+          for i in $(seq 1 30); do sleep 2; grep -q ESITO prova/esito.txt && break; done
+          cat prova/esito.txt
+          ls -la ~/Downloads
+          screencapture -x prova/scarica.png || true
+          pkill -x orcaforge || true
+          pkill -f prova_finestra.py || true
+          grep -q '"dialog": true' prova/esito.txt
+          test -f ~/Downloads/fabcompass-prova-blob.txt
+          test -f ~/Downloads/fabcompass-prova-link.txt
+
+      - name: Come lo vede un Mac che lo ha scaricato (solo informazione)
+        continue-on-error: true
+        run: |
+          xattr -r -w com.apple.quarantine "01c1;$(printf %x $(date +%s));Safari;" /Applications/FabCompass.app
+          spctl -a -vv /Applications/FabCompass.app || true
+          open /Applications/FabCompass.app || true
+          for i in $(seq 1 60); do sleep 2; curl -sf http://127.0.0.1:8000/health >/dev/null && { echo "aperto dopo $((i*2)) s"; break; }; done
+          screencapture -x prova/scaricato.png || true
+          pkill -x orcaforge || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prova-mac
+          path: prova/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            frontend/src-tauri/target/release/bundle/dmg/*.dmg
+            frontend/src-tauri/target/release/bundle/macos/*.app.tar.gz
+            frontend/src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+
+  mac-test:
+    # Le prove automatiche del motore su un Mac vero, con OrcaSlicer installato
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+
+      - name: Programmi
+        run: |
+          brew install --cask orcaslicer
+          ls /Applications /Applications/OrcaSlicer.app/Contents/MacOS /Applications/OrcaSlicer.app/Contents/Resources | head -60
+          pip install -r engine/requirements.txt pytest pytest-asyncio
+
+      - name: Prove
+        working-directory: engine
+        env:
+          ORCASLICER_PATH: /Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer
+        run: |
+          python -c "from app.main import setup_status; print(setup_status())"
+          python -m pytest -q -p no:cacheprovider $(ls tests/test_*.py | awk "NR%3==${{ matrix.parte }}") 2>&1 | tail -60
+
   release:
     # latest.json con le piattaforme riuscite e release in bozza, tutto in un
     # solo passo (piu' job che caricano sulla stessa bozza ne creano due).
-    # Se Linux fallisce si pubblica lo stesso Windows.
-    needs: [windows, linux]
+    # Se Linux o il Mac falliscono si pubblica lo stesso Windows.
+    needs: [windows, linux, mac]
     if: ${{ always() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -214,6 +374,11 @@ jobs:
               plat["linux-x86_64"] = l
           else:
               print("::warning::niente AppImage: l'aggiornamento automatico c'e' solo per Windows")
+          m = entry("out/mac/macos/*.app.tar.gz")
+          if m:
+              plat["darwin-aarch64"] = m
+          else:
+              print("::warning::niente Mac in questa versione")
           # novita' della versione (frontend/src/novita.json, italiano e inglese)
           notes = f"FabCompass {v}"
           nov = json.load(open("frontend/src/novita.json", encoding="utf-8"))
@@ -248,4 +413,7 @@ jobs:
             out/linux/appimage/*.AppImage
             out/linux/appimage/*.AppImage.sig
             out/linux/deb/*.deb
+            out/mac/dmg/*.dmg
+            out/mac/macos/*.app.tar.gz
+            out/mac/macos/*.app.tar.gz.sig
             out/latest.json

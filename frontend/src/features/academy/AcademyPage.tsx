@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ask } from "../../ask";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -298,7 +299,7 @@ export default function AcademyPage() {
         <button
           className="btn btn-danger"
           onClick={() => {
-            if (window.confirm(t("Azzerare tutti i progressi dell'Accademia?"))) setProgress({});
+            void ask(t("Azzerare tutti i progressi dell'Accademia?")).then((ok) => ok && setProgress({}));
           }}
         >
           {t("Azzera i progressi")}

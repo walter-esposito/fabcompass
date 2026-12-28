@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ask } from "../ask";
 import { useTranslation } from "react-i18next";
 import { api, type GrblCheck, type GrblInfo, type GrblPort, type GrblRead } from "../api/client";
 import { readinessChanged } from "./Readiness";
@@ -80,11 +81,11 @@ export default function GrblSetup({ machineId, compact = false }: { machineId: s
     }
   }
 
-  function fix(c: GrblCheck) {
+  async function fix(c: GrblCheck) {
     const f = c.fix;
     if (!f) return;
     if (f.kind === "machine") {
-      const ok = window.confirm(
+      const ok = await ask(
         t("FabCompass scrive ${{k}}={{v}} nella memoria della macchina. Si può sempre rimettere com'era (${{k}}={{old}}). Procedo?", {
           k: f.key,
           v: f.value,

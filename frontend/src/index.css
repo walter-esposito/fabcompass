@@ -2841,3 +2841,20 @@ input[type="range"] { accent-color: var(--accent); padding: 0; border: 0; backgr
 /* novità dopo l'aggiornamento (2026-12-13) */
 .whatsnew ul { margin: 0.6rem 0 1rem; padding-left: 1.2rem; }
 .whatsnew li { margin: 0.35rem 0; line-height: 1.45; }
+
+/* «Sicuro?» (ask.ts) */
+dialog.ask {
+  width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 20px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+}
+dialog.ask::backdrop { background: rgba(0, 0, 0, 0.6); }
+.ask p { margin: 0 0 12px; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.ask-title { font-weight: 700; font-size: 1.1rem; }
+.ask-row { display: flex; gap: 10px; margin-top: 18px; }
+.ask-row .btn { flex: 1; min-height: 44px; justify-content: center; }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ask } from "../ask";
 import { createPortal } from "react-dom";
 import GrblLive from "./GrblLive";
 import { useTranslation } from "react-i18next";
@@ -77,7 +78,7 @@ function PrintControls({ machineId, status }: { machineId: string; status: Print
     if (busy) return;
     if (
       kind === "cancel" &&
-      !window.confirm(t("Fermare la stampa?\n\nLa stampa viene annullata e non si può riprendere: la testina si alza e i riscaldatori si spengono."))
+      !(await ask(t("Fermare la stampa?\n\nLa stampa viene annullata e non si può riprendere: la testina si alza e i riscaldatori si spengono.")))
     )
       return;
     setBusy(kind);
@@ -258,9 +259,9 @@ export default function SendPanel({
   async function startPrint(remote: string) {
     if (starting) return;
     if (
-      !window.confirm(
+      !(await ask(
         t('Avviare la stampa di "{{remote}}"?\n\nPrima controlla che il piatto sia pulito e vuoto e che il filamento giusto sia caricato.', { remote }),
-      )
+      ))
     )
       return;
     setStarting(true);

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ask } from "../ask";
 import { useTranslation } from "react-i18next";
 import { api, type LocalMapsState, type MapRegion } from "../api/client";
 
@@ -93,7 +94,7 @@ export default function LocalMapsPanel() {
   }
 
   async function remove(id: string, mb: number) {
-    if (!window.confirm(t("Tolgo questa mappa? Libera {{mb}} MB; potrai riscaricarla quando vuoi.", { mb }))) return;
+    if (!(await ask(t("Tolgo questa mappa? Libera {{mb}} MB; potrai riscaricarla quando vuoi.", { mb })))) return;
     try {
       setSt(await api.localMapRemove(id));
     } catch (e) {

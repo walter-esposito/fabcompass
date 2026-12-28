@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ask } from "../../ask";
 import { useTranslation } from "react-i18next";
 import { api, type Z1FileEntry, type Z1Play, type Z1Transfer } from "../../api/client";
 import type { Job } from "../../types";
@@ -159,7 +160,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
   }
 
   async function start(fn: () => Promise<Z1Transfer>, name: string) {
-    if (existing(name) && !window.confirm(t("Nella macchina c'è già «{{name}}». Sostituirlo?", { name }))) return;
+    if (existing(name) && !(await ask(t("Nella macchina c'è già «{{name}}». Sostituirlo?", { name })))) return;
     setError("");
     setNotice("");
     try {
@@ -180,7 +181,7 @@ export default function Z1Files({ machineId }: { machineId: string }) {
     const msg = ours
       ? t("Eliminare «{{name}}» dalla memoria della macchina?", { name: e.name })
       : t("«{{name}}» non è stato mandato da FabCompass: potrebbe servire alla macchina o a Makera Studio (esempi, posizioni). Eliminarlo comunque?", { name: e.name });
-    if (!window.confirm(msg)) return;
+    if (!(await ask(msg))) return;
     setError("");
     setNotice("");
     try {

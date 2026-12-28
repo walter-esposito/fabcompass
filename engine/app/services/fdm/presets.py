@@ -45,8 +45,12 @@ def resources_dir(exe: Optional[str]) -> Optional[Path]:
     """resources/profiles accanto all'eseguibile di OrcaSlicer."""
     if not exe:
         return None
-    d = Path(exe).resolve().parent / "resources" / "profiles"
-    return d if d.is_dir() else None
+    here = Path(exe).resolve().parent
+    # sul Mac: OrcaSlicer.app/Contents/MacOS/OrcaSlicer e Contents/Resources
+    for d in (here / "resources" / "profiles", here.parent / "Resources" / "profiles"):
+        if d.is_dir():
+            return d
+    return None
 
 
 def packaged_profiles(exe: Optional[str]) -> bool:

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ask } from "../../ask";
 import { Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api, type InventoryCategory, type InventoryItem } from "../../api/client";
@@ -352,7 +353,7 @@ function InventoryRow({
   };
 
   async function del() {
-    if (!confirm(t('Eliminare "{{name}}"?', { name: item.name }))) return;
+    if (!(await ask(t('Eliminare "{{name}}"?', { name: item.name })))) return;
     setBusy(true);
     try {
       await api.deleteInventory(category, item.id);

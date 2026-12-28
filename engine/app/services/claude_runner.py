@@ -87,7 +87,15 @@ def find_claude() -> Optional[str]:
 
 def logged_in() -> bool:
     """Indizio (non garanzia): Claude Code ha già salvato l'accesso."""
-    return (Path.home() / ".claude" / ".credentials.json").exists()
+    if (Path.home() / ".claude" / ".credentials.json").exists():
+        return True
+    if sys.platform != "darwin":
+        return False
+    # sul Mac l'accesso sta nel Portachiavi: resta il nome dell'account qui
+    try:
+        return '"oauthAccount"' in (Path.home() / ".claude.json").read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
 
 
 def _allowed(engine_url: str, area: str = "fdm") -> str:
