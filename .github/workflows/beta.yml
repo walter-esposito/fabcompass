@@ -328,6 +328,12 @@ jobs:
           pip install -r engine/requirements.txt pytest pytest-asyncio
           (cd engine && python scripts/orca_profiles_bundle.py)
 
+      - uses: actions/upload-artifact@v4
+        if: matrix.parte == 0
+        with:
+          name: profili
+          path: engine/orca_profiles
+
       - name: Prove
         working-directory: engine
         shell: bash          # con pipefail: «tail» non nasconde gli errori

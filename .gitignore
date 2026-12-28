@@ -13,6 +13,7 @@ engine/.venv/
 
 # build della beta (PyInstaller, Tauri)
 engine/build/
+engine/orca_profiles/
 frontend/src-tauri/target/
 frontend/src-tauri/gen/
 release/
