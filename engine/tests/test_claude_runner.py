@@ -67,7 +67,7 @@ def _wait(rid):
 
 
 def test_passi_leggibili_e_lavoro_riconosciuto(fake):
-    r = CR.start("Fammi una vite M8", fake, "http://127.0.0.1:8000", None, r"C:\OpenSCAD\openscad.com")
+    r = CR.start("Fammi una vite M8", fake, "http://127.0.0.1:8000", None, str(fake / "OpenSCAD" / "openscad"))
     r = _wait(r["id"])
     assert r["phase"] == "done" and r["jobs"] == ["deadbeef"] and r["cost"] == 0.12
     assert r["session"].startswith("abcd1234")
@@ -88,7 +88,7 @@ def test_passi_leggibili_e_lavoro_riconosciuto(fake):
     assert cmd[cmd.index("--permission-mode") + 1] == "acceptEdits"
     assert "PowerShell" in cmd[cmd.index("--disallowedTools") + 1]
     assert "Bash(curl -s http://127.0.0.1:8000/api/fdm/jobs/*)" in allowed
-    assert FakeProc.seen["env"]["PATH"].startswith(r"C:\OpenSCAD")
+    assert FakeProc.seen["env"]["PATH"].startswith(str(fake / "OpenSCAD"))
     assert FakeProc.seen["cwd"] == str(fake)
 
 
@@ -220,6 +220,7 @@ def test_open_url_solo_http_e_dalla_pagina(monkeypatch):
     assert c.get("/health").json()["desktop"] is False
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="registro di Windows")
 def test_programma_installato_con_fabcompass_aperto(monkeypatch, tmp_path):
     """Il PATH nuovo sta nel registro, non nel processo gia' avviato."""
     import os

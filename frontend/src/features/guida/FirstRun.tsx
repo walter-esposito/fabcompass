@@ -87,7 +87,7 @@ export default function FirstRun() {
 
   if (!open) return null;
 
-  const mac = st?.platform === "darwin";
+  const mac = st ? st.platform === "darwin" : /Mac/.test(navigator.userAgent);
   const tools: Tool[] = st
     ? [
         {

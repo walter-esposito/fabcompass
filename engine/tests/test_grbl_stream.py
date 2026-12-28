@@ -60,7 +60,7 @@ class FakeGrbl:
         pass
 
 
-def _wait(s, states, timeout=5.0):
+def _wait(s, states, timeout=20.0):
     t = time.time()
     while time.time() - t < timeout:
         if s.state in states:

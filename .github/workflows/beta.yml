@@ -64,6 +64,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt "pyinstaller>=6.10"
           python -c "import manifold3d as m; m.CrossSection([[(0,0),(1,0),(0,1)]], m.FillRule.EvenOdd); print('manifold3d ok')"
+          python scripts/orca_profiles_bundle.py
           python -m PyInstaller orcaforge-engine.spec --noconfirm
 
       - name: Il motore parte da solo?
@@ -144,6 +145,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt "pyinstaller>=6.10"
           python -c "import manifold3d as m; m.CrossSection([[(0,0),(1,0),(0,1)]], m.FillRule.EvenOdd); print('manifold3d ok')"
+          python scripts/orca_profiles_bundle.py
           python -m PyInstaller orcaforge-engine.spec --noconfirm
 
       - name: Il motore parte da solo?
@@ -219,6 +221,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt "pyinstaller>=6.10"
           python -c "import manifold3d as m; m.CrossSection([[(0,0),(1,0),(0,1)]], m.FillRule.EvenOdd); print('manifold3d ok')"
+          python scripts/orca_profiles_bundle.py
           python -m PyInstaller orcaforge-engine.spec --noconfirm
 
       - name: Installatore (Tauri, .dmg, firmato per gli aggiornamenti)
@@ -323,9 +326,11 @@ jobs:
           brew install --cask orcaslicer
           ls /Applications /Applications/OrcaSlicer.app/Contents/MacOS /Applications/OrcaSlicer.app/Contents/Resources | head -60
           pip install -r engine/requirements.txt pytest pytest-asyncio
+          (cd engine && python scripts/orca_profiles_bundle.py)
 
       - name: Prove
         working-directory: engine
+        shell: bash          # con pipefail: «tail» non nasconde gli errori
         env:
           ORCASLICER_PATH: /Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer
         run: |

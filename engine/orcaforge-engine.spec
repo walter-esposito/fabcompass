@@ -15,9 +15,12 @@ HERE = Path(SPECPATH)
 UI = HERE.parent / "frontend" / "dist"
 if not (UI / "index.html").is_file():
     raise SystemExit("Manca frontend/dist: prima esegui «npm run build» in frontend.")
+if not (HERE / "orca_profiles" / "VERSIONE").is_file():
+    raise SystemExit("Mancano i profili di OrcaSlicer: esegui «python scripts/orca_profiles_bundle.py» in engine.")
 
 datas = [
     (str(HERE / "profiles"), "profiles"),
+    (str(HERE / "orca_profiles"), "orca_profiles"),
     (str(HERE / "app" / "services" / "fdm" / "fonts"), "app/services/fdm/fonts"),
     (str(HERE / "app" / "services" / "fdm" / "hair"), "app/services/fdm/hair"),
     (str(HERE / "app" / "services" / "fdm" / "glasses"), "app/services/fdm/glasses"),

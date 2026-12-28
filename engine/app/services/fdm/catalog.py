@@ -58,14 +58,9 @@ def _machines(root: str) -> Dict[str, Dict[str, Dict[str, Any]]]:
     """{vendor: {nome preset: dict}} dei soli preset macchina."""
     out: Dict[str, Dict[str, Dict[str, Any]]] = {}
     for vdir in sorted(Path(root).iterdir()):
-        mdir = vdir / "machine"
-        if not mdir.is_dir():
+        if not vdir.is_dir():
             continue
-        idx: Dict[str, Dict[str, Any]] = {}
-        for f in mdir.rglob("*.json"):
-            d = _read(f)
-            if d and d.get("name"):
-                idx[str(d["name"])] = d
+        idx = {str(d["name"]): d for d in presets.read_presets(vdir / "machine")}
         if idx:
             out[vdir.name] = idx
     return out

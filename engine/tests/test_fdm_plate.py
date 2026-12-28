@@ -12,6 +12,7 @@ import trimesh
 from fastapi.testclient import TestClient
 
 from app import main
+from app.services import openscad
 from app.services.fdm import color_export as CE
 from app.services.fdm import plate as P
 
@@ -154,6 +155,7 @@ def _upload(client, w=20, d=10, h=5, name="scatola.stl"):
     return r.json()
 
 
+@pytest.mark.skipif(not openscad.find(), reason="serve OpenSCAD")
 def test_api_upload_anteprima_e_modello(client):
     up = _upload(client)
     assert re.fullmatch(r"[0-9a-f]{16}\.stl", up["file_id"]) and up["width_mm"] == 20

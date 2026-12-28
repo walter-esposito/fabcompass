@@ -7,6 +7,8 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROFILES_DIR = BASE_DIR / "profiles"
+# Profili ufficiali di OrcaSlicer inclusi nell'installatore (fdm/presets.py)
+ORCA_PROFILES_DIR = BASE_DIR / "orca_profiles"
 
 DATA_DIR = Path.home() / ".orcaforge"
 DESIGNS_DIR = DATA_DIR / "designs"

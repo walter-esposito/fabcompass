@@ -16,6 +16,7 @@ Pop-Location
 if (-not $SkipEngine) {
   Write-Host "== 2/3 Motore (PyInstaller)"
   Push-Location "$root\engine"
+  if (-not (Test-Path orca_profiles\VERSIONE)) { & .\.venv\Scripts\python.exe scripts\orca_profiles_bundle.py }
   & .\.venv\Scripts\python.exe -m PyInstaller orcaforge-engine.spec --noconfirm
   if ($LASTEXITCODE) { throw "PyInstaller fallito" }
   Pop-Location

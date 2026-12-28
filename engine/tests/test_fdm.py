@@ -322,8 +322,14 @@ G1 X4
 # Ricerca OrcaSlicer e template CLI
 # ---------------------------------------------------------------------------
 
-def test_find_slicer_missing(monkeypatch, tmp_path):
+def _no_slicer(monkeypatch):
+    """Nessuno slicer, nemmeno quello vero in Applicazioni (Mac)."""
     monkeypatch.delenv("ORCASLICER_PATH", raising=False)
+    monkeypatch.setattr(slicer, "_mac_candidates", lambda *a: [])
+
+
+def test_find_slicer_missing(monkeypatch, tmp_path):
+    _no_slicer(monkeypatch)
     machine = _machine(slicer={"executable": "FabCompass-Slicer-NonEsistente",
                                "env": "ORCASLICER_PATH",
                                "search_paths": [str(tmp_path / "nessuno")]})
@@ -350,7 +356,7 @@ def test_find_slicer_env_points_to_exe(monkeypatch, tmp_path):
 
 def test_run_slicer_missing_raises(monkeypatch, tmp_path):
     """Slicer assente -> FdmSlicerError col messaggio standard (mai 500)."""
-    monkeypatch.delenv("ORCASLICER_PATH", raising=False)
+    _no_slicer(monkeypatch)
     machine = _machine(slicer={"executable": "FabCompass-Slicer-NonEsistente",
                                "search_paths": [str(tmp_path)]})
     with pytest.raises(FdmSlicerError, match="OrcaSlicer non trovato"):

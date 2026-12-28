@@ -26,7 +26,9 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+from ... import config
 
 # Libreria filamenti generici di OrcaSlicer: alcuni preset dei vendor
 # ereditano da qui (es. "Generic PLA @base").
@@ -41,7 +43,7 @@ class PresetError(Exception):
     pass
 
 
-def resources_dir(exe: Optional[str]) -> Optional[Path]:
+def _own_dir(exe: Optional[str]) -> Optional[Path]:
     """resources/profiles accanto all'eseguibile di OrcaSlicer."""
     if not exe:
         return None
@@ -53,11 +55,43 @@ def resources_dir(exe: Optional[str]) -> Optional[Path]:
     return None
 
 
+def resources_dir(exe: Optional[str]) -> Optional[Path]:
+    """Cartella da cui leggere i preset. OrcaSlicer 2.5+ ha solo i .opc,
+    che non sappiamo leggere: allora valgono i profili ufficiali messi
+    nell'installatore (scripts/orca_profiles_bundle.py)."""
+    d = _own_dir(exe)
+    if d and any(d.glob("*.opc")) and not any(d.glob("*/machine")) and (config.ORCA_PROFILES_DIR / "VERSIONE").is_file():
+        return config.ORCA_PROFILES_DIR
+    return d
+
+
+def read_presets(folder: Path) -> Iterator[Dict[str, Any]]:
+    """I preset di <vendor>/<tipo>: un file ciascuno (OrcaSlicer) oppure
+    tutti insieme in <vendor>/<tipo>.tutti.json (quelli inclusi)."""
+    whole = folder.with_name(folder.name + ".tutti.json")
+    try:
+        if whole.is_file():
+            items = json.loads(whole.read_text(encoding="utf-8"))
+            yield from (d for d in items if isinstance(d, dict) and d.get("name"))
+            return
+    except (OSError, ValueError):
+        return
+    if not folder.is_dir():
+        return
+    for f in folder.rglob("*.json"):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict) and d.get("name"):
+            yield d
+
+
 def packaged_profiles(exe: Optional[str]) -> bool:
     """OrcaSlicer 2.5+: i profili di sistema sono impacchettati in
     <vendor>.opc (formato binario, PR 14217) e la CLI si comporta in modo
     diverso (vedi slicer._adapt_for_cli_25)."""
-    root = resources_dir(exe)
+    root = _own_dir(exe)
     return bool(root) and any(root.glob("*.opc"))
 
 
@@ -66,16 +100,8 @@ def _index(root: str, vendor: str) -> Dict[Tuple[str, str], Dict[str, Any]]:
     idx: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for v in (*_SHARED_VENDORS, vendor):  # il vendor vince sui nomi uguali
         for kind in _KINDS:
-            base = Path(root) / v / kind
-            if not base.is_dir():
-                continue
-            for f in base.rglob("*.json"):
-                try:
-                    d = json.loads(f.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    continue
-                if isinstance(d, dict) and d.get("name"):
-                    idx[(kind, str(d["name"]))] = d
+            for d in read_presets(Path(root) / v / kind):
+                idx[(kind, str(d["name"]))] = d
     return idx
 
 
@@ -93,8 +119,8 @@ def flatten(root: Path, vendor: str, kind: str, name: str) -> Dict[str, Any]:
         if d is None:
             if not idx and any(Path(root).glob("*.opc")):
                 raise PresetError(
-                    "OrcaSlicer 2.5+ ha i profili solo in formato .opc: aggiungi i JSON con "
-                    "engine/scripts/orca_profiles_json.py <cartella OrcaSlicer> <versione>")
+                    "Mancano i profili delle stampanti: reinstalla FabCompass. (Se lo avvii dal codice: "
+                    "python scripts/orca_profiles_bundle.py nella cartella engine.)")
             raise PresetError(f"profilo {kind} non trovato in OrcaSlicer: {cur}")
         chain.append(d)
         cur = d.get("inherits") or None
