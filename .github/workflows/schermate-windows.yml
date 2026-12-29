@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Lingua italiana
+        if: matrix.os == 'windows-11-arm'
         shell: powershell
         timeout-minutes: 15
         continue-on-error: true
