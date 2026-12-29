@@ -1,0 +1,19 @@
+name: schermate-mac
+on:
+  push:
+    branches: [video-mac]
+permissions:
+  contents: read
+jobs:
+  schermate:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cattura i passi dell'installazione
+        run: bash scripts/schermate_mac.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schermate
+          path: shots/
