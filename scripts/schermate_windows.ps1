@@ -72,5 +72,12 @@ for ($k = 1; $k -le 60; $k++) {
   Via; Start-Sleep 1; Shot ('1{0}-passo' -f [math]::Min($k, 99)); Dump $w; Premi $b; Start-Sleep 4
 }
 Start-Sleep 45; Via; Shot '90-aperto'; Tops
+# Ultima schermata anche con FabCompass in italiano.
+Get-Process orcaforge, FabCompass, orcaforge-engine, wsl -ea 0 | Stop-Process -Force; Start-Sleep 4
+Set-WinUserLanguageList it-IT, en-US -Force; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--lang=it --accept-lang=it-IT'
+Remove-Item "$env:LOCALAPPDATA\com.orcaforge.app" -Recurse -Force -ea 0
+$app = Get-ChildItem "$env:LOCALAPPDATA\FabCompass" -Filter *.exe | Where-Object Name -notmatch 'uninstall' | Select-Object -First 1; $app.FullName
+Start-Process $app.FullName; Start-Sleep 40; Via; Shot '91-aperto-it'; Tops
+foreach ($w in Wins) { if ($w.Current.Name -eq 'FabCompass') { Dump $w | Select-String 'Avanti|Chiudi|Next' } }
 Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -ea 0 | Select-Object FullName
 exit 0
