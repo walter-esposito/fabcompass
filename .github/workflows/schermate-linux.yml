@@ -1,0 +1,30 @@
+name: schermate-linux
+on:
+  push:
+    branches: [video-linux]
+permissions:
+  contents: read
+jobs:
+  schermate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scrivania di Ubuntu in italiano
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends ubuntu-session gnome-shell gnome-shell-extension-ubuntu-dock yaru-theme-gtk yaru-theme-icon yaru-theme-gnome-shell yaru-theme-sound fonts-ubuntu ubuntu-wallpapers nautilus gnome-terminal gnome-settings-daemon at-spi2-core language-pack-it language-pack-gnome-it xvfb xdotool wmctrl imagemagick x11-utils xdg-user-dirs dbus-x11 mesa-utils libgl1-mesa-dri > apt.log 2>&1 || tail -20 apt.log
+          sudo locale-gen it_IT.UTF-8
+      - name: Cattura i passi dell'installazione
+        run: |
+          mkdir -p shots
+          export LANG=it_IT.UTF-8 LANGUAGE=it LC_ALL=it_IT.UTF-8 XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_DESKTOP=ubuntu DESKTOP_SESSION=ubuntu GNOME_SHELL_SESSION_MODE=ubuntu XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share
+          export XDG_RUNTIME_DIR=/tmp/xdg; mkdir -pm700 $XDG_RUNTIME_DIR
+          Xvfb :9 -screen 0 1280x720x24 +extension GLX +extension RANDR >/dev/null 2>&1 &
+          sleep 2; export DISPLAY=:9
+          dbus-run-session -- bash scripts/schermate_linux.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: shots/
