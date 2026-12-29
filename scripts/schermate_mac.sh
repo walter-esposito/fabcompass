@@ -3,7 +3,7 @@
 set -x
 mkdir -p shots; O="$PWD/shots"
 shot(){ screencapture -x "$O/$1.png"; }
-brew install displayplacer >/dev/null 2>&1
+brew install displayplacer cliclick >/dev/null 2>&1
 displayplacer list | head -60
 ID=$(displayplacer list | awk '/Persistent screen id/{print $4;exit}')
 for r in 1440x900 1280x800 1280x720 1344x840; do displayplacer "id:$ID res:$r" && break; done
@@ -12,7 +12,7 @@ sudo defaults write /Library/Preferences/.GlobalPreferences AppleLanguages '("it
 sudo defaults write /Library/Preferences/.GlobalPreferences AppleLocale it_IT
 sudo languagesetup -langspec it
 defaults write com.apple.dock autohide -bool true
-sleep 2; sudo killall cfprefsd; sleep 2
+sleep 2; sudo killall cfprefsd; sleep 2; sudo killall syspolicyd; sleep 2
 killall Finder Dock SystemUIServer ControlCenter CoreServicesUIAgent NotificationCenter; sleep 6
 osascript -e 'tell application "System Events" to tell every desktop to set picture to "/System/Library/Desktop Pictures/Solid Colors/Stone.png"'
 ls "/System/Library/Desktop Pictures/Solid Colors" | head -30
@@ -56,9 +56,9 @@ return "non trovato"
 end run
 A
 osascript /tmp/ac.applescript mostra; sleep 2; shot 09-apri-comunque
-osascript /tmp/ac.applescript premi; sleep 5; shot 10-conferma
-osascript -e 'tell application "System Events" to get {name, role description} of every UI element of window 1 of process "CoreServicesUIAgent"'
-osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click (first button of window 1 whose name is in {"Apri comunque", "Open Anyway"})'
+cliclick m:1000,509 w:500 c:1000,509; sleep 5; shot 10-conferma
+for p in CoreServicesUIAgent "System Settings" SecurityAgent UserNotificationCenter; do osascript -e "tell application \"System Events\" to get entire contents of window 1 of process \"$p\"" 2>&1 | head -c 900; done
+for b in "Apri comunque" "Open Anyway"; do osascript -e "tell application \"System Events\" to tell process \"CoreServicesUIAgent\" to click button \"$b\" of window 1"; done
 sleep 5; shot 11-password
 # Non ho la password di questo Mac usa e getta: chiudo e, solo per l'ultima
 # schermata, tolgo il blocco a mano.
