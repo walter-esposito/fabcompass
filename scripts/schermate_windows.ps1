@@ -80,10 +80,9 @@ $app = Get-ChildItem "$env:LOCALAPPDATA\FabCompass" -Filter *.exe | Where-Object
 Start-Process $app.FullName; Start-Sleep 40
 $fc = Wins | Where-Object { $_.Current.Name -eq 'FabCompass' } | Select-Object -First 1
 [void][U]::SetForegroundWindow([IntPtr]$fc.Current.NativeWindowHandle); Start-Sleep 1
-$cb = $fc.FindAll('Descendants', $all) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ComboBox' }
-$cb | ForEach-Object { "combo [$($_.Current.Name)]" }
-$l = $cb | Where-Object { $_.Current.Name -match 'Language|Lingua' } | Select-Object -First 1
-if ($l) { $l.SetFocus(); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('i'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3 }
+[void][U]::SetCursorPos(400, 102); Start-Sleep -m 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
+foreach ($n in 1..3) { [Windows.Forms.SendKeys]::SendWait('+{TAB}'); Start-Sleep -m 500; [Windows.Forms.SendKeys]::SendWait('i'); Start-Sleep 1; Shot "92-prova-$n" }
+[U]::SetCursorPos(120, 400) | Out-Null; foreach ($n in 1..15) { [U]::mouse_event(0x800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -m 60 }; Start-Sleep 1
 Via; Shot '91-aperto-it'; Tops
 foreach ($w in Wins) { if ($w.Current.Name -eq 'FabCompass') { Dump $w | Select-String 'Avanti|Chiudi|Next' } }
 Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -ea 0 | Select-Object FullName
