@@ -77,7 +77,14 @@ Get-Process orcaforge, FabCompass, orcaforge-engine, wsl -ea 0 | Stop-Process -F
 Set-WinUserLanguageList it-IT, en-US -Force; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--lang=it --accept-lang=it-IT'
 Remove-Item "$env:LOCALAPPDATA\com.orcaforge.app" -Recurse -Force -ea 0
 $app = Get-ChildItem "$env:LOCALAPPDATA\FabCompass" -Filter *.exe | Where-Object Name -notmatch 'uninstall' | Select-Object -First 1; $app.FullName
-Start-Process $app.FullName; Start-Sleep 40; Via; Shot '91-aperto-it'; Tops
+Start-Process $app.FullName; Start-Sleep 40
+$fc = Wins | Where-Object { $_.Current.Name -eq 'FabCompass' } | Select-Object -First 1
+[void][U]::SetForegroundWindow([IntPtr]$fc.Current.NativeWindowHandle); Start-Sleep 1
+$cb = $fc.FindAll('Descendants', $all) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ComboBox' }
+$cb | ForEach-Object { "combo [$($_.Current.Name)]" }
+$l = $cb | Where-Object { $_.Current.Name -match 'Language|Lingua' } | Select-Object -First 1
+if ($l) { $l.SetFocus(); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('i'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3 }
+Via; Shot '91-aperto-it'; Tops
 foreach ($w in Wins) { if ($w.Current.Name -eq 'FabCompass') { Dump $w | Select-String 'Avanti|Chiudi|Next' } }
 Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -ea 0 | Select-Object FullName
 exit 0
