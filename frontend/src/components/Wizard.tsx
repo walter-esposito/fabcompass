@@ -29,6 +29,10 @@ export interface WizardStep {
   help?: ReactNode;
   /** il contenuto ha già il suo riquadro numerato (es. «Stampalo»): niente cornice */
   bare?: boolean;
+  /** passo largo, senza l'anteprima a destra (es. la mappa per scegliere la zona) */
+  wide?: boolean;
+  /** testo del bottone al posto di «Avanti» */
+  nextLabel?: string;
   /** sotto «Avanti» (cose in più, es. stampe già fatte): «Avanti» resta in vista */
   after?: ReactNode;
 }
@@ -45,6 +49,7 @@ export default function Wizard({
   changeNote,
   resetKey,
   goTo,
+  onStep,
 }: {
   steps: WizardStep[];
   /** ultimo passo: anteprima e stampa, oppure invio alla macchina */
@@ -67,6 +72,8 @@ export default function Wizard({
   resetKey?: string | number;
   /** porta a un passo da fuori (indice; steps.length = ultimo passo) */
   goTo?: { step: number; seq: number };
+  /** quale passo si vede (indice; steps.length = ultimo passo) */
+  onStep?: (i: number) => void;
 }) {
   const { t } = useTranslation();
   const [cur, setCur] = useState(0);
@@ -88,6 +95,11 @@ export default function Wizard({
   const okUpTo = (i: number) => steps.slice(0, i).every((s) => s.canNext !== false);
   const reachable = (i: number) => (i === last ? reached || okUpTo(last) : okUpTo(i));
   const shown = Math.min(cur, last);
+  useEffect(() => {
+    onStep?.(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, resetKey]);
+  const side = steps[shown]?.wide ? undefined : aside;
 
   function open(i: number) {
     if (i === last && !reached) {
@@ -116,7 +128,7 @@ export default function Wizard({
           </button>
         )}
         <button type="button" className="btn btn-primary" disabled={blocked} onClick={() => open(i + 1)}>
-          {toFinal ? (reached ? t("Vai a: {{what}}", { what: lower(final.title) }) : finishLabel ?? t("Avanti")) : t("Avanti")}
+          {toFinal ? (reached ? t("Vai a: {{what}}", { what: lower(final.title) }) : finishLabel ?? t("Avanti")) : s.nextLabel ?? t("Avanti")}
         </button>
         {blocked && s.blockedHint && <span className="muted small">{s.blockedHint}</span>}
       </div>
@@ -148,7 +160,7 @@ export default function Wizard({
           </li>
         ))}
       </ol>
-      <div className={aside ? "gen-layout" : "wizard-body"}>
+      <div className={side ? "gen-layout" : "wizard-body"}>
         <div className="gen-controls">
           {steps.map((s, i) => (
             <div key={i} style={i === shown ? undefined : { display: "none" }}>
@@ -185,7 +197,7 @@ export default function Wizard({
             </>
           )}
         </div>
-        {aside}
+        {side}
       </div>
     </div>
   );

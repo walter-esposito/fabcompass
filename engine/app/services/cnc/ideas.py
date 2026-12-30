@@ -1075,7 +1075,7 @@ def build_mappa_c(p: dict, ctx: Ctx) -> Design:
     cv = ctx.canvas(W + 12, W + 12)
     wpx = max(2, int(round(W / cv.cell)))
     n = min(wpx, 500)
-    el, name, notes = maps.terrain(p["place"], km, n, n)
+    el, name, notes = maps.terrain(p["place"], km, n, n, p.get("center", ""))
     ctx.notes += notes
     from scipy import ndimage as ndi
     hgt = (el - el.min()) / max(1e-6, float(el.max() - el.min()))
@@ -1104,6 +1104,7 @@ KINDS["mappa"] = {
             "lo scava nel legno come un plastico. Serve internet.",
     "fields": [
         _f("place", "Luogo (o coordinate)", "text", "Monte Bianco", max=80),
+        _f("center", "Centro della zona", "text", "", max=40, hidden=True),
         _f("size_km", "Lato della zona (km)", "number", 15, min=0.5, max=300, step=0.5),
         _f("width", "Lato della mappa (mm)", "number", 150, min=40, max=500, step=5),
         _f("depth", "Profondità del rilievo (mm)", "number", 8, min=1, max=40, step=0.5),

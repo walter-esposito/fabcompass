@@ -2226,7 +2226,8 @@ export const LESSONS: Lesson[] = [
     minutes: 10,
     goal: "Trasformare un luogo vero in un plastico stampato, scavato con la CNC o in una mappa incisa al laser.",
     learn: [
-      "Scrivi il nome di un luogo o le coordinate: FabCompass lo cerca su OpenStreetMap e scarica le quote del terreno o le strade. Serve internet, e si manda solo il luogo cercato.",
+      "Scrivi il nome di un luogo o le coordinate: FabCompass lo cerca su OpenStreetMap e scarica le quote del terreno o le strade. Serve internet: a OpenStreetMap arrivano solo il luogo cercato e i pezzi di mappa che guardi.",
+      "Prima scegli la zona: trascina il riquadro per spostarlo e gli angoli per cambiarne la grandezza. La parte chiara è quella che finirà nel pezzo. Con «Usa questa zona» parte l'anteprima elaborata, con accanto la zona scelta.",
       "Le montagne vere sono basse rispetto alla loro larghezza: in un plastico di 12 cm per 15 km anche il Monte Bianco sarebbe alto pochi millimetri. Per questo c'è l'«esagerazione»: moltiplica le altezze.",
       "Una zona quasi piatta (una città in pianura) viene liscia anche con l'esagerazione: scegli colline, montagne, isole o vulcani.",
       "Con la CNC le cime restano alla superficie del legno e le valli vengono scavate; al laser invece si incidono le strade, i fiumi e i laghi.",
@@ -2239,13 +2240,20 @@ export const LESSONS: Lesson[] = [
     ],
     tool: { to: "/fdm?tab=retro&idea=mappa", label: "Apri la «Mappa in rilievo»" },
     steps: [
-      "Apri Stampa 3D → Idee da stampare → «Mappa in rilievo» e scrivi una montagna o un'isola che conosci.",
+      "Apri Stampa 3D → Idee da stampare → «Mappa in rilievo», scrivi una montagna o un'isola che conosci e premi «Cerca».",
+      "Sistema il riquadro finché dentro c'è tutto quello che vuoi, poi premi «Usa questa zona».",
       "Prova l'esagerazione a 1 e poi a 3: guarda come cambiano le valli.",
       "Stampa con strati sottili (0,12-0,16 mm); se vuoi, cambia filamento in bianco vicino alle cime.",
       "Con il laser prova «Mappa della città» con il quartiere dove sei cresciuto.",
       "Rifai la mappa del centro della tua città con «Anche gli edifici», zona da 1-1,5 km, e stampa edifici e strade in un altro colore.",
     ],
     quiz: [
+      {
+        q: "Nella mappa un pezzo dell'isola resta fuori dal riquadro. Cosa fai prima di «Usa questa zona»?",
+        options: ["Sposto il riquadro o lo allargo dagli angoli", "Aumento l'esagerazione", "Niente, l'isola intera ci finisce lo stesso"],
+        correct: 0,
+        explain: "Finisce nel pezzo solo quello che sta nella parte chiara: i confini si decidono lì, prima dell'anteprima.",
+      },
       {
         q: "Il plastico della tua città in pianura esce quasi liscio. Perché?",
         options: ["Perché la zona è quasi piatta: meglio colline o montagne", "Perché la stampante è starata", "Perché mancano i supporti"],

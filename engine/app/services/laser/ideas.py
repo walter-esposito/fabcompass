@@ -1339,7 +1339,7 @@ def build_mappa_citta(p: dict, ctx: Ctx) -> R.Program:
     th_h = W * 0.09 if title else 0.0
     H = W + (th_h * 1.8 if title else 0)
     cv = Canvas(W + 6, H + 6, ctx.cell)
-    lat, lon, name = maps.geocode(p["place"])
+    lat, lon, name = maps.locate(p["place"], p.get("center", ""))
     roads, water, rivers = maps.features(lat, lon, km * 1000.0, p["small"] == "si")
     if not roads:
         raise ValueError("In questa zona non trovo strade: controlla il luogo o allarga la zona.")
@@ -1384,7 +1384,7 @@ def build_mappa_citta(p: dict, ctx: Ctx) -> R.Program:
         ink |= tink
     if p["border"] == "si":
         ink |= frame & ~erode(frame, 1.0, cv.cell)
-    ctx.notes += [f"Luogo: {name}.", maps.ATTRIBUTION,
+    ctx.notes += [maps.place_note(lat, lon, name, p.get("center", "")), maps.ATTRIBUTION,
                   "Le strade sono incise: su compensato chiaro o sughero vengono scure e nitide. "
                   "Per un regalo: aggiungi il titolo con la data o le coordinate."]
     return _program(cv, ctx, engrave=ink & body, cut=body)
@@ -1396,6 +1396,7 @@ KINDS["mappa_citta"] = {
             "tonda, quadrata o a cuore, con il titolo sotto. Serve internet.",
     "fields": [
         _f("place", "Luogo (o coordinate)", "text", "Piazza del Duomo, Milano", max=80),
+        _f("center", "Centro della zona", "text", "", max=40, hidden=True),
         _f("size_km", "Lato della zona (km)", "number", 2, min=0.3, max=15, step=0.1),
         _f("size", "Lato della mappa (mm)", "number", 180, min=60, max=400, step=5),
         _choice("shape", "Forma", "tondo", [("tondo", "Tonda"), ("quadrato", "Quadrata"), ("cuore", "Cuore")]),

@@ -669,7 +669,7 @@ def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
     else:
         cell = 0.6 if preview else 0.3
     n = max(40, int(W / cell))
-    el, name, notes = maps.terrain(p["place"], km, n, n)
+    el, name, notes = maps.terrain(p["place"], km, n, n, p.get("center", ""))
     ctx.notes += notes
     scale = W / (km * 1000.0)                       # mm per metro
     z = (el - el.min()) * scale * float(p["exag"])
@@ -686,7 +686,7 @@ def build_mappa(p: dict, colors: List[str], preview: bool) -> S.Model:
     parts_mf.append((maps.short_name(name) or "Mappa", 0, terrain))
     if layers != "terreno":
         from PIL import Image
-        lat, lon, _nm = maps.geocode(p["place"])
+        lat, lon, _nm = maps.locate(p["place"], p.get("center", ""))
         cv = Canvas(W, W, cellx, margin=0)
         small = km <= 1.5
         roads, water, rivers = maps.features(lat, lon, km * 1000.0, small_roads=small)
@@ -783,6 +783,7 @@ S.KINDS["mappa"] = {
     "colors": [("Terreno", "#8d9f6a"), ("Edifici", "#e9e4da"), ("Strade", "#55575c"), ("Acqua", "#3f7fcf")],
     "fields": [
         _f("place", "Luogo (o coordinate)", "text", "Monte Bianco", max=80),
+        _f("center", "Centro della zona", "text", "", max=40, hidden=True),
         _choice("layers", "Cosa metterci sopra", "terreno", MAP_LAYERS),
         _f("size_km", "Lato della zona (km)", "number", 15, min=0.3, max=300, step=0.1),
         _f("width", "Lato del modello (mm)", "number", 120, min=40, max=250, step=5),

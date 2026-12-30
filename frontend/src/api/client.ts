@@ -1887,6 +1887,9 @@ export const api = {
     http<PhotoPreview>("/api/fdm/photo/preview", { method: "POST", body: JSON.stringify(p) }),
   retroKinds: () => http<{ kinds: RetroKind[] }>("/api/fdm/retro/kinds"),
   // mappe di una nazione sul PC (facoltative): edifici, strade e acqua senza Overpass
+  // scelta della zona sulla mappa, prima dell'anteprima
+  mapFind: (q: string) => http<{ lat: number; lon: number; name: string }>(`/api/maps/find?q=${encodeURIComponent(q)}`),
+  mapTileUrl: (z: number, x: number, y: number, relief: boolean) => `${BASE}/api/maps/tile/${z}/${x}/${y}.png${relief ? "?relief=1" : ""}`,
   localMaps: () => http<LocalMapsState>("/api/maps/local"),
   localMapRegions: () => http<{ regions: MapRegion[]; max_mb: number }>("/api/maps/regions"),
   localMapSize: (id: string) => http<{ mb: number; disk_mb: number; problem: string }>(`/api/maps/regions/${encodeURIComponent(id)}/size`),

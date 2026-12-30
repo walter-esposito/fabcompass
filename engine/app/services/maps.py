@@ -8,6 +8,8 @@ personali, User-Agent dell'app):
 - Nominatim (OpenStreetMap) per trovare il luogo, al massimo 1 richiesta al
   secondo come chiede la loro policy;
 - tessere «Terrarium» delle quote (Mapzen/AWS Open Data, pubbliche);
+- tessere della mappa di openstreetmap.org, solo quelle guardate mentre si
+  sceglie la zona (2026-12-30), tenute su disco come chiede la loro policy;
 - Overpass API per strade, fiumi, laghi ed edifici (dati © OpenStreetMap,
   ODbL: l'attribuzione va nelle note).
 
@@ -46,6 +48,10 @@ OVERPASS_SERVERS = [
     "https://overpass.kumi.systems/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
+MAP_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+MAP_TILE_DAYS = 30
+MAP_TILES_MAX = 6000                                # file tenuti su disco (~100 MB)
+MAP_ZOOM = (2, 18)
 ATTRIBUTION = "Strade e acqua: © OpenStreetMap e collaboratori (licenza ODbL)."
 ATTR_BUILDINGS = "Edifici, strade e acqua: © OpenStreetMap e collaboratori (licenza ODbL)."
 OSM_CACHE_DAYS = 90
@@ -58,6 +64,7 @@ _lock = threading.Lock()
 _last_nominatim = [0.0]
 _geo_cache: Dict[str, Tuple[float, float, str]] = {}
 _tile_cache: Dict[Tuple[int, int, int], np.ndarray] = {}
+_tile_lock = threading.Lock()
 
 Pt = Tuple[float, float]
 
@@ -65,6 +72,18 @@ Pt = Tuple[float, float]
 def _client():
     import httpx
     return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30.0, follow_redirects=True)
+
+
+_shared: List[object] = []
+
+
+def _tiles_client():
+    """Un collegamento solo per tutte le tessere: aprirne uno nuovo per
+    ognuna costa piu' del download."""
+    with _tile_lock:
+        if not _shared:
+            _shared.append(_client())
+        return _shared[0]
 
 
 class MapError(ValueError):
@@ -206,17 +225,39 @@ def _ask(url: str, query: str, what: str) -> Tuple[str, Optional[dict]]:
     return ("riprova" if busy else "no"), None
 
 
+_COORDS = re.compile(r"\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*")
+
+
+def parse_coords(text: str) -> Optional[Tuple[float, float]]:
+    """«45.07, 7.68» -> (45.07, 7.68); None se non sono coordinate."""
+    m = _COORDS.fullmatch(text or "")
+    if not m:
+        return None
+    lat, lon = float(m.group(1)), float(m.group(2))
+    if not (-85 <= lat <= 85 and -180 <= lon <= 180):
+        raise MapError("Coordinate fuori dal mondo: scrivi latitudine, longitudine (es. 45.07, 7.68).")
+    return lat, lon
+
+
+def locate(place: str, center: str = "") -> Tuple[float, float, str]:
+    """Centro della zona: quello scelto sulla mappa («lat, lon») se c'e',
+    altrimenti il luogo scritto. Il nome resta quello scritto."""
+    if (center or "").strip():
+        c = parse_coords(center)
+        if c is None:
+            raise MapError("Il centro della zona non è valido: sceglila di nuovo sulla mappa.")
+        return c[0], c[1], (place or "").strip() or f"{c[0]:.4f}, {c[1]:.4f}"
+    return geocode(place)
+
+
 def geocode(place: str) -> Tuple[float, float, str]:
     """«Roma», «Monte Bianco», «Via Roma 1, Torino» o «45.07, 7.68»."""
     q = (place or "").strip()
     if not q:
         raise MapError("Scrivi il luogo (una città, una montagna, un indirizzo) o le coordinate.")
-    m = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*", q)
-    if m:
-        lat, lon = float(m.group(1)), float(m.group(2))
-        if not (-85 <= lat <= 85 and -180 <= lon <= 180):
-            raise MapError("Coordinate fuori dal mondo: scrivi latitudine, longitudine (es. 45.07, 7.68).")
-        return lat, lon, f"{lat:.4f}, {lon:.4f}"
+    c = parse_coords(q)
+    if c is not None:
+        return c[0], c[1], f"{c[0]:.4f}, {c[1]:.4f}"
     key = q.lower()
     if key in _geo_cache:
         return _geo_cache[key]
@@ -277,13 +318,13 @@ def pick_place(results: List[dict], q: str) -> dict:
 
 def _tile(z: int, x: int, y: int) -> np.ndarray:
     k = (z, x, y)
-    if k not in _tile_cache:
+    hit = _tile_cache.get(k)
+    if hit is None:
         name = f"{z}_{x}_{y}.png"
         content = _cache_read("quote", name)
         if content is None:
             try:
-                with _client() as c:
-                    r = c.get(TERRARIUM.format(z=z, x=x, y=y))
+                r = _tiles_client().get(TERRARIUM.format(z=z, x=x, y=y))
             except Exception:
                 raise MapError("Non riesco a scaricare le quote del terreno: controlla la connessione.") from None
             if r.status_code != 200:
@@ -291,10 +332,83 @@ def _tile(z: int, x: int, y: int) -> np.ndarray:
             content = r.content
             _cache_write("quote", name, content)
         a = np.asarray(Image.open(io.BytesIO(content)).convert("RGB"), np.float32)
-        _tile_cache[k] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
-        if len(_tile_cache) > 200:
-            _tile_cache.pop(next(iter(_tile_cache)))
-    return _tile_cache[k]
+        h = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+        with _tile_lock:                            # la mappa ne chiede tante insieme
+            _tile_cache[k] = h
+            while len(_tile_cache) > 200:
+                _tile_cache.pop(next(iter(_tile_cache)))
+        return h
+    return hit
+
+
+# ------------------------------------------------------------ mappa da guardare
+
+_tile_writes = [0]
+
+
+def _prune_map_tiles() -> None:
+    """Ogni tanto toglie le tessere guardate da piu' tempo."""
+    try:
+        files = sorted(_cache_dir("tessere").glob("*.png"), key=lambda f: f.stat().st_mtime)
+        for f in files[:max(0, len(files) - MAP_TILES_MAX)]:
+            f.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def map_tile(z: int, x: int, y: int, relief: bool = False) -> bytes:
+    """Una tessera (PNG 256 x 256) della mappa per scegliere la zona; con
+    relief ci aggiunge le ombre delle montagne, dalle stesse quote del pezzo."""
+    n = 2 ** z if MAP_ZOOM[0] <= z <= MAP_ZOOM[1] else 0
+    if not (0 <= x < n and 0 <= y < n):
+        raise MapError("Pezzo di mappa inesistente.")
+    name = f"{z}_{x}_{y}.png"
+    data = _cache_read("tessere", name, MAP_TILE_DAYS)
+    if data is None:
+        try:
+            r = _tiles_client().get(MAP_TILES.format(z=z, x=x, y=y), timeout=15.0)
+            ok = r.status_code == 200
+        except Exception:
+            ok = False
+        if ok:
+            data = r.content
+            _cache_write("tessere", name, data)
+            _tile_writes[0] += 1
+            if _tile_writes[0] % 300 == 0:
+                _prune_map_tiles()
+        else:
+            data = _cache_read("tessere", name)     # senza rete va bene anche vecchia
+        if data is None:
+            raise MapError("La mappa non si carica: controlla la connessione a internet.")
+    if not relief:
+        return data
+    try:
+        shade = _tile_shade(z, x, y)
+    except MapError:
+        return data                                 # le ombre sono un di piu'
+    rgb = np.asarray(Image.open(io.BytesIO(data)).convert("RGB"), np.float32) * shade[..., None]
+    buf = io.BytesIO()
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _tile_shade(z: int, x: int, y: int) -> np.ndarray:
+    """Ombre (luce da nord-ovest) su una tessera: 1 = in piano."""
+    from scipy import ndimage as ndi
+    d = max(0, z - 14)                              # oltre 14 le quote non hanno piu' dettaglio
+    h = _tile(z - d, x >> d, y >> d)
+    if d:
+        k = 256 >> d
+        r0, c0 = (y & ((1 << d) - 1)) * k, (x & ((1 << d) - 1)) * k
+        i = (np.arange(256) + 0.5) / (1 << d) - 0.5
+        R, C = np.meshgrid(r0 + i, c0 + i, indexing="ij")
+        h = ndi.map_coordinates(h, [R, C], order=1, mode="nearest")
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + 0.5) / 2 ** z))))
+    mpp = 156543.03 * math.cos(math.radians(lat)) / 2 ** z
+    exag = float(np.clip(mpp / 20.0, 1.0, 12.0))    # da lontano le montagne sparirebbero
+    gy, gx = np.gradient(h.astype(np.float32) * exag / mpp)
+    light = (gx + gy + 1.4) / np.sqrt(gx ** 2 + gy ** 2 + 1.0) / 1.4
+    return np.clip(light, 0.45, 1.12)
 
 
 def _merc(lat: float, lon: float, z: int) -> Tuple[float, float]:
@@ -592,17 +706,23 @@ def missing_buildings(osm: List[dict], ms: List[dict], size_m: float) -> List[di
     return out
 
 
-def terrain(place: str, size_km: float, nx: int, ny: int) -> Tuple[np.ndarray, str, List[str]]:
+def terrain(place: str, size_km: float, nx: int, ny: int, center: str = "") -> Tuple[np.ndarray, str, List[str]]:
     """Quote (m) della zona attorno al luogo, con le note per l'utente."""
     if not (0.3 <= size_km <= 400):
         raise MapError("La zona va da 0,3 a 400 km di lato.")
-    lat, lon, name = geocode(place)
+    lat, lon, name = locate(place, center)
     el = elevation(lat, lon, size_km * 1000.0, nx, ny)
     lo, hi = float(el.min()), float(el.max())
-    notes = [f"Luogo: {name}.", f"Quote da {lo:.0f} a {hi:.0f} m.", ATTR_TERRAIN]
+    notes = [place_note(lat, lon, name, center), f"Quote da {lo:.0f} a {hi:.0f} m.", ATTR_TERRAIN]
     if hi - lo < 15:
         notes.append("La zona è quasi piatta: aumenta l'esagerazione o scegli una zona con colline o montagne.")
     return el, name, notes
+
+
+def place_note(lat: float, lon: float, name: str, center: str = "") -> str:
+    if (center or "").strip():
+        return f"Zona scelta sulla mappa («{name}»), centro {lat:.5f}, {lon:.5f}."
+    return f"Luogo: {name}."
 
 
 def short_name(name: str) -> str:

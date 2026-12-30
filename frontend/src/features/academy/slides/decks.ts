@@ -287,6 +287,7 @@ export const DECKS: Record<string, Slide[]> = {
   ],
   "fdm-19": [
     { s: "flow", o: { nodes: [["chat", "un luogo"], ["cloud", "OpenStreetMap"], ["map", "la mappa"]] }, h: "Scrivi un posto, arriva la mappa" },
+    { s: "mapzone", h: "Sistema il riquadro", d: "Quello che sta dentro finisce nel pezzo. Poi arriva l'anteprima." },
     { s: "terrain", h: "Le montagne vere sono basse", d: "L'esagerazione moltiplica le altezze. In pianura non fa miracoli." },
     { s: "city", h: "Strade, acqua, edifici", d: "Zona piccola, da 0,5 a 2 km: sennò le case spariscono." },
     { s: "city", o: { wood: true }, h: "Anche al laser o con la CNC", d: "Se la regali o la vendi scrivi «© OpenStreetMap»." },

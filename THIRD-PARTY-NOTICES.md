@@ -239,7 +239,8 @@ mantiene la propria licenza, consultabile nei rispettivi pacchetti.
   trimesh e svgpathtools — MIT; segno — BSD; FullControl — GPL-3.0
   (compatibile con la AGPL-3.0 di FabCompass).
 - **Mappe in rilievo e mappe della città:** dati © OpenStreetMap e
-  collaboratori, licenza ODbL (luoghi da Nominatim, strade, acqua ed edifici
+  collaboratori, licenza ODbL (luoghi da Nominatim, mappa per scegliere la zona
+  da tile.openstreetmap.org, strade, acqua ed edifici
   da Overpass API o dagli estratti di [Geofabrik](https://download.geofabrik.de)
   se scarichi la mappa della nazione); quote del terreno dalle Terrain Tiles
   di Mapzen/AWS Open Data. I file .osm.pbf si leggono con protobuf (Google,

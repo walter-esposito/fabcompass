@@ -13,6 +13,7 @@ import {
 import type { Job, MachineProfile } from "../../types";
 import { KindStep, RunPanel, baseName } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
+import MapZoneStep, { MAP_KINDS, MapZoneView, ZONE_KEYS, useZoneCheck, zoneKey } from "../../components/MapZoneStep";
 import ToolpathViewer from "./ToolpathViewer";
 import SimulatePanel from "./SimulatePanel";
 import { pickKind, prefillValues, useDeepText } from "../../components/deepLink";
@@ -117,6 +118,17 @@ export default function CncIdeas({
 
   const kind = kinds.find((k) => k.id === kindId) ?? null;
   const machine = machines.find((m) => m.id === machineId);
+  // mappe: finché si sceglie la zona niente anteprima; se la zona cambia,
+  // quella di prima non vale più
+  const [wizStep, setWizStep] = useState(0);
+  const isMap = !!kind && MAP_KINDS.includes(kind.id);
+  const zone = useZoneCheck(isMap ? kind?.fields : undefined, values);
+  const zoneNow = isMap ? zoneKey(values) : "";
+  useEffect(() => {
+    if (!zoneNow) return;
+    setPreview(null);
+    setPreviewError("");
+  }, [zoneNow]);
 
   function choose(k: CncIdeaKind) {
     setKindId(k.id);
@@ -164,8 +176,9 @@ export default function CncIdeas({
 
   const request = useMemo<CncIdeaRequest | null>(() => {
     if (!kind || !machineId || !material || missingFile) return null;
+    if (isMap && (wizStep === 0 || !zone.ok)) return null;
     return { kind: kind.id, params: values, machine_id: machineId, material, tool_d: toolD, v_angle: vAngle };
-  }, [kind, machineId, material, missingFile, values, toolD, vAngle]);
+  }, [kind, machineId, material, missingFile, values, toolD, vAngle, isMap, wizStep, zone.ok]);
 
   useEffect(() => {
     setResult(null);
@@ -323,7 +336,7 @@ export default function CncIdeas({
     );
   }
 
-  const shown = kind ? kind.fields.filter((f) => visible(f, values)) : [];
+  const shown = kind ? kind.fields.filter((f) => visible(f, values) && !f.hidden && !(isMap && ZONE_KEYS.includes(f.key))) : [];
   const basic = shown.filter((f) => !f.advanced);
   const advanced = shown.filter((f) => f.advanced);
   const usesV = preview ? preview.steps.some((s) => s.tool === "v") : true;
@@ -379,7 +392,22 @@ export default function CncIdeas({
           </KindStep>
           }
           resetKey={kind.id}
+          onStep={setWizStep}
           steps={[
+            ...(isMap
+              ? [
+                  {
+                    title: t("Scegli la zona"),
+                    wide: true,
+                    canNext: zone.ok,
+                    blockedHint: zone.hint,
+                    nextLabel: t("Usa questa zona"),
+                    content: (
+                      <MapZoneStep key={kind.id} fields={kind.fields} values={values} set={set} renderField={renderField} />
+                    ),
+                  },
+                ]
+              : []),
             {
               title: t("Misure e scritte"),
               canNext: !missingFile,
@@ -467,7 +495,7 @@ export default function CncIdeas({
               <>
                 <div className="panel guided-step">
                   <h3>
-                    <span className="guided-n">4</span> {t("Prepara i file")}
+                    <span className="guided-n">{isMap ? 5 : 4}</span> {t("Prepara i file")}
                   </h3>
               <div className="conn-actions">
                 <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
@@ -548,6 +576,7 @@ export default function CncIdeas({
                         </div>
                       )}
                       <img className="laser-idea-view" src={"data:image/png;base64," + (preview.pngs[sheetIdx] ?? preview.pngs[0])} alt="" />
+                      {isMap && <MapZoneView values={values} relief />}
                       {preview.steps[0] && (
                         <div className="muted">
                           {preview.thickness > 0

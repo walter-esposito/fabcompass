@@ -13,6 +13,7 @@ import type { Job, MachineProfile } from "../../types";
 import { KindStep, RunPanel, WarningList, baseName } from "../../components/Guided";
 import Wizard from "../../components/Wizard";
 import LocalMapsPanel from "../../components/LocalMapsPanel";
+import MapZoneStep, { MAP_KINDS, MapZoneView, ZONE_KEYS, useZoneCheck, zoneKey } from "../../components/MapZoneStep";
 import ToolpathViewer from "../cnc/ToolpathViewer";
 import FrameButton from "./FrameButton";
 import RotaryPanel from "./RotaryPanel";
@@ -148,6 +149,17 @@ export default function LaserIdeas({ only, intro, initialKind }: {
   }, [machineId]);
 
   const kind = kinds.find((k) => k.id === kindId) ?? null;
+  // mappe: finché si sceglie la zona niente anteprima; se la zona cambia,
+  // quella di prima non vale più
+  const [wizStep, setWizStep] = useState(0);
+  const isMap = !!kind && MAP_KINDS.includes(kind.id);
+  const zone = useZoneCheck(isMap ? kind?.fields : undefined, values);
+  const zoneNow = isMap ? zoneKey(values) : "";
+  useEffect(() => {
+    if (!zoneNow) return;
+    setPreview(null);
+    setPreviewError("");
+  }, [zoneNow]);
   const machine = machines.find((m) => m.id === machineId);
   const preset = presets.find((p) => p.id === material);
 
@@ -210,6 +222,7 @@ export default function LaserIdeas({ only, intro, initialKind }: {
 
   const request = useMemo<LaserIdeaRequest | null>(() => {
     if (!kind || !machineId || !material || missingFile) return null;
+    if (isMap && (wizStep === 0 || !zone.ok)) return null;
     const overrides: Record<string, number> = {};
     for (const [k, v] of Object.entries(ov)) {
       const n = num(v);
@@ -229,7 +242,7 @@ export default function LaserIdeas({ only, intro, initialKind }: {
       rotate90,
       cut: doCut,
     };
-  }, [kind, machineId, material, missingFile, values, quality, ov, copies, sheetMode, sheetW, sheetH, spacing, nesting, rotate90, doCut]);
+  }, [kind, machineId, material, missingFile, values, quality, ov, copies, sheetMode, sheetW, sheetH, spacing, nesting, rotate90, doCut, isMap, wizStep, zone.ok]);
 
   useEffect(() => {
     setJob(null);
@@ -375,7 +388,7 @@ export default function LaserIdeas({ only, intro, initialKind }: {
     );
   }
 
-  const shown = kind ? kind.fields.filter((f) => visible(f, values)) : [];
+  const shown = kind ? kind.fields.filter((f) => visible(f, values) && !f.hidden && !(isMap && ZONE_KEYS.includes(f.key))) : [];
   const basic = shown.filter((f) => !f.advanced);
   const advanced = shown.filter((f) => f.advanced);
   const cutsSomething = kind ? !["prova"].includes(kind.id) : false;
@@ -418,7 +431,24 @@ export default function LaserIdeas({ only, intro, initialKind }: {
             )
           }
           resetKey={kind.id}
+          onStep={setWizStep}
           steps={[
+            ...(isMap
+              ? [
+                  {
+                    title: t("Scegli la zona"),
+                    wide: true,
+                    canNext: zone.ok,
+                    blockedHint: zone.hint,
+                    nextLabel: t("Usa questa zona"),
+                    content: (
+                      <MapZoneStep key={kind.id} fields={kind.fields} values={values} set={set} renderField={renderField}>
+                        <LocalMapsPanel />
+                      </MapZoneStep>
+                    ),
+                  },
+                ]
+              : []),
             {
               title: kinds.length > 1 ? t("Cosa incidere") : t(kind.label),
               canNext: !missingFile,
@@ -427,7 +457,6 @@ export default function LaserIdeas({ only, intro, initialKind }: {
                 <>
             {kinds.length === 1 && <div className="muted small">{t(kind.desc)}</div>}
             {basic.map(renderField)}
-            {kind.id === "mappa_citta" && <LocalMapsPanel />}
             {advanced.length > 0 && (
               <details className="gen-advanced">
                 <summary>{t("Impostazioni avanzate")}</summary>
@@ -592,7 +621,7 @@ export default function LaserIdeas({ only, intro, initialKind }: {
               <>
                 <div className="panel guided-step">
                   <h3>
-                    <span className="guided-n">{kinds.length > 1 ? 5 : 4}</span> {t("Prepara il lavoro")}
+                    <span className="guided-n">{(kinds.length > 1 ? 5 : 4) + (isMap ? 1 : 0)}</span> {t("Prepara il lavoro")}
                   </h3>
               <div className="conn-actions">
                 <button className="btn btn-primary" type="button" disabled={!preview || !!previewError || jobBusy} onClick={() => void prepare()}>
@@ -642,6 +671,7 @@ export default function LaserIdeas({ only, intro, initialKind }: {
                   {preview ? (
                     <div style={previewError ? { opacity: 0.4 } : undefined}>
                       <img className="laser-idea-view" src={"data:image/png;base64," + preview.png_b64} alt="" />
+                      {isMap && <MapZoneView values={values} />}
                       <div className="muted">
                         {t("Lavoro {{w}} × {{h}} mm", { w: preview.width_mm, h: preview.height_mm })}
                         {" · "}

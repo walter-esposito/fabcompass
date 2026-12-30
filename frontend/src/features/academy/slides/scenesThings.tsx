@@ -247,6 +247,30 @@ const city: Scene = (p, o) => {
   );
 };
 
+// scelta della zona: il riquadro si sposta sull'isola e si allarga
+const mapzone: Scene = (p) => {
+  const go = seg(p, 0.1, 0.42);
+  const grow = seg(p, 0.5, 0.78);
+  const half = mix(34, 72, grow);
+  const x = mix(84, 212, go) - half;
+  const y = mix(70, 112, go) - half;
+  const s = half * 2;
+  const isle = "M150 92C158 62 196 50 226 58C262 66 280 92 270 122C262 152 226 172 196 164C166 158 142 126 150 92Z";
+  return (
+    <>
+      <rect x={20} y={10} width={360} height={205} rx={8} fill="#24506e" />
+      <path d={isle} fill="#6f8f52" stroke={LINE} />
+      <path d="M178 118C192 88 222 82 246 100C240 128 206 146 178 118Z" fill="#8fa86c" />
+      <path d="M158 104C186 124 228 138 268 116M206 58C202 92 212 128 200 164" stroke="#e5e7eb" strokeWidth={3} fill="none" />
+      <path d={`M20 10H380V215H20ZM${x} ${y}V${y + s}H${x + s}V${y}Z`} fill="#0b0e14" fillRule="evenodd" opacity={0.55} />
+      <rect x={x} y={y} width={s} height={s} fill="none" stroke={ACC} strokeWidth={3} />
+      {[[x, y], [x + s, y], [x, y + s], [x + s, y + s]].map(([cx, cy], i) => (
+        <circle key={i} cx={cx} cy={cy} r={6} fill={ACC} stroke="#fff" strokeWidth={2} />
+      ))}
+    </>
+  );
+};
+
 const gridfin: Scene = (p) => {
   const it: [number, number, number, number, string][] = [
     [0, 0, 2, 1, ACC],
@@ -662,4 +686,4 @@ const curtain: Scene = (p) => {
 };
 
 
-export const THING_SCENES = { bricks, kitcard, lightArt, gears, snake, dice, terrain, city, gridfin, ebox, clock, lamp, describe, fabric, tulle, pin, bag, dress, belt, shoe, curtain };
+export const THING_SCENES = { bricks, kitcard, lightArt, gears, snake, dice, terrain, city, mapzone, gridfin, ebox, clock, lamp, describe, fabric, tulle, pin, bag, dress, belt, shoe, curtain };

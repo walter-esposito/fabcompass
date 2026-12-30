@@ -6948,6 +6948,30 @@ def optional_model_remove(model_id: str) -> dict:
 #   POST   /api/maps/local/{id}          -> scarica e prepara la mappa
 #   DELETE /api/maps/local/{id}          -> la toglie
 
+# Scelta della zona sulla mappa (2026-12-30), prima dell'anteprima del pezzo:
+#   GET /api/maps/find?q=                 -> {lat, lon, name} del luogo scritto
+#   GET /api/maps/tile/{z}/{x}/{y}.png    -> tessera della mappa (relief=1: con le montagne)
+
+@app.get("/api/maps/find")
+def maps_find(q: str) -> dict:
+    from .services import maps
+    try:
+        lat, lon, name = maps.geocode(q[:120])
+    except maps.MapError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"lat": lat, "lon": lon, "name": name}
+
+
+@app.get("/api/maps/tile/{z}/{x}/{y}.png")
+def maps_tile(z: int, x: int, y: int, relief: int = 0) -> Response:
+    from .services import maps
+    try:
+        data = maps.map_tile(z, x, y, bool(relief))
+    except maps.MapError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return Response(content=data, media_type="image/png", headers={"Cache-Control": "private, max-age=604800"})
+
+
 @app.get("/api/maps/local")
 def maps_local_state() -> dict:
     from .services import maps_local

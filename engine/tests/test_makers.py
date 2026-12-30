@@ -587,3 +587,63 @@ def test_decorazione_cnc():
     assert any("non entra negli spazi" in n for n in r["notes"])
     r = CI.build("decorazione", {"shape": "fiocco", "size": 150}, MAKERA, "compensato", 6.0)
     assert any("crocetta" in n for n in r["notes"])
+
+
+# ------------------------------------------------------------ scelta della zona sulla mappa (2026-12-30)
+
+
+def test_mappa_usa_il_centro_scelto(no_network, monkeypatch):
+    """Con la zona scelta sulla mappa valgono quelle coordinate, non il luogo scritto."""
+    seen = []
+    elev = maps.elevation
+    monkeypatch.setattr(maps, "elevation", lambda lat, lon, *a: seen.append((lat, lon)) or elev(lat, lon, *a))
+    monkeypatch.setattr(maps, "geocode", lambda place: pytest.fail("il luogo non va cercato di nuovo"))
+    m = S.build("mappa", {"width": 80, "place": "Isola d'Elba", "center": "42.77, 10.25"}, preview=True)
+    assert seen == [(42.77, 10.25)]
+    assert any("Zona scelta sulla mappa («Isola d'Elba»)" in n for n in m.notes)
+    from app.services.cnc import ideas as C
+    from app.services.laser import ideas as L
+    for kinds, k in ((C.KINDS, "mappa"), (L.KINDS, "mappa_citta"), (S.KINDS, "mappa")):
+        f = [x for x in kinds[k]["fields"] if x["key"] == "center"]
+        assert f and f[0]["hidden"] and f[0]["default"] == ""          # i lavori salvati prima valgono ancora
+
+
+def test_mappa_centro_sbagliato():
+    with pytest.raises(maps.MapError, match="centro della zona"):
+        maps.locate("Roma", "boh")
+    with pytest.raises(maps.MapError, match="fuori dal mondo"):
+        maps.locate("Roma", "99, 7")
+    assert maps.locate("", "45.5, -7.25") == (45.5, -7.25, "45.5000, -7.2500")
+
+
+def test_mappa_tessere(monkeypatch):
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (256, 256), (200, 200, 200)).save(buf, "PNG")
+    calls, up = [], [True]
+
+    class C:
+        def get(self, url, **kw):
+            calls.append(url)
+            if not up[0]:
+                raise OSError("niente rete")
+            return type("R", (), {"status_code": 200, "content": buf.getvalue()})()
+    monkeypatch.setattr(maps, "_tiles_client", lambda: C())
+    ramp = np.tile(np.arange(256, dtype=np.float32) * 40, (256, 1))
+    monkeypatch.setattr(maps, "_tile", lambda z, x, y: ramp)
+    assert maps.map_tile(12, 5, 6) == buf.getvalue()
+    up[0] = False
+    assert maps.map_tile(12, 5, 6) == buf.getvalue() and len(calls) == 1      # dalla copia sul disco
+    up[0] = True
+    for z in (12, 16):
+        a = np.asarray(Image.open(io.BytesIO(maps.map_tile(z, 5, 6, relief=True))))
+        assert a.shape == (256, 256, 3)
+        assert not np.array_equal(a, np.full_like(a, 200))                     # le ombre ci sono
+    up[0] = False
+    with pytest.raises(maps.MapError, match="connessione"):
+        maps.map_tile(12, 9, 9)
+    for bad in ((12, -1, 0), (12, 4096, 0), (25, 0, 0)):
+        with pytest.raises(maps.MapError, match="inesistente"):
+            maps.map_tile(*bad)

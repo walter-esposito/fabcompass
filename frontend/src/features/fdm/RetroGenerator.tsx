@@ -8,6 +8,7 @@ import StlPreview from "./StlPreview";
 import GeneratorPrint from "./GeneratorPrint";
 import OptionalModelGate from "../../components/OptionalModelGate";
 import LocalMapsPanel from "../../components/LocalMapsPanel";
+import MapZoneStep, { MAP_KINDS, MapZoneView, ZONE_KEYS, useZoneCheck, zoneKey } from "../../components/MapZoneStep";
 import ImageAssist, { assistStyle, lastSecs } from "./ImageAssist";
 import IdeaThumb from "../../components/IdeaThumb";
 import BusyIndicator from "../../components/BusyIndicator";
@@ -147,6 +148,17 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
       ? kind.model
       : undefined;
   const photoFlow = kind?.group === "Dalle foto";
+  // mappe: finché si sceglie la zona niente anteprima; se la zona cambia,
+  // quella di prima non vale più
+  const [wizStep, setWizStep] = useState(0);
+  const isMap = !!kind && MAP_KINDS.includes(kind.id);
+  const zone = useZoneCheck(isMap ? kind?.fields : undefined, values);
+  const zoneNow = isMap ? zoneKey(values) : "";
+  useEffect(() => {
+    if (!zoneNow) return;
+    setPreview(null);
+    setPreviewError("");
+  }, [zoneNow]);
 
   function choose(k: RetroKind) {
     setKindId(k.id);
@@ -178,8 +190,9 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
   const request = useMemo<RetroRequest | null>(() => {
     if (!kind || missingImage || (needModel && !modelReady)) return null;
     if (photoFlow && !generated) return null;
+    if (isMap && (wizStep === 0 || !zone.ok)) return null;
     return { kind: kind.id, params: values, colors, multicolor, copies };
-  }, [kind, values, colors, multicolor, copies, missingImage, modelReady, needModel, photoFlow, generated]);
+  }, [kind, values, colors, multicolor, copies, missingImage, modelReady, needModel, photoFlow, generated, isMap, wizStep, zone.ok]);
 
   useEffect(() => {
     if (!request) return;
@@ -413,7 +426,7 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
   // oggetti di un solo colore (formina, timbro...): niente scelta ne' nota
   const single = (kind?.colors.length ?? 0) <= 1;
   // quanti passi dopo «Cosa vuoi fare» prima di anteprima e stampa
-  const wstepCount = photoFlow ? (single ? 2 : 3) : single ? 1 : 2;
+  const wstepCount = (photoFlow ? (single ? 2 : 3) : single ? 1 : 2) + (isMap ? 1 : 0);
   const note = kind && single
     ? ""
     : kind
@@ -639,7 +652,7 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
           ) : preview ? (
             <div style={previewError ? { opacity: 0.4 } : undefined}>
               <div
-                className={`photo-preview${photoField && originalUrls[photoField.key] && originalUrls[photoField.key] !== imageUrls[photoField.key] ? " with-original" : ""}`}
+                className={`photo-preview${photoField && originalUrls[photoField.key] && originalUrls[photoField.key] !== imageUrls[photoField.key] ? " with-original" : isMap ? " with-zone" : ""}`}
               >
                 <div>
                   <StlPreview
@@ -665,6 +678,7 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
                     <figcaption className="muted small">{t("La foto che hai caricato")}</figcaption>
                   </figure>
                 )}
+                {isMap && <MapZoneView values={values} relief={values.layers === "terreno"} />}
                 <figure>
                   <img className="retro-view" src={"data:image/png;base64," + preview.view_png_b64} alt="" />
                   <figcaption className="muted small">
@@ -804,15 +818,30 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
           ...(!single ? [{ title: t("Colori"), content: photoColors }] : []),
         ]
       : [
+          ...(isMap && kind
+            ? [
+                {
+                  title: t("Scegli la zona"),
+                  wide: true,
+                  canNext: zone.ok,
+                  blockedHint: zone.hint,
+                  nextLabel: t("Usa questa zona"),
+                  content: (
+                    <MapZoneStep key={kind.id} fields={kind.fields} values={values} set={set} renderField={renderField}>
+                      {values.layers !== "terreno" && <LocalMapsPanel />}
+                    </MapZoneStep>
+                  ),
+                },
+              ]
+            : []),
           {
-            title: t("Cosa scrivere e aspetto"),
+            title: isMap ? t("Misure e aspetto") : t("Cosa scrivere e aspetto"),
             canNext: !missingImage && !(needModel && !modelReady),
             blockedHint: missingImage ? t("Carica prima l'immagine.") : t("Prima scarica il modello."),
             content: (
               <>
                 {needModel && <OptionalModelGate id={needModel} onReady={setModelReady} />}
-                {basic.map(renderField)}
-                {kind?.id === "mappa" && values.layers !== "terreno" && <LocalMapsPanel />}
+                {basic.filter((f) => !isMap || !ZONE_KEYS.includes(f.key)).map(renderField)}
                 {advancedBox}
               </>
             ),
@@ -858,6 +887,7 @@ export default function RetroGenerator({ initialKind, onOpenTool }: { initialKin
           first={2}
           header={kindStep}
           resetKey={kind.id}
+          onStep={setWizStep}
           steps={wsteps}
           final={{
             title: t("Anteprima e stampa"),
