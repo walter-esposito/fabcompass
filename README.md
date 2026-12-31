@@ -17,7 +17,7 @@ The app speaks English and Italian.
 
 <!-- TODO: screenshot of the "What do you want to make?" guide and of a result (e.g. a printed figurine) -->
 
-> **Status: public beta (0.14.1-beta), Windows, Linux and Mac.** The main features are
+> **Status: public beta (0.15.0-beta), Windows, Linux and Mac.** The main features are
 > tested on real machines (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); others are
 > marked "to be verified" in the [compatibility table](docs/compatibilita.md) (in Italian).
 >
@@ -51,7 +51,8 @@ an engraving) and it takes you to the right tool.
 - **Plate with several objects:** different ideas and your own STL/3MF/OBJ
   files in one print, arranged automatically on the plate; what doesn't fit
   goes on another plate.
-- **Relief map:** a mountain, an island or your town centre with roads,
+- **Relief map:** choose the area on a real map by moving and resizing a frame,
+  then see the preview: a mountain, an island or your town centre with roads,
   water and buildings (OpenStreetMap, plus Microsoft buildings where
   OpenStreetMap has none), one colour per part; optionally your country's
   map stays on your PC and no server is needed.
@@ -130,7 +131,7 @@ real phone video.**
 
 **Automatic tests (no machines)**
 
-- 2039 automatic engine tests, all passing, plus the interface build.
+- 2042 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -299,7 +300,7 @@ le stesse parole, e viceversa.
 
 <!-- TODO: screenshot della Guida «Cosa vuoi fare?» e di un risultato (es. pupazzetto stampato) -->
 
-> **Stato: beta pubblica (0.14.1-beta), Windows, Linux e Mac.** Le funzioni principali sono
+> **Stato: beta pubblica (0.15.0-beta), Windows, Linux e Mac.** Le funzioni principali sono
 > provate su macchine vere (Snapmaker U1, Bambu Lab A1 mini, Anycubic Kobra X); altre sono
 > segnalate come «da verificare» nella [tabella di compatibilità](docs/compatibilita.md).
 >
@@ -332,7 +333,8 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
 - **Piatto con più oggetti:** idee diverse e i tuoi file STL/3MF/OBJ in una
   sola stampa (per esempio quattro mattoncini, una targa e uno stencil),
   disposti da soli in base al piatto; quello che non ci sta va su un altro piatto.
-- **Mappa in rilievo:** una montagna, un'isola o il centro della tua città con
+- **Mappa in rilievo:** scegli la zona su una mappa vera, spostando e
+  ridimensionando un riquadro, poi vedi l'anteprima: una montagna, un'isola o il centro della tua città con
   strade, acqua ed edifici (OpenStreetMap, più gli edifici di Microsoft dove
   OpenStreetMap non li ha), un colore per pezzo; volendo, la
   mappa della tua nazione resta sul PC e non serve più il server.
@@ -410,7 +412,7 @@ vero video del telefono.**
 
 **Prove automatiche (senza macchine)**
 
-- 2039 test automatici del motore, tutti superati, più la compilazione
+- 2042 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

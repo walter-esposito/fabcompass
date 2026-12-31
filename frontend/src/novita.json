@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.15.0-beta",
+    "it": [
+      "Mappe: ora scegli i confini su una mappa vera. Sposti il riquadro, tiri gli angoli e solo dopo parte l'anteprima, con accanto la zona scelta.",
+      "Vale per la mappa in rilievo (stampa 3D e CNC) e per la mappa della città con il laser, anche dal telefono, con le dita.",
+      "Sulla mappa puoi accendere le montagne in rilievo, per inquadrare bene una cima o una valle.",
+      "Se la zona è troppo grande per gli edifici lo sai subito, con un pulsante per ridurla.",
+      "Accademia: lezione sulle mappe aggiornata, con una nuova slide animata."
+    ],
+    "en": [
+      "Maps: you now choose the borders on a real map. Move the frame, drag its corners, and only then the preview starts, with the chosen area beside it.",
+      "It works for the relief map (3D printing and CNC) and for the laser city map, on the phone too, with your fingers.",
+      "You can turn on shaded mountains on the map, to frame a peak or a valley properly.",
+      "If the area is too large for buildings you know right away, with a button to reduce it.",
+      "Academy: the lesson about maps is updated, with a new animated slide."
+    ]
+  },
+  {
     "version": "0.14.1-beta",
     "it": [
       "Importante, nel programma installato: alla domanda «Sicuro?» (avviare o fermare una stampa, eliminare un file) il comando partiva anche con «Annulla». Ora «Annulla» lo ferma davvero.",
