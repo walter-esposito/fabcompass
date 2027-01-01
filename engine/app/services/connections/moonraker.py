@@ -173,7 +173,11 @@ class MoonrakerClient(PrinterConnection):
         except PrinterOfflineError as exc:
             return make_status(False, "offline", detail=str(exc))
         if data.get("state") != "ready":
-            return make_status(False, "offline", detail=self._not_ready_detail(data))
+            st = make_status(False, "offline", detail=self._not_ready_detail(data))
+            if data.get("state") in ("error", "shutdown"):
+                # Klipper si e' bloccato (es. temperatura fuori controllo)
+                st["alert"] = {"it": st["detail"], "en": st["detail"], "kind": "problem"}
+            return st
         try:
             resp = await self._request(
                 "GET",

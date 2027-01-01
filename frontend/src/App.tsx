@@ -22,6 +22,8 @@ import ScanPage from "./features/scan/ScanPage";
 import ServerPage from "./features/server/ServerPage";
 import IntentSearch from "./features/guida/IntentSearch";
 import QueuePage from "./features/queue/QueuePage";
+import AlertToasts, { UnseenBadge } from "./features/notify/Alerts";
+import NotifyPage from "./features/notify/NotifyPage";
 import MobileApp from "./features/mobile/MobileApp";
 import PhoneTabs from "./features/mobile/PhoneTabs";
 import useIsPhone from "./features/mobile/useIsPhone";
@@ -47,6 +49,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/fdm", label: "Stampa 3D" },
       { to: "/copia", label: "Copia un oggetto" },
       { to: "/code", label: "Code di stampa" },
+      { to: "/notifiche", label: "Notifiche" },
     ],
   },
   {
@@ -177,8 +180,12 @@ export default function App() {
   }, [pathname, first]);
   const inMobile = pathname === "/" || pathname === "/m" || pathname.startsWith("/m/");
   if (phone && !moved && pathname === "/guida") return <Navigate to="/m/macchine" replace />;
-  if (phone && inMobile) return <MobileApp />;
-  return <FullApp phone={phone} />;
+  return (
+    <>
+      {phone && inMobile ? <MobileApp /> : <FullApp phone={phone} />}
+      <AlertToasts phone={phone} />
+    </>
+  );
 }
 
 function FullApp({ phone }: { phone: boolean }) {
@@ -214,6 +221,7 @@ function FullApp({ phone }: { phone: boolean }) {
                   className={({ isActive }) => (isActive ? "side-link active" : "side-link")}
                 >
                   {t(item.label)}
+                  {item.to === "/notifiche" && <UnseenBadge />}
                 </NavLink>
               ))}
             </div>
@@ -242,6 +250,8 @@ function FullApp({ phone }: { phone: boolean }) {
           <Route path="/copia" element={phone ? <Navigate to="/m/copia" replace /> : <ScanPage />} />
           <Route path="/m/copia" element={<Navigate to="/copia" replace />} />
           <Route path="/code" element={<QueuePage />} />
+          <Route path="/notifiche" element={phone ? <Navigate to="/m/notifiche" replace /> : <NotifyPage />} />
+          <Route path="/m/notifiche" element={<Navigate to="/notifiche" replace />} />
           <Route path="/m/*" element={<Navigate to="/guida" replace />} />
           <Route path="/cerca" element={<SitesPage />} />
           <Route path="/importa" element={<ImportPage />} />

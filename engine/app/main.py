@@ -254,6 +254,12 @@ from .services.server_mode import RemoteGuard as _RemoteGuard  # noqa: E402
 app.include_router(_server_router)
 app.add_middleware(_RemoteGuard)
 
+# avvisi e notifiche sul telefono (2027-01-01)
+from .routes_notify import router as _notify_router  # noqa: E402
+from .services import notify as notify_svc  # noqa: E402
+
+app.include_router(_notify_router)
+
 # colori sul metallo con il laser MOPA (2026-12-11)
 from .routes_metalcolor import router as _metalcolor_router  # noqa: E402
 
@@ -9464,7 +9470,7 @@ async def overview() -> dict:
 # ------------------------------------------- ore e filamento (2026-12-27)
 
 USAGE_TICK_S = 10.0        # lavori CNC e laser: sono gia' qui, non costa niente
-USAGE_PRINTERS = 6         # stampanti in rete: una volta al minuto
+USAGE_PRINTERS = 2         # stampanti in rete: ogni 20 secondi (anche per gli avvisi)
 
 
 def _note_sent(machine_id: str, remote: Any, job: Job) -> None:
@@ -9477,10 +9483,64 @@ def _note_sent(machine_id: str, remote: Any, job: Job) -> None:
 def _observe_usage(rows: list, states: dict) -> None:
     for i, r in rows:
         if r and i["kind"] == "printer" and i["process"] == "fdm":
+            st = states.get(i["id"]) or {}
             try:
-                usage_svc.observe(i["id"], states.get(i["id"]) or {})
+                usage_svc.observe(i["id"], st)
             except (OSError, ValueError, TypeError, KeyError):
                 log.warning("conteggio ore: errore ignorato", exc_info=True)
+            _notify(i, st)
+
+
+def _notify(i: dict, st: dict) -> None:
+    try:
+        notify_svc.observe(i["id"], i.get("name") or i["id"], i["process"], st)
+    except Exception:      # un avviso non ferma ne' lo stato ne' il conteggio
+        log.warning("avvisi: errore ignorato", exc_info=True)
+
+
+def _local_outcome(mid: str, kind: str) -> Optional[dict]:
+    """Com'e' finito l'ultimo lavoro CNC o laser avviato da FabCompass."""
+    if kind == "makera":
+        from .services.cnc import makera_play
+        p = makera_play.state(mid)
+        end, why = {"completed": "done", "stopped": "stopped", "failed": "error", "lost": "error",
+                    "unverified": "error"}.get(str(p.get("phase"))), p.get("error")
+    elif kind == "grbl":
+        from .services.cnc import grbl_stream
+        s = grbl_stream.get(mid)
+        info = s.info() if s else {}
+        end, why = {"finito": "done", "fermato": "stopped", "errore": "error"}.get(str(info.get("state"))), info.get("error")
+    else:
+        from .services.laser.galvo import session
+        s = session.get(mid)
+        job = s.job if s else {}
+        end, why = {"done": "done", "stopped": "stopped", "error": "error"}.get(str(job.get("phase"))), job.get("error")
+    return {"outcome": end, "detail": why} if end else None
+
+
+_WATCH_OFF: set = set()      # controllo spento a mano: vale per la stampa in corso
+
+
+async def _auto_watch(rows: list, states: dict) -> None:
+    """Il controllo con la fotocamera parte da solo con la stampa, se scelto."""
+    for i, _r in rows:
+        mid, state = i["id"], (states.get(i["id"]) or {}).get("state")
+        if state in ("idle", "error"):
+            _WATCH_OFF.discard(mid)
+        if state != "printing" or mid in _WATCH_OFF or fwatch.current(mid) or not fwatch.model_ready():
+            continue
+        want = await asyncio.to_thread(notify_svc.watch_for, mid)
+        if want.get("on"):
+            client = _require_client(mid)
+            fwatch.start(mid, 30.0, bool(want.get("pause")), client.get_status, client.camera_snapshot, client.pause)
+
+
+def _watch_event(mid: str, what: str) -> None:
+    m = MACHINES.get(mid)
+    notify_svc.watch_event(mid, m.name if m else mid, what)
+
+
+fwatch.on_event = _watch_event
 
 
 def _local_run(mid: str, kind: str) -> dict:
@@ -9504,7 +9564,12 @@ def _local_run(mid: str, kind: str) -> dict:
 def _observe_local(rows: list) -> None:
     for i, _r in rows:
         if i["process"] != "fdm" and i["kind"] in ("makera", "grbl", "galvo"):
-            usage_svc.observe(i["id"], _local_run(i["id"], i["kind"]))
+            st = _local_run(i["id"], i["kind"])
+            usage_svc.observe(i["id"], st)
+            if st["state"] in ("idle", "error"):
+                end = _local_outcome(i["id"], i["kind"])
+                st = {**st, **end, "state": "error" if end["outcome"] == "error" else "idle"} if end else st
+            _notify(i, st)
 
 
 async def _usage_loop() -> None:
@@ -9521,6 +9586,7 @@ async def _usage_loop() -> None:
             rows = [(i, r) for i, r in rows if r and i["kind"] == "printer" and i["process"] == "fdm"]
             states = await overview_svc.collect([(i["id"], r) for i, r in rows])
             await asyncio.to_thread(_observe_usage, rows, states)
+            await _auto_watch(rows, states)
         except Exception:
             log.warning("conteggio ore: errore ignorato", exc_info=True)
 
@@ -9694,6 +9760,7 @@ async def set_printer_light(machine_id: str, body: _LightBody) -> dict:
 async def printer_pause(machine_id: str) -> dict:
     """Mette in pausa la stampa in corso (client.pause)."""
     client = _require_client(machine_id)
+    notify_svc.note_command(machine_id, "pause")
     try:
         await client.pause()
     except Exception as exc:
@@ -9706,6 +9773,7 @@ async def printer_resume(machine_id: str, request: Request) -> dict:
     """Riprende una stampa in pausa (client.resume)."""
     _presence_unless_fdm(machine_id, request)
     client = _require_client(machine_id)
+    notify_svc.note_command(machine_id, "resume")
     try:
         await client.resume()
     except Exception as exc:
@@ -9717,6 +9785,7 @@ async def printer_resume(machine_id: str, request: Request) -> dict:
 async def printer_cancel(machine_id: str) -> dict:
     """Annulla/ferma la stampa in corso (client.cancel)."""
     client = _require_client(machine_id)
+    notify_svc.note_command(machine_id, "cancel")
     try:
         await client.cancel()
     except Exception as exc:
@@ -9850,6 +9919,7 @@ async def printer_watch_start(machine_id: str, body: _WatchBody) -> dict:
 
 @app.post("/api/printers/{machine_id}/watch/stop")
 def printer_watch_stop(machine_id: str) -> dict:
+    _WATCH_OFF.add(machine_id)
     w = fwatch.stop(machine_id)
     return {"watch": w.info() if w else None}
 
@@ -9910,5 +9980,7 @@ if _UI_DIR is not None and (_UI_DIR / "index.html").is_file():
         if not path or base not in f.parents or not f.is_file():
             f = base / "index.html"
         media = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-        cache = "no-store" if f.name == "index.html" else "public, max-age=31536000, immutable"
+        if f.name == "sw.js":      # il registro di Windows puo' dire altro
+            media = "text/javascript"
+        cache = "no-store" if f.name in ("index.html", "sw.js") else "public, max-age=31536000, immutable"
         return Response(content=f.read_bytes(), media_type=media, headers={"Cache-Control": cache})

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type WatchInfo } from "../../api/client";
 
@@ -98,6 +99,11 @@ export default function WatchPanel({ machineId }: { machineId: string }) {
       <div className="muted small">
         {t("È un aiuto, non una garanzia: non lasciare la stampante da sola per ore. Tieni FabCompass aperto.")}
       </div>
+      {model?.ready && (
+        <div className="small">
+          <Link to="/notifiche">{t("Fallo partire da solo a ogni stampa, con l'avviso sul telefono")}</Link>
+        </div>
+      )}
       {err && <div className="status-err">{err}</div>}
     </div>
   );

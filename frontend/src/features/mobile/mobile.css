@@ -1,5 +1,5 @@
 /* Interfaccia per il telefono: barra in basso, bersagli grandi */
-.m-app { min-height: 100dvh; -webkit-tap-highlight-color: transparent; }
+.m-app { position: relative; min-height: 100dvh; -webkit-tap-highlight-color: transparent; }
 .m-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; font-size: 15px; padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
 .m-main h1 { margin: 0; font-size: 25px; line-height: 1.2; }
 .m-main h1.q-name { font-weight: 700; font-size: 20px; }

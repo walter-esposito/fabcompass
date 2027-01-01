@@ -50,6 +50,7 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
 
 import paho.mqtt.client as mqtt
 
+from .bambu_errors import alert as bambu_alert
 from .base import (
     NotConfiguredError,
     PrinterConnection,
@@ -117,7 +118,7 @@ def normalize_report(payload: Dict[str, Any]) -> PrinterStatus:
         print_payload = payload if isinstance(payload, dict) else {}
     state, detail = _state_from(print_payload)
     remaining = _num(print_payload, ("mc_remaining_time", "remain_time"))
-    return make_status(
+    st = make_status(
         True,
         state,
         progress=_progress_from(print_payload),
@@ -127,6 +128,12 @@ def normalize_report(payload: Dict[str, Any]) -> PrinterStatus:
         time_remaining_min=remaining / 60.0 if remaining else None,
         detail=detail,
     )
+    why = bambu_alert(print_payload.get("print_error"), state in ("paused", "error"))
+    if why:
+        st["alert"] = why
+        if state in ("paused", "error") and why["kind"] != "user":
+            st["detail"] = why["it"]
+    return st
 
 
 def _file_name(p: Dict[str, Any]) -> Optional[str]:

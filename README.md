@@ -198,6 +198,13 @@ spools, print queues, a guided print
 from a model, spool inventory. On the PC nothing changes. From the phone,
 lasers and CNCs start only if you confirm you are in front of the machine.
 
+**Notifications:** your phone alerts you when a job finishes, when a machine
+stops or waits for you, and when it disappears from the network, even with
+FabCompass closed (iPhone: iOS 16.4 or later, from the Home Screen icon). The
+camera can also watch every print by itself and alert you, or pause it, when it
+sees “spaghetti”. Your PC sends the alerts; the text is encrypted, so Apple and
+Google deliver it without reading it. Camera pictures never leave your PC.
+
 ## Free, forever
 
 FabCompass is and will stay free, with no ads and no affiliate links in the
@@ -484,6 +491,14 @@ pulsanti grandi: macchine con telecamera, avanzamento, ore totali, filamento
 usato e bobine caricate, code di stampa, stampa
 guidata da un modello, magazzino delle bobine. Sul PC non cambia niente. Dal
 telefono laser e CNC partono solo se confermi di essere davanti alla macchina.
+
+**Notifiche:** il telefono ti avvisa quando un lavoro finisce, quando una
+macchina si ferma o aspetta te e quando sparisce dalla rete, anche con
+FabCompass chiuso (iPhone: iOS 16.4 o più recente, dall'icona sulla schermata
+Home). La fotocamera può anche guardare da sola ogni stampa e avvisarti, o
+metterla in pausa, se vede gli «spaghetti». Gli avvisi li manda il tuo PC; il
+testo è cifrato, quindi Apple e Google lo consegnano senza leggerlo. Le foto
+della fotocamera non escono dal PC.
 
 ## Gratis, per sempre
 

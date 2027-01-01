@@ -46,6 +46,7 @@ def _credenziali_isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "MACHINE_TWEAKS_PATH", tmp_path / "machine_tweaks.json")
     monkeypatch.setattr(config, "OUTCOMES_PATH", tmp_path / "outcomes.json")
     monkeypatch.setattr(config, "USAGE_PATH", tmp_path / "usage.json")
+    monkeypatch.setattr(config, "NOTIFY_PATH", tmp_path / "notify.json")
 
 
 @pytest.fixture(autouse=True)

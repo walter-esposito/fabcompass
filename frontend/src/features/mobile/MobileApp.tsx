@@ -7,6 +7,8 @@ import CalibPage from "./CalibPage";
 import MachineDetail from "./MachineDetail";
 import MachinesTab from "./MachinesTab";
 import PhoneTabs from "./PhoneTabs";
+import { Bell } from "../notify/Alerts";
+import NotifyPage from "../notify/NotifyPage";
 import PrintTab from "./PrintTab";
 import ScanPage from "../scan/ScanPage";
 import StockTab from "./StockTab";
@@ -18,7 +20,7 @@ import "./mobile.css";
 const FULL: { title: string; items: [string, string][] }[] = [
   { title: "Lavorare", items: [["/m/copia", "Copia un oggetto"], ["/fdm", "Stampa 3D"], ["/cnc", "CNC"], ["/laser", "Laser"], ["/cerca", "Cerca modelli"], ["/importa", "Importa"]] },
   { title: "Imparare", items: [["/guida", "Guida"], ["/accademia", "Accademia"], ["/materiali", "Materiali"]] },
-  { title: "Sistema", items: [["/magazzino", "Magazzino completo"], ["/profiles", "Profili"], ["/account", "Account portali"], ["/server", "Server e telefono"], ["/il-progetto", "Il progetto"]] },
+  { title: "Sistema", items: [["/m/notifiche", "Notifiche"], ["/magazzino", "Magazzino completo"], ["/profiles", "Profili"], ["/account", "Account portali"], ["/server", "Server e telefono"], ["/il-progetto", "Il progetto"]] },
 ];
 
 function MoreTab() {
@@ -55,6 +57,7 @@ export default function MobileApp() {
           {t("Il PC non risponde: controlla che sia acceso e che Tailscale sia attivo sul telefono.")}
         </div>
       )}
+      <Bell />
       <main className="m-main">
         <Routes>
           <Route path="/m/macchine" element={data ? <MachinesTab data={data} /> : wait} />
@@ -72,6 +75,7 @@ export default function MobileApp() {
           <Route path="/m/stampa" element={data ? <PrintTab data={data} refresh={reload} /> : wait} />
           <Route path="/m/copia" element={<ScanPage phone />} />
           <Route path="/m/magazzino" element={<StockTab />} />
+          <Route path="/m/notifiche" element={<NotifyPage phone />} />
           <Route path="/m/altro" element={<MoreTab />} />
           <Route path="*" element={<Navigate to="/m/macchine" replace />} />
         </Routes>

@@ -238,6 +238,9 @@ export default function ServerPage() {
                   <li>{t("iPhone: in Safari premi Condividi (il quadrato con la freccia), poi «Aggiungi alla schermata Home».")}</li>
                   <li>{t("Android: in Chrome premi i tre puntini, poi «Aggiungi a schermata Home».")}</li>
                 </ul>
+                <p>
+                  <strong>{t("Poi tocca la campanella in alto e premi «Attiva le notifiche»:")}</strong> {t("il telefono ti avvisa quando una stampa finisce o si ferma.")}
+                </p>
                 <p>{t("Prova finale: spegni il Wi-Fi del telefono e apri FabCompass dall'icona. Se si apre, funziona anche fuori casa.")}</p>
               </Step>
             </ol>

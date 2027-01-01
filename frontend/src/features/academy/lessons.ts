@@ -3124,4 +3124,46 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Una statuina a strati in cartone ondulato: costa niente ed è perfetta per provare.",
   },
+  {
+    id: "fdm-32",
+    track: "fdm",
+    title: "Il telefono ti avvisa",
+    minutes: 4,
+    goal: "Sapere dal telefono quando una stampa finisce, si ferma o si rovina.",
+    learn: [
+      "FabCompass legge le tue macchine dal PC. Quando qualcosa cambia ti manda una notifica, anche con l'app chiusa e fuori casa.",
+      "Ti avvisa quando un lavoro finisce, quando la macchina si ferma per un errore o aspetta te, e quando sparisce dalla rete mentre lavora.",
+      "«Spaghetti» è il groviglio di fili che esce quando il pezzo si stacca dal piatto: la stampante non se ne accorge e continua a vuoto.",
+      "Il controllo spaghetti guarda la stampa con la fotocamera ogni 30 secondi. Gira sul tuo PC e ha bisogno di luce.",
+      "È un aiuto, non una garanzia: la prima difesa resta un primo strato ben attaccato.",
+    ],
+    tool: { to: "/notifiche", label: "Apri le «Notifiche»" },
+    steps: [
+      "Apri FabCompass dall'icona sulla schermata Home del telefono.",
+      "Tocca la campanella in alto e premi «Attiva le notifiche», poi consenti.",
+      "Premi «Manda una prova»: deve arrivare in pochi secondi.",
+      "In «Controllo spaghetti» accendi la tua stampante e lascia la luce accesa durante la stampa.",
+    ],
+    quiz: [
+      {
+        q: "Sull'iPhone non compare «Attiva le notifiche». Cosa manca?",
+        options: ["Devo aprire FabCompass dall'icona sulla schermata Home", "Devo comprare un'app", "Devo stare sul Wi-Fi di casa"],
+        correct: 0,
+        explain: "L'iPhone accetta le notifiche solo dalle pagine aggiunte alla schermata Home.",
+      },
+      {
+        q: "Stampi di notte a luce spenta con il controllo spaghetti acceso. Cosa succede?",
+        options: ["Funziona uguale", "La fotocamera non vede: FabCompass ti avvisa che è troppo buio", "La stampa si ferma"],
+        correct: 1,
+        explain: "Il controllo lavora sulle foto: al buio non c'è niente da guardare. Lascia accesa la luce della stampante.",
+      },
+      {
+        q: "Arriva «la stampa si sta rovinando?». Qual è la prima cosa da fare?",
+        options: ["Aprire la telecamera e guardare, poi mettere in pausa se serve", "Spegnere il PC", "Ignorarla: sbaglia sempre"],
+        correct: 0,
+        explain: "Toccando la notifica si apre la macchina con la telecamera e i pulsanti Pausa e Ferma.",
+      },
+    ],
+    make: "Una stampa piccola lasciata finire da sola: aspetta la notifica prima di tornare alla macchina.",
+  },
 ];

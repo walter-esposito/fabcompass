@@ -156,6 +156,27 @@ export interface WatchInfo {
   model: { ready: boolean; running: boolean; done: number; total: number; error: string | null };
 }
 
+// Avvisi e notifiche sul telefono
+export interface NotifyEvent {
+  id: number;
+  t: number;
+  what: string;
+  kind: string;
+  machine_id: string;
+  process: string;
+  it: { title: string; body: string };
+  en: { title: string; body: string };
+}
+export interface NotifyInfo {
+  key: string;
+  kinds: Record<string, boolean>;
+  devices: { id: string; name: string; added: string; error: string | null }[];
+  watch: Record<string, { on: boolean; pause: boolean }>;
+  watching: Record<string, NonNullable<WatchInfo["watch"]>>;
+  model: WatchInfo["model"];
+  events: NotifyEvent[];
+}
+
 // Timelapse
 export interface TimelapseInfo {
   recording: { name: string; frames: number; state: string; interval: number; started: string; error: string | null } | null;
@@ -1244,6 +1265,17 @@ export const api = {
   queueNext: (machineId: string, body: { job_id?: string; mapping?: (number | null)[] } = {}) =>
     http<{ started: string }>(`/api/queue/${encodeURIComponent(machineId)}/next`, { method: "POST", body: JSON.stringify(body) }),
   overview: () => http<Overview>("/api/overview"),
+
+  // Avvisi e notifiche
+  notify: () => http<NotifyInfo>("/api/notify"),
+  notifySubscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string }; lang: string }) =>
+    http<{ id: string }>("/api/notify/devices", { method: "POST", body: JSON.stringify(sub) }),
+  notifyRemove: (id: string) => http<NotifyInfo>(`/api/notify/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  notifyTest: (id: string) => http<{ error: string | null }>(`/api/notify/devices/${encodeURIComponent(id)}/test`, { method: "POST" }),
+  notifyKind: (kind: string, on: boolean) => http<NotifyInfo>("/api/notify/kinds", { method: "POST", body: JSON.stringify({ kind, on }) }),
+  notifyWatch: (id: string, on: boolean, pause: boolean) =>
+    http<NotifyInfo>(`/api/notify/watch/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ on, pause }) }),
+  notifyClear: () => http<NotifyInfo>("/api/notify/events", { method: "DELETE" }),
 
   // Controllo errori con la fotocamera
   watch: (machineId: string) => http<WatchInfo>(`/api/printers/${encodeURIComponent(machineId)}/watch`),

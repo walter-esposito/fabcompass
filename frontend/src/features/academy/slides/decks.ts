@@ -356,6 +356,13 @@ export const DECKS: Record<string, Slide[]> = {
     { s: "scanShadow", h: "Se i particolari non bastano, vale il contorno", d: "La forma è più semplice: le conche non si vedono." },
     { s: "list", o: { items: [["ok", "Statuine, manopole, decorazioni"], ["warn", "Incastri e filetti: ridisegnali col calibro"], ["1", "Controlla l'altezza prima di stampare"]] }, h: "A cosa serve la copia" },
   ],
+  "fdm-32": [
+    { s: "phonePing", h: "La stampa finisce, il telefono suona", d: "Anche fuori casa e con FabCompass chiuso." },
+    { s: "list", o: { items: [["ok", "Lavoro finito"], ["warn", "Errore, filo finito, pausa"], ["no", "Spaghetti o macchina sparita"]] }, h: "Di cosa ti avvisa" },
+    { s: "spaghettiEye", h: "La fotocamera riconosce gli spaghetti", d: "Il pezzo si stacca e il filo esce a vuoto: ti avvisa." },
+    { s: "spaghettiEye", o: { dark: true }, h: "Al buio non vede niente", d: "Lascia accesa la luce della stampante." },
+    { s: "list", o: { items: [["1", "Apri FabCompass dall'icona in Home"], ["2", "Campanella, «Attiva le notifiche»"], ["3", "Premi «Manda una prova»"]] }, h: "Si attiva una volta sola" },
+  ],
   "cnc-14": [
     { s: "scanRelief", h: "Rilievo: un lato solo, poco profondo", d: "Il modo più facile per cominciare." },
     { s: "scanHalves", h: "Intero: due metà incollate", d: "Ogni metà ha il retro piatto: si fissa bene e si incolla bene." },

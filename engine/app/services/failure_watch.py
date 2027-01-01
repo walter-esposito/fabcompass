@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import logging
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -27,12 +28,18 @@ from PIL import Image
 
 from .. import config
 
+log = logging.getLogger("orcaforge.watch")
+
 MODEL_URL = "https://www.obico.io/static_pub/ml-models/model-weights-5a6b1be1fa.onnx"
 MODEL_SHA256 = "0a6ebd8e30dbf6a450c50f9c0a5406f04ba7eb1c99fd5996e888c78bb383b9aa"
 THRESH = 0.08
 NMS = 0.45
 ALERT = 0.40          # punteggio medio oltre il quale si avvisa
 PAUSE = 0.60          # ... e si mette in pausa (se scelto)
+DARK = 14             # luminosita' media (0-255) sotto cui la foto non serve
+BLIND = 5             # foto mancate di fila prima di dirlo
+# avvisi: on_event(machine_id, "alarm" | "paused" | "blind"), lo imposta main
+on_event: Optional[Callable[[str, str], None]] = None
 
 
 class WatchError(RuntimeError):
@@ -131,6 +138,13 @@ def detect(jpeg: bytes) -> List[Tuple[float, Tuple[float, float, float, float]]]
     return [(float(c[i]), tuple(float(v) for v in b[i])) for i in _nms(b, c, NMS)]
 
 
+def too_dark(jpeg: bytes) -> bool:
+    try:
+        return float(np.asarray(Image.open(io.BytesIO(jpeg)).convert("L").resize((64, 64))).mean()) < DARK
+    except OSError:
+        return False
+
+
 def score(dets) -> float:
     return float(sum(c for c, _b in dets))
 
@@ -151,6 +165,8 @@ class Watch:
         self.stop_requested = False
         self.task: Optional[asyncio.Task] = None
         self.frame: Optional[bytes] = None
+        self.misses = 0
+        self.held = False            # la stampante ha confermato la nostra pausa
 
     def info(self) -> Dict[str, Any]:
         return {"state": self.state, "score": round(self.ewm, 3), "last": round(self.last, 3),
@@ -164,6 +180,14 @@ _W: Dict[str, Watch] = {}
 def current(machine_id: str) -> Optional[Watch]:
     w = _W.get(machine_id)
     return w if w and w.state != "finito" else None
+
+
+def _tell(w: Watch, what: str) -> None:
+    if on_event is not None:
+        try:
+            on_event(w.machine_id, what)
+        except Exception:  # noqa: BLE001 - l'avviso non ferma il controllo
+            log.warning("avviso non registrato", exc_info=True)
 
 
 async def _loop(w: Watch, get_status: Callable[[], Awaitable[dict]],
@@ -180,8 +204,14 @@ async def _loop(w: Watch, get_status: Callable[[], Awaitable[dict]],
                 printed = True
                 if w.state == "attesa":
                     w.state = "controlla"
+                elif w.state == "in pausa" and w.held:
+                    # l'utente ha guardato e ripreso: si ricomincia a contare,
+                    # senza fermarla di nuovo contro la sua scelta
+                    w.state, w.held, w.auto_pause, w.ewm, w.checks = "controlla", False, False, 0.0, 0
                 try:
                     frame = await snapshot(None)
+                    if too_dark(frame):
+                        raise WatchError("la foto è troppo buia, accendi la luce")
                     dets = await asyncio.to_thread(detect, frame)
                     w.last = score(dets)
                     w.frame = frame
@@ -189,14 +219,24 @@ async def _loop(w: Watch, get_status: Callable[[], Awaitable[dict]],
                     # media mobile esponenziale: una foto sola non basta
                     w.ewm = w.last if w.checks == 1 else 0.7 * w.ewm + 0.3 * w.last
                     w.error = None
-                    if w.ewm >= ALERT and w.state != "allarme":
+                    w.misses = 0
+                    if w.checks > 1 and w.ewm >= ALERT and w.state == "controlla":
                         w.state = "allarme"
                         w.alert_at = time.strftime("%H:%M")
-                    if w.auto_pause and w.ewm >= PAUSE:
+                        _tell(w, "alarm")
+                    if w.auto_pause and w.checks > 1 and w.ewm >= PAUSE:
+                        first = w.state != "in pausa"
                         await pause()
                         w.state = "in pausa"
+                        if first:
+                            _tell(w, "paused")
                 except Exception as exc:
                     w.error = f"controllo non riuscito: {exc}"
+                    w.misses += 1
+                    if w.misses == BLIND:
+                        _tell(w, "blind")
+            elif state == "paused":
+                w.held = w.state == "in pausa"
             elif printed and state in ("idle", "complete", "error", "cancelling", "standby"):
                 break
             await asyncio.sleep(w.interval)

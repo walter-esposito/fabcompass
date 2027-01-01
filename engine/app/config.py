@@ -37,6 +37,8 @@ MACHINE_TWEAKS_PATH = DATA_DIR / "machine_tweaks.json"
 OUTCOMES_PATH = DATA_DIR / "outcomes.json"
 # ore di stampa e filamento per stampante (services/usage.py)
 USAGE_PATH = DATA_DIR / "usage.json"
+# avvisi e telefoni che ricevono le notifiche (services/notify.py)
+NOTIFY_PATH = DATA_DIR / "notify.json"
 # Controlli prima di usare una macchina (services/readiness.py)
 READINESS_PATH = DATA_DIR / "readiness.json"
 # Modalita' server e accesso dal telefono (services/server_mode.py). La legge
