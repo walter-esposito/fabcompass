@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.17.0-beta",
+    "it": [
+      "Un progetto, più stampanti: apri in «Stampa un modello» un progetto 3MF con più piatti e scegli la stampante per ogni piatto, anche di modelli diversi.",
+      "Lo stesso piatto può andare anche su più stampanti. Con un file solo usa «Stampalo su più stampanti».",
+      "Funziona dal PC e dal telefono. Ogni stampa parte solo dopo la tua conferma che il piatto è libero.",
+      "Modalità server su Windows: quando premi la X scegli se chiudere solo la finestra o anche il server.",
+      "Con il server acceso, quando riapri la finestra FabCompass controlla se c'è una versione nuova.",
+      "Accademia: nuova lezione «Un progetto su più stampanti», con slide animate."
+    ],
+    "en": [
+      "One project, several printers: open a 3MF project with several plates in “Print a model” and choose a printer for each plate, even different models.",
+      "The same plate can also go to several printers. With a single file, use “Print it on several printers”.",
+      "It works on the PC and on the phone. Each print starts only after you confirm that the bed is clear.",
+      "Server mode on Windows: when you press the X you choose whether to close only the window or the server too.",
+      "With the server on, FabCompass checks for a new version when you reopen the window.",
+      "Academy: new lesson “One project on several printers”, with animated slides."
+    ]
+  },
+  {
     "version": "0.16.0-beta",
     "it": [
       "Notifiche sul telefono, anche con FabCompass chiuso: lavoro finito, errori e pause, macchina sparita dalla rete. Valgono per stampa 3D, CNC e laser.",
