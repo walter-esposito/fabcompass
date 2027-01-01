@@ -48,12 +48,15 @@ export default function FilamentPicker({
   value,
   onChange,
   keep = false,
+  onLoaded,
 }: {
   machineId: string;
   value: string;
   // all'apertura tiene `value` se la stampante ce l'ha (più righe con la
   // stessa stampante e filamenti diversi), invece dell'ultimo usato
   keep?: boolean;
+  // profili arrivati (o non disponibili): da qui la proposta non cambia più da sola
+  onLoaded?: () => void;
   // "" = stampante senza profili selezionabili: si usa la sua configurazione
   onChange: (preset: string) => void;
 }) {
@@ -80,7 +83,11 @@ export default function FilamentPicker({
         onChange(p.filament.includes(saved) ? saved : p.default_filament ?? p.filament[0]);
       })
       .catch(() => {
-        if (alive) onChange("");
+        // motore occupato: con `keep` la scelta già fatta resta
+        if (alive && !(keep && value)) onChange("");
+      })
+      .finally(() => {
+        if (alive) onLoaded?.();
       });
     return () => {
       alive = false;

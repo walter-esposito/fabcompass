@@ -23,6 +23,9 @@ export default function ProjectPlates({ onOpen }: { onOpen?: (jobId: string) => 
   const [start, setStart] = useState<{ machineId: string; item: QueueItem } | null>(null);
   const closeStart = useCallback(() => setStart(null), []);
   const [err, setErr] = useState("");
+  // righe col filamento già proposto: preparare prima vorrebbe dire annullare
+  // tutto appena arriva la proposta (vale come scelta cambiata)
+  const [settled, setSettled] = useState<Record<string, string>>({});
   const rows = st?.rows ?? [];
 
   useEffect(() => {
@@ -109,6 +112,7 @@ export default function ProjectPlates({ onOpen }: { onOpen?: (jobId: string) => 
   const ready = rows.filter((r) => r.state === "ready" && r.jobId);
   const toQueue = ready.filter((r) => !r.sent && !queued(r.jobId));
   const sending = rows.some((r) => r.state === "sending");
+  const loading = todo.some((r) => settled[r.id] !== r.machineId);
 
   async function enqueue(list: ProjectRow[]): Promise<Record<string, QueueItem[]> | null> {
     setErr("");
@@ -212,7 +216,7 @@ export default function ProjectPlates({ onOpen }: { onOpen?: (jobId: string) => 
                     <summary>
                       {t("Filamento")}: <b>{r.filament || t("quello della stampante")}</b>
                     </summary>
-                    <FilamentPicker keep key={r.machineId} machineId={r.machineId} value={r.filament} onChange={(f) => projectStore.choose(r.id, { filament: f })} />
+                    <FilamentPicker keep key={r.machineId} machineId={r.machineId} value={r.filament} onChange={(f) => projectStore.choose(r.id, { filament: f })} onLoaded={() => setSettled((cur) => ({ ...cur, [r.id]: r.machineId }))} />
                   </details>
                 )}
                 {r.machineId && r.filament && types.length === 1 && mat !== materialOf(types[0]) && (
@@ -283,8 +287,8 @@ export default function ProjectPlates({ onOpen }: { onOpen?: (jobId: string) => 
       <p className="muted small">{t("I pezzi si dispongono da soli sul piatto della stampante scelta, con le sue impostazioni. Quelle di stampa salvate nel progetto non si usano.")}</p>
       {err && <div className="status-err">{err}</div>}
       <div className="pp-actions">
-        <button type="button" className={todo.length || !ready.length ? "btn btn-primary" : "btn btn-secondary"} disabled={!todo.length || sending} onClick={() => void projectStore.prepare(todo.map((r) => r.id))}>
-          {sending || waiting ? t("Preparo i piatti…") : t("Prepara i piatti ({{n}})", { n: todo.length })}
+        <button type="button" className={todo.length || !ready.length ? "btn btn-primary" : "btn btn-secondary"} disabled={!todo.length || sending || loading} onClick={() => void projectStore.prepare(todo.map((r) => r.id))}>
+          {sending || waiting ? t("Preparo i piatti…") : loading ? t("Carico i filamenti…") : t("Prepara i piatti ({{n}})", { n: todo.length })}
         </button>
         {toQueue.length > 1 && (
           <button type="button" className="btn btn-secondary" onClick={() => void enqueue(toQueue)}>
