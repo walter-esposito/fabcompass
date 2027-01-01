@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.16.0-beta",
+    "it": [
+      "Notifiche sul telefono, anche con FabCompass chiuso: lavoro finito, errori e pause, macchina sparita dalla rete. Valgono per stampa 3D, CNC e laser.",
+      "Per attivarle apri FabCompass dall'icona sul telefono, tocca la campanella e premi «Attiva le notifiche». Su iPhone serve iOS 16.4 o più recente.",
+      "Controllo spaghetti: parte da solo a ogni stampa, guarda con la fotocamera e ti avvisa. Se vuoi, mette anche in pausa. Serve la luce accesa.",
+      "Nuova pagina «Notifiche» con gli ultimi avvisi, sul telefono e sul PC.",
+      "Bambu Lab: quando la stampa si ferma ti dice il motivo, per gli errori più comuni.",
+      "Accademia: nuova lezione «Il telefono ti avvisa», con slide animate."
+    ],
+    "en": [
+      "Notifications on your phone, even with FabCompass closed: job finished, errors and pauses, machine gone from the network. For 3D printing, CNC and laser.",
+      "To turn them on, open FabCompass from its icon on your phone, tap the bell and press “Turn on notifications”. On iPhone you need iOS 16.4 or later.",
+      "Spaghetti detection: it starts by itself with every print, watches with the camera and alerts you. It can pause the print too, if you want. Keep the light on.",
+      "New “Notifications” page with the latest alerts, on the phone and on the PC.",
+      "Bambu Lab: when a print stops it tells you why, for the most common errors.",
+      "Academy: new lesson “Your phone alerts you”, with animated slides."
+    ]
+  },
+  {
     "version": "0.15.0-beta",
     "it": [
       "Mappe: ora scegli i confini su una mappa vera. Sposti il riquadro, tiri gli angoli e solo dopo parte l'anteprima, con accanto la zona scelta.",
