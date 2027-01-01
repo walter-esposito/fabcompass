@@ -363,6 +363,12 @@ export const DECKS: Record<string, Slide[]> = {
     { s: "spaghettiEye", o: { dark: true }, h: "Al buio non vede niente", d: "Lascia accesa la luce della stampante." },
     { s: "list", o: { items: [["1", "Apri FabCompass dall'icona in Home"], ["2", "Campanella, «Attiva le notifiche»"], ["3", "Premi «Manda una prova»"]] }, h: "Si attiva una volta sola" },
   ],
+  "fdm-33": [
+    { s: "projectSplit", h: "Un progetto, più stampanti", d: "Ogni piatto va alla sua macchina e lavorano insieme." },
+    { s: "projectFit", h: "Il pezzo deve starci", d: "Se è troppo grande per una stampante, FabCompass te lo dice." },
+    { s: "list", o: { items: [["1", "Apri il progetto 3MF"], ["2", "Una stampante per ogni piatto"], ["3", "«Prepara i piatti»"], ["4", "«Avvia» o «Metti in coda»"]] }, h: "Quattro passi" },
+    { s: "list", o: { items: [["ok", "Forme e colori restano"], ["warn", "Qualità: quella della stampante"], ["warn", "Filamento: controllalo piatto per piatto"]] }, h: "Cosa cambia da una macchina all'altra" },
+  ],
   "cnc-14": [
     { s: "scanRelief", h: "Rilievo: un lato solo, poco profondo", d: "Il modo più facile per cominciare." },
     { s: "scanHalves", h: "Intero: due metà incollate", d: "Ogni metà ha il retro piatto: si fissa bene e si incolla bene." },

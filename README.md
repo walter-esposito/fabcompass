@@ -62,6 +62,8 @@ an engraving) and it takes you to the right tool.
 - Guided calibrations (temperature, flow, retraction, supports…), saved per
   printer and filament, with a **quick calibration** in two prints for a new
   filament; in the Spool storage each spool shows whether it is calibrated.
+- **One project, several printers:** open a 3MF project with several plates and
+  choose a printer for each plate, even different models.
 - Sending, starting, pausing, camera and timelapse on network printers.
 - Spool storage, also with [Spoolman](https://github.com/Donkie/Spoolman).
 
@@ -131,7 +133,7 @@ real phone video.**
 
 **Automatic tests (no machines)**
 
-- 2067 automatic engine tests, all passing, plus the interface build.
+- 2077 automatic engine tests, all passing, plus the interface build.
 - **CNC (Z1 Pro and Genmitsu 3018):** all ready-made ideas (lettering,
   keychains, coasters, chopping boards, trays, boxes, puzzles, tool holders,
   reliefs), jobs from SVG and DXF files, the air run, the simulation of the
@@ -350,6 +352,8 @@ ricambio, un'incisione) e ti porta allo strumento giusto.
   controllo delle vibrazioni facoltativi, salvati per stampante (Bambu Lab e
   Snapmaker U1).
 - Calibrazioni guidate (temperatura, flusso, retrazione, supporti…), salvate per stampante e filamento, con la **calibrazione rapida** in due stampe per un filamento nuovo; nel Magazzino ogni bobina mostra se è calibrata.
+- **Un progetto, più stampanti:** apri un progetto 3MF con più piatti e scegli
+  la stampante per ogni piatto, anche di modelli diversi.
 - Invio, avvio, pausa, fotocamera e timelapse sulle stampanti collegate in rete.
 - Magazzino delle bobine, anche con [Spoolman](https://github.com/Donkie/Spoolman).
 
@@ -419,7 +423,7 @@ vero video del telefono.**
 
 **Prove automatiche (senza macchine)**
 
-- 2067 test automatici del motore, tutti superati, più la compilazione
+- 2077 test automatici del motore, tutti superati, più la compilazione
   dell'interfaccia.
 - **CNC (Z1 Pro e Genmitsu 3018):** tutte le idee pronte (scritte,
   portachiavi, sottobicchieri, taglieri, vassoi, scatole, puzzle, porta

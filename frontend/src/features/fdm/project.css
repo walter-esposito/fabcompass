@@ -1,0 +1,32 @@
+/* Progetto su più stampanti (2027-01-01) */
+.pp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pp-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.pp-head .btn { flex: none; }
+.pp-title, .pp-name, .pp-objects { overflow-wrap: anywhere; }
+.pp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.pp-plate { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px; border: 1px solid var(--border, #d9dde3); border-radius: 10px; }
+.pp-plate > img, .pp-noimg { width: 96px; height: 96px; object-fit: contain; border-radius: 8px; background: rgba(127, 127, 127, 0.16); }
+.pp-noimg { display: grid; place-items: center; color: var(--muted, #888); }
+.pp-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.pp-facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pp-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(127, 127, 127, 0.6); }
+.pp-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 8px; border-top: 1px solid var(--border, #d9dde3); min-width: 0; }
+.pp-pick { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.pp-pick select { flex: 1 1 170px; width: auto; min-width: 0; min-height: 40px; }
+.pp-live { font-size: 13px; color: var(--muted, #888); }
+.pp-live.is-free { color: var(--ok, #2e9a48); }
+.pp-check { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; margin: 0; }
+.pp-check input { width: auto; flex: none; margin-top: 2px; }
+.pp-more summary { cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+.pp-more b { font-weight: 600; }
+.pp-ready, .pp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pp-add { justify-self: start; }
+.pp .hint-warn, .pp .status-err { margin: 0; }
+
+@media (max-width: 480px) {
+  .pp-plate { grid-template-columns: 64px minmax(0, 1fr); }
+  .pp-plate > img, .pp-noimg { width: 64px; height: 64px; }
+  .pp-head { flex-direction: column; padding-right: 36px; }
+  .pp-actions .btn { width: 100%; justify-content: center; min-height: 48px; }
+  .pp-ready .btn, .pp-pick select { min-height: 44px; }
+}

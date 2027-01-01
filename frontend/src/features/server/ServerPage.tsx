@@ -141,7 +141,7 @@ export default function ServerPage() {
             {problem?.where === "mode" && <ProblemBox p={problem.p} />}
             {st.enabled && (
               <p className="srv-note">
-                {t("Da ora la X nasconde la finestra. Per riaprirla fai clic sull'icona arancione accanto all'orologio (se non la vedi, premi la freccetta ^); per spegnere tutto, tasto destro sull'icona e «Chiudi e ferma il server».")}
+                {t("Da ora la X ti chiede se chiudere solo la finestra o anche il server. Se chiudi solo la finestra, la riapri dall'icona arancione accanto all'orologio (se non la vedi, premi la freccetta ^): in quel momento FabCompass controlla anche se c'è un aggiornamento.")}
               </p>
             )}
             <details>

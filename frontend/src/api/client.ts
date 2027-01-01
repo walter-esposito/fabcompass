@@ -1448,7 +1448,26 @@ export const api = {
   },
 
   // Per quale stampante era preparato un progetto .3mf (null se non lo dice)
-  fdmProjectInfo: async (file: File): Promise<{ printer: string | null; machine_id: string | null; process_preset?: string }> => {
+  // Progetto su più stampanti: i piatti del file e un lavoro per piatto
+  projectOpen: async (file: File): Promise<OpenProject> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/fdm/project/open`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(await parseError(res));
+    return (await res.json()) as OpenProject;
+  },
+  projectJob: (body: {
+    file_id: string;
+    name: string;
+    plate: number;
+    machine_id: string;
+    filament_preset?: string;
+    supports?: SupportsMode;
+    support_type?: SupportType;
+    one_color?: boolean;
+  }) => http<FdmJob>("/api/fdm/project/job", { method: "POST", body: JSON.stringify(body) }),
+
+  fdmProjectInfo: async (file: File): Promise<{ printer: string | null; machine_id: string | null; process_preset?: string; plates?: number }> => {
     const form = new FormData();
     form.append("file", file);
     const res = await fetch(`${BASE}/api/fdm/project-info`, { method: "POST", body: form });
@@ -3272,6 +3291,25 @@ export interface MetalImageResult {
   time: string;
   preview_png: string;
   layers: (MetalParams & { layer: string; name: string; color: string; lightburn: string; area_mm2: number })[];
+}
+
+export interface ProjectPlate {
+  id: number;
+  name: string;
+  objects: { name: string; count: number }[];
+  size_mm: [number, number, number];
+  biggest_mm: [number, number];
+  filaments: { n: number; color: string; type: string }[];
+  png_b64?: string | null;
+  /** cose del progetto che non si possono portare (es. altezza strato variabile) */
+  lost: string[];
+}
+export interface OpenProject {
+  file_id: string;
+  name: string;
+  plates: ProjectPlate[];
+  printer: string | null;
+  machine_id: string | null;
 }
 
 export interface MixInfo {

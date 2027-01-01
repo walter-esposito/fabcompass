@@ -93,6 +93,16 @@ def generate(design_path: Union[str, Path], machine,
     o multi-plate: il job gestisce un'unica plate).
     """
     job_dir = GCODE_DIR / f"fdm_{uuid.uuid4().hex[:8]}"
+    if Path(design_path).suffix.lower() == ".3mf":
+        # un lavoro = un piatto: prima OrcaSlicer li preparava tutti e poi
+        # l'errore parlava di copie da ridurre
+        from .project_plates import count
+        from .slicer import FdmSlicerError
+        n = count(design_path)
+        if n > 1:
+            raise FdmSlicerError(
+                f"Questo progetto ha {n} piatti. Aprilo in «Stampa un modello»: lì scegli la stampante di ogni "
+                "piatto, anche diversa.")
     design_path = _upgrade_legacy_design(Path(design_path), job_dir)
     res = run_slicer(machine, design_path, job_dir,
                      process_overrides=process_overrides)

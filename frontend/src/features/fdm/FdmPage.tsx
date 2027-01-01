@@ -25,6 +25,8 @@ import BumpGenerator from "./BumpGenerator";
 import PhotoGenerator from "./PhotoGenerator";
 import RetroGenerator from "./RetroGenerator";
 import PlatePanel from "./PlatePanel";
+import ProjectPlates from "./ProjectPlates";
+import { projectStore, useProject } from "./projectStore";
 import RecentPrints, { printName } from "./RecentPrints";
 import ClaudeWorkspace from "./ClaudeWorkspace";
 import ScadCustomizer from "./ScadCustomizer";
@@ -86,13 +88,37 @@ export default function FdmPage() {
   // Progetto .3mf preparato per una stampante (es. Kobra X): lo si dice,
   // perche' FabCompass usa le impostazioni della stampante scelta qui.
   const [project, setProject] = useState<{ printer: string | null; machine_id: string | null } | null>(null);
+  // Progetto su più stampanti: un .3mf con più piatti si apre da solo nel
+  // suo elenco (un lavoro = un piatto), gli altri file con il pulsante.
+  const plates = useProject();
+  const [opening, setOpening] = useState(false);
+  async function openProject(f: File) {
+    setOpening(true);
+    setError("");
+    try {
+      await projectStore.open(f);
+      if (!alive.current) return;
+      setFile(null);
+      setSourceMeta(null);
+      setJob(null);
+      setGoTo({ step: 0, seq: Date.now() });
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (alive.current) setOpening(false);
+    }
+  }
   useEffect(() => {
     setProject(null);
     if (!file || !/\.3mf$/i.test(file.name)) return;
     let cancelled = false;
     api
       .fdmProjectInfo(file)
-      .then((p) => !cancelled && alive.current && setProject(p.printer ? p : null))
+      .then((p) => {
+        if (cancelled || !alive.current) return;
+        setProject(p.printer ? p : null);
+        if ((p.plates ?? 1) > 1) void openProject(file);
+      })
       .catch(() => undefined);
     return () => {
       cancelled = true;
@@ -375,10 +401,24 @@ export default function FdmPage() {
                 title: t("Modello 3D"),
                 // stampe gia' preparate: sotto «Avanti» (prima spingevano il bottone
                 // fuori vista), finche' non si carica o riapre qualcosa
-                after: !file && !job ? <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} /> : null,
-                canNext: !!file || !!job,
-                blockedHint: t("Carica prima un modello."),
-                content: (
+                after: !file && !job && !plates ? <RecentPrints machines={machines} onOpen={(j) => void openJob(j)} /> : null,
+                canNext: (!!file && !opening) || !!job,
+                blockedHint: opening
+                  ? t("Leggo i piatti del progetto…")
+                  : plates
+                    ? t("I piatti si preparano qui sopra, ognuno per la sua stampante.")
+                    : t("Carica prima un modello."),
+                wide: !!plates,
+                content: plates ? (
+                  <ProjectPlates
+                    onOpen={(id) =>
+                      void api
+                        .fdmJob(id)
+                        .then((j) => openJob(j))
+                        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                    }
+                  />
+                ) : (
                   <>
             <div className="fdm-file">
               <label>
@@ -415,6 +455,12 @@ export default function FdmPage() {
                 />
               )}
               {file && sourceMeta && <SourceBanner meta={sourceMeta} fileName={file.name} />}
+              {file && !scadFile && (
+                <button type="button" className="btn btn-ghost" disabled={opening} onClick={() => void openProject(file)}>
+                  {opening ? t("Leggo i piatti del progetto…") : t("Stampalo su più stampanti")}
+                </button>
+              )}
+              {error && !job && <div className="status-err">{error}</div>}
             </div>
             {!file && !job && !scadFile && (
               <ClaudeWorkspace
@@ -647,6 +693,11 @@ export default function FdmPage() {
             {!file && (
               <div className="fdm-reopened">
                 <span className="muted">{t("Stampa riaperta: {{name}}", { name: printName(job.name) })}</span>
+                {plates?.rows.some((r) => r.jobId === job.id) && (
+                  <button className="btn btn-secondary" type="button" onClick={() => setGoTo({ step: 0, seq: Date.now() })}>
+                    ← {t("Torna ai piatti del progetto")}
+                  </button>
+                )}
                 <button
                   className="btn btn-ghost"
                   type="button"

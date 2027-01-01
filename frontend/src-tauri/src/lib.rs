@@ -437,11 +437,31 @@ fn open_page(app: &tauri::AppHandle, path: Option<&'static str>) {
     });
 }
 
+/// Riapre la finestra chiesta dall'utente (icona accanto all'orologio o
+/// secondo avvio). In modalità server il programma non riparte mai: se la
+/// finestra era chiusa, per lui è come riavviarlo, quindi si ricontrolla se
+/// c'è un aggiornamento (2027-01-01: prima non lo chiedeva più).
+#[cfg(windows)]
+fn reopen(app: &tauri::AppHandle, path: Option<&'static str>) {
+    let was_closed = app
+        .get_webview_window("main")
+        .map(|w| !w.is_visible().unwrap_or(true))
+        .unwrap_or(false);
+    open_page(app, path);
+    if was_closed && !cfg!(debug_assertions) {
+        let h = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(2)); // prima la pagina
+            check_update(h, true, false);
+        });
+    }
+}
+
 pub fn run() {
     let builder = tauri::Builder::default();
     // per primo: la seconda copia deve chiudersi prima di fare altro
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_page(app, None)));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| reopen(app, None)));
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -498,12 +518,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // modalità server: la X nasconde, si chiude dall'icona accanto all'orologio
+            // modalità server: la X chiede se chiudere solo la finestra o anche il server
             #[cfg(windows)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" && server::enabled() {
                     api.prevent_close();
-                    let _ = window.hide();
+                    server::ask_close(window.app_handle());
                 }
             }
             #[cfg(not(windows))]

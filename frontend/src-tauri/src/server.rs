@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 
-use crate::{check_update, open_page, start_engine, system_is_italian, update_log, Engine};
+use crate::{check_update, open_page, reopen, start_engine, system_is_italian, update_log, Engine};
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -51,6 +51,67 @@ fn keep_awake(on: bool) {
     const SYSTEM_REQUIRED: u32 = 0x0000_0001;
     unsafe {
         SetThreadExecutionState(if on { CONTINUOUS | SYSTEM_REQUIRED } else { CONTINUOUS });
+    }
+}
+
+/// La X con la modalità server accesa: prima la finestra spariva e basta, e
+/// non si capiva che FabCompass era ancora acceso (richiesta del 2027-01-01).
+pub fn ask_close(app: &tauri::AppHandle) {
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return; // la domanda è già aperta
+    }
+    let app = app.clone();
+    // finestra di domanda bloccante: mai nel thread principale
+    std::thread::spawn(move || {
+        let it = system_is_italian();
+        let (text, window_only, all, cancel) = if it {
+            (
+                "Il server di FabCompass è acceso.\n\n\
+                 «Solo la finestra»: il server resta acceso e dal telefono continui a usarlo. \
+                 Riapri FabCompass dall'icona accanto all'orologio.\n\n\
+                 «Anche il server»: FabCompass si chiude del tutto. Dal telefono non lo raggiungi più, \
+                 le notifiche si fermano e i lavori mandati via USB (laser, CNC) si interrompono.",
+                "Solo la finestra",
+                "Anche il server",
+                "Annulla",
+            )
+        } else {
+            (
+                "The FabCompass server is on.\n\n\
+                 \"Window only\": the server stays on and you can keep using it from your phone. \
+                 Reopen FabCompass from the icon next to the clock.\n\n\
+                 \"Server too\": FabCompass quits completely. You can't reach it from your phone, \
+                 notifications stop and jobs being sent over USB (laser, CNC) are interrupted.",
+                "Window only",
+                "Server too",
+                "Cancel",
+            )
+        };
+        let mut dialog = app
+            .dialog()
+            .message(text)
+            .title(if it { "Chiudi FabCompass" } else { "Close FabCompass" })
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::YesNoCancelCustom(window_only.into(), all.into(), cancel.into()));
+        if let Some(w) = app.get_webview_window("main") {
+            dialog = dialog.parent(&w);
+        }
+        let answer = dialog.blocking_show_with_result();
+        ASKING.store(false, Ordering::SeqCst);
+        match answer {
+            MessageDialogResult::Yes => hide_main(&app),
+            MessageDialogResult::No => app.exit(0),
+            MessageDialogResult::Custom(s) if s == window_only => hide_main(&app),
+            MessageDialogResult::Custom(s) if s == all => app.exit(0),
+            _ => {} // Annulla, Esc o la X della domanda: resta tutto com'è
+        }
+    });
+}
+
+fn hide_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
     }
 }
 
@@ -103,8 +164,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<TrayIcon> {
         .on_menu_event(|app, e| {
             let h = app.clone();
             match e.id().as_ref() {
-                "open" => open_page(&h, None),
-                "phone" => open_page(&h, Some("server")),
+                "open" => reopen(&h, None),
+                "phone" => reopen(&h, Some("server")),
                 // finestre di domanda bloccanti: mai nel thread principale
                 "update" => {
                     std::thread::spawn(move || check_update(h, true, true));
@@ -117,7 +178,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<TrayIcon> {
         })
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                open_page(tray.app_handle(), None);
+                reopen(tray.app_handle(), None);
             }
         });
     if let Some(icon) = app.default_window_icon() {

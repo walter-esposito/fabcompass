@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import uuid
+import zipfile
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -4599,11 +4600,14 @@ def _match_fdm_machine(info: Dict[str, str]) -> Optional[str]:
 @app.post("/api/fdm/project-info")
 def fdm_project_info(file: UploadFile = File(...)) -> dict:
     if Path(file.filename or "").suffix.lower() != ".3mf":
-        return {"printer": None, "machine_id": None}
+        return {"printer": None, "machine_id": None, "plates": 1}
+    from .services.fdm import project_plates
+    plates = project_plates.count(file.file)
     info = fdm_slicer.project_printer(file.file)
     if not info:
-        return {"printer": None, "machine_id": None}
+        return {"printer": None, "machine_id": None, "plates": plates}
     return {
+        "plates": plates,
         "printer": info.get("printer_model") or info.get("printer_settings_id"),
         "printer_preset": info.get("printer_settings_id"),
         "process_preset": info.get("print_settings_id"),
@@ -7443,6 +7447,137 @@ async def create_fdm_plate_job(body: PlateJobIn) -> dict:
               design_file=str(dest), machine_id=body.machine_id,
               status=JobStatus.DRAFT, created=_now())
     job.process_overrides = overrides
+    _JOBS[job_id] = job
+    _prune_jobs()
+    asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))
+    payload = _job_payload(job)
+    payload.pop("error", None)
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# Progetto su più stampanti (fdm/project_plates.py, 2027-01-01): i piatti di
+# un .3mf (o un modello solo) preparati ognuno per la stampante scelta.
+#   POST /api/fdm/project/open -> salva il file (id = hash), piatti e miniature
+#   POST /api/fdm/project/job  -> 202 job FDM di un piatto su una stampante
+# ---------------------------------------------------------------------------
+
+PROJECT_DIR = DESIGNS_DIR / "progetti"
+_PROJECT_FILE_RE = re.compile(r"^[0-9a-f]{16}\.(stl|3mf|obj|ply)$")
+PROJECT_MAX_AGE_DAYS = 60
+
+
+class ProjectJobIn(BaseModel):
+    file_id: str
+    name: str = "progetto"
+    plate: int = 1
+    machine_id: str
+    filament_preset: Optional[str] = None
+    supports: Optional[str] = None
+    support_type: Optional[str] = None
+    # piatto a più colori su una stampante che non li ha: tutto in uno
+    one_color: bool = False
+
+
+def _project_prune(keep: str) -> None:
+    """I progetti non più usati da tempo (i lavori hanno la loro copia)."""
+    limit = time.time() - PROJECT_MAX_AGE_DAYS * 86400
+    for f in PROJECT_DIR.iterdir():
+        try:
+            if _PROJECT_FILE_RE.match(f.name) and f.name != keep and f.stat().st_mtime < limit:
+                f.unlink()
+        except OSError:
+            continue
+
+
+def _single_plate(path: Path, name: str) -> List[dict]:
+    """Un STL/OBJ/PLY come progetto con un piatto solo."""
+    from .services.fdm import plate as fdm_plate
+    from .services.fdm import project_plates
+    item = fdm_plate.from_file(path.read_bytes(), path.name)
+    size = [round(v, 1) for v in item.bounds()]
+    png = None
+    try:
+        png = project_plates._draw([(v[f], c) for _n, c, v, f in item.parts])
+    except Exception:  # noqa: BLE001 - senza miniatura si va avanti
+        log.warning("miniatura del modello non riuscita", exc_info=True)
+    return [{"id": 1, "name": "", "objects": [{"name": Path(name).stem, "count": 1}], "size_mm": size,
+             "biggest_mm": size[:2], "filaments": [{"n": 1, "color": "#F2F2F2", "type": ""}], "png": png,
+             "lost": []}]
+
+
+@app.post("/api/fdm/project/open")
+async def fdm_project_open(file: UploadFile = File(...)) -> dict:
+    from .services.fdm import project_plates
+    name = Path(file.filename or "progetto.3mf").name
+    ext = Path(name).suffix.lower().lstrip(".")
+    if ext not in ("stl", "3mf", "obj", "ply"):
+        raise HTTPException(status_code=422, detail="Servono file STL, 3MF, OBJ o PLY.")
+    PROJECT_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = PROJECT_DIR / f"arrivo_{uuid.uuid4().hex}.{ext}"
+
+    def work() -> dict:
+        _stream_upload(file.file, tmp)
+        h = hashlib.sha256()
+        with open(tmp, "rb") as fh:
+            for chunk in iter(lambda: fh.read(_UPLOAD_CHUNK), b""):
+                h.update(chunk)
+        fid = f"{h.hexdigest()[:16]}.{ext}"
+        rows = project_plates.plates(tmp) if ext == "3mf" else _single_plate(tmp, name)
+        info = fdm_slicer.project_printer(tmp) if ext == "3mf" else {}
+        os.replace(tmp, PROJECT_DIR / fid)
+        _project_prune(fid)
+        for r in rows:
+            png = r.pop("png")
+            r["png_b64"] = base64.b64encode(png).decode("ascii") if png else None
+        return {"file_id": fid, "name": name, "plates": rows,
+                "printer": info.get("printer_model") or info.get("printer_settings_id"),
+                "machine_id": _match_fdm_machine(info) if info else None}
+
+    try:
+        return await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.post("/api/fdm/project/job", status_code=202)
+async def create_fdm_project_job(body: ProjectJobIn) -> dict:
+    from .services.fdm import project_plates
+    machine = _fdm_machine_or_404(body.machine_id)
+    src = PROJECT_DIR / body.file_id
+    if not _PROJECT_FILE_RE.match(body.file_id) or not src.is_file():
+        raise HTTPException(status_code=404, detail="Il progetto non c'è più: aprilo di nuovo.")
+    overrides = _process_overrides(body.supports, body.support_type)
+    overrides = await asyncio.to_thread(_with_presets, machine, overrides, None, body.filament_preset)
+    is_3mf = src.suffix == ".3mf"
+
+    def work() -> bytes:
+        if not is_3mf:
+            return src.read_bytes()
+        data = project_plates.extract(src, body.plate, body.one_color)
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            n = len(json.loads(z.read(project_plates.PROJECT_CFG))["filament_colour"])
+        info = _mixing_info(machine)
+        tools = int(info.get("tools") or 0)     # 0 = non si sa: decide lo slicer
+        if tools and n > tools:
+            raise ValueError(f"Questo piatto ha {n} colori e {machine.name} ne gestisce {tools}: scegli un'altra "
+                             "stampante oppure stampalo in un colore solo.")
+        return data
+
+    try:
+        data = await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    os.utime(src)       # ancora in uso: non va fra quelli da togliere
+    job_id = uuid.uuid4().hex[:8]
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", Path(body.name).stem)[:80].strip(" .") or "progetto"
+    design_name = f"fdm_{job_id}_{stem}{f'_piatto_{body.plate}' if is_3mf else ''}{src.suffix}"
+    dest = DESIGNS_DIR / design_name
+    await asyncio.to_thread(dest.write_bytes, data)
+    job = Job(id=job_id, name=design_name, process=Process.FDM, design_file=str(dest),
+              machine_id=body.machine_id, status=JobStatus.DRAFT, created=_now(), process_overrides=overrides)
     _JOBS[job_id] = job
     _prune_jobs()
     asyncio.create_task(_run_fdm_job(job_id, dest, machine, overrides))

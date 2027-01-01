@@ -3166,4 +3166,46 @@ export const LESSONS: Lesson[] = [
     ],
     make: "Una stampa piccola lasciata finire da sola: aspetta la notifica prima di tornare alla macchina.",
   },
+  {
+    id: "fdm-33",
+    track: "fdm",
+    title: "Un progetto su più stampanti",
+    minutes: 4,
+    goal: "Dividere i piatti di un progetto fra stampanti diverse e finire prima.",
+    learn: [
+      "Un progetto 3MF può avere più piatti: ogni piatto è una stampa a sé.",
+      "Con più stampanti puoi dare un piatto a ognuna e farle lavorare insieme. Il tempo totale diventa quello del piatto più lungo.",
+      "Un file già preparato (G-code) vale solo per la sua stampante. Per questo FabCompass riparte dai modelli 3D e prepara ogni piatto per la macchina che scegli.",
+      "Forme e colori restano quelli del progetto. Qualità, velocità e temperature sono quelle della stampante e del filamento scelti.",
+      "I pezzi da incastrare vengono meglio dalla stessa stampante: macchine diverse possono dare misure diverse di qualche decimo.",
+    ],
+    tool: { to: "/fdm?tab=stampa", label: "Apri «Stampa un modello»" },
+    steps: [
+      "Carica un progetto 3MF con più piatti: FabCompass ti mostra l'elenco.",
+      "Scegli una stampante per ogni piatto, o «Non stamparlo».",
+      "Controlla il filamento di ogni stampante e premi «Prepara i piatti».",
+      "Premi «Avvia» su ogni stampante libera, oppure «Metti in coda».",
+    ],
+    quiz: [
+      {
+        q: "Tre piatti da 2, 3 e 4 ore su tre stampanti, avviati insieme. Quando hai finito?",
+        options: ["Dopo 9 ore", "Dopo circa 4 ore", "Dopo 3 ore"],
+        correct: 1,
+        explain: "Lavorano insieme: conta il piatto più lungo.",
+      },
+      {
+        q: "Hai il G-code preparato per una Snapmaker U1. Puoi mandarlo a una A1 mini?",
+        options: ["Sì, è sempre plastica", "No: va preparato di nuovo per quella stampante", "Sì, se il pezzo è piccolo"],
+        correct: 1,
+        explain: "Il G-code contiene misure del piatto, avvio e velocità di una macchina precisa. Su un'altra può fare danni.",
+      },
+      {
+        q: "Un piatto ha due colori e la tua stampante ne gestisce uno solo. Cosa fai?",
+        options: ["Scelgo «In un colore solo» o un'altra stampante", "Lo avvio lo stesso", "Taglio il filamento a metà stampa"],
+        correct: 0,
+        explain: "FabCompass può preparare il piatto tutto in un colore, oppure lo dai alla stampante che cambia filamento.",
+      },
+    ],
+    make: "Un progetto con due piatti piccoli, avviati su due stampanti nello stesso momento.",
+  },
 ];

@@ -6,6 +6,8 @@ import { compatibleProcesses } from "../../api/formats";
 import type { Preview, SiteDetail, SiteResult } from "../../types";
 import type { FdmJob } from "../fdm/types";
 import type { Spool } from "../fdm/SpoolMapping";
+import ProjectPlates from "../fdm/ProjectPlates";
+import { projectStore, useProject } from "../fdm/projectStore";
 import StartSheet from "../queue/StartSheet";
 import { cleanName, errText, fmtMin, grams, rememberSlot } from "../queue/overview";
 import { filamentPreset, qualityPreset, type Quality } from "./presets";
@@ -210,7 +212,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 type Presets = Awaited<ReturnType<typeof api.fdmPresets>>;
 
-function Options({ file, data, onJob, onBack }: { file: File; data: Overview; onJob: (j: FdmJob) => void; onBack: () => void }) {
+function Options({ file, data, onJob, onBack, onProject }: { file: File; data: Overview; onJob: (j: FdmJob) => void; onBack: () => void; onProject: () => void }) {
   const { t } = useTranslation();
   const printers = data.machines.filter((m) => m.process === "fdm");
   const [printer, setPrinter] = useState(() => {
@@ -281,6 +283,11 @@ function Options({ file, data, onJob, onBack }: { file: File; data: Overview; on
         ‹ {t("Cambia modello")}
       </button>
       <h1 className="q-name">{file.name}</h1>
+      {printers.length > 1 && (
+        <button type="button" className="m-link" onClick={onProject}>
+          {t("Stampalo su più stampanti")} <span aria-hidden="true">›</span>
+        </button>
+      )}
       {!printers.length && (
         <p>
           {t("Nessuna stampante 3D fra le tue macchine.")} <Link to="/profiles">{t("Aggiungile dai Profili")}</Link>
@@ -416,9 +423,10 @@ function Prepared({ jobId, data, refresh, onRetry, onReset }: { jobId: string; d
     }
   }
 
+  const inProject = !!useProject()?.rows.some((r) => r.jobId === jobId);
   const again = (
     <button type="button" className="btn btn-secondary q-wide" onClick={onReset}>
-      {t("Nuova stampa")}
+      {inProject ? t("Torna ai piatti del progetto") : t("Nuova stampa")}
     </button>
   );
   if (gone || (job && !ready && job.status !== "draft"))
@@ -516,10 +524,45 @@ function Prepared({ jobId, data, refresh, onRetry, onReset }: { jobId: string; d
 export default function PrintTab({ data, refresh }: { data: Overview; refresh: () => void }) {
   const [file, setFileState] = useState<File | null>(draftFile);
   const [jobId, setJobId] = useState(() => stored(PREP));
+  const { t } = useTranslation();
+  const plates = useProject();
+  const [opening, setOpening] = useState(false);
+  const [err, setErr] = useState("");
   function setFile(f: File | null) {
     draftFile = f;
     setFileState(f);
+    setErr("");
   }
+  async function openProject(f: File) {
+    setOpening(true);
+    setErr("");
+    try {
+      await projectStore.open(f);
+      setFile(null);
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setOpening(false);
+    }
+  }
+  // un progetto con più piatti va al suo elenco: un piatto per stampante
+  useEffect(() => {
+    if (!file || !/\.3mf$/i.test(file.name)) return;
+    let alive = true;
+    setOpening(true);
+    api
+      .fdmProjectInfo(file)
+      .then((p) => {
+        if (!alive) return;
+        if ((p.plates ?? 1) > 1) void openProject(file);
+        else setOpening(false);
+      })
+      .catch(() => alive && setOpening(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
   function setPrep(id: string) {
     store(PREP, id);
     setJobId(id);
@@ -538,6 +581,14 @@ export default function PrintTab({ data, refresh }: { data: Overview; refresh: (
         }}
       />
     );
-  if (file) return <Options file={file} data={data} onJob={(j) => setPrep(j.id)} onBack={() => setFile(null)} />;
+  if (file && opening) return <p className="muted">{t("Leggo i piatti del progetto…")}</p>;
+  if (file)
+    return (
+      <>
+        {err && <div className="status-err">{err}</div>}
+        <Options file={file} data={data} onJob={(j) => setPrep(j.id)} onBack={() => setFile(null)} onProject={() => void openProject(file)} />
+      </>
+    );
+  if (plates) return <ProjectPlates onOpen={setPrep} />;
   return <PickModel onFile={setFile} />;
 }
